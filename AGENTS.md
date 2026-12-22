@@ -58,6 +58,7 @@ shared/     runs in both server and browser: no DOM, no Three.js, no Node
 server/     game.js the match · maps.js map files · index.js HTTP, sockets, start-up
 public/     index.html + js/main.js the game · editor.html + js/editor.js the map editor
   js/net.js      prediction and interpolation (no DOM: tests run it)
+  js/mapview.js  the map seen from above, to choose where to drop in
   js/render/     Three.js only here: world.js land, water, sky · soldier.js the character · join.js fewer draw calls and triangles · grass.js
 maps/       finished maps (<name>.g3map)
 tools/      command-line helpers, bench/ the 32-player benchmark      test/  node:test

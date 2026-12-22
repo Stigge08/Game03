@@ -2,8 +2,8 @@
 import { randomBytes } from 'node:crypto';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { EventQueue, SnapshotSession, createNetStats } from '../fieldkit/server/session.js';
-import { newSoldier, spawnSoldier, step, TICK_RATE } from '../shared/sim.js';
-import { VERSION, SNAPSHOT_EVERY, C, S, readInput, writeSelf, writePlayer } from '../shared/protocol.js';
+import { landing, newSoldier, spawnSoldier, step, TICK_RATE } from '../shared/sim.js';
+import { VERSION, SNAPSHOT_EVERY, C, S, readInput, readPlace, writeSelf, writePlayer } from '../shared/protocol.js';
 
 const TYPES = { events: S.EVENTS, snapshot: S.SNAPSHOT, delta: S.DELTA };
 export const MAX_PLAYERS = 32;
@@ -16,7 +16,11 @@ export class Game {
     for (const p of this.players.values()) { p.alive = false; p.conn.send(this.mapMessage()); }
   }
   mapMessage() { return new Writer(64).u8(S.MAP).str(this.current.hash).str(this.current.map.meta.name).bytes(); }
-  spawn(p) { const a = p.id * 2.4, r = p.id === 1 ? 0 : 1.2 + (p.id % 5) * 0.35; spawnSoldier(p.s, this.current.map, [Math.sin(a) * r, Math.cos(a) * r * 0.6]); p.alive = true; }
+  // place: where the player asked to drop in; null: at the map's spawn, a little apart from the others
+  spawn(p, place) {
+    p.dropAt = this.tick; if (place) { spawnSoldier(p.s, this.current.map, [0, 0], landing(this.current.map, place.x, place.z)); p.alive = true; return; }
+    const a = p.id * 2.4, r = p.id === 1 ? 0 : 1.2 + (p.id % 5) * 0.35; spawnSoldier(p.s, this.current.map, [Math.sin(a) * r, Math.cos(a) * r * 0.6]); p.alive = true;
+  }
   add(name, conn) {
     let id = 1; while (this.players.has(id)) id++;
     const p = { id, name, conn, s: newSoldier(), alive: false, lastSeq: 0, budget: TICK_RATE, token: randomBytes(12).toString('hex'), events: new EventQueue(32), session: new SnapshotSession(conn, { types: TYPES, stats: this.stats }) };
@@ -37,7 +41,8 @@ export class Game {
       for (let n = r.u8(); n > 0; n--) { const i = readInput(r); if (i.seq <= p.lastSeq || p.budget < 1) continue; p.budget--; p.lastSeq = i.seq; if (p.alive) step(this.current.map, p.s, i); }
     } else if (type === C.ACK) p.session.ack(r.u32());
     else if (type === C.PING) p.conn.send(new Writer(17).u8(S.PONG).f64(r.f64()).f64(this.tick).bytes());
-    else if (type === C.READY && r.str() === this.current.hash && !p.alive) this.spawn(p);
+    else if (type === C.READY && r.str() === this.current.hash && !p.alive) this.spawn(p, readPlace(r));
+    else if (type === C.DROP && p.alive && this.tick - p.dropAt >= TICK_RATE / 2) this.spawn(p, readPlace(r));   // (free for now: when there is combat, only between lives)
   }
   connect(conn) {
     let p = null;

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createServer } from '../server/index.js';
 import { MapStore } from '../server/maps.js';
 import { generate, encodeMap, decodeMap } from '../shared/terrain.js';
-import { CMD, BTN, EXACT } from '../shared/sim.js';
+import { CMD, BTN, EXACT, landing } from '../shared/sim.js';
 import { ID } from '../shared/clips.js';
 import { Client } from '../public/js/net.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f, ms = 6000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error(`timed out: ${f}`); await wait(10); } };
@@ -26,6 +26,14 @@ test('two players: prediction lands exactly on the server, and each sees what th
     assert.ok(seen.has(ID.draw_medium), 'the other player saw the rifle drawn'); const o = [...b.others()].find((q) => q.name === 'Ada'); await wait(200); assert.ok(o);
     assert.ok(a.error < 0.01, `correction ${a.error}`);
   } finally { await t.end(a, b); }
+});
+test('dropping in: where asked, or the nearest place to stand; and again while playing', async () => {
+  const t = await setup(true), a = await t.join1('Ada'), near = (x, z, r = 1) => Math.hypot(a.s.x - x, a.s.z - z) < r;
+  try {
+    const m = a.map, dry = landing(m, 120, -90); await wait(600); a.drop(dry); await until(() => near(dry.x, dry.z)); let deep = null; for (let k = 0; k < m.w.length && !deep; k++) if (m.w[k] - m.h[k] > 2) deep = { x: (k % m.n) * 2 - m.half, z: Math.floor(k / m.n) * 2 - m.half };
+    assert.ok(deep); const shore = landing(m, deep.x, deep.z); assert.ok(Math.hypot(shore.x - deep.x, shore.z - deep.z) > 1); await wait(600); a.drop(deep); await until(() => near(shore.x, shore.z)); await wait(600); a.drop({ x: 511, z: 511 }); await until(() => a.s.x > 200 && a.s.z > 200);
+    for (let i = 0; i < 40; i++) { a.input({ mx: 0, mz: 1, yaw: 3.9, pitch: 0, buttons: 0, cmd: 0 }); await wait(1000 / 60); } await until(() => a.pending.length === 0); assert.ok(a.error < 0.01, `correction ${a.error}`);
+  } finally { await t.end(a); }
 });
 test('changing the map moves everyone to it', async () => {
   const t = await setup(true), a = await t.join1('Ada');

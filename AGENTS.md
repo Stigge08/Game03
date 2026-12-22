@@ -1,14 +1,36 @@
 # Game03: rules for anyone (or any agent) changing this repo
 
-A browser multiplayer combined-arms game in the spirit of Battlefield: big believable maps, vehicles, destruction, physical fun, and bots that fill empty places. Read [README.md](README.md) to run it and [docs/PLAN.md](docs/PLAN.md) for what comes next.
+An AAA-quality browser multiplayer combined-arms game in the spirit of Battlefield: big believable maps, vehicles, destruction, physical fun, and bots that fill empty places. Read [README.md](README.md) to run it and [docs/PLAN.md](docs/PLAN.md) for what comes next.
+
+## The quality bar: AAA
+
+Everything a player sees, hears or feels is held to the standard of a current big-studio shooter: gameplay, environments, characters, animation, effects, sound and interface. "Good for a browser game" is not the bar.
+
+- **Gameplay:** controls answer at once, weapons and vehicles have weight, and every action has clear feedback in picture and sound.
+- **Environments:** places look real and lived in, with consistent lighting, materials and scale, from the far mountains to the ground at your feet. No visible repetition, popping or bare areas.
+- **Finish:** no sliding feet, clipping, snapping or placeholder art in anything called done. A rough first version is fine while building; list what is missing under "Known gaps" in [docs/PLAN.md](docs/PLAN.md).
+- **Compare:** before calling visible work done, look at it in the game beside a reference from a recent AAA game, and say plainly where it falls short.
+- Models, textures and animations that fall short are fixed in the workbench, not hidden here.
+
+### AAA on a MacBook Air M1, in a browser
+
+The target computer does not change: AAA quality at 60 fps in Chrome on a MacBook Air M1, with 32 players. Brute force will not get there, so finding clever tricks is part of the job. What counts is what the player sees, not how it is made.
+
+- **Spend where the player looks:** full detail up close; simpler models, slower animation and flat stand-ins (impostors) far away, with changes nobody notices.
+- **Draw many things at once:** instancing for trees, grass, rocks and debris; merged meshes and shared materials for the rest.
+- **Work out ahead of time what does not change:** baked light, shadows and ambient occlusion for land and buildings.
+- **Fake what is expensive:** haze, sky, wind in shaders, decals, particles, detail textures and colour grading give a lot of look for little cost.
+- **Skip what is not seen:** hidden behind hills or buildings, off screen, or too small to matter.
+- **Measure each trick** on the M1 Air with `/bench.html`, before and after. Keep it only if it looks right and pays for itself.
+- When one way is too slow, look for another before lowering the quality. If none works, show the owner the options with pictures and frame rates.
 
 ## Three repos, one direction
 
-| Repo | Owns | How it gets here |
-|---|---|---|
-| [fieldkit](https://github.com/sittzon/fieldkit) | Networking and engine tools | `npm run update-engine` copies it to `fieldkit/` |
-| [Game-Asset-Workbench](https://github.com/Stigge08/Game-Asset-Workbench) | Every model, texture and animation | `npm run update-assets` copies its exports to `assets/` |
-| Game03 (this one) | The game: maps, rules, physics, rendering, bots | |
+| Repo                                                                     | Owns                                            | How it gets here                                        |
+| ------------------------------------------------------------------------ | ----------------------------------------------- | ------------------------------------------------------- |
+| [fieldkit](https://github.com/sittzon/fieldkit)                          | Networking and engine tools                     | `npm run update-engine` copies it to `fieldkit/`        |
+| [Game-Asset-Workbench](https://github.com/Stigge08/Game-Asset-Workbench) | Every model, texture and animation              | `npm run update-assets` copies its exports to `assets/` |
+| Game03 (this one)                                                        | The game: maps, rules, physics, rendering, bots |                                                         |
 
 - Both sources are **pinned to an exact commit** in `sources.json`. The files are in this repo, so the game always runs as committed, and nothing changes until someone updates.
 - **Never edit `fieldkit/` or `assets/` here.** Change them in their own repo, then update. An engine update refuses to run if `fieldkit/` was edited.

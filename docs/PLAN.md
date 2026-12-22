@@ -1,6 +1,6 @@
 # Plan
 
-The goal: teams with bots filling empty places, fighting over big believable maps (mountains, lakes, rivers, villages) on foot, in vehicles and in the air, with destruction and lots of physics. In a browser, on a hosted server, at 60 fps on a MacBook Air M1.
+The goal: teams with bots filling empty places, fighting over big believable maps (mountains, lakes, rivers, villages) on foot, in vehicles and in the air, with destruction and lots of physics. In a browser, on a hosted server, at 60 fps on a MacBook Air M1. Gameplay, environments and everything else aim for AAA quality; [AGENTS.md](../AGENTS.md) says what that means, and no step is done below it.
 
 | # | Step | Done when | State |
 |---|---|---|---|
@@ -8,7 +8,7 @@ The goal: teams with bots filling empty places, fighting over big believable map
 | 2 | **Terrain editor.** Random land, sculpting, saving, playing | You have made a map you like | Built; waiting for your verdict |
 | 3 | **Animation test.** Every clip on a map | You have approved each clip | Built; waiting for your verdict |
 | 4 | **Combat.** Shooting, health, ragdoll deaths, hit reactions | A fight between two players feels good | |
-| 5 | **Nature.** Trees, grass, rocks, better water and shores | It looks like a place, at 60 fps on the M1 Air | |
+| 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | |
 | 6 | **Physics and destruction.** Loose objects, buildings that break and fall | Players see the same collapse | |
 | 7 | **Villages and roads** in the editor, from workbench assets | A village can be placed and fought over | |
 | 8 | **Battle.** Teams, squads, capture points, bots | A full match with bots is fun alone | |

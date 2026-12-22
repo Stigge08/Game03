@@ -1,0 +1,259 @@
+// The quality governor: three tracks - the frame-rate tier, a CPU detail level and a GPU step - steered so frames
+// arrive evenly at the highest rate the device holds, with the best picture that leaves. It finds what limits the
+// frame and moves only that track; every step up is a trial that is undone if it costs frames.
+//
+//   frame timings -> Meter (pressure, work, steadiness) -> classify (ok / cpu / gpu / outside limit) -> one move
+//
+// Rules: down fast (severe pressure acts within a window, and may skip steps), up carefully (two quiet windows, then
+// one step, judged over the next few; a failed trial doubles that step's wait, 5 s to 3 min, a passed one clears it;
+// a hitch's lone spike - 2.5 slots or 100 ms - neither fails a trial nor holds the next one back, and the late share
+// the device shows whatever it draws - its noise - is taken off the pressure).
+// CPU-bound (the page's own work over 85% of the slot): a CPU level down, at the last a frame-rate tier down; never
+// the resolution. GPU-bound: a GPU step down, at the tier's floor (policy.keep) a tier down, starting that tier at
+// policy.trial. A move on one track that buys nothing, twice, sends the next moves to the other track for a while. Back up a
+// tier when the work measured, less what the CPU levels taken would give back, fits 80% of the faster slot (a policy
+// with rateLast - the picture first - only from the best GPU step).
+// Steady intervals well over the slot with light work look like an outside limit (power saving) or a GPU holding
+// every frame: a probe at the lowest GPU step tells them apart, and an outside limit becomes the pace (pacer.limit).
+// The same probe runs when the browser never calls back faster than about the slot, though frames come unevenly
+// (iOS Low Power Mode: 30 fps, frames that take longer than that on a slowed CPU coming at 35-45 ms).
+// Holds (a menu, a map, a loading screen) drop the frames and wait a second after. Pinned tracks never move.
+// The settled state is saved per device (profile) and the next session starts a step below it.
+//
+// The game supplies the tracks' meaning: apply({ fps, gpu: steps[i], gpuIndex, cpu }) runs on every change. A policy
+// may mark steps that allocate (P.alloc[i]); climbing into one waits for safe().
+
+import { Pacer } from './pacer.js';
+import { Meter } from './meter.js';
+import { policyFor } from './policy.js';
+
+export class QualityGovernor {
+  constructor({ device = 'desktop', policy = null, cpuLevels = 0, cpuGain = 0.08, maxFps = 60, minFps = 29.5, fractionalCap = false, pins = () => ({}),
+    apply = () => {}, onExternal = null, profile = null, now = () => performance.now(), pacer = null, safe = () => true, gpuFrame = null } = {}) {
+    this.P = policy || policyFor(device);
+    Object.assign(this, { device, cpuMax: cpuLevels, cpuGain, pins, apply, onExternal, profile, clock: now, safe, gpuFrame });
+    this.pacer = pacer || new Pacer({ maxFps, minFps, fractionalCap });
+    this.meter = new Meter();
+    this.k = 0;                  // the tier: index into pacer.tiers()
+    this.g = this.P.start ?? 0;  // the GPU step: index into P.steps (0 the best)
+    this.c = Math.min(this.cpuMax, device === 'desktop' ? 0 : 2);   // the CPU level (0 full detail)
+    this.wait = {}; this.next = {};
+    const saved = profile?.load();
+    if (saved) {   // a step below where the last session settled
+      this.g = Math.min(this.P.steps.length - 1, (saved.gpu ?? this.g) + 1);
+      this.c = Math.min(this.cpuMax, (saved.cpu ?? this.c) + (saved.cpu > 0 ? 1 : 0));
+      if (saved.fps) this.k = this.nearestTier(saved.fps);
+      // the waits its trials had earned (a failed one doubles them), at half: a device that can't hold a faster rate had
+      // tried it again every session from 5 s on, each failed trial a second of frames gone late
+      for (const [key, ms] of Object.entries(saved.waits || {})) { this.wait[key] = Math.round(ms / 2); this.next[key] = this.now + this.wait[key]; }
+    }
+    this.trial = null; this.probe = null; this.probedAt = -1e9; this.probeWait = 20000;
+    this.settle = 1; this.good = 0; this.blocked = 0; this.held = false; this.heldUntil = 0;
+    this.lastMove = null; this.noGain = { cpu: 0, gpu: 0 }; this.lateBy = {}; this.blame = null; this.blameUntil = 0;
+    this.changedAt = 0; this.savedAt = 0; this.why = 'starting';
+    this.log = [];               // the last decisions: { t, what, why, fps, gpu, cpu }
+    this.applyPins(); this.push('start');
+  }
+  get now() { return this.clock(); }
+  get fps() { return this.pacer.tiers()[Math.min(this.k, this.pacer.tiers().length - 1)]; }
+  get slot() { return 1000 / this.fps; }
+  // A game may reserve CPU headroom at minimum graphics detail. The temporary GPU probe changes graphics alone.
+  get cpuFloor() { return (this.probe?.g ?? this.g) === this.P.steps.length - 1 ? Math.min(this.cpuMax, this.P.cpuAtGpuFloor ?? 0) : 0; }
+  // the browser's own cap on callbacks, if the last window of them shows one: every interval but the odd one at
+  // least `slot` (less a little), on a display that refreshes faster - the interval it allows (ms: a whole number of
+  // refreshes, as power saving's 30 fps on 60 Hz), else 0
+  capped(slot) {
+    const iv = this.pacer.window, V = this.pacer.vsync;
+    if (iv.length < 30 || V > slot * 0.8) return 0;
+    const lo = [...iv].sort((a, b) => a - b)[Math.floor(iv.length * 0.1)], k = Math.round(lo / V);
+    return lo >= slot * 0.85 && k >= 2 ? k * V : 0;
+  }
+  get state() { return { fps: this.fps, gpuIndex: this.g, gpu: this.P.steps[this.g], cpu: this.c, why: this.why, ext: this.pacer.limit ? 1000 / this.pacer.limit : 0 }; }
+  nearestTier(fps) { const T = this.pacer.tiers(); return T.reduce((b, f, i) => (Math.abs(f - fps) < Math.abs(T[b] - fps) ? i : b), 0); }
+  applyPins() {
+    const p = this.pins() || {};
+    if (p.fps) this.k = this.nearestTier(p.fps);
+    if (p.gpu != null) this.g = Math.max(0, Math.min(this.P.steps.length - 1, p.gpu));
+    if (p.cpu != null) this.c = Math.max(0, Math.min(this.cpuMax, p.cpu));
+    return p;
+  }
+  push(what) {
+    const floor = this.cpuFloor;
+    if (this.c < floor && this.pins()?.cpu == null) this.c = floor;
+    this.log.push({ t: Math.round(this.now), what, why: this.why, fps: Math.round(this.fps * 10) / 10, gpu: this.g, cpu: this.c, ...this.seen });
+    if (this.log.length > 60) this.log.shift();
+    this.changedAt = this.now; this.allocSince = null;
+    this.apply(this.state);
+  }
+  // a new step list (the player pinned or freed a dial): the same place in it, proportionally, and fresh judgement
+  setPolicy(P) {
+    const was = this.P.steps.length > 1 ? this.g / (this.P.steps.length - 1) : 0;
+    this.P = P; this.g = Math.round(was * Math.max(0, P.steps.length - 1));
+    this.trial = null; this.probe = null; this.wait = {}; this.next = {}; this.why = 'settings changed';
+    this.applyPins(); this.restart(); this.push('policy');
+  }
+  fail(key) { this.wait[key] = Math.min(180000, (this.wait[key] || 5000) * 2); this.next[key] = this.now + this.wait[key]; }
+  can(key) { return this.now >= (this.next[key] || 0); }
+  longWaits() { const o = {}; for (const k in this.wait) if (this.wait[k] >= 20000) o[k] = this.wait[k]; return o; }   // (the waits worth keeping for the next session)
+  restart(windows = 1) { this.meter.clear(); this.good = 0; this.settle = windows; }
+
+  // every display refresh, before the gate
+  tick(now) {
+    const moved = this.pacer.tick(now);
+    if (moved) {   // the tiers changed: keep the frame rate nearest the one we had
+      const fps = this.fpsBefore ?? 60; this.k = this.nearestTier(fps); this.trial = null; this.restart();
+      if (moved === 'lifted') { this.why = 'outside limit lifted'; this.onExternal?.(0); }
+      this.push('refresh');
+    }
+    this.fpsBefore = this.fps;
+  }
+  // should this refresh draw a frame?
+  shouldDraw(now) { return this.pacer.gate(now, this.fps); }
+
+  // after each drawn frame: dt the interval since the last one (ms), work the page's own work in it (ms). hold: the
+  // view says nothing about the frames to come (a menu, the map, a load); frames are dropped until a second after
+  frame(dt, work, { hold = false } = {}) {
+    const now = this.now;
+    if (hold) { this.held = true; this.meter.clear(); this.heldUntil = now + 1000; return; }
+    if (now < this.heldUntil) { this.meter.clear(); return; }
+    if (this.held) { this.held = false; this.restart(); }
+    this.meter.push(now, dt, work);
+    const w = this.meter.take(now, this.slot, this.pacer.vsync);
+    if (!w) return;
+    if (this.settle > 0) { this.settle--; return; }
+    this.decide(w, now);
+    if (!this.trial && !this.probe && now - this.changedAt > 30000 && now - this.savedAt > 30000) { this.savedAt = now; this.profile?.save({ fps: this.fps, gpu: this.g, cpu: this.c, waits: this.longWaits() }); }
+  }
+
+  // the late share this device shows whatever it draws: the least, over the cheaper GPU steps it has been seen at, of
+  // the share over its last windows outside trials, at most 8%. An iPhone loses a refresh now and then at its lowest
+  // step as at its highest; the allowances for a step's own lateness grow with it (twice it, never under the usual),
+  // and lateness no cheaper step showed is the step's own (at the cheapest step, its own counts: nothing is cheaper)
+  get noise() {
+    let best = Infinity;
+    const last = this.P.steps.length - 1;
+    for (const [g, h] of Object.entries(this.lateBy)) {
+      if (+g < this.g || (+g === this.g && this.g < last) || h.length < 4) continue;
+      best = Math.min(best, h.reduce((a, x) => a + x, 0) / h.length);
+    }
+    return best === Infinity ? 0 : Math.min(0.08, best);
+  }
+  decide(w, now) {
+    this.wins = (this.wins || 0) + 1;   // (windows judged: a move's age in windows)
+    if (!this.trial && !this.probe) { const h = (this.lateBy[this.g] ||= []); h.push((w.steadyLate ?? w.late ?? 0) / (w.n || 1)); if (h.length > 12) h.shift(); }
+    const noise = this.noise;
+    // (what the window that decided showed, kept with the move in the log: late frames of all, the long share, work)
+    this.seen = { late: w.late, of: w.n, long: Math.round((w.longShare ?? 0) * 1000) / 1000, work: Math.round((w.work ?? 0) * 10) / 10, noise: Math.round(noise * 1000) / 1000, slong: Math.round((w.steadyLongShare ?? 0) * 1000) / 1000, debt: Math.round(this.meter.debt ?? 0) };
+    const pins = this.applyPins(), T = this.pacer.tiers(), last = this.k >= T.length - 1, slot = this.slot;
+    // the outside-limit probe: did the lowest GPU step change the pace?
+    if (this.probe) {
+      const p = this.probe; this.probe = null; this.g = p.g;
+      if (w.mid > p.mid * 0.88) {   // no: the browser or display sets it (a cap seen in the callbacks: its interval)
+        const iv = p.cap || p.mid;
+        this.pacer.limit = iv; this.k = 0; this.why = `outside limit ${Math.round(1000 / iv)} fps`;
+        this.onExternal?.(Math.round(1000 / iv));
+        this.probeWait = 20000;
+      } else { this.why = 'gpu-bound (probe)'; this.probeWait = Math.min(300000, this.probeWait * 2); }   // (a GPU at 30 fps calls back no faster either: probe it less and less)
+      this.probedAt = now; this.restart(); this.push('probe');
+      return;
+    }
+    // a trial running: did the step up cost frames?
+    if (this.trial) {
+      const t = this.trial;
+      t.late += w.steadyLate; t.of += w.n;   // (a hitch's spike isn't the step's cost: frames slipping again and again are)
+      if (w.steadyFast || (t.late >= 3 && t.late / t.of > Math.max(0.06, noise * 2))) {
+        this.k = t.k; this.g = t.g; this.c = t.c; this.trial = null; this.fail(t.key);
+        this.why = `trial ${t.key} failed`; this.seen = { ...this.seen, trialLate: t.late, trialOf: t.of }; this.restart(); this.push('revert');
+        return;
+      }
+      if (++t.n < t.need) return;
+      this.wait[t.key] = 0; this.trial = null; this.why = `trial ${t.key} held`;
+    }
+    // CPU-bound: the work over the slot, and a good part of the frame as it came - work of 35 ms in frames 200 ms apart
+    // is not what holds them back (a weak GPU on a desktop had its CPU levels taken one by one at 4 fps for minutes
+    // while its GPU step never moved)
+    const cpuBound = w.work > slot * 0.85 && !(w.mid > w.work * 2.5);
+    if (w.miss && (w.fast || !(w.longShare <= Math.max(0.06, noise * 2)))) {
+      this.good = 0;
+      // moves on a track that bought nothing, twice: the other track gets the blame for a while - if it could be the
+      // limit (a GPU step's saving can be too small to show; the CPU is only suspected with work near the slot). The
+      // move counts if it was this window's or the one before (or under 3 s ago): at a few frames a second a window
+      // takes seconds, and by time alone no move had ever counted
+      const recent = this.lastMove && (now - this.lastMove.at < 3000 || this.wins - this.lastMove.win <= 2);
+      if (recent && w.share >= this.lastMove.share * 0.75) {
+        const m = this.lastMove, other = m.track === 'gpu' ? 'cpu' : 'gpu';
+        if (++this.noGain[m.track] >= 2 && now >= this.blameUntil && (other === 'gpu' || w.work > slot * 0.6)) { this.noGain[m.track] = 0; this.blame = other; this.blameUntil = now + 20000; }
+      } else if (this.lastMove) this.noGain[this.lastMove.track] = 0;
+      let track = now < this.blameUntil ? this.blame : cpuBound ? 'cpu' : 'gpu';
+      if (track === 'cpu' && (pins.cpu != null || this.c >= this.cpuMax)) track = 'rate';
+      // steady, light, well over the slot - or callbacks capped at about the slot: an outside limit, or the GPU? (not
+      // while the CPU is the limit)
+      const cap = this.pacer.limit ? 0 : this.capped(slot);
+      if (!cpuBound && !this.pacer.limit && ((w.steady > 0.85 && w.mid > slot * 1.3) || cap) && w.work < w.mid * 0.5 && now - this.probedAt > this.probeWait && pins.gpu == null) {
+        this.probe = { mid: w.mid, g: this.g, cap }; this.g = this.P.steps.length - 1; this.why = 'probing for an outside limit'; this.restart(); this.push('probe');
+        return;
+      }
+      if (track === 'gpu') {
+        const floor = last ? this.P.steps.length - 1 : this.P.keep;
+        if (pins.gpu == null && this.g < floor) {
+          this.g = Math.min(floor, this.g + (w.share > 0.6 ? 3 : 1));
+          this.why = 'gpu-bound'; this.lastMove = { track: 'gpu', share: w.share, at: now, win: this.wins };
+          this.restart(); this.push('gpu down');
+          return;
+        }
+        track = 'rate';
+      }
+      if (track === 'cpu') {
+        this.c++; this.why = 'cpu-bound'; this.lastMove = { track: 'cpu', share: w.share, at: now, win: this.wins };
+        this.restart(); this.push('cpu down');
+        return;
+      }
+      if (!last && !pins.fps) {   // a tier down, and spend the room on the picture
+        this.k++; if (pins.gpu == null) this.g = Math.min(this.g, this.P.trial);
+        this.fail('rate'); this.why = cpuBound ? 'cpu-bound at the last level' : 'gpu-bound at the floor';
+        this.lastMove = null; this.restart(); this.push('fps down');
+      }
+      return;
+    }
+    // no pressure: after two quiet windows, one trial step up
+    this.lastMove = null;
+    if (++this.good < 2) return;
+    if (w.steadyLongShare > Math.max(0.03, noise * 1.5)) {
+      // never quiet enough to try a step up: is the lateness this step's, or the device's whatever it draws? A step
+      // down shows it (after ~5 s of this; from the same step again after 20 s, doubling, as a failed trial)
+      if (pins.gpu == null && this.g < this.P.steps.length - 1 && ++this.blocked >= 10 && this.can('n' + this.g)) {
+        this.blocked = 0; this.wait['n' + this.g] = Math.min(180000, (this.wait['n' + this.g] || 10000) * 2); this.next['n' + this.g] = now + this.wait['n' + this.g];
+        this.g++; this.why = 'is the lateness the step\'s?'; this.restart(); this.push('noise');
+      }
+      return;
+    }
+    this.blocked = 0;
+    const begin = (key, need, why, f) => { this.trial = { key, k: this.k, g: this.g, c: this.c, n: 0, need, late: 0, of: 0 }; f(); this.why = why; this.restart(); this.push('try ' + key); };
+    // back up a tier: if the work, less what the CPU levels still in hand would save, fits 80% of the faster slot
+    // (a policy that puts the picture first - P.rateLast, Auto preferring sharpness - tries it only from the best step:
+    // a faster rate starts lower down the list, and the climb back up the steps comes first)
+    if (this.k > 0 && !pins.fps && this.can('rate') && (!this.P.rateLast || this.g === 0 || pins.gpu != null)) {
+      const faster = 1000 / T[this.k - 1], spare = pins.cpu != null ? 0 : this.cpuMax - this.c;
+      // the game's measured GPU frame (gpuFrame(): ms, where it has a timer), at a step the trial would keep: one that
+      // can't fit the faster slot is no trial - look again in a while (an Intel laptop at 30-37 ms of GPU a frame had
+      // tried 60 fps again and again, each time a second of late frames)
+      const gm = (this.g >= (this.P.trial ?? 0) || pins.gpu != null) ? this.gpuFrame?.() ?? null : null;
+      if (gm != null && gm > faster * 0.85) this.next.rate = now + 20000;
+      else if (w.work * (1 - this.cpuGain) ** spare < faster * 0.8) {
+        return begin('rate', 4, 'headroom for a faster rate', () => {
+          this.k--;
+          if (pins.gpu == null) this.g = Math.max(this.g, this.P.trial);
+          while (pins.cpu == null && this.c < this.cpuMax && w.work * (1 - this.cpuGain) ** (this.c - this.trial.c) > faster * 0.8) this.c++;
+        });
+      }
+    }
+    if (pins.cpu == null && this.c > this.cpuFloor && w.work * (1 + this.cpuGain) < slot * 0.78 && this.can('c' + this.c)) return begin('c' + this.c, 2, 'cpu headroom', () => this.c--);
+    // (a step up that reallocates - P.alloc[i]: going to step i allocates buffers, a long frame - waits for a moment
+    // the game says is safe: dead, a menu, the map - or, none coming, 20 s: a phone's every step up in size
+    // reallocates its targets, and a player who didn't die sat at the lowest step all game)
+    if (pins.gpu == null && this.g > 0 && this.can('g' + this.g)) {
+      const waited = now - (this.allocSince ??= now);
+      if (!this.P.alloc?.[this.g - 1] || this.safe() || waited > 20000) return begin('g' + this.g, 2, 'gpu headroom', () => this.g--);
+    }
+  }
+}

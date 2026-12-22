@@ -1,0 +1,66 @@
+// The match: who is here, each one's soldier, and what everyone is told. Clients send inputs, never positions.
+import { randomBytes } from 'node:crypto';
+import { Reader, Writer } from '../fieldkit/wire/codec.js';
+import { EventQueue, SnapshotSession, createNetStats } from '../fieldkit/server/session.js';
+import { newSoldier, spawnSoldier, step, TICK_RATE } from '../shared/sim.js';
+import { VERSION, SNAPSHOT_EVERY, C, S, readInput, writeSelf, writePlayer } from '../shared/protocol.js';
+
+const TYPES = { events: S.EVENTS, snapshot: S.SNAPSHOT, delta: S.DELTA };
+export const MAX_PLAYERS = 32;
+
+export class Game {
+  // map: { hash, map } (server/maps.js)
+  constructor(current, { log = () => {} } = {}) { this.current = current; this.log = log; this.tick = 0; this.players = new Map(); this.events = new EventQueue(256); this.stats = createNetStats(); this.quiet = new Uint8Array(0); }
+  setMap(current) {   // everyone loads it and starts again at its spawn
+    this.current = current; this.log(`[game] map ${current.map.meta.name} (${current.hash})`);
+    for (const p of this.players.values()) { p.alive = false; p.conn.send(this.mapMessage()); }
+  }
+  mapMessage() { return new Writer(64).u8(S.MAP).str(this.current.hash).str(this.current.map.meta.name).bytes(); }
+  spawn(p) { const a = p.id * 2.4, r = p.id === 1 ? 0 : 1.2 + (p.id % 5) * 0.35; spawnSoldier(p.s, this.current.map, [Math.sin(a) * r, Math.cos(a) * r * 0.6]); p.alive = true; }
+  add(name, conn) {
+    let id = 1; while (this.players.has(id)) id++;
+    const p = { id, name, conn, s: newSoldier(), alive: false, lastSeq: 0, budget: TICK_RATE, token: randomBytes(12).toString('hex'), events: new EventQueue(32), session: new SnapshotSession(conn, { types: TYPES, stats: this.stats }) };
+    this.players.set(id, p); return p;
+  }
+  update() {
+    this.tick++;
+    for (const p of this.players.values()) p.budget = Math.min(TICK_RATE, p.budget + 1.05);   // (inputs carry a tick each: no more than time allows)
+    if (this.tick % SNAPSHOT_EVERY) return;
+    const common = new Writer(1024).u8(this.players.size); for (const p of this.players.values()) writePlayer(common, p);
+    const body = common.bytes();
+    for (const p of this.players.values()) if (p.conn) p.session.flush(this.tick, this.events, p.events, (w) => writeSelf(w, p), body);
+    this.events.reset();
+  }
+  message(p, data) {
+    const r = new Reader(data), type = r.u8();
+    if (type === C.INPUT) {
+      for (let n = r.u8(); n > 0; n--) { const i = readInput(r); if (i.seq <= p.lastSeq || p.budget < 1) continue; p.budget--; p.lastSeq = i.seq; if (p.alive) step(this.current.map, p.s, i); }
+    } else if (type === C.ACK) p.session.ack(r.u32());
+    else if (type === C.PING) p.conn.send(new Writer(17).u8(S.PONG).f64(r.f64()).f64(this.tick).bytes());
+    else if (type === C.READY && r.str() === this.current.hash && !p.alive) this.spawn(p);
+  }
+  connect(conn) {
+    let p = null;
+    const hello = setTimeout(() => { if (!p) conn.close(4001, 'no hello'); }, 8000);
+    conn.on('message', (data, binary) => {
+      if (!binary) return conn.close(1003, 'binary only');
+      try {
+        if (p) return p.conn === conn ? this.message(p, data) : undefined;
+        const r = new Reader(data);
+        if (r.u8() !== C.HELLO) return conn.close(4001, 'expected hello');
+        if (r.u8() !== VERSION) { conn.send(new Writer(32).u8(S.KICK).str('out of date').bytes()); return conn.close(4002, 'version'); }
+        const token = r.str(), name = r.str().replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 16) || 'Soldier';
+        p = (token && [...this.players.values()].find((q) => q.token === token)) || null;
+        if (p) { const old = p.conn; p.conn = conn; p.session = new SnapshotSession(conn, { types: TYPES, stats: this.stats }); p.alive = false; if (old && old !== conn) old.close(4003, 'resumed elsewhere'); }
+        else if (this.players.size >= MAX_PLAYERS) { conn.send(new Writer(32).u8(S.KICK).str('server full').bytes()); return conn.close(4004, 'full'); }
+        else { p = this.add(name, conn); this.log(`[game] ${name} joined (${this.players.size})`); }
+        p.lastSeq = 0; clearTimeout(hello);
+        conn.send(new Writer(64).u8(S.WELCOME).u8(p.id).u32(this.tick).str(p.token).bytes()); conn.send(this.mapMessage());
+      } catch { conn.close(4000, 'bad message'); }
+    });
+    conn.on('close', () => {   // ten seconds to come back
+      clearTimeout(hello); if (!p || p.conn !== conn) return; const gone = p;
+      setTimeout(() => { if (gone.conn === conn) { this.players.delete(gone.id); this.log(`[game] ${gone.name} left (${this.players.size})`); } }, 10000).unref?.();
+    });
+  }
+}

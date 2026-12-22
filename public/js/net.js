@@ -1,0 +1,55 @@
+// The player's side of the match, on fieldkit's Connection: predicts the own soldier, corrects it from snapshots and
+// hands out the others interpolated. No page code here: the tests run it headless.
+import { Connection } from '../../fieldkit/client/connection.js';
+import { InputQueue, absorbError, decayError } from '../../fieldkit/client/predict.js';
+import { Writer } from '../../fieldkit/wire/codec.js';
+import { lerp, lerpAngle } from '../../fieldkit/core/math.js';
+import { newSoldier, step, TICK_RATE } from '../../shared/sim.js';
+import { VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, readSelf, readPlayers } from '../../shared/protocol.js';
+
+class Net extends Connection {
+  constructor(h, o) { super(h, { types: { welcome: S.WELCOME, snapshot: S.SNAPSHOT, delta: S.DELTA, pong: S.PONG }, tickMs: 1000 / TICK_RATE, snapshotEvery: SNAPSHOT_EVERY, tokenKey: 'game03.token', ...o }); }
+  hello() { return new Writer(64).u8(C.HELLO).u8(VERSION).str(this.token).str(this.name).bytes(); }
+  readWelcome(r) { return { id: r.u8(), tick: r.u32(), token: r.str() }; }
+  ackMessage(t) { return new Writer(5).u8(C.ACK).u32(t).bytes(); }
+  pingMessage() { return new Writer(9).u8(C.PING).f64(performance.now()).bytes(); }
+  message(type, r) { if (type === S.MAP) this.h.map(r.str(), r.str()); else if (type === S.KICK) { this.h.kicked?.(r.str()); this.fail(); } }
+}
+export class Client {
+  // onMap(hash, name): load that map, then call ready(hash, map)
+  constructor({ url = null, onMap, onKick, onStatus } = {}) {
+    this.s = newSoldier(); this.map = null; this.alive = false; this.id = 0; this.seq = 0; this.offset = [0, 0, 0]; this.pending = new InputQueue(180); this.last = null; this.hash = null;
+    this.net = new Net({
+      welcome: (w) => { this.id = w.id; this.seq = 0; this.alive = false; this.pending.clear(); },
+      map: (hash, name) => { this.alive = false; this.pending.clear(); if (this.hash === hash && this.map) this.ready(hash, this.map); else { this.map = null; onMap(hash, name); } },
+      snapshot: (r) => this.snapshot(r), kicked: onKick, status: onStatus, disconnected: () => { this.alive = false; this.pending.clear(); },
+    }, url ? { url } : {});
+  }
+  connect(name) { this.net.connect(name); }
+  close() { this.net.close(); }
+  ready(hash, map) { this.hash = hash; this.map = map; this.net.send(new Writer(24).u8(C.READY).str(hash).bytes()); }
+  input(raw) {   // once a tick
+    if (!this.alive || !this.map || this.net.state !== 'open') return false;
+    const i = quantizeInput({ ...raw, seq: ++this.seq }); step(this.map, this.s, i); this.pending.push(i);
+    const l = this.pending.list.slice(-3), w = new Writer(40).u8(C.INPUT).u8(l.length); for (const q of l) writeInput(w, q); this.net.send(w.bytes()); return true;
+  }
+  snapshot(r) {
+    const tick = r.u32(), me = readSelf(r), players = readPlayers(r); this.last = { tick, players }; this.net.pushSnapshot(this.last);
+    if (!this.map) return;
+    const was = this.alive, { x, y, z } = this.s; this.alive = me.alive; if (!me.alive) { this.pending.clear(); return; }
+    this.pending.ack(me.lastSeq); Object.assign(this.s, me.s); this.pending.replay((i) => step(this.map, this.s, i));
+    if (was) { absorbError(this.offset, x - this.s.x, y - this.s.y, z - this.s.z, 3); this.error = Math.hypot(x - this.s.x, y - this.s.y, z - this.s.z); } else this.offset.fill(0);
+  }
+  frame(dt) { decayError(this.offset, Math.exp(-dt * 12)); }
+  *others() {   // everyone else as they were a moment ago
+    const t = this.net.serverTick() - this.net.interpDelay(), pair = this.net.sample(t); if (!pair) return; const [a, b, k] = pair;
+    for (const [id, q] of b.players) {
+      if (id === this.id || !q.alive) continue; const p = a.players.get(id); if (!p || !p.alive || Math.hypot(p.x - q.x, p.z - q.z) > 5) { yield q; continue; }
+      const o = { ...p, x: lerp(p.x, q.x, k), y: lerp(p.y, q.y, k), z: lerp(p.z, q.z, k), vx: lerp(p.vx, q.vx, k), vz: lerp(p.vz, q.vz, k), yaw: lerpAngle(p.yaw, q.yaw, k), aimYaw: lerpAngle(p.aimYaw, q.aimYaw, k), aimPitch: lerp(p.aimPitch, q.aimPitch, k) };
+      // a clip that turned the soldier hands over in one frame: no sliding between the two headings
+      if (p.act !== q.act && (p.act === 17 || p.act === 18)) o.yaw = p.yaw;
+      if (p.act === q.act && q.actT >= p.actT) o.actT = lerp(p.actT, q.actT, k); else if (p.act) o.actT = p.actT + k * (b.tick - a.tick);
+      yield o;
+    }
+  }
+}

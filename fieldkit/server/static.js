@@ -1,0 +1,185 @@
+// Static PWA hosting: files from mounted directories, brotli/gzip by Accept-Encoding, ETags, and a service worker
+// generated from a template with the asset list and a version hash, so every deploy updates clients atomically.
+//
+// Production reads and compresses every file once, at maximum quality, before the server listens (with `cacheDir`, the
+// compressed copies are kept on disk by content hash, so a restart reads them back instead: the large files take most
+// of a minute of a whole core at that quality; a directory filled ahead, as an image build can, serves read-only too). Dev mode reads
+// from disk on each request (edit and reload) and keeps what it compressed until the file changes (size and
+// mtime); a large file is compressed in the background (zlib's thread pool) and served uncompressed meanwhile,
+// never on the thread a game loop shares.
+import { readFileSync, readdirSync, statSync, existsSync, writeFileSync, renameSync, mkdirSync, unlinkSync, createReadStream } from 'node:fs';
+import { join, extname, resolve, sep, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { gzipSync, brotliCompressSync, gzip as gzipAsync, brotliCompress as brotliAsync, constants as zc } from 'node:zlib';
+import { createHash } from 'node:crypto';
+
+export const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.bin': 'application/octet-stream', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+};
+const SW_TEMPLATE = join(dirname(fileURLToPath(import.meta.url)), '..', 'pwa', 'sw.js');
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.webmanifest', '.svg', '.txt', '.bin']);
+
+// mounts: [[urlPrefix, dir], ...], most specific first ('/' last)
+// sw: the service worker built from a template (fieldkit/pwa/sw.js unless `template` names another), served with
+//     Service-Worker-Allowed: / at `path`:
+//     { name (cache name prefix), path = '/sw.js', template, lazy = [] (URL prefixes downloaded on first use, not at
+//       install), bypass = ['/ws', '/api', '/healthz'] (URL prefixes the worker never answers), shell = '/index.html'
+//       (what navigations get) }
+//     The template's CONFIG placeholder becomes { name, version, assets, lazy, bypass, shell, tags } (tags: a content
+//     tag per lazy file, which the worker keeps in a cache of their own that survives a new version).
+// headers: extra headers on every static response and 404 (security headers)
+// cacheDir: where production keeps its compressed copies (<content sha1>.<quality>.br / .gz), read back on the next
+//   start; copies no file uses any more are removed. Unwritable (a read-only image): what is there is used, the rest
+//   compressed in memory as without it.
+export function createStaticHost({ mounts, dev = false, sw = null, headers = {}, log = console.log, cacheDir = null }) {
+  const swPath = sw?.path || '/sw.js';
+  const swConf = sw && { template: SW_TEMPLATE, lazy: [], bypass: ['/ws', '/api', '/healthz'], shell: '/index.html', ...sw };
+  const cache = new Map(), devCache = new Map();
+
+  const cacheUse = new Set();
+  let cacheWritable = !!cacheDir, cacheHits = 0;
+  function cached(name, make) {
+    if (!cacheDir || dev) return make();
+    cacheUse.add(name);
+    const p = join(cacheDir, name);
+    try { const b = readFileSync(p); cacheHits++; return b; } catch { /* not there yet */ }
+    const out = make();
+    if (cacheWritable) {
+      try { mkdirSync(cacheDir, { recursive: true }); writeFileSync(p + '.tmp', out); renameSync(p + '.tmp', p); }
+      catch (e) { cacheWritable = false; log(`[http] compression cache ${cacheDir} not writable (${e.code || e.message}): compressing in memory`); }
+    }
+    return out;
+  }
+  function loadFile(abs, compress = true) {
+    const body = readFileSync(abs);
+    const ext = extname(abs);
+    const sha = createHash('sha1').update(body);
+    const entry = { body, type: MIME[ext] || 'application/octet-stream', etag: `"${sha.copy().digest('base64url').slice(0, 16)}"` };
+    if (compress && COMPRESSIBLE.has(ext) && body.length > 512) {
+      // dev uses fast settings (the loop shares this thread); production compresses once (cacheDir: once per content)
+      const hex = sha.digest('hex'), gzl = dev ? 5 : 9, brq = dev ? 5 : 11;
+      entry.gz = cached(`${hex}.${gzl}.gz`, () => gzipSync(body, { level: gzl }));
+      entry.br = cached(`${hex}.${brq}.br`, () => brotliCompressSync(body, { params: { [zc.BROTLI_PARAM_QUALITY]: brq } }));
+    }
+    return entry;
+  }
+  function pruneCache() {
+    if (!cacheDir || !cacheWritable || !existsSync(cacheDir)) return;
+    for (const f of readdirSync(cacheDir)) if (!cacheUse.has(f)) { try { unlinkSync(join(cacheDir, f)); } catch { cacheWritable = false; return; } }
+  }
+  function devFile(abs) {
+    const st = statSync(abs), hit = devCache.get(abs);
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit.entry;
+    const ext = extname(abs), big = st.size > 1e6 && COMPRESSIBLE.has(ext);
+    const entry = big ? loadFile(abs, false) : loadFile(abs);
+    devCache.set(abs, { mtimeMs: st.mtimeMs, size: st.size, entry });
+    if (big) {
+      gzipAsync(entry.body, { level: 5 }, (e, gz) => { if (!e && devCache.get(abs)?.entry === entry) entry.gz = gz; });
+      brotliAsync(entry.body, { params: { [zc.BROTLI_PARAM_QUALITY]: 5 } }, (e, br) => { if (!e && devCache.get(abs)?.entry === entry) entry.br = br; });
+    }
+    return entry;
+  }
+  function walk(dir, base, out) {
+    for (const f of readdirSync(dir)) {
+      const p = join(dir, f);
+      if (statSync(p).isDirectory()) walk(p, base + f + '/', out);
+      else out.set(base + f, p);
+    }
+  }
+  const files = new Map();
+  for (const [prefix, dir] of mounts) if (existsSync(dir)) walk(dir, prefix, files);
+
+  // The large model blobs take most of a minute at max quality, so say what is happening: a live progress line in a
+  // terminal, a line per large file in a log.
+  function preload() {
+    const list = [...files], sizes = list.map(([, abs]) => statSync(abs).size), total = sizes.reduce((a, b) => a + b, 0);
+    const big = sizes.filter((s, i) => s > 1e6 && COMPRESSIBLE.has(extname(list[i][1]))).reduce((a, b) => a + b, 0);
+    const mb = (n) => `${(n / 1048576).toFixed(1)} MB`, tty = process.stdout.isTTY, t0 = performance.now();
+    if (cacheDir && existsSync(cacheDir)) log(`[http] preparing ${files.size} static files (${mb(total)}), compressed copies from ${cacheDir} where they match`);
+    else log(`[http] preparing ${files.size} static files (${mb(total)}): compressing at max quality, ${big > 4e6 ? `about ${Math.round(big / 4e5)} s for the large model files — ` : ''}the server listens when done`);
+    let done = 0;
+    list.forEach(([url, abs], i) => {
+      const size = sizes[i], slow = size > 1e6 && COMPRESSIBLE.has(extname(abs)), t = performance.now();
+      if (tty) process.stdout.write(`\r\x1b[2K[http] ${String(i + 1).padStart(String(list.length).length)}/${list.length}  ${Math.round(done / total * 100)}%  ${url} (${mb(size)})${slow ? ' — compressing…' : ''}`);
+      const hits = cacheHits, entry = loadFile(abs);
+      // a file kept compressed both ways is kept only so: a client that takes neither (rare: tools, old proxies) is
+      // sent it from disk (the uncompressed copies were ~31 MB of a game's resident memory)
+      // (likewise a large file that doesn't compress: pictures, opt-in downloads)
+      if (entry.body.length > 64 * 1024 && ((entry.br && entry.gz) || !COMPRESSIBLE.has(extname(abs)))) { entry.path = abs; entry.size = entry.body.length; entry.body = null; }
+      cache.set(url, entry);
+      done += size;
+      if (slow && !tty && cacheHits === hits) log(`[http] compressed ${url} (${mb(size)} → br ${mb(entry.br.length)}) in ${((performance.now() - t) / 1000).toFixed(1)} s`);
+    });
+    if (tty) process.stdout.write('\r\x1b[2K');
+    pruneCache();
+    log(`[http] ${files.size} static files preloaded in ${((performance.now() - t0) / 1000).toFixed(1)} s${cacheHits ? ` (${cacheHits} compressed copies from the cache)` : ''}`);
+  }
+  if (!dev) preload();
+  else log(`[http] ${files.size} static files (dev mode, uncached)`);
+
+  // version = hash of every asset and the template, so a deploy that changes any file or the worker itself installs a
+  // new worker and a fresh cache (the template wasn't in it: a fixed worker kept the old one's version and ETag, and a
+  // proxy revalidating it kept serving the old worker's body)
+  function buildServiceWorker() {
+    const assets = [...files.keys()].filter((u) => u !== swPath).sort();
+    const template = readFileSync(swConf.template, 'utf8');
+    const h = createHash('sha1').update(template);
+    for (const u of assets) h.update(u + (dev ? statSync(files.get(u)).mtimeMs : cache.get(u).etag));
+    const version = h.digest('hex').slice(0, 12);
+    const { name, lazy, bypass, shell } = swConf;
+    // the lazy files' own tags: they live in a cache that outlives the version, so a deploy re-downloads only the
+    // big files that changed, not every one of them
+    const tags = {};
+    for (const u of assets) if (lazy.some((p) => u.startsWith(p))) tags[u] = createHash('sha1').update(String(dev ? statSync(files.get(u)).mtimeMs : cache.get(u).etag)).digest('hex').slice(0, 12);
+    const config = JSON.stringify({ name, version, assets: ['/', ...assets], lazy, bypass, shell, tags });
+    const src = template.replace('__CONFIG__', () => config);
+    const body = Buffer.from(src);
+    return { body, type: MIME['.js'], etag: `"${version}"`, gz: gzipSync(body), br: brotliCompressSync(body) };
+  }
+  const swEntry = sw && !dev ? buildServiceWorker() : null;
+
+  function resolveFile(pathname) {
+    if (sw && pathname === swPath) return dev ? buildServiceWorker() : swEntry;
+    if (pathname.endsWith('/')) pathname += 'index.html';
+    if (!dev) return cache.get(pathname) || null;
+    for (const [prefix, dir] of mounts) {
+      if (!pathname.startsWith(prefix)) continue;
+      const abs = resolve(dir, '.' + pathname.slice(prefix.length - 1));
+      if (!abs.startsWith(dir + sep) && abs !== dir) return null;
+      if (existsSync(abs) && statSync(abs).isFile()) return devFile(abs);
+    }
+    return null;
+  }
+
+  // answers a GET / HEAD (405 otherwise) from the mounts: 200, 304 or 404
+  function serve(req, res, pathname) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
+    let f = null;
+    try { f = resolveFile(decodeURIComponent(pathname)); } catch { f = null; }   // (a malformed escape: not found)
+    if (!f) { res.writeHead(404, { 'Content-Type': 'text/plain', ...headers }); return res.end('Not found'); }
+    const h = {
+      'Content-Type': f.type, ETag: f.etag, Vary: 'Accept-Encoding',
+      'Cache-Control': 'no-cache', // always revalidate; the service worker provides offline caching
+      ...headers,
+    };
+    if (sw && pathname === swPath) h['Service-Worker-Allowed'] = '/';
+    if (req.headers['if-none-match'] === f.etag) { res.writeHead(304, h); return res.end(); }
+    const ae = req.headers['accept-encoding'] || '';
+    let body = f.body;
+    if (f.br && /\bbr\b/.test(ae)) { body = f.br; h['Content-Encoding'] = 'br'; }
+    else if (f.gz && /\bgzip\b/.test(ae)) { body = f.gz; h['Content-Encoding'] = 'gzip'; }
+    if (!body) {   // (kept compressed only: from disk)
+      h['Content-Length'] = f.size;
+      res.writeHead(200, h);
+      if (req.method === 'HEAD') return res.end();
+      return createReadStream(f.path).on('error', () => res.destroy()).pipe(res);
+    }
+    h['Content-Length'] = body.length;
+    res.writeHead(200, h);
+    res.end(req.method === 'HEAD' ? undefined : body);
+  }
+
+  return { files, resolve: resolveFile, serve };
+}

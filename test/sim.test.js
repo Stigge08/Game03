@@ -1,0 +1,34 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { blankMap } from '../shared/terrain.js';
+import { newSoldier, spawnSoldier, step, BTN, CMD, isDown, stairAt } from '../shared/sim.js';
+import { CLIPS, ID } from '../shared/clips.js';
+const flat = () => { const m = blankMap(512); m.meta.course = { x: 0, y: 0, z: 0 }; return m; };
+const at = (x, z, yaw = 0) => Object.assign(newSoldier(), { x, z, yaw });
+const run = (m, s, n, i = {}, each) => { for (let t = 0; t < n; t++) { step(m, s, { seq: 0, mx: 0, mz: 0, yaw: 0, pitch: 0, buttons: 0, cmd: 0, ...i, ...(t ? { cmd: 0 } : {}) }); each?.(s); } };
+test('walls stop you; vaults carry you over', () => {
+  const m = flat(); let s = at(1.5, 0); run(m, s, 240, { mz: 1 }); assert.ok(s.z < 1.75, `stopped at ${s.z}`);
+  for (const [buttons, clip, z0] of [[BTN.WALK, 'vault_low', 0], [0, 'vault_low_run', -2], [0, 'vault_medium', 2.7]]) { s = at(1.5, z0); const seen = new Set(); run(m, s, 200, { mz: 1, buttons: buttons | BTN.JUMP }, () => seen.add(s.act)); assert.ok(seen.has(ID[clip]), clip); if (z0 > 0) assert.ok(s.z > 5.6, `over the wall at ${s.z}`); else assert.ok(s.z > 2.6, `${clip}: over at ${s.z}`); }
+});
+test('up the stairs, across and down, with the feet on the line the clips use', () => {
+  const m = flat(), s = at(-1.5, 0); let top = 0, stairs = 0, air = 0; run(m, s, 900, { mz: 1, buttons: BTN.WALK }, () => { top = Math.max(top, s.y); if (stairAt(m, s.x, s.z)) stairs++; if (!s.grounded) air++; });
+  assert.ok(Math.abs(top - 1.05) < 0.01); assert.ok(stairs > 100); assert.equal(air, 0); assert.ok(s.z > 8 && s.y === 0);
+});
+test('the 1.35 m bar needs a crouch, and you stay down under it', () => {
+  const m = flat(); let s = at(4.5, 13.5); run(m, s, 200, { mz: 1 }); assert.ok(s.z < 14.3);
+  s = at(4.5, 13.6); run(m, s, 60, { mz: 1, buttons: BTN.CROUCH }); run(m, s, 1); while (s.z < 14.5) run(m, s, 1, { mz: 1, buttons: BTN.CROUCH }); run(m, s, 30); assert.ok(s.crouch); run(m, s, 120, { mz: 1 }); assert.ok(!s.crouch && s.z > 15);
+});
+test('weapons: draw, swap, reload, stow; downed, asks for help, revived', () => {
+  const m = flat(), s = at(7.5, 0); run(m, s, 100, { cmd: CMD.RIFLE }); assert.equal(s.weapon, 1); run(m, s, 200, { cmd: CMD.PISTOL }); assert.equal(s.weapon, 2);
+  run(m, s, 5, { cmd: CMD.RELOAD }); assert.equal(s.act, ID.reload_light); run(m, s, 140); assert.equal(s.act, 0); run(m, s, 100, { cmd: CMD.PISTOL }); assert.equal(s.weapon, 0);
+  run(m, s, 60, { cmd: CMD.DOWN, mz: 1 }); assert.ok(isDown(s)); const z = s.z; run(m, s, 400, { mz: 1 }); assert.equal(s.act, ID.downed_wave); assert.equal(s.z, z); run(m, s, 60, { cmd: CMD.REVIVE, mz: 1 }); assert.ok(s.z > z);
+});
+test('every clip can be played, and lets go again', () => {
+  const m = flat();
+  for (let id = 1; id <= CLIPS.length; id++) { const s = at(7.5, 0), c = CLIPS[id - 1]; run(m, s, 2, { cmd: id }); if (c.add) assert.equal(s.hitN, 1); else assert.equal(s.act, id, c.name); run(m, s, 700); run(m, s, 5, { cmd: CMD.REVIVE }); run(m, s, 90, { mz: 1 }); assert.ok(Math.hypot(s.vx, s.vz) > 2, `${c.name} still holds`); assert.ok(Number.isFinite(s.x + s.y + s.z)); }
+});
+test('steep ground and deep water stop you', () => {
+  const m = blankMap(512); for (let j = 0; j < m.n; j++) for (let i = 0; i < m.n; i++) { const x = i * 2 - 256; m.h[j * m.n + i] = x > 20 ? (x - 20) * 1.6 : x < -20 ? (x + 20) * 0.3 : 0; if (x < -18) m.w[j * m.n + i] = -0.1; }
+  let s = at(0, 0); run(m, s, 900, { mx: -1 }); assert.ok(s.x < 26, `climbed to ${s.x}`); s = at(0, 0); run(m, s, 1500, { mx: 1 }); assert.ok(s.x < -20 && s.y > -1.5, `waded to ${s.x} ${s.y}`);
+});
+test('spawning puts the feet on the ground', () => { const m = flat(); m.h.fill(12); m.meta.course = null; const s = newSoldier(); spawnSoldier(s, m); assert.equal(s.y, 12); });

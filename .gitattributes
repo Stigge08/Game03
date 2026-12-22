@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+*.glb binary
+*.g3map binary
+*.wasm binary

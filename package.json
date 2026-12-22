@@ -1,0 +1,24 @@
+{
+  "name": "game03",
+  "version": "0.1.0",
+  "description": "Browser multiplayer combined-arms game on fieldkit",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node server/index.js --dev",
+    "start": "node server/index.js",
+    "test": "node --test test/*.test.js",
+    "test:engine": "node --test fieldkit/test/*.test.js",
+    "postinstall": "node tools/vendor.js",
+    "make-map": "node tools/make-map.js",
+    "update-engine": "node tools/sources.js engine",
+    "update-assets": "node tools/sources.js assets",
+    "check-engine": "node tools/sources.js check"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  }
+}

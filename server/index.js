@@ -1,0 +1,60 @@
+// The server: the page, the maps and the match on one port.
+//   npm run dev     on this computer only, files fresh from disk, the map editor on (http://localhost:8080/editor.html)
+//   npm start       for others to join; no editor
+//   PORT (8080), HOST, MAP (a name in maps/, default valley), TRUST_PROXY=1 behind a reverse proxy, MAX_CONN_PER_IP (8)
+import http from 'node:http';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createStaticHost } from '../fieldkit/server/static.js';
+import { attachWebSockets } from '../fieldkit/server/sockets.js';
+import { startLoop } from '../fieldkit/server/loop.js';
+import { sendJson, requestPath, fromLoopback, lanAddresses } from '../fieldkit/server/http.js';
+import { TICK_RATE } from '../shared/sim.js';
+import { Game } from './game.js';
+import { MapStore, prepare } from './maps.js';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const MAX_MAP = 1.5 * 1024 * 1024;
+
+export async function createServer({ port = 8080, host, dev = false, map = 'valley', mapsDir = join(ROOT, 'maps'), trustProxy = false, maxPerIp = 8, log = () => {} } = {}) {
+  const store = new MapStore(mapsDir); let current = prepare(store.read(map));
+  const game = new Game(current, { log });
+  const dirs = (list, base) => list.map((d) => [`/${base ? base + '/' : ''}${d}/`, join(ROOT, base || '', d)]);
+  const statics = createStaticHost({
+    mounts: [...dirs(['core', 'wire', 'client', 'input', 'quality', 'gfx', 'devtools'], 'fieldkit'), ...dirs(['shared', 'assets', 'vendor']), ['/', join(ROOT, 'public')]],
+    dev, log, cacheDir: join(ROOT, '.static-cache'), headers: { 'X-Content-Type-Options': 'nosniff' },
+  });
+  // The editor's calls: only in dev, only from this machine, and only from our own page (another site can't send the header)
+  const editor = (req) => dev && fromLoopback(req) && req.headers['x-game03-editor'] === '1';
+  const body = (req) => new Promise((ok, no) => { const parts = []; let n = 0; req.on('data', (d) => { n += d.length; if (n > MAX_MAP) { no(new Error('too big')); req.destroy(); } else parts.push(d); }); req.on('end', () => ok(new Uint8Array(Buffer.concat(parts)))); req.on('error', no); });
+  const server = http.createServer(async (req, res) => {
+    const path = requestPath(req); if (path === null) { res.writeHead(400); return res.end(); }
+    try {
+      if (path === '/healthz') return sendJson(res, 200, { ok: true });
+      if (path === '/api/stats') return sendJson(res, 200, { tick: game.tick, players: game.players.size, map: current.map.meta.name, loop: loop.live() });
+      if (path === `/map/${current.hash}`) { const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || ''); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'public, max-age=31536000, immutable', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) }); return res.end(gz ? current.gz : current.bytes); }
+      if (path.startsWith('/api/editor/')) {
+        if (!editor(req)) { res.writeHead(404); return res.end(); }
+        const [, , , what, name] = path.split('/');
+        if (what === 'maps' && !name) return sendJson(res, 200, { maps: store.list(), playing: current.map.meta.name });
+        if (what === 'maps' && req.method === 'GET') { const b = store.read(name); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' }); return res.end(b); }
+        if (what === 'maps' && req.method === 'POST') { store.save(name, await body(req)); return sendJson(res, 200, { ok: true }); }
+        if (what === 'play' && req.method === 'POST') { current = prepare(store.read(name)); game.setMap(current); return sendJson(res, 200, { ok: true }); }
+        res.writeHead(404); return res.end();
+      }
+    } catch (e) { return sendJson(res, 400, { ok: false, error: e.code === 'ENOENT' ? 'no such map' : String(e.message || e) }); }
+    statics.serve(req, res, path);
+  });
+  const sockets = attachWebSockets(server, { path: '/ws', maxPerIp, trustProxy, maxPayload: 4096, onConnection: (ws) => game.connect(ws) });
+  const loop = startLoop({ rate: TICK_RATE, step: () => game.update(), bytes: () => game.stats.bytesTotal, log });
+  await new Promise((ok, no) => { server.once('error', no); server.listen(port, host, ok); });
+  return { game, server, port: server.address().port, close: () => new Promise((done) => { loop.stop(); for (const c of sockets.conns) c.terminate(); server.close(done); server.closeAllConnections?.(); }) };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const dev = process.argv.includes('--dev'), E = process.env;
+  const srv = await createServer({ port: Number(E.PORT) || 8080, host: E.HOST || (dev ? '127.0.0.1' : undefined), dev, map: E.MAP || 'valley', trustProxy: E.TRUST_PROXY === '1', maxPerIp: Number(E.MAX_CONN_PER_IP) || 8, log: console.log });
+  console.log(`Game03: http://localhost:${srv.port}${dev ? `\nMap editor: http://localhost:${srv.port}/editor.html` : ''}`);
+  if (!dev) for (const a of lanAddresses(srv.port)) console.log(`On your network: ${a.url}`);
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => srv.close().then(() => process.exit(0)));
+}

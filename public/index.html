@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Game03</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
+<script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/jsm/" } }</script></head>
+<body><canvas id="view"></canvas>
+<div id="dot" hidden></div><div id="hud" class="panel" hidden></div><div id="say" class="panel" hidden></div>
+<div id="keys" class="panel" hidden><kbd>WASD</kbd> move <kbd>Shift</kbd> sprint <kbd>Alt</kbd> walk <kbd>C</kbd> crouch <kbd>Space</kbd> jump, hold to vault<br><kbd>1</kbd> rifle <kbd>2</kbd> pistol <kbd>3</kbd> launcher <kbd>Right mouse</kbd> aim <kbd>R</kbd> reload <kbd>G</kbd> grenade<br><kbd>K</kbd> go down <kbd>E</kbd> get up <kbd>Tab</kbd> all animations <kbd>H</kbd> hide this</div>
+<div id="clips" class="panel" hidden><h1>Animations</h1><div id="count"></div><div id="list"></div></div>
+<div id="start"><form class="panel"><h1>Game03</h1><p id="msg">Loading the soldier and the map…</p><input id="name" maxlength="16" placeholder="Your name" autocomplete="off" aria-label="Your name"><button class="main" id="go" disabled>Enter the map</button></form></div>
+<script type="module" src="/js/main.js"></script></body></html>

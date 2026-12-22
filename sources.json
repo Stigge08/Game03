@@ -1,0 +1,20 @@
+{
+  "fieldkit": {
+    "repo": "https://github.com/sittzon/fieldkit",
+    "branch": "main",
+    "commit": "7c24577ef1844116733144fefcb6bdfabca606ac",
+    "content": "ed5e1c7cf4bab0bb6734c040"
+  },
+  "assets": {
+    "repo": "https://github.com/Stigge08/Game-Asset-Workbench",
+    "branch": "main",
+    "commit": "ff1630cef09945a1d1541345a3fb4fc73dd12caf",
+    "packages": {
+      "art/characters/rugged_operator/export": "assets/characters/rugged_operator",
+      "art/weapons/rifle_generic/export": "assets/weapons/rifle_generic",
+      "art/weapons/pistol_generic/export": "assets/weapons/pistol_generic",
+      "art/weapons/launcher_generic/export": "assets/weapons/launcher_generic",
+      "art/weapons/grenade_generic/export": "assets/weapons/grenade_generic"
+    }
+  }
+}

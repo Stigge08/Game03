@@ -1,0 +1,41 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createServer } from '../server/index.js';
+import { MapStore } from '../server/maps.js';
+import { generate, encodeMap, decodeMap } from '../shared/terrain.js';
+import { CMD, BTN, EXACT } from '../shared/sim.js';
+import { ID } from '../shared/clips.js';
+import { Client } from '../public/js/net.js';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f, ms = 6000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error(`timed out: ${f}`); await wait(10); } };
+const H = { 'x-game03-editor': '1' };
+async function setup(dev) {
+  const dir = mkdtempSync(join(tmpdir(), 'g3-')), bytes = encodeMap(generate({ size: 512, seedLand: 5 })); new MapStore(dir).save('one', bytes); new MapStore(dir).save('two', bytes);
+  const srv = await createServer({ port: 0, host: '127.0.0.1', dev, map: 'one', mapsDir: dir }), base = `http://127.0.0.1:${srv.port}`;
+  const join1 = async (name) => { const c = new Client({ url: `ws://127.0.0.1:${srv.port}/ws`, onMap: async (h) => c.ready(h, decodeMap(await (await fetch(`${base}/map/${h}`)).arrayBuffer())) }); c.connect(name); await until(() => c.alive); return c; };
+  return { srv, base, bytes, join1, end: async (...cs) => { cs.forEach((c) => c.close()); await srv.close(); rmSync(dir, { recursive: true, force: true }); } };
+}
+test('two players: prediction lands exactly on the server, and each sees what the other does', async () => {
+  const t = await setup(true), a = await t.join1('Ada'), b = await t.join1('Bo');
+  try {
+    const seen = new Set();
+    for (let i = 0; i < 260; i++) { a.input({ mx: Math.sin(i / 30) * 0.6, mz: 1, yaw: i / 60, pitch: 0.1, buttons: i > 200 ? BTN.AIM : i > 120 ? BTN.SPRINT : 0, cmd: i === 20 ? CMD.RIFLE : 0 }); for (const o of b.others()) if (o.name === 'Ada') seen.add(o.act); await wait(1000 / 60); }
+    await until(() => a.pending.length === 0); const p = t.srv.game.players.get(a.id).s; for (const k of EXACT) assert.equal(a.s[k], p[k], k); assert.equal(p.weapon, 1);
+    assert.ok(seen.has(ID.draw_medium), 'the other player saw the rifle drawn'); const o = [...b.others()].find((q) => q.name === 'Ada'); await wait(200); assert.ok(o);
+    assert.ok(a.error < 0.01, `correction ${a.error}`);
+  } finally { await t.end(a, b); }
+});
+test('changing the map moves everyone to it', async () => {
+  const t = await setup(true), a = await t.join1('Ada');
+  try { const h = a.hash; assert.equal((await fetch(`${t.base}/api/editor/play/two`, { method: 'POST', headers: H })).status, 200); await until(() => a.alive && a.hash !== h); assert.equal(a.map.meta.name, 'two'); } finally { await t.end(a); }
+});
+test('the editor: saves and lists maps in dev, from our own page only; bad names and files are refused; off otherwise', async () => {
+  let t = await setup(true); const post = (n, body, headers = H) => fetch(`${t.base}/api/editor/maps/${n}`, { method: 'POST', headers, body });
+  try {
+    assert.equal((await post('three', t.bytes)).status, 200); assert.deepEqual((await (await fetch(`${t.base}/api/editor/maps`, { headers: H })).json()).maps, ['one', 'three', 'two']);
+    assert.equal((await post('three', t.bytes, {})).status, 404); assert.equal((await post('..%2Fx', t.bytes)).status, 400); assert.equal((await post('bad', new Uint8Array(50))).status, 400);
+  } finally { await t.end(); }
+  t = await setup(false); try { assert.equal((await post('three', t.bytes)).status, 404); } finally { await t.end(); }
+});

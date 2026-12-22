@@ -1,0 +1,18 @@
+:root { color-scheme: dark; --ink: #eef0e6; --dim: #a9b2a4; --panel: rgba(22, 28, 24, .88); --line: rgba(238, 240, 230, .16); --act: #e2a33b; --good: #8fc27a; }
+* { box-sizing: border-box; } html, body { margin: 0; height: 100%; overflow: hidden; background: #a1bad4; color: var(--ink); font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; }
+canvas#view { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
+[hidden] { display: none !important; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; }
+h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 13px; margin: 16px 0 6px; color: var(--dim); font-weight: 600; } h2:first-child { margin-top: 0; }
+button, input, select { font: inherit; color: inherit; background: rgba(255, 255, 255, .07); border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; } button { cursor: pointer; } button:hover { background: rgba(255, 255, 255, .15); } button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--act); outline-offset: 1px; }
+select option { color: #111; background: #fff; } button.main { background: var(--act); color: #1d1606; border-color: transparent; font-weight: 600; } button.on { background: var(--act); color: #1d1606; }
+kbd { font: 600 12px/1 inherit; font-family: inherit; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 6px; background: rgba(255, 255, 255, .08); }
+#start { position: fixed; inset: 0; display: grid; place-items: center; } #start .panel { width: 330px; display: grid; gap: 10px; } #start p { margin: 0; color: var(--dim); }
+#hud { position: fixed; left: 12px; top: 12px; padding: 6px 10px; font-variant-numeric: tabular-nums; pointer-events: none; white-space: pre; font-size: 13px; }
+#keys { position: fixed; left: 12px; bottom: 12px; pointer-events: none; font-size: 13px; line-height: 1.9; padding: 8px 12px; }
+#dot { position: fixed; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55); pointer-events: none; }
+#say { position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); pointer-events: none; padding: 7px 14px; }
+#clips { position: fixed; right: 12px; top: 12px; bottom: 12px; width: 290px; overflow: auto; } #clips .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; } #clips button { text-align: left; padding: 4px 8px; font-size: 12.5px; } #clips button.seen { border-color: var(--good); } #clips button.now { background: var(--act); color: #1d1606; }
+#edit { position: fixed; left: 12px; top: 12px; bottom: 12px; width: 286px; overflow: auto; } #edit label { display: grid; grid-template-columns: 92px 1fr 40px; align-items: center; gap: 8px; margin: 5px 0; } #edit label span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); } #edit input[type=range] { width: 100%; padding: 0; accent-color: var(--act); }
+#edit .row { display: flex; gap: 6px; margin: 6px 0; flex-wrap: wrap; } #edit .row > * { flex: 1 1 auto; min-width: 0; } #edit .lock { display: flex; gap: 6px; align-items: center; } #edit .lock input[type=checkbox] { flex: 0 0 auto; accent-color: var(--act); } #edit .lock input[type=number] { width: 118px; flex: 0 0 auto; } #edit .lock span { flex: 1; } #edit p { color: var(--dim); margin: 6px 0; font-size: 13px; }
+#status { position: fixed; right: 12px; top: 12px; padding: 7px 12px; max-width: 360px; } #status.bad { border-color: #d86a54; }

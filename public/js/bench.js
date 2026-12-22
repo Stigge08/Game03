@@ -1,0 +1,50 @@
+// The benchmark page: 32 soldiers fighting on the real map, drawn by the game's own code with no server in between.
+// Every frame is one tick of the fight whatever the frame rate, so each run does the same work and runs compare.
+//   buttons        a real run: frame rates on this computer
+//   ?frames=40     the workload only, for CI (no graphics card there): 40 frames spread over the fight, then window.BENCH
+import * as THREE from 'three';
+import { makeRenderer, World } from './render/world.js';
+import { loadSoldierAssets, SoldierView } from './render/soldier.js';
+import { decodeMap, heightAt } from '/shared/terrain.js';
+import { newSoldier, spawnSoldier, step } from '/shared/sim.js';
+import { SOLDIERS, LOOP, place, orders } from './bench-script.js';
+
+const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000), only = Number(new URLSearchParams(location.search).get('frames')) || 0;
+let map, world, team, tick;
+function size() { const p = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt(2.3e6 / (innerWidth * innerHeight * p * p))); renderer.setPixelRatio(p * k); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }   // (as the game, at its full resolution)
+addEventListener('resize', size); size();
+function reset() { tick = 0; team.forEach((p, i) => { spawnSoldier(p.s, map, place(i)); p.v.lastY = null; }); }
+function advance() { for (let i = 0; i < SOLDIERS; i++) step(map, team[i].s, { seq: 0, ...orders(i, tick) }); tick++; }
+function pose() { for (const p of team) p.v.update(p.s, 1 / 60, map, camera.position); }
+function look() {   // from behind the middle of it, turning slowly: the crowd comes and goes
+  const c = map.meta.spawn, a = 0.5 + Math.sin(tick / LOOP * Math.PI * 2) * 0.9, x = c.x - Math.sin(a) * 6, z = c.z - Math.cos(a) * 6, y = heightAt(map, x, z) + 2.1; camera.position.set(x, y, z); camera.lookAt(x + Math.sin(a) * 10, y - 0.6, z + Math.cos(a) * 10);
+}
+const stats = (v) => { const s = [...v].sort((a, b) => a - b), q = (p) => s[Math.min(s.length - 1, Math.floor(s.length * p))] ?? 0; return { avg: v.reduce((a, b) => a + b, 0) / (v.length || 1), p50: q(0.5), p99: q(0.99), max: s[s.length - 1] ?? 0 }; }, r2 = (v) => Math.round(v * 100) / 100;
+function draw(m) {   // one frame, timed
+  const t0 = performance.now(); pose(); const t1 = performance.now(); look(); world.update(camera, team[0].s, tick / 60); renderer.render(world.scene, camera); const t2 = performance.now(); m.anim.push(t1 - t0); m.submit.push(t2 - t1); m.draws.push(renderer.info.render.calls); m.tris.push(renderer.info.render.triangles);
+}
+const fresh = () => ({ anim: [], submit: [], draws: [], tris: [], gaps: [] });
+const work = (m) => ({ animMs: r2(stats(m.anim).p50), drawsMax: stats(m.draws).max, drawsAvg: Math.round(stats(m.draws).avg), trianglesMax: stats(m.tris).max });
+function gpu() { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown'; }
+
+async function workload(frames) {
+  reset(); look(); for (let i = 0; i < 60; i++) world.update(camera, team[0].s, 0); const m = fresh(), every = Math.floor(LOOP / frames);
+  for (let i = 0; i < LOOP; i++) { advance(); if (i % every === every - 1) { draw(m); await new Promise((r) => setTimeout(r)); } else { const t = performance.now(); pose(); m.anim.push(performance.now() - t); } }
+  return { soldiers: SOLDIERS, frames, ...work(m) };
+}
+const next = () => new Promise(requestAnimationFrame);
+async function run(seconds) {
+  for (const b of document.querySelectorAll('button')) b.disabled = true; reset(); for (let i = 0; i < 90; i++) { advance(); draw(fresh()); await next(); }   // warm up
+  const m = fresh(); let last = await next(), start = last, hidden = false; const first = [], end = [];
+  while (last - start < seconds * 1000) { if (tick % LOOP === 0) reset(); advance(); draw(m); const now = await next(), gap = now - last; last = now; hidden ||= document.hidden; m.gaps.push(gap); if (now - start < 15000) first.push(gap); if (now - start > (seconds - 15) * 1000) end.push(gap); if (m.gaps.length % 30 === 0) $('#msg').textContent = `Running: ${Math.round(seconds - (now - start) / 1000)} s left. Keep this tab in view.`; }
+  const g = stats(m.gaps), fps = (v) => Math.round(1000 / stats(v).avg);
+  const res = { seconds, fps: Math.round(1000 / g.avg), fpsFirst15s: fps(first), fpsLast15s: fps(end), slowest1pctFps: Math.round(1000 / g.p99), lateFramesPct: r2(m.gaps.filter((v) => v > 20).length / m.gaps.length * 100), submitMs: r2(stats(m.submit).p50), ...work(m), pixels: `${canvas.width}x${canvas.height}`, gpu: gpu(), browser: navigator.userAgent.match(/(Edg|Chrome|Firefox|Version)\/[\d.]+/)?.[0] };
+  $('#msg').textContent = hidden ? 'The tab was hidden for part of the run, so this result is not reliable. Run it again.' : `${res.fps} fps on average, ${res.fpsLast15s} at the end. The goal is 60.`; $('#out').textContent = JSON.stringify(res, null, 1); window.RESULT = res; $('#copy').hidden = false; for (const b of document.querySelectorAll('button')) b.disabled = false;
+}
+for (const b of document.querySelectorAll('[data-s]')) b.onclick = () => run(Number(b.dataset.s));
+$('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#out').textContent); $('#copy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('#out')); $('#msg').textContent = 'Press Ctrl or Cmd + C to copy the selected result.'; } };
+try {
+  const r = await fetch('/map/current'); if (!r.ok) throw new Error('no map'); map = decodeMap(await r.arrayBuffer()); const A = await loadSoldierAssets(renderer);
+  world = new World(map); team = Array.from({ length: SOLDIERS }, () => ({ s: newSoldier(), v: new SoldierView(A, world.scene) }));
+  if (only) window.BENCH = await workload(only); else { reset(); draw(fresh()); $('#msg').textContent = 'Draws 32 fighting soldiers at full resolution. Plug the computer in, close other tabs and keep this one in view.'; for (const b of document.querySelectorAll('button')) b.disabled = false; }
+} catch (e) { console.error(e); window.BENCH = { error: String(e.stack || e) }; $('#msg').textContent = 'The benchmark could not start. Reload the page to try again.'; }

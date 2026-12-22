@@ -6,7 +6,7 @@ const RISE = 0.175, GOING = 0.28;
 const LANE = { drops: -7.5, slopes: -4.5, steps: -1.5, vaults: 1.5, low: 4.5 };
 const TOP = 0.529, DOWN = 1.974;   // the slopes' top: 3 m at 10 degrees, down again at 15
 export const PAD = { x0: -10, x1: 9, z0: -8, z1: 19 };
-export const STAIRS = { going: GOING, perCycle: 2 };
+export const STAIRS = { rise: RISE, going: GOING, perCycle: 2 };
 
 export const DRAWN = [], SOLID = [];
 // a box: x, z its near edge's middle, width, depth, top, bottom
@@ -16,7 +16,7 @@ const ramp = (name, x, z, w, d, h0, h1) => { DRAWN.push({ name, x, z, w, d, h0, 
 function flight(name, x, z, w, n, rise, going, base, dir, std) {
   for (let i = 0; i < (dir > 0 ? n : n - 1); i++) DRAWN.push({ name: `${name}_${i + 1}`, x, z: z + i * going, w, d: going, h0: base + dir * rise * (i + 1), h1: base + dir * rise * (i + 1), y0: 0 });
   // z is the first riser (or nosing); the line meets the floors half a tread before each end
-  SOLID.push({ name, x0: x - w / 2, x1: x + w / 2, z0: z - going / 2, z1: z + (n - 0.5) * going, h0: base, h1: base + dir * n * rise, y0: 0, ...(std ? { stairs: dir, up0: dir > 0 ? z : z + (n - 1) * going, dn0: dir > 0 ? z + (n - 1) * going : z } : {}) });
+  SOLID.push({ name, x0: x - w / 2, x1: x + w / 2, z0: z - going / 2, z1: z + (n - 0.5) * going, h0: base, h1: base + dir * n * rise, y0: 0, ...(std ? { stairs: dir, n, up0: dir > 0 ? z : z + (n - 1) * going, dn0: dir > 0 ? z + (n - 1) * going : z } : {}) });
 }
 flight('shallow_step', LANE.drops, 2, 1.6, 3, 0.1, 0.4, 0, 1);
 box('step_landing', LANE.drops, 3, 1.6, 1, 0.3);
@@ -29,7 +29,7 @@ box('slope_top', LANE.slopes, 5, 1.8, 2, TOP);
 ramp('slope_down_15deg', LANE.slopes, 7, 1.8, DOWN, TOP, 0);
 [0.03, 0.05, 0.02, 0.06, 0.04, 0.03, 0.05, 0.02, 0.04, 0.06, 0.03, 0.05].forEach((h, i) => box(`uneven_${i + 1}`, LANE.slopes - 0.6 + (i % 3) * 0.6, 10 + Math.floor(i / 3) * 0.75, 0.5, 0.6, h));
 flight('stair_up', LANE.steps, 2, 1.6, 6, RISE, GOING, 0, 1, true);
-box('stair_landing', LANE.steps, 2 + 5.5 * GOING, 1.6, 1.5 + 0.5 * GOING, 6 * RISE);
+box('stair_landing', LANE.steps, 2 + 5.5 * GOING, 1.6, 1.5 + 0.5 * GOING, 6 * RISE); SOLID.at(-1).z1 -= GOING / 2;   // (walked on only to where the line down begins)
 flight('stair_down', LANE.steps, 2 + 6 * GOING + 1.5, 1.6, 6, RISE, GOING, 6 * RISE, -1, true);
 box('vault_low', LANE.vaults, 2, 2, 0.25, 0.5, 0, { vault: 'low' });
 box('vault_medium', LANE.vaults, 5, 2, 0.3, 1, 0, { vault: 'medium' });

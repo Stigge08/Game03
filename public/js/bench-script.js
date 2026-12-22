@@ -1,0 +1,19 @@
+// The benchmark's fight: what each of the 32 soldiers does, tick by tick. The same every run, for the server test
+// (tools/bench/) and the page that draws it (bench.html). It repeats after LOOP ticks.
+import { BTN, CMD } from '../../shared/sim.js';
+export const SOLDIERS = 32, LOOP = 1200;
+// where soldier i starts, metres from the spawn: a few close by, the rest out to about 45 m
+export function place(i) { const a = i * 2.39996, r = i ? 3 + 42 * (i / SOLDIERS) ** 1.3 : 0; return [Math.sin(a) * r, Math.cos(a) * r]; }
+export function orders(i, tick) {
+  const t = (tick + i * 97) % LOOP, turn = i * 0.7 + t / LOOP * Math.PI * 2, leg = Math.floor(t / 150), at = t % 150;
+  const o = { mx: 0, mz: 1, yaw: turn, pitch: Math.sin(t / 60) * 0.2, buttons: 0, cmd: 0 };
+  if (t === 1) o.cmd = CMD.RIFLE + i % 3;                                  // draw a weapon (or put it away again)
+  if (leg === 1) o.buttons = BTN.SPRINT;
+  if (leg === 2) { o.buttons = BTN.AIM; o.mx = at < 75 ? 1 : -1; o.mz = 0; }   // strafe, aiming
+  if (leg === 3) { o.mz = 0; o.buttons = BTN.CROUCH; }
+  if (leg === 4 && at === 5) o.cmd = CMD.RELOAD;
+  if (leg === 5 && at === 5) o.cmd = CMD.GRENADE;
+  if (leg === 6 && at === 40) o.buttons = BTN.JUMP;
+  if (leg === 7) { o.mz = 0; o.buttons = BTN.AIM; if (at % 30 === 0) o.cmd = 23 + (at / 30) % 4; }   // stands, aiming, being hit
+  return o;
+}

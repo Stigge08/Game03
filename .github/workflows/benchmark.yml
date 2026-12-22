@@ -1,0 +1,39 @@
+# The 32-player benchmark on every pull request: the pull request and main on the same machine, one after the other,
+# with a table in the run's summary. Fails when a number is over its budget (tools/bench/budgets.json).
+name: Benchmark
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: benchmark-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  players-32:
+    name: 32 players
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: now, persist-credentials: false }
+      - uses: actions/checkout@v7
+        with: { path: main, ref: "${{ github.base_ref || 'main' }}", persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: now
+      - name: Measure main
+        working-directory: main
+        # main may be older than the benchmark, or over budget itself: neither is this pull request's fault
+        continue-on-error: true
+        run: |
+          if [ ! -f tools/bench/run.js ]; then echo "main has no benchmark yet"; exit 0; fi
+          npm ci
+          npm run bench -- --out "$RUNNER_TEMP/main.json"
+      - name: Measure this change
+        working-directory: now
+        run: npm run bench -- --out "$RUNNER_TEMP/now.json" --compare "$RUNNER_TEMP/main.json" --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: benchmark, path: "${{ runner.temp }}/*.json", if-no-files-found: ignore }

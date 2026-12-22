@@ -32,6 +32,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
     try {
       if (path === '/healthz') return sendJson(res, 200, { ok: true });
       if (path === '/api/stats') return sendJson(res, 200, { tick: game.tick, players: game.players.size, map: current.map.meta.name, loop: loop.live() });
+      if (path === '/map/current') { res.writeHead(302, { Location: `/map/${current.hash}`, 'Cache-Control': 'no-store' }); return res.end(); }   // (the benchmark page)
       if (path === `/map/${current.hash}`) { const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || ''); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'public, max-age=31536000, immutable', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) }); return res.end(gz ? current.gz : current.bytes); }
       if (path.startsWith('/api/editor/')) {
         if (!editor(req)) { res.writeHead(404); return res.end(); }
@@ -54,7 +55,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const dev = process.argv.includes('--dev'), E = process.env;
   const srv = await createServer({ port: Number(E.PORT) || 8080, host: E.HOST || (dev ? '127.0.0.1' : undefined), dev, map: E.MAP || 'valley', trustProxy: E.TRUST_PROXY === '1', maxPerIp: Number(E.MAX_CONN_PER_IP) || 8, log: console.log });
-  console.log(`Game03: http://localhost:${srv.port}${dev ? `\nMap editor: http://localhost:${srv.port}/editor.html` : ''}`);
+  console.log(`Game03: http://localhost:${srv.port}${dev ? `\nMap editor: http://localhost:${srv.port}/editor.html\nFrame rate test: http://localhost:${srv.port}/bench.html` : ''}`);
   if (!dev) for (const a of lanAddresses(srv.port)) console.log(`On your network: ${a.url}`);
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => srv.close().then(() => process.exit(0)));
 }

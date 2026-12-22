@@ -38,7 +38,7 @@ public/     index.html + js/main.js the game · editor.html + js/editor.js the m
   js/net.js      prediction and interpolation (no DOM: tests run it)
   js/render/     Three.js only here: world.js land, water, sky · soldier.js the character
 maps/       finished maps (<name>.g3map)
-tools/      command-line helpers      test/  node:test
+tools/      command-line helpers, bench/ the 32-player benchmark      test/  node:test
 fieldkit/ assets/   from other repos  vendor/  Three.js, made by npm install, not in git
 ```
 
@@ -49,7 +49,7 @@ fieldkit/ assets/   from other repos  vendor/  Three.js, made by npm install, no
 - **Bump `VERSION`** in `shared/protocol.js` when messages, `sim.js` or the order of `clips.js` change.
 - **Maps are data.** Never regenerate one from its seed to share it: browsers round differently and would build different land. Save the file.
 - **Positions reach 512 m from the middle** (fieldkit's `pos`), so maps are at most 1024 m across.
-- **Performance target: 60 fps on a MacBook Air M1.** It has no fan, so judge after ten minutes. Draw calls and animated soldiers cost most.
+- **Performance target: 60 fps on a MacBook Air M1.** It has no fan, so judge after ten minutes. Draw calls and animated soldiers cost most. `npm run bench` checks the limits in `tools/bench/budgets.json`, as every pull request does. Never loosen a limit without the owner's yes; when a new feature costs something per player, add it to the scripted fight in `public/js/bench-script.js`.
 - **No build step.** Plain ES modules, served as they are. Ask before adding a dependency.
 - **The editor is for this computer only.** Its calls stay behind `--dev`, loopback and the header check.
 

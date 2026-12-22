@@ -1,0 +1,14 @@
+{
+  "about": "Limits for npm run bench. A pull request over one fails. Tighten a limit when the game gets better; loosen one only with the owner's yes. Draw calls: the goal for the M1 Air is about 1000; today's limit only stops it growing.",
+  "budgets": [
+    { "part": "server", "key": "players", "what": "Players connected", "min": 32 },
+    { "part": "server", "key": "tickRate", "what": "Server ticks a second (goal 60)", "min": 58 },
+    { "part": "server", "key": "tickMs", "what": "Server work per tick, average ms", "max": 5 },
+    { "part": "server", "key": "tickP99Ms", "what": "Server work per tick, slowest 1%, ms", "max": 14 },
+    { "part": "server", "key": "kbPerPlayer", "what": "Sent to each player, KB/s", "max": 12 },
+    { "part": "server", "key": "correctionCm", "what": "Largest movement correction, cm", "max": 1 },
+    { "part": "browser", "key": "drawsMax", "what": "Draw calls, busiest frame", "max": 3300 },
+    { "part": "browser", "key": "trianglesMax", "what": "Triangles, busiest frame", "max": 1700000 },
+    { "part": "browser", "key": "animMs", "what": "Animating 32 soldiers, ms per frame", "max": 8 }
+  ]
+}

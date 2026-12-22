@@ -15,7 +15,7 @@ The goal: teams with bots filling empty places, fighting over big believable map
 | 9 | **Vehicles.** Ground, then air; bots use them | | |
 | 10 | **More movement.** Climbing, sliding, prone, swimming | | |
 
-Every step ends with a ten-minute run on the M1 Air.
+Every step ends with a ten-minute run of `/bench.html` (32 soldiers) on the M1 Air. Draw calls are the first thing to bring down: about 3000 a frame with 32 soldiers, where about 1000 is the goal.
 
 ## To decide before it gets expensive
 
@@ -24,7 +24,7 @@ Every step ends with a ten-minute run on the M1 Air.
 
 ## Asked of the asset workbench
 
-- Clips: sprint, strafing and walking backwards, swimming, launcher reload, reviving someone, ladder, mantle.
+- Clips: sprint, strafing and walking backwards, ready poses for pistol and launcher, reviving someone, launcher reload, swimming, high vault and mantle, ladder, leg hits. (Sent to the workbench session.)
 - Then: trees and rocks (step 5), the first buildings, made of parts that can break (steps 6 and 7).
 
 ## Known gaps
@@ -34,3 +34,5 @@ Every step ends with a ten-minute run on the M1 Air.
 - Sculpting moves land, not water: digging beside a lake does not fill the hole.
 - Grenades and hits are for show; nothing does damage yet.
 - The ragdoll file from the workbench is copied but not used.
+- Going down ends on the front but getting up starts on the back: the ragdoll in step 4 goes between them.
+- A grenade throw puts the held weapon away at once, without the stow and draw clips the asset contract describes.

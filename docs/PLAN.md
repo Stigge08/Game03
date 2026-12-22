@@ -35,4 +35,3 @@ Every step ends with a ten-minute run of `/bench.html` (32 soldiers) on the M1 A
 - Grenades and hits are for show; nothing does damage yet.
 - The ragdoll file from the workbench is copied but not used.
 - Going down ends on the front but getting up starts on the back: the ragdoll in step 4 goes between them.
-- A grenade throw puts the held weapon away at once, without the stow and draw clips the asset contract describes.

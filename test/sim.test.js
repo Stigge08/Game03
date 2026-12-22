@@ -23,6 +23,12 @@ test('weapons: draw, swap, reload, stow; downed, asks for help, revived', () => 
   run(m, s, 5, { cmd: CMD.RELOAD }); assert.equal(s.act, ID.reload_light); run(m, s, 140); assert.equal(s.act, 0); run(m, s, 100, { cmd: CMD.PISTOL }); assert.equal(s.weapon, 0);
   run(m, s, 60, { cmd: CMD.DOWN, mz: 1 }); assert.ok(isDown(s)); const z = s.z; run(m, s, 400, { mz: 1 }); assert.equal(s.act, ID.downed_wave); assert.equal(s.z, z); run(m, s, 60, { cmd: CMD.REVIVE, mz: 1 }); assert.ok(s.z > z);
 });
+test('a grenade: weapon away, throw, the same weapon out again, also when a vault gets in between', () => {
+  const m = flat(), s = at(7.5, 0), seen = []; run(m, s, 100, { cmd: CMD.RIFLE }); run(m, s, 320, { cmd: CMD.GRENADE }, () => { if (seen.at(-1) !== s.act) seen.push(s.act); });
+  assert.deepEqual(seen, [ID.stow_medium, ID.grenade_throw, ID.draw_medium, 0]); assert.equal(s.weapon, 1); assert.equal(s.next, 0);
+  const e = at(7.5, 0); run(m, e, 200, { cmd: CMD.GRENADE }); assert.equal(e.act, 0); assert.equal(e.weapon, 0);
+  for (const wait of [30, 120]) { const q = at(1.5, 0.95); run(m, q, 100, { cmd: CMD.RIFLE }); run(m, q, wait, { cmd: CMD.GRENADE }); let over = false; run(m, q, 40, { mz: 1, buttons: BTN.WALK | BTN.JUMP }, () => { over ||= q.act === ID.vault_low || q.act === ID.vault_low_run; }); run(m, q, 300); assert.ok(over, 'vaulted'); assert.equal(q.weapon, 1); assert.equal(q.next, 0); }
+});
 test('every clip can be played, and lets go again', () => {
   const m = flat();
   for (let id = 1; id <= CLIPS.length; id++) { const s = at(7.5, 0), c = CLIPS[id - 1]; run(m, s, 2, { cmd: id }); if (c.add) assert.equal(s.hitN, 1); else assert.equal(s.act, id, c.name); run(m, s, 700); run(m, s, 5, { cmd: CMD.REVIVE }); run(m, s, 90, { mz: 1 }); assert.ok(Math.hypot(s.vx, s.vz) > 2, `${c.name} still holds`); assert.ok(Number.isFinite(s.x + s.y + s.z)); }

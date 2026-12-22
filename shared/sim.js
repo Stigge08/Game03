@@ -41,6 +41,12 @@ export function stairAt(map, x, z) {
   for (const f of SOLID) if (f.stairs && lx >= f.x0 && lx <= f.x1 && lz >= f.z0 && lz <= f.z1) return { f, up: (lz - f.up0) * f.stairs, down: (f.dn0 - lz) * f.stairs };
   return null;
 }
+// Is this on a standard stair, or about to step on one going (dx, dz)? A sprinter needs the last 0.7 m to slow down,
+// because the stair clips take over a third of a metre before the first step.
+function slowedByStairs(map, x, z, dx, dz) {
+  if (stairAt(map, x, z)) return true; const c = map.meta.course; if (!c || Math.abs(dz) < 0.7) return false; const lx = x - c.x, lz = z - c.z;
+  return SOLID.some((f) => f.stairs && lx >= f.x0 && lx <= f.x1 && (dz > 0 ? lz < f.z0 && lz > f.z0 - 0.7 : lz > f.z1 && lz < f.z1 + 0.7));
+}
 function collide(map, s, x, z, tall) {   // push a standing circle out of the fixtures
   const c = map.meta.course; if (!c) return [x, z]; const R = MOVE.radius; let lx = x - c.x, lz = z - c.z;
   if (lx < -12 || lx > 12 || lz < -2 || lz > 20) return [x, z];
@@ -73,6 +79,7 @@ function vaultAhead(map, s, dir) {
 function begin(s, id) { s.act = id; s.actT = 0; }
 function beginTravel(map, s, id, x, z, yaw) {   // over the clip the soldier moves from the clip's start to its end; (ox, oz): how far off that start it stood
   const T = CLIPS[id - 1].travel, fx = Math.sin(yaw), fz = Math.cos(yaw);
+  if (s.weapon) s.next = 0;   // (still in hand: putting it away is called off)
   begin(s, id); s.yaw = yaw; s.ex = x; s.ez = z; s.ey = s.y; s.ox = s.x - x; s.oz = s.z - z; s.crouch = false;
   s.vx = fx * CLIPS[id - 1].ref; s.vz = fz * CLIPS[id - 1].ref; s.vy = groundAt(map, x + fx * T, z + fz * T, s.y) - s.y;   // (vy: the climb over the whole clip)
 }
@@ -84,6 +91,10 @@ function select(s, k) {
   const c = clipOf(s.act); if (busy(s) || (c && !c.soft && !c.upper)) return;
   if (s.weapon === k) { s.next = 0; begin(s, STOW[k]); } else if (s.weapon) { s.next = k; begin(s, STOW[s.weapon]); } else begin(s, DRAW[k]);
 }
+// A throw needs both hands: put the weapon away, throw, take it out again. `next` holds the weapon to come back to, + THROW.
+const THROW = 4;
+function grenade(s) { if (s.weapon) { s.next = THROW + s.weapon; begin(s, STOW[s.weapon]); } else begin(s, ID.grenade_throw); }
+const rearm = (s) => { if (s.next > THROW && !s.weapon) { begin(s, DRAW[s.next - THROW]); s.next = 0; } };
 function jump(s) { if (s.act && !clipOf(s.act).soft) { s.vy = MOVE.jump; s.grounded = false; } else { begin(s, ID.jump_start); s.actT = 12; } }   // (the clip's first 0.2 s, the wind-up, is skipped)
 function command(map, s, cmd) {
   if (cmd === CMD.REVIVE) { if (isDown(s)) begin(s, 0); return; }
@@ -93,7 +104,7 @@ function command(map, s, cmd) {
   if (!s.grounded || busy(s)) return;
   if (cmd >= CMD.RIFLE && cmd <= CMD.LAUNCHER) select(s, cmd - 100);
   else if (cmd === CMD.RELOAD && RELOAD[s.weapon]) begin(s, RELOAD[s.weapon]);
-  else if (cmd === CMD.GRENADE) begin(s, ID.grenade_throw);
+  else if (cmd === CMD.GRENADE) grenade(s);
 }
 function play(map, s, id) {   // the test panel: any clip, with whatever it needs put in place first
   const c = CLIPS[id - 1];
@@ -106,9 +117,10 @@ function play(map, s, id) {   // the test panel: any clip, with whatever it need
 function finish(map, s, c) {
   const id = s.act; begin(s, 0);
   if (c.turn) s.yaw = wrapAngle(s.yaw + c.turn * Math.PI / 180);
-  else if (c.travel) { s.vy = 0; s.y = groundAt(map, s.x, s.z, s.y + 0.3); }
+  else if (c.travel) { s.vy = 0; s.y = groundAt(map, s.x, s.z, s.y + 0.3); rearm(s); }
   else if (DRAW.includes(id)) s.weapon = c.slot;
-  else if (STOW.includes(id)) { s.weapon = 0; if (s.next) { begin(s, DRAW[s.next]); s.next = 0; } }
+  else if (STOW.includes(id)) { s.weapon = 0; if (s.next > THROW) begin(s, ID.grenade_throw); else if (s.next) { begin(s, DRAW[s.next]); s.next = 0; } }
+  else if (id === ID.grenade_throw) rearm(s);
   else if (id === ID.downed_recover) begin(s, ID.downed_wave);
 }
 
@@ -152,9 +164,9 @@ export function step(map, s, input) {
   }
 
   // walking
-  const water = waterAt(map, s.x, s.z), depth = water === null ? 0 : water - s.y, stair = s.grounded ? stairAt(map, s.x, s.z) : null;
+  const water = waterAt(map, s.x, s.z), depth = water === null ? 0 : water - s.y;
   let speed = s.crouch ? MOVE.crouch : s.aim || (input.buttons & BTN.WALK) ? MOVE.walk : input.buttons & BTN.SPRINT ? MOVE.sprint : MOVE.run;
-  if (stair) speed = Math.min(speed, MOVE.stairs);
+  if (s.grounded && slowedByStairs(map, s.x, s.z, dx, dz)) speed = Math.min(speed, MOVE.stairs);
   if (depth > 0.25) speed *= 1 - 0.6 * clamp((depth - 0.25) / 0.9, 0, 1);
   if (locked) speed = 0;
   const k = s.grounded ? 0.17 : 0.03, go = wants || s.grounded ? 1 : 0;

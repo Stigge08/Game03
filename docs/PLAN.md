@@ -8,7 +8,7 @@ The goal: teams with bots filling empty places, fighting over big believable map
 | 2 | **Terrain editor.** Random land, sculpting, saving, playing | You have made a map you like | Built; waiting for your verdict |
 | 3 | **Animation test.** Every clip on a map | You have approved each clip | Built; waiting for your verdict |
 | 4 | **Combat.** Shooting, health, ragdoll deaths, hit reactions | A fight between two players feels good | |
-| 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | |
+| 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | Grass built, waiting for your verdict; trees, rocks, plants and ground textures asked for |
 | 6 | **Physics and destruction.** Loose objects, buildings that break and fall | Players see the same collapse | |
 | 7 | **Villages and roads** in the editor, from workbench assets | A village can be placed and fought over | |
 | 8 | **Battle.** Teams, squads, capture points, bots | A full match with bots is fun alone | |
@@ -35,10 +35,14 @@ No trees, buildings, vehicles or network work in it yet, so the room that is lef
 ## Asked of the asset workbench
 
 - Clips: sprint, strafing and walking backwards, ready poses for pistol and launcher, reviving someone, launcher reload, swimming, high vault and mantle, ladder, leg hits. (Sent to the workbench session.)
-- Then: trees and rocks (step 5), the first buildings, made of parts that can break (steps 6 and 7).
+- Ground textures, trees, rocks, bushes and ground plants (step 5), with distance versions. (Sent.)
+- Then: the first buildings, made of parts that can break (steps 6 and 7).
 
 ## Known gaps
 
+- The soil between the blades is drawn from noise until the ground textures arrive, and there are no flowers, weeds or other plants in the grass.
+- Grass casts no shadows of its own, ends at 70 m, and is not shown in the editor.
+- Triangles are close to the limit (1.68 of 1.7 million in the busiest frame). Trees need room: the soldiers' distant versions and their shadows are the place to find it.
 - Sprint is the run clip played faster, and walking backwards is the walk clip reversed.
 - Deep water stops you, because there is no swimming.
 - Sculpting moves land, not water: digging beside a lake does not fill the hole.

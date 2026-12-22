@@ -62,9 +62,9 @@ function frame(now) {
   }
   client.frame(dt); input.endFrame(); if (!world || !mine || !client.map) return;
   const s = client.s; mine.group.visible = client.alive; if (client.alive) { look(s, client.offset, dt); mine.update(s, dt, world.map, camera.position, client.offset); mark(s.act); if (mine.low.id) mark(mine.low.id); if (mine.up.id) mark(mine.up.id); if (s.hit && s.hitN) mark(CLIPS.findIndex((c) => c.name === 'hit_head') + s.hit); }
-  const here = new Set(); for (const o of client.others()) { here.add(o.id); let v = others.get(o.id); if (!v) others.set(o.id, (v = new SoldierView(assets, world.scene))); v.update(o, dt, world.map, camera.position); }
+  const here = new Set(), bodies = client.alive ? [s] : []; for (const o of client.others()) { here.add(o.id); let v = others.get(o.id); if (!v) others.set(o.id, (v = new SoldierView(assets, world.scene))); v.update(o, dt, world.map, camera.position); bodies.push(o); }
   for (const [id, v] of others) if (!here.has(id)) { v.dispose(); others.delete(id); }
-  world.update(camera, s, time); renderer.render(world.scene, camera);
+  world.update(camera, s, time, bodies); renderer.render(world.scene, camera);
   for (const [id, b] of buttons) b.classList.toggle('now', id === s.act);
   // too slow for a while: fewer pixels; comfortable again: more
   slow = document.hidden || raw > 200 ? slow : lerp(slow, raw > 19 ? 1 : 0, 0.02); if (slow > 0.6 && scale > 0.6) { scale -= 0.1; slow = 0.2; size(); }

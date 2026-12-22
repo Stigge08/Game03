@@ -79,6 +79,8 @@ export class SoldierView {
     for (const o of list) { o.bind(new THREE.Skeleton(o.skeleton.bones.map((b) => bones[b.name]), o.skeleton.boneInverses), o.bindMatrix); o.frustumCulled = false; this.root.add(o); this.far.push(o); }
     const hidden = (o) => { for (let p = o; p && p !== this.root; p = p.parent) if (A.m.defaultHidden.includes(p.name)) return true; return false; };
     this.near = this.near.filter((o) => (hidden(o) ? ((o.visible = false), false) : true)); this.far = this.far.filter((o) => { if (hidden(o)) { o.visible = false; return false; } return true; });
+    // skipped when out of sight: a ball that holds the body in every pose, also ahead of where a vault began
+    this.group.updateMatrixWorld(true); for (const o of [...this.near, ...this.far]) { o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3.6).applyMatrix4(o.matrixWorld.clone().invert()); o.frustumCulled = true; }
     this.mixer = new THREE.AnimationMixer(this.root); this.low = new Layer(this.mixer, A.clips, 'low'); this.up = new Layer(this.mixer, A.clips, 'up');
     this.spine = ['spine_01', 'spine_02', 'spine_03'].map((n) => ({ b: bones[n], q: new THREE.Quaternion(), set: false }));
     this.items = A.weapons.map((w, i) => { if (!w) return null; const o = w.scene.clone(true), mag = o.getObjectByName('magazine') || null, it = { o, pair: w.pair, at: '', mag, home: mag?.parent, local: mag ? { p: mag.position.clone(), q: mag.quaternion.clone(), s: mag.scale.clone() } : null, magOut: false, muzzle: o.getObjectByName('muzzle') }; this.put(it, 'stow'); if (i === 4) { const b = w.scene.clone(true); bones[w.pair.stowSockets[1]]?.add(b); } return it; });

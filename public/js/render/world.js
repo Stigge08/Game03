@@ -2,13 +2,9 @@
 import * as THREE from 'three';
 import { CELL, DRY, heightAt } from '/shared/terrain.js';
 import { DRAWN, LABELS } from '/shared/course.js';
+import { Grass, NOISE, NATURE, RANDOM } from './grass.js';
 
 const SUN = new THREE.Vector3(0.52, 0.62, 0.42).normalize(), FOG = new THREE.Color(0.63, 0.73, 0.83);
-const NOISE = `
-float h21(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
-float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + 1.), f.x), f.y); }
-float fb(vec2 p){ return vn(p) * .55 + vn(p * 2.13 + 7.) * .28 + vn(p * 4.41 + 3.) * .17; }`;
-
 export function makeRenderer(canvas) {
   const r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.95; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; return r;
@@ -16,14 +12,21 @@ export function makeRenderer(canvas) {
 
 // ---- land: tiles of 128 m, each at four levels of detail, with skirts hiding the joins ----
 const TILE = 64, LODS = [1, 2, 4, 8], FAR = [150, 300, 520];
-function landMaterial() {
+function landMaterial(cover) {   // cover: 1 where grass stands on it, and it is darker under the blades
+
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, cover, RANDOM);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float wet; varying float vWet; varying vec3 vW; varying vec3 vN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWet = wet; vW = (modelMatrix * vec4(position, 1.)).xyz; vN = normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vWet; varying vec3 vW; varying vec3 vN;${NOISE}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vWet; varying vec3 vW; varying vec3 vN; uniform float cover; uniform vec4 pad;${NOISE}${NATURE}`)
       .replace('#include <color_fragment>', `
       vec3 N0 = normalize(vN); float slope = 1. - N0.y, big = fb(vW.xz * .021), mid = fb(vW.xz * .19), fine = fb(vW.xz * 1.7), grit = vn(vW.xz * 9.);
-      vec3 grass = mix(vec3(.075, .118, .032), vec3(.165, .185, .062), big * .7 + mid * .45 - .1); grass = mix(grass, vec3(.25, .215, .105), smoothstep(.55, .8, big + mid * .25 - .08) * .6); grass *= .72 + .38 * fine + .2 * grit;
+      vec3 grass = meadow(big, mid) * (.72 + .38 * fine + .2 * grit); float under = cover * grows(vW.y, slope, vWet, big, mid) * smoothstep(.1, .9, length(max(max(pad.xy - vW.xz, vW.xz - pad.zw), 0.))) * (1. - smoothstep(8., 52., distance(cameraPosition.xz, vW.xz))); grass *= mix(1., .42, under);
+      float close = under * (1. - smoothstep(5., 22., length(vViewPosition)));
+      if (close > .01) {
+        vec2 p = vW.xz + (vec2(vn(vW.xz * 2.7), vn(vW.xz * 2.7 + 31.)) - .5) * .9; float a = vn(vec2(dot(p, vec2(.8, .6)) * 110., dot(p, vec2(-.6, .8)) * 17.)), b = vn(vec2(dot(p, vec2(-.31, .95)) * 120., dot(p, vec2(.95, .31)) * 19.) + 40.), c = vn(vec2(dot(p, vec2(.99, -.14)) * 100., dot(p, vec2(.14, .99)) * 15.) + 80.), straw = max(a, max(b * vn(p * 9.) * 1.5, c * vn(p * 7. + 9.) * 1.5));
+        grass = mix(grass, mix(vec3(.026, .024, .012), mix(vec3(.075, .095, .028), vec3(.15, .125, .062), vn(p * 6.)), smoothstep(.35, 1., straw)) * (.55 + .7 * fine), close * .85);
+      }   // (old leaves and soil between the blades)
       float band = vn(vec2(vW.y * .55 + fb(vW.xz * .06) * 7., vW.x * .02)), side = fb(vec2(vW.x + vW.z, vW.y * 1.6) * .33);
       vec3 rock = mix(vec3(.17, .16, .15), vec3(.36, .34, .31), band * .5 + side * .5) * (.75 + .4 * fine);
       vec3 scree = vec3(.29, .265, .23) * (.7 + .5 * grit * fine + .2 * mid), sand = vec3(.36, .31, .22) * (.75 + .3 * fine + .12 * grit), snow = vec3(.86, .89, .94) * (.94 + .06 * fine);
@@ -38,7 +41,7 @@ function landMaterial() {
   return m;
 }
 export class Land {
-  constructor(map) { this.group = new THREE.Group(); this.mat = landMaterial(); this.setMap(map); }
+  constructor(map) { this.group = new THREE.Group(); this.cover = { cover: { value: 0 }, pad: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) } }; this.mat = landMaterial(this.cover); this.setMap(map); }
   setMap(map) {
     this.clear(); this.map = map; const n = map.n; this.N = new Float32Array(n * n * 3); this.wet = new Float32Array(n * n); this.shade(0, 0, n - 1, n - 1);
     this.index = LODS.map((s) => tileIndex(TILE / s)); this.tiles = [];
@@ -111,7 +114,7 @@ void main(){
   #include <colorspace_fragment>
 }`;
 export class Water {
-  constructor(map) { this.mat = new THREE.ShaderMaterial({ vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: false, uniforms: { time: { value: 0 }, sun: { value: SUN }, fog: { value: FOG }, thick: { value: 0.00085 } } }); this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); this.mesh.frustumCulled = false; this.setMap(map); }
+  constructor(map) { this.mat = new THREE.ShaderMaterial({ vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: false, uniforms: { ...RANDOM, time: { value: 0 }, sun: { value: SUN }, fog: { value: FOG }, thick: { value: 0.00085 } } }); this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); this.mesh.frustumCulled = false; this.setMap(map); }
   setMap(map) {
     const { n, h, w, half } = map, id = new Int32Array(n * n).fill(-1), P = [], D = [], F = [], I = [];
     const lv = (i, j) => (i < 0 || j < 0 || i >= n || j >= n ? DRY : w[j * n + i]);
@@ -127,7 +130,7 @@ export class Water {
 
 // ---- sky ----
 function makeSky() {
-  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { sun: { value: SUN }, fog: { value: FOG }, time: { value: 0 } }, vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position.z = gl_Position.w * .99999; }',
+  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...RANDOM, sun: { value: SUN }, fog: { value: FOG }, time: { value: 0 } }, vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position.z = gl_Position.w * .99999; }',
     fragmentShader: `uniform vec3 sun, fog; uniform float time; varying vec3 vP;${NOISE}
     void main(){ vec3 d = normalize(vP); float y = max(d.y, 0.), s = max(dot(d, sun), 0.); vec3 c = mix(fog, vec3(.13, .31, .62), pow(y, .5)); c += vec3(1., .82, .58) * (pow(s, 1600.) * 14. + pow(s, 40.) * .22 + pow(s, 5.) * .07);
       if (d.y > .015) { vec2 p = d.xz / (d.y + .12) * 1.5 + time * .004; float q = fb(p) * .65 + fb(p * 2.7 + 4.) * .35, k = smoothstep(.5, .74, q) * smoothstep(.015, .2, d.y); c = mix(c, mix(vec3(.98, .97, .95), vec3(.66, .71, .78), smoothstep(.6, .95, q)) * (.92 + .3 * pow(s, 6.)), k * .85); }
@@ -155,14 +158,16 @@ function makeCourse(c) {
 }
 
 export class World {
-  constructor(map, { shadow = 2048, reach = 42 } = {}) {
+  constructor(map, { shadow = 2048, reach = 42, grass = true } = {}) {
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.FogExp2(FOG, 0.00085); this.reach = reach;
     this.sun = new THREE.DirectionalLight(0xfff0d8, 3.3); this.sun.castShadow = true; this.sun.shadow.mapSize.set(shadow, shadow); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.04; Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 260 });
     this.sky = makeSky(); this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight(0xbcd4f0, 0x6b6350, 1.8), this.sky);
-    this.land = new Land(map); this.water = new Water(map); this.scene.add(this.land.group, this.water.mesh); this.setMap(map, true);
+    this.land = new Land(map); this.water = new Water(map); this.scene.add(this.land.group, this.water.mesh); this.grass = grass ? new Grass() : null; if (grass) { this.scene.add(this.grass.group); this.land.cover.cover.value = 1; this.land.cover.pad = this.grass.uniforms.pad; } this.setMap(map, true);
   }
-  setMap(map, first) { if (!first) { this.land.setMap(map); this.water.setMap(map); } this.map = map; if (this.course) this.scene.remove(this.course); this.course = map.meta.course ? makeCourse(map.meta.course) : null; if (this.course) this.scene.add(this.course); }
-  update(camera, focus, time) {
+  setMap(map, first) { if (!first) { this.land.setMap(map); this.water.setMap(map); } this.map = map; this.grass?.setMap(map, this.land); if (this.course) this.scene.remove(this.course); this.course = map.meta.course ? makeCourse(map.meta.course) : null; if (this.course) this.scene.add(this.course); }
+  // bodies: who stands in the grass
+  update(camera, focus, time, bodies = [focus]) {
+    this.grass?.update(camera, time, bodies);
     this.land.update(camera.position); this.water.mat.uniforms.thick.value = this.scene.fog.density; this.water.mat.uniforms.time.value = this.sky.material.uniforms.time.value = time;
     const s = this.reach * 2 / this.sun.shadow.mapSize.x * 4, x = Math.round(focus.x / s) * s, z = Math.round(focus.z / s) * s, y = Math.round(focus.y / s) * s;   // (moved in whole steps: still shadows don't crawl)
     this.sun.target.position.set(x, y, z); this.sun.position.set(x, y, z).addScaledVector(SUN, 130);

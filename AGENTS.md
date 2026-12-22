@@ -28,6 +28,7 @@ A new asset needs a line under `assets.packages` in `sources.json`.
 
 ```text
 shared/     runs in both server and browser: no DOM, no Three.js, no Node
+  physics.js   the physics world (Rapier): land and course as solid ground, ragdolls, thrown things
   terrain.js   the map: generator, brushes, heights, water, file format
   sim.js       a soldier's movement and actions
   clips.js     the animation table (numbers are ids on the wire)
@@ -36,16 +37,17 @@ shared/     runs in both server and browser: no DOM, no Three.js, no Node
 server/     game.js the match · maps.js map files · index.js HTTP, sockets, start-up
 public/     index.html + js/main.js the game · editor.html + js/editor.js the map editor
   js/net.js      prediction and interpolation (no DOM: tests run it)
-  js/render/     Three.js only here: world.js land, water, sky · soldier.js the character
+  js/render/     Three.js only here: world.js land, water, sky · soldier.js the character · ragdoll.js it going limp
 maps/       finished maps (<name>.g3map)
 tools/      command-line helpers, bench/ the 32-player benchmark      test/  node:test
-fieldkit/ assets/   from other repos  vendor/  Three.js, made by npm install, not in git
+fieldkit/ assets/   from other repos  vendor/  Three.js and Rapier, made by npm install, not in git
 ```
 
 ## Rules that keep it working
 
 - **The server decides.** Clients send inputs, never positions, hits or results.
 - **Same code, same answer.** What moves a predicted soldier lives in `shared/sim.js` and reads only what the snapshot's own part carries. New state there also goes in `writeSelf` / `readSelf`.
+- **Rapier is for show so far.** Only browsers run it, so two players see a body fall differently. Nothing may read a result from it that matters to the match: that has to run on the server. A soldier's own movement stays in `sim.js`. Rapier is pinned to an exact version; `test/physics.test.js` checks what we rely on.
 - **Bump `VERSION`** in `shared/protocol.js` when messages, `sim.js` or the order of `clips.js` change.
 - **Maps are data.** Never regenerate one from its seed to share it: browsers round differently and would build different land. Save the file.
 - **Positions reach 512 m from the middle** (fieldkit's `pos`), so maps are at most 1024 m across.

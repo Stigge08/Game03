@@ -9,6 +9,7 @@ import { loadSoldierAssets, SoldierView } from './render/soldier.js';
 import { decodeMap, heightAt, waterAt } from '/shared/terrain.js';
 import { BTN, CMD, TICK_RATE, isDown, stairAt } from '/shared/sim.js';
 import { CLIPS } from '/shared/clips.js';
+import { Physics, loadPhysics, physicsReady } from '/shared/physics.js';
 
 const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000);
 const input = new InputDevices(canvas, { sensKey: 'game03.sens', invertKey: 'game03.invert', preventKeys: ['Tab', 'Space', 'AltLeft'], pitchLimit: 1.35 });
@@ -18,14 +19,17 @@ const say = (t) => { $('#say').hidden = !t; if (t) $('#say').textContent = t; };
 async function useMap(hash) {
   const r = await fetch(`/map/${hash}`); if (!r.ok) return; const map = decodeMap(await r.arrayBuffer());
   if (!world) { world = new World(map); renderer.compile(world.scene, camera); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); }
-  mine ??= new SoldierView(assets, world.scene); mine.lastY = null; crouch = false; client.ready(hash, map); input.yaw = 0; input.pitch = 0;
+  physics(map); mine ??= new SoldierView(assets, world.scene); mine.lastY = null; crouch = false; client.ready(hash, map); input.yaw = 0; input.pitch = 0;
 }
+function physics(map) { assets.physics?.free(); assets.physics = physicsReady() ? new Physics(map) : null; }
 const client = new Client({
   onMap: (hash) => { pendingMap = assets ? useMap(hash) : hash; },
   onKick: (why) => { $('#start').hidden = false; $('#msg').textContent = why === 'out of date' ? 'The game was updated. Reload the page.' : why === 'server full' ? 'The server is full. Try again in a while.' : why; },
   onStatus: (s) => { if (joined) say(s === 'open' ? '' : 'Connection lost. Reconnecting…'); },
 });
-loadSoldierAssets(renderer).then((a) => { assets = a; $('#msg').textContent = 'Walk the terrain and try every animation on the test course.'; $('#go').disabled = false; if (new URLSearchParams(location.search).has('auto')) enter(); },
+loadSoldierAssets(renderer).then((a) => {
+  assets = a; loadPhysics().then(() => { if (world) physics(world.map); }).catch((e) => console.error('no physics: soldiers fall by the clip instead', e));   // (a big file: the game starts without waiting for it)
+  $('#msg').textContent = 'Walk the terrain and try every animation on the test course.'; $('#go').disabled = false; if (new URLSearchParams(location.search).has('auto')) enter(); },
   (e) => { console.error(e); $('#msg').textContent = 'The soldier could not be loaded. Reload the page to try again.'; });
 $('#name').value = localStorage.getItem('game03.name') || '';
 function enter() { if (joined) return; joined = true; const n = $('#name').value.trim() || 'Soldier'; localStorage.setItem('game03.name', n); $('#start').hidden = true; for (const id of ['#hud', '#keys', '#dot']) $(id).hidden = false; input.enabled = true; client.connect(n); }
@@ -61,7 +65,7 @@ function frame(now) {
     const ok = client.input({ mx, mz, yaw: input.yaw, pitch: input.pitch, buttons: (k.has('Space') ? BTN.JUMP : 0) | (k.has('ShiftLeft') ? BTN.SPRINT : 0) | (k.has('AltLeft') ? BTN.WALK : 0) | (crouch ? BTN.CROUCH : 0) | (input.mouse.r && free ? BTN.AIM : 0), cmd }); if (ok) cmd = 0;
   }
   client.frame(dt); input.endFrame(); if (!world || !mine || !client.map) return;
-  const s = client.s; mine.group.visible = client.alive; if (client.alive) { look(s, client.offset, dt); mine.update(s, dt, world.map, camera.position, client.offset); mark(s.act); if (mine.low.id) mark(mine.low.id); if (mine.up.id) mark(mine.up.id); if (s.hit && s.hitN) mark(CLIPS.findIndex((c) => c.name === 'hit_head') + s.hit); }
+  assets.physics?.step(dt); const s = client.s; mine.group.visible = client.alive; if (client.alive) { look(s, client.offset, dt); mine.update(s, dt, world.map, camera.position, client.offset); mark(s.act); if (mine.low.id) mark(mine.low.id); if (mine.up.id) mark(mine.up.id); if (s.hit && s.hitN) mark(CLIPS.findIndex((c) => c.name === 'hit_head') + s.hit); }
   const here = new Set(); for (const o of client.others()) { here.add(o.id); let v = others.get(o.id); if (!v) others.set(o.id, (v = new SoldierView(assets, world.scene))); v.update(o, dt, world.map, camera.position); }
   for (const [id, v] of others) if (!here.has(id)) { v.dispose(); others.delete(id); }
   world.update(camera, s, time); renderer.render(world.scene, camera);

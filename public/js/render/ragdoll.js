@@ -1,0 +1,73 @@
+// A soldier going limp: Rapier's bodies (shared/physics.js) move the bones instead of the clip, and when the soldier
+// sits up again the bones ease from how it lies into the clip. For show: every browser sees its own fall, while the
+// server only knows that the soldier is down, and where. So the body is kept within REACH of that place.
+import * as THREE from 'three';
+import { groundAt } from '/shared/sim.js';
+import { clamp, wrapAngle } from '/fieldkit/core/math.js';
+
+const REACH = 1, RISE = 0.7, MOST = 8, FAR = 80;   // m; s to ease into the clip; bodies falling at once; m from the camera
+const p1 = new THREE.Vector3(), p2 = new THREE.Vector3(), p3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
+const heading = (a, b) => Math.hypot(b.x - a.x, b.z - a.z) > 0.15 ? Math.atan2(b.x - a.x, b.z - a.z) : null;
+
+// what the joints need of the skeleton at rest, once per model: each body's bone's own rotation
+export function ragdollRig(data, scene) { const rest = {}; for (const b of data.bodies) rest[b.bone] = scene.getObjectByName(b.bone).quaternion.clone(); return { data, rest }; }
+
+export class Ragdoll {
+  // null if it shouldn't: too far away to matter, or too many already
+  static start(view, s, eye) { const { physics: P, ragdoll: rig } = view.A; return P && rig && P.falling < MOST && view.group.position.distanceTo(eye) < FAR ? new Ragdoll(view, s, P, rig) : null; }
+  constructor(view, s, P, rig) {   // from the pose on the screen
+    this.view = view; this.P = P; this.t = 0; this.rising = false; this.w = 0; const B = view.bones, pose = {}, links = {}; view.group.updateMatrixWorld(true);
+    const at = (o) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(); o.matrixWorld.decompose(p, q, p3); return { p, q }; };
+    for (const b of rig.data.bodies) { pose[b.bone] = at(B[b.bone]); links[b.bone] = { q: B[b.bone].parent.getWorldQuaternion(new THREE.Quaternion()), rest: rig.rest[b.bone] }; }
+    // the bones that follow a body, and those between two bodies (collar bones, the middle of the spine), which stay as they are
+    const own = new Set(rig.data.bodies.map((b) => B[b.bone])), between = new Set(); for (const o of own) if (o !== B.pelvis) for (let q = o.parent; q && !own.has(q); q = q.parent) between.add(q);
+    this.driven = [...own, ...between].map((o) => ({ o, held: between.has(o), from: o.quaternion.clone(), clip: new THREE.Quaternion(), kept: false })); this.pelvis = B.pelvis; this.pelvisClip = new THREE.Vector3(); this.pelvisFrom = new THREE.Vector3();
+    const way = Math.random() * Math.PI * 2;   // it topples, rather than sinking to its knees
+    const { parts } = P.ragdoll(rig.data, pose, links, { x: s.vx, y: s.grounded ? 0 : s.vy, z: s.vz }, { x: Math.sin(way) * 1.3, y: 0, z: Math.cos(way) * 1.3 }); this.parts = parts; P.falling++;
+    this.hips = new THREE.Vector3(); this.neck = new THREE.Vector3(); this.neckBone = B.neck_01;
+    const by = new Map(this.driven.map((d) => [d.o, d]));
+    for (const d of this.driven) { d.m = parts[d.o.name] || null; d.world = new THREE.Quaternion(); d.shownAs = d.from.clone(); if (d.held || d.o === B.pelvis) continue; d.via = []; let q = d.o.parent; for (; between.has(q); q = q.parent) d.via.unshift(by.get(q)); d.up = by.get(q); }   // (the file lists parents before children)
+  }
+  // before the mixer runs: give it back its own pose (it writes only what changed)
+  restore() { for (const d of this.driven) if (d.kept) d.o.quaternion.copy(d.clip); if (this.driven[0].kept) this.pelvis.position.copy(this.pelvisClip); }
+  // after it: false when done
+  apply(s, dt, map, limp) {
+    for (const d of this.driven) { d.clip.copy(d.o.quaternion); d.kept = true; } this.pelvisClip.copy(this.pelvis.position); this.t += dt; const { group } = this.view;
+    if (!this.rising) {
+      if (limp && this.P.world && this.follow(s, dt)) return true;
+      if (!this.shown || !this.P.world) { this.free(); return false; }
+      this.rise(s, map);
+    }
+    this.w = Math.min(1, this.w + dt / RISE); if (this.w >= 1) return false;
+    const k = this.w * this.w * (3 - 2 * this.w); group.updateMatrixWorld(true);
+    // the hips ease over in the world, the rest each in its joint
+    p1.lerpVectors(this.pelvisFrom, this.pelvis.getWorldPosition(p2), k); this.pelvis.position.copy(this.pelvis.parent.worldToLocal(p1));
+    for (const d of this.driven) if (d.o === this.pelvis) { d.o.parent.getWorldQuaternion(q1); q2.copy(this.pelvisTurn).slerp(d.o.getWorldQuaternion(new THREE.Quaternion()), k); d.o.quaternion.copy(q1.invert().multiply(q2)); } else d.o.quaternion.slerpQuaternions(d.from, d.clip, k);
+    return true;
+  }
+  follow(s, dt) {   // the bones go where the bodies are
+    const P = this.P, hips = this.parts.pelvis.body.translation(), ox = hips.x - s.x, oz = hips.z - s.z, d = Math.hypot(ox, oz);
+    if (!(Math.abs(hips.y - s.y) < 4) || !(d < REACH + 3)) return false;   // (fell through or flew off: never seen, but the clip takes over)
+    if (d > REACH) for (const m of Object.values(this.parts)) { const v = m.body.linvel(), out = (v.x * ox + v.z * oz) / d; if (out > 0) { const k = Math.min(1, dt * 12) * out / d; m.body.setLinvel({ x: v.x - ox * k, y: v.y, z: v.z - oz * k }, false); } }
+    // each bone's own rotation is its body's, seen from the bone it hangs on; the bones between add theirs on the way
+    for (const d of this.driven) {
+      if (d.held) d.o.quaternion.copy(d.from);
+      else {
+        const at = P.read(d.m); d.world.copy(at.q); if (d.up) { q1.copy(d.up.world); for (const h of d.via) q1.multiply(h.from); } else { d.o.parent.updateWorldMatrix(true, false); d.o.parent.getWorldQuaternion(q1); this.hips.copy(at.p); d.o.position.copy(d.o.parent.worldToLocal(p1.copy(at.p))); }
+        if (d.o === this.neckBone) this.neck.copy(at.p); d.o.quaternion.copy(q1.invert().multiply(d.world));
+      }
+      d.shownAs.copy(d.o.quaternion);
+    }
+    this.shown = true; return true;
+  }
+  // From limp to a clip. The clip is moved and turned to where the body lies, head to head, so it doesn't slide there.
+  rise(s, map) {
+    this.free(); this.rising = true; for (const d of this.driven) d.from.copy(d.shownAs); this.pelvisFrom.copy(this.hips); this.pelvisTurn = this.driven[0].world;
+    const { group, bones, lie } = this.view; group.updateMatrixWorld(true); bones.pelvis.getWorldPosition(p1); bones.neck_01.getWorldPosition(p2);
+    const a = heading(this.hips, this.neck), b = heading(p1, p2), turn = a === null || b === null ? 0 : wrapAngle(a - b), c = Math.cos(turn), n = Math.sin(turn), rx = p1.x - group.position.x, rz = p1.z - group.position.z;
+    lie.yaw = turn; lie.x = this.hips.x - group.position.x - (rx * c + rz * n); lie.z = this.hips.z - group.position.z - (rz * c - rx * n);
+    lie.y = clamp(groundAt(map, group.position.x + lie.x, group.position.z + lie.z, this.hips.y) - s.y, -1.5, 1.5); lie.k = 1;
+    group.position.x += lie.x; group.position.y += lie.y; group.position.z += lie.z; group.rotation.y += turn; group.updateMatrixWorld(true);
+  }
+  free() { if (!this.parts) return; if (this.P.world) for (const m of Object.values(this.parts)) this.P.remove(m); this.parts = null; this.P.falling--; }
+}

@@ -1,7 +1,7 @@
 // The benchmark's fight: what each of the 32 soldiers does, tick by tick. The same every run, for the server test
 // (tools/bench/) and the page that draws it (bench.html). It repeats after LOOP ticks.
 import { BTN, CMD } from '../../shared/sim.js';
-export const SOLDIERS = 32, LOOP = 1200;
+export const SOLDIERS = 32, LOOP = 1500;
 // where soldier i starts, metres from the spawn: a few close by, the rest out to about 45 m
 export function place(i) { const a = i * 2.39996, r = i ? 3 + 42 * (i / SOLDIERS) ** 1.3 : 0; return [Math.sin(a) * r, Math.cos(a) * r]; }
 export function orders(i, tick) {
@@ -15,5 +15,6 @@ export function orders(i, tick) {
   if (leg === 5 && at === 5) o.cmd = CMD.GRENADE;
   if (leg === 6 && at === 40) o.buttons = BTN.JUMP;
   if (leg === 7) { o.mz = 0; o.buttons = BTN.AIM; if (at % 30 === 0) o.cmd = 23 + (at / 30) % 4; }   // stands, aiming, being hit
+  if (leg >= 8) { o.mz = 0; if (t === 1200) o.cmd = CMD.DOWN; if (t === 1490) o.cmd = CMD.REVIVE; }   // goes limp, sits up, is helped up: about four are falling at any time
   return o;
 }

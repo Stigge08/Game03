@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Game03 benchmark</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
 <style>#card { position: fixed; left: 12px; top: 12px; width: 340px; } #card pre { white-space: pre-wrap; margin: 10px 0; font: 13px/1.5 ui-monospace, Consolas, monospace; } #card .row { display: flex; gap: 6px; flex-wrap: wrap; }</style>
-<script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/jsm/" } }</script></head>
+<script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/jsm/", "@dimforge/rapier3d-compat": "/vendor/rapier/rapier.js" } }</script></head>
 <body><canvas id="view"></canvas><div id="card" class="panel"><h1>32-soldier benchmark</h1><div id="msg">Loading…</div><pre id="out"></pre><div class="row"><button class="main" data-s="30" disabled>30 seconds</button><button data-s="600" disabled>10 minutes</button><button id="copy" hidden>Copy result</button></div></div>
 <script type="module" src="/js/bench.js"></script></body></html>

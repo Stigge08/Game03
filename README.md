@@ -31,4 +31,4 @@ It can't measure frame rates. For those, run `npm run dev` and open http://local
 
 ## More
 
-[AGENTS.md](AGENTS.md): structure, rules, and updating the engine and assets. [docs/PLAN.md](docs/PLAN.md): what comes next.
+[AGENTS.md](AGENTS.md): structure, rules, and updating the engine and assets. [docs/PLAN.md](docs/PLAN.md): what comes next. [docs/HANDOVER.md](docs/HANDOVER.md): the move to the Mac, and what to do first.

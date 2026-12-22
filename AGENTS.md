@@ -1,6 +1,6 @@
 # Game03: rules for anyone (or any agent) changing this repo
 
-A browser multiplayer combined-arms game in the spirit of Battlefield: big believable maps, vehicles, destruction, physical fun, and bots that fill empty places. Read [README.md](README.md) to run it and [docs/PLAN.md](docs/PLAN.md) for what comes next.
+A browser multiplayer combined-arms game in the spirit of Battlefield: big believable maps, vehicles, destruction, physical fun, and bots that fill empty places. Read [README.md](README.md) to run it and [docs/PLAN.md](docs/PLAN.md) for what comes next. Moving to a new computer: [docs/HANDOVER.md](docs/HANDOVER.md).
 
 ## Three repos, one direction
 

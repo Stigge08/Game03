@@ -5,9 +5,12 @@ import { DRAWN, LABELS } from '/shared/course.js';
 import { Grass, NOISE, NATURE, RANDOM } from './grass.js';
 
 const SUN = new THREE.Vector3(0.52, 0.62, 0.42).normalize(), FOG = new THREE.Color(0.63, 0.73, 0.83);
+// a mesh with this material is drawn into shadows and nowhere else
+export const SHADOW_ONLY = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, visible: false });
 export function makeRenderer(canvas) {
   const r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.95; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; return r;
+  r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.95; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
+  const shadows = r.shadowMap.render; r.shadowMap.render = (...a) => { SHADOW_ONLY.visible = true; try { shadows.apply(r.shadowMap, a); } finally { SHADOW_ONLY.visible = false; } }; return r;
 }
 
 // ---- land: tiles of 128 m, each at four levels of detail, with skirts hiding the joins ----

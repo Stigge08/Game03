@@ -42,7 +42,8 @@ No trees, buildings, vehicles or network work in it yet, so the room that is lef
 
 - The soil between the blades is drawn from noise until the ground textures arrive, and there are no flowers, weeds or other plants in the grass.
 - Grass casts no shadows of its own, ends at 70 m, and is not shown in the editor.
-- Triangles are close to the limit (1.68 of 1.7 million in the busiest frame). Trees need room: the soldiers' distant versions and their shadows are the place to find it.
+- Soldiers and weapons beyond 24 m use shapes the game simplifies itself when it loads. Versions made by hand in the workbench would look better for the same cost.
+- Soldiers cast shadows only within about 42 m.
 - Sprint is the run clip played faster, and walking backwards is the walk clip reversed.
 - Deep water stops you, because there is no swimming.
 - Sculpting moves land, not water: digging beside a lake does not fill the hole.

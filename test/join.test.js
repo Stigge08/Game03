@@ -21,3 +21,9 @@ test('pieces with textures join by material and keep their texture coordinates',
   const uv = [...root.children[0].geometry.attributes.uv.array]; joinPieces(root); assert.equal(root.children.length, 2);
   const j = root.children.find((o) => o.material === a); assert.equal(j.geometry.index.count, 72); assert.deepEqual([...j.geometry.attributes.uv.array], [...uv, ...uv]);
 });
+
+test('a simpler shape has fewer triangles, the same points and nearly the same size', async () => {
+  const { simpler, simplifierReady } = await import('../public/js/render/join.js'); await simplifierReady;
+  const g = new THREE.SphereGeometry(1, 48, 32), s = simpler(g, 0.2, 0.05); assert.ok(s.index.count < g.index.count * 0.3 && s.index.count > 60); assert.equal(s.attributes.position, g.attributes.position);
+  const used = new THREE.Box3(), v = new THREE.Vector3(); for (const i of s.index.array) used.expandByPoint(v.fromBufferAttribute(g.attributes.position, i)); assert.ok(used.min.x < -0.93 && used.max.y > 0.93);
+});

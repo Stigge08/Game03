@@ -1,7 +1,9 @@
+// Makes models cheaper to draw, when they load.
 // Joins the pieces of a model into as few meshes as it can be drawn with. A weapon is made of up to 21 pieces, and every
 // piece costs a draw call for the picture and one for its shadow, for every soldier who carries it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 
 // One material for everything without textures: colour, roughness and metalness are in the vertices.
 export const PLAIN = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, side: THREE.DoubleSide });
@@ -34,4 +36,21 @@ export function joinPieces(root, moving = []) {
     for (const o of list) o.removeFromParent(); home.add(mesh);
   }
   return root;
+}
+// Packed models keep each skinned mesh in a scale of its own, undone in its copy of the bones' rest poses. `common` gives
+// rest poses in metres for all of them, and `fit(mesh)` the matrix from a mesh's points to those.
+export function common(skeleton) {
+  const { bones, boneInverses: R } = skeleton, k = 1 / Math.cbrt(R[0].determinant()), rest = R.map((m) => m.clone().multiply(new THREE.Matrix4().makeScale(k, k, k))), at = new Map(bones.map((b, i) => [b.name, i]));
+  return { names: bones.map((b) => b.name), rest, fit: (o) => rest[at.get(o.skeleton.bones[0].name)].clone().invert().multiply(o.skeleton.boneInverses[0]).multiply(o.bindMatrix), same: (o) => o.skeleton.bones.length === bones.length && o.skeleton.bones.every((b, i) => b.name === bones[i].name) };
+}
+// Skinned meshes made for the same bones, as one.
+export function joinSkins(meshes, rig, plain = false) { const list = meshes.map((o) => shape(o, rig.fit(o))); for (const g of list) for (const k of Object.keys(g.attributes)) if (plain && !/^(position|normal|skin)/.test(k)) g.deleteAttribute(k); return list.length > 1 ? mergeGeometries(list) : list[0]; }
+// The same shape with about `keep` of its triangles, off by at most `off` metres. It uses the same points, so it costs
+// next to no memory. For what is too far away, or too coarse (a shadow), for the difference to be seen.
+export const simplifierReady = MeshoptSimplifier.ready;
+// rough: also joins what doesn't hang together, such as pouches on a vest; it always gets down to `keep`, whatever `off` is, but surfaces get uneven.
+export function simpler(g, keep, off, rough = false) {
+  const p = g.attributes.position.array, n = g.attributes.normal.array, I = new Uint32Array(g.index.array), scale = MeshoptSimplifier.getScale(p, 3), out = new THREE.BufferGeometry();
+  const most = Math.floor(I.length * keep / 3) * 3, [index] = rough ? MeshoptSimplifier.simplifySloppy(I, p, 3, null, most, 1) : MeshoptSimplifier.simplifyWithAttributes(I, p, 3, n, 3, [0.3, 0.3, 0.3], null, most, off / scale, ['Prune']);
+  for (const [k, a] of Object.entries(g.attributes)) out.setAttribute(k, a); out.setIndex(new THREE.BufferAttribute(p.length / 3 < 65536 ? new Uint16Array(index) : index, 1)); return out;
 }

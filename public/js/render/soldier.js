@@ -11,21 +11,30 @@ import { hitClip, stairAt } from '/shared/sim.js';
 import { SOLID, STAIRS } from '/shared/course.js';
 import { heightAt } from '/shared/terrain.js';
 import { clamp, wrapAngle } from '/fieldkit/core/math.js';
-import { joinPieces } from './join.js';
+import { common, joinPieces, joinSkins, simpler, simplifierReady } from './join.js';
+import { SHADOW_ONLY } from './world.js';
 
 const CHAR = '/assets/characters/rugged_operator/', WEAPONS = [null, 'rifle_generic', 'pistol_generic', 'launcher_generic', 'grenade_generic'];
 const MOVING = ['magazine'];   // the parts of a weapon that move on their own (add the slide here when it does)
 const json = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json(); };
 
+// levels of detail: 0 the near model, 1 the far one, 2 and 3 made from it; NEXT: metres to where each following one takes over
+const NEXT = [11, 24, 48];
 export async function loadSoldierAssets(renderer) {
+  await simplifierReady;
   const ktx = new KTX2Loader().setTranscoderPath('/vendor/three/jsm/libs/basis/').detectSupport(renderer), L = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder), m = await json(CHAR + 'manifest.json');
   const [lod0, lod1, anims, ...weapons] = await Promise.all([...m.files.lods.map((l) => L.loadAsync(CHAR + l.file)), L.loadAsync(CHAR + m.files.animations), ...WEAPONS.slice(1).map(async (w) => { const wm = await json(`/assets/weapons/${w}/manifest.json`), g = await L.loadAsync(`/assets/weapons/${w}/${wm.files.model}`); return { id: wm.id, scene: joinPieces(g.scene, MOVING) }; })]);
   // each clip whole, and split at the waist: the legs can walk while the arms reload
   const upper = new Set(); lod0.scene.getObjectByName('spine_01').traverse((o) => upper.add(o.name));
   const part = (c, up) => new THREE.AnimationClip(`${c.name}|${up ? 'up' : 'low'}`, c.duration, c.tracks.filter((t) => upper.has(t.name.slice(0, t.name.lastIndexOf('.'))) === up));
   const clips = CLIPS.map((c) => { const a = anims.animations.find((q) => q.name === c.name); if (!a) throw new Error(`no clip ${c.name}`); return c.add ? { add: THREE.AnimationUtils.makeClipAdditive(a.clone(), 0, undefined, 30) } : { low: part(a, false), up: part(a, true) }; });
-  for (const o of [lod0.scene, lod1.scene, ...weapons.map((w) => w.scene)]) o.traverse((q) => { if (q.isMesh) q.castShadow = true; });
-  return { m, lod0: lod0.scene, lod1: lod1.scene, clips, weapons: [null, ...weapons.map((w) => ({ scene: w.scene, pair: m.pairings.find((p) => p.with === w.id) }))] };
+  const gear = new Map();   // a weapon's mesh: its levels
+  for (const w of weapons) w.scene.traverse((q) => { if (q.isMesh) { q.castShadow = true; const g = q.geometry; gear.set(g, [g, simpler(g, 0.6, 0.004), simpler(g, 0.35, 0.012), simpler(g, 0.15, 0.03)]); } });
+  // the far model: one mesh a material, and a shape of its own for the shadow
+  const parts = [], mats = new Map(), hidden = (o) => { for (let p = o; p; p = p.parent) if (m.defaultHidden.includes(p.name)) return true; return false; }; lod1.scene.traverse((o) => { if (o.isSkinnedMesh && !hidden(o)) { parts.push(o); if (!mats.has(o.material)) mats.set(o.material, []); mats.get(o.material).push(o); } });
+  const rig = common(parts[0].skeleton); for (const s of [lod0.scene, lod1.scene]) s.traverse((o) => { if (o.isSkinnedMesh && !rig.same(o)) throw new Error(`${o.name}: not the same bones as the rest`); });
+  const far = [...mats].map(([material, list]) => { const g = joinSkins(list, rig); return { material, lods: [null, g, simpler(g, 0.4, 0.012), simpler(g, 0.15, 0.03)] }; }), body = joinSkins(parts, rig, true), shade = [simpler(body, 0.4, 0.008), simpler(body, 0.2, 0, true), simpler(body, 0.08, 0, true)];
+  return { m, lod0: lod0.scene, far, shade: [...shade, shade[2]], rig, gear, clips, weapons: [null, ...weapons.map((w) => ({ scene: w.scene, pair: m.pairings.find((p) => p.with === w.id) }))] };
 }
 
 // One half of the body: which clip it plays, crossfading from the last.
@@ -74,19 +83,22 @@ export class SoldierView {
   constructor(A, scene) {
     this.A = A; this.scene = scene; this.group = new THREE.Group(); this.root = clone(A.lod0); this.group.add(this.root); scene.add(this.group); this.near = []; this.far = [];
     const bones = {}; this.root.traverse((o) => { bones[o.name] ??= o; if (o.isMesh) { o.frustumCulled = false; this.near.push(o); } }); this.bones = bones;
-    // the far model hangs on the same bones, so one mixer moves both
-    const f = clone(A.lod1), list = []; f.updateMatrixWorld(true); f.traverse((o) => { if (o.isSkinnedMesh) list.push(o); });
-    for (const o of list) { o.bind(new THREE.Skeleton(o.skeleton.bones.map((b) => bones[b.name]), o.skeleton.boneInverses), o.bindMatrix); o.frustumCulled = false; this.root.add(o); this.far.push(o); }
     const hidden = (o) => { for (let p = o; p && p !== this.root; p = p.parent) if (A.m.defaultHidden.includes(p.name)) return true; return false; };
-    this.near = this.near.filter((o) => (hidden(o) ? ((o.visible = false), false) : true)); this.far = this.far.filter((o) => { if (hidden(o)) { o.visible = false; return false; } return true; });
+    this.near = this.near.filter((o) => (hidden(o) ? ((o.visible = false), false) : true));
+    // everything hangs on one skeleton: the far model and the shadow too
+    const skeleton = new THREE.Skeleton(A.rig.names.map((n) => bones[n]), A.rig.rest), skin = (g, m) => { const o = new THREE.SkinnedMesh(g, m); o.bind(skeleton, new THREE.Matrix4()); this.root.add(o); return o; };
+    for (const o of this.near) o.bind(skeleton, A.rig.fit(o)); this.far = A.far.map((f) => skin(f.lods[1], f.material)); this.shade = skin(A.shade[0], SHADOW_ONLY); this.shade.castShadow = true;
     // skipped when out of sight: a ball that holds the body in every pose, also ahead of where a vault began
-    this.group.updateMatrixWorld(true); for (const o of [...this.near, ...this.far]) { o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3.6).applyMatrix4(o.matrixWorld.clone().invert()); o.frustumCulled = true; }
+    this.group.updateMatrixWorld(true); for (const o of [...this.near, ...this.far, this.shade]) { o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3.6).applyMatrix4(o.matrixWorld.clone().invert()); o.frustumCulled = true; }
     this.mixer = new THREE.AnimationMixer(this.root); this.low = new Layer(this.mixer, A.clips, 'low'); this.up = new Layer(this.mixer, A.clips, 'up');
     this.spine = ['spine_01', 'spine_02', 'spine_03'].map((n) => ({ b: bones[n], q: new THREE.Quaternion(), set: false }));
     this.items = A.weapons.map((w, i) => { if (!w) return null; const o = w.scene.clone(true), mag = o.getObjectByName('magazine') || null, it = { o, pair: w.pair, at: '', mag, home: mag?.parent, local: mag ? { p: mag.position.clone(), q: mag.quaternion.clone(), s: mag.scale.clone() } : null, magOut: false, muzzle: o.getObjectByName('muzzle') }; this.put(it, 'stow'); if (i === 4) { const b = w.scene.clone(true); bones[w.pair.stowSockets[1]]?.add(b); } return it; });
-    this.lod = -1; this.setLod(0); this.act = 0; this.hitN = null; this.thrown = []; this.lift = 0; this.lastY = null; this.aimW = 0; this.half = 0; this.settle = 0; this.rise = { on: '', now: 0, from: 0, t: 1 };
+    this.gear = []; this.root.traverse((o) => { const lods = A.gear.get(o.geometry); if (lods) this.gear.push({ o, lods }); }); this.lod = -1; this.setLod(0); this.act = 0; this.hitN = null; this.thrown = []; this.lift = 0; this.lastY = null; this.aimW = 0; this.half = 0; this.settle = 0; this.rise = { on: '', now: 0, from: 0, t: 1 };
   }
-  setLod(l) { if (l === this.lod) return; this.lod = l; for (const o of this.near) o.visible = l === 0; for (const o of this.far) o.visible = l === 1; }
+  setLod(l) {
+    if (l === this.lod) return; this.lod = l; for (const o of this.near) o.visible = l === 0; this.far.forEach((o, i) => { o.visible = l > 0; if (l) o.geometry = this.A.far[i].lods[l]; });
+    this.shade.geometry = this.A.shade[l]; for (const g of this.gear) g.o.geometry = g.lods[l];
+  }
   put(it, at) {   // hand: in the right hand; left: carried in the left, as it was; stow: in its place on the body
     if (it.at === at) return; it.at = at; const B = this.bones;
     if (at === 'left') { this.group.updateMatrixWorld(true); B.socket_hand_l.attach(it.o); return; }
@@ -123,7 +135,7 @@ export class SoldierView {
     if (mode !== R.on) { R.on = mode; R.from = R.now; R.t = 0; } R.t = Math.min(1, R.t + dt / 0.2);
     const e = R.t * R.t * (3 - 2 * R.t), to = on ? on.y - s.y : mode ? st.hold - s.y : 0; R.now = R.from + (to - R.from) * e; y += R.now;
     this.group.position.set(gx, y + (off ? off[1] : 0), gz + (on ? on.face * this.settle : 0)); this.group.rotation.y = s.yaw;
-    this.setLod(this.group.position.distanceTo(eye) > (this.lod === 1 ? 10 : 11) ? 1 : 0);
+    const away = this.group.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; this.setLod(l);   // (a little nearer to go back, so it doesn't flicker between two)
 
     // ---- which clips ----
     const back = v > 0.2 && s.vx * Math.sin(s.yaw) + s.vz * Math.cos(s.yaw) < -0.1 ? -1 : 1, cut = (prev?.travel || prev?.turn) && started ? 0 : null;

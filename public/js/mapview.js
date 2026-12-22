@@ -8,7 +8,7 @@ function paint(canvas, { n, h, w }) {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const k = j * n + i, a = h[j * n + Math.max(0, i - 1)], b = h[j * n + Math.min(n - 1, i + 1)], e = h[Math.max(0, j - 1) * n + i], f = h[Math.min(n - 1, j + 1) * n + i], x = (a - b) / 4, z = (e - f) / 4, l = Math.hypot(x, 1, z), slope = 1 - 1 / l;
     let p = mixed([98, 120, 62], [128, 134, 84], step(-10, 50, h[k])); p = mixed(p, [134, 128, 116], Math.max(step(0.13, 0.3, slope), step(62, 98, h[k]))); p = mixed(p, [236, 240, 245], step(104, 128, h[k]) * (1 - step(0.35, 0.6, slope)));
-    const light = 0.45 + 0.75 * Math.max(0, (x * 0.52 + 0.62 + z * 0.42) / l / 0.91); p = p.map((v) => v * light); if (w[k] > DRY && w[k] > h[k]) p = mixed([92, 142, 158], [34, 78, 104], step(0, 3, w[k] - h[k]));
+    const light = 0.45 + 0.75 * Math.max(0, (x * 0.64 + 0.5 + z * 0.44) / l / 0.92); p = p.map((v) => v * light); if (w[k] > DRY && w[k] > h[k]) p = mixed([92, 142, 158], [34, 78, 104], step(0, 3, w[k] - h[k]));
     const o = ((n - 1 - j) * n + (n - 1 - i)) * 4; d[o] = p[0]; d[o + 1] = p[1]; d[o + 2] = p[2]; d[o + 3] = 255;
   }
   c.putImageData(img, 0, 0);

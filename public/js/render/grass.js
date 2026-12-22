@@ -5,17 +5,10 @@
 import * as THREE from 'three';
 import { CELL } from '/shared/terrain.js';
 import { PAD } from '/shared/course.js';
+import { lit } from './light.js';
+import { NOISE, RANDOM } from './noise.js';
 
-// noise, and what the land is like at a place. Shared by the land's material and the grass's: they must agree.
-// The random numbers lie in a texture: one look-up a time instead of four sums, which halves the cost of the land.
-const RAND = 256;
-function randoms() { let s = 1234567; const v = new Uint16Array(RAND * RAND); for (let i = 0; i < v.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; v[i] = THREE.DataUtils.toHalfFloat(((s ^ (s >>> 15)) >>> 0) / 4294967296); } const t = new THREE.DataTexture(v, RAND, RAND, THREE.RedFormat, THREE.HalfFloatType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }
-export const RANDOM = { randoms: { value: randoms() } };   // (goes with NOISE: add it to the uniforms)
-export const NOISE = `
-uniform highp sampler2D randoms;
-float h21(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
-float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(randoms, (i + f + .5) / 256., 0.).r; }
-float fb(vec2 p){ return vn(p) * .55 + vn(p * 2.13 + 7.) * .28 + vn(p * 4.41 + 3.) * .17; }`;
+// what the land is like at a place. Shared by the land's material, the grass's and the water's mirror: they must agree.
 export const NATURE = `
 vec3 meadow(float big, float mid){ vec3 c = mix(vec3(.075, .118, .032), vec3(.165, .185, .062), big * .7 + mid * .45 - .1); return mix(c, vec3(.25, .215, .105), smoothstep(.55, .8, big + mid * .25 - .08) * .6); }
 float grows(float y, float slope, float wet, float big, float mid){ float alt = y + (big - .5) * 46. + (mid - .5) * 14.; return (1. - smoothstep(56., 84., alt)) * (1. - smoothstep(.12, .2, slope + (mid - .5) * .12)) * smoothstep(.55, 1.2, wet + (mid - .5) * .9); }`;
@@ -64,7 +57,7 @@ function grassMaterial(uniforms) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCol; varying float vUp;').replace('#include <color_fragment>', 'diffuseColor.rgb = vCol;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;').replace('#include <lights_lambert_pars_fragment>', LIGHT);
   };
-  return m;
+  return lit(m);
 }
 
 const box = new THREE.Box3(), frustum = new THREE.Frustum(), M = new THREE.Matrix4();

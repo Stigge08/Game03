@@ -3,7 +3,8 @@
 // the two kinds, whatever is going on.
 import * as THREE from 'three';
 import { CELL, heightAt, waterAt } from '/shared/terrain.js';
-import { NOISE, RANDOM } from './grass.js';
+import { HAZE, SHADE, SHADED } from './light.js';
+import { NOISE } from './noise.js';
 
 const MIST = 420, DROPS = 1600, RINGS = 12, WIND = [0.83, 0.55];
 export const RING_GLSL = `uniform vec4 rings[${RINGS}]; uniform float ringing;
@@ -27,12 +28,12 @@ void main(){
   }
   vW = p; gl_Position = projectionMatrix * v;
 }`;
-const FRAGMENT = `uniform float time, thick; uniform vec3 sun, fog; uniform highp sampler2D coarse; uniform vec2 span; varying vec2 vAt; varying float vA; varying float vKind; varying float vSeed; varying vec3 vW;${NOISE}
+const FRAGMENT = `uniform float time, thick; uniform vec3 sun; uniform highp sampler2D coarse; uniform vec2 span; varying vec2 vAt; varying float vA; varying float vKind; varying float vSeed; varying vec3 vW;${NOISE}${HAZE}${SHADED}
 void main(){
   float r = dot(vAt, vAt); if (r > 1. || vA < .004) discard; vec3 V = normalize(vW - cameraPosition); float back = pow(max(dot(V, sun), 0.), 6.), a; vec3 c;
   if (vKind < .5) { a = vA * (1. - r * r); c = mix(vec3(.55, .66, .72), vec3(1.), smoothstep(.7, 0., length(vAt - vec2(-.2, .3)))) * (.8 + back * 1.2); }
   else { float f = vn(vAt * 1.9 + vSeed * 40.) * .5 + vn(vAt * 4.3 - vSeed * 23. + time * .15) * .32 + vn(vAt * 9.1 + vSeed * 11.) * .18; a = vA * (1. - r) * smoothstep(.28, .68, f + (1. - r) * .22); a *= smoothstep(0., .9, vW.y - textureLod(coarse, (vW.xz + span.x) * span.y, 0.).x + .25); c = vec3(.74, .8, .84) * (.86 + .3 * f) + vec3(1., .9, .7) * back * .45; }   // (thinner towards the ground, so no edge shows where they meet)
-  float d = length(vW - cameraPosition); gl_FragColor = vec4(mix(c, fog, 1. - exp(-pow(d * thick, 2.))), a);
+  c *= .5 + .5 * lightAt(vW.xz).x; gl_FragColor = vec4(haze(c, vW - cameraPosition, thick), a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -47,7 +48,7 @@ export class Spray {
   // water: the Water (its look, and where it falls)
   constructor(water) {
     this.water = water; const u = water.mat.uniforms; this.time = 0; this.rings = u.rings.value; this.ringing = u.ringing; this.nextRing = 0;
-    this.mat = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, uniforms: { ...RANDOM, time: u.time, thick: u.thick, sun: u.sun, fog: u.fog, coarse: u.coarse, span: u.span } });
+    this.mat = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, uniforms: { ...SHADE, time: u.time, thick: u.thick, sun: u.sun, coarse: u.coarse, span: u.span } });
     this.mist = sprites(MIST, this.mat); this.drops = sprites(DROPS, this.mat); this.group = new THREE.Group(); this.group.add(this.mist, this.drops); this.next = 0; this.until = 0; this.fresh = 0; this.who = new Map();
   }
   setMap(map) {   // mist: a little all the way down a fall, and clouds of it at the foot

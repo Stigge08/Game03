@@ -2,6 +2,7 @@
 // Joins the pieces of a model into as few meshes as it can be drawn with. A weapon is made of up to 21 pieces, and every
 // piece costs a draw call for the picture and one for its shadow, for every soldier who carries it.
 import * as THREE from 'three';
+import { lit } from './light.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 
@@ -11,6 +12,7 @@ PLAIN.onBeforeCompile = (s) => {
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 surface; varying vec2 vSurface;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurface = surface;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vSurface;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurface.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.y;');
 };
+lit(PLAIN);
 const isPlain = (m) => m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !m.transparent && !m.alphaTest && !m.vertexColors && !m.emissive.getHex() && !Object.values(m).some((v) => v?.isTexture);
 
 // A piece's shape, moved to where it stands. (Packed numbers are unpacked first: they can't hold the moved positions.)

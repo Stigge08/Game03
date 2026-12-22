@@ -8,7 +8,7 @@ The goal: teams with bots filling empty places, fighting over big believable map
 | 2 | **Terrain editor.** Random land, sculpting, saving, playing | You have made a map you like | Built; waiting for your verdict |
 | 3 | **Animation test.** Every clip on a map | You have approved each clip | Built; waiting for your verdict |
 | 4 | **Combat.** Shooting, health, ragdoll deaths, hit reactions | A fight between two players feels good | |
-| 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | Grass and water built, waiting for your verdict; trees, rocks, plants and ground textures asked for |
+| 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | Grass, water, light and haze built, waiting for your verdict; trees, rocks, plants and ground textures asked for |
 | 6 | **Physics and destruction.** Loose objects, buildings that break and fall | Players see the same collapse | |
 | 7 | **Villages and roads** in the editor, from workbench assets | A village can be placed and fought over | |
 | 8 | **Battle.** Teams, squads, capture points, bots | A full match with bots is fun alone | |
@@ -48,7 +48,9 @@ No trees, buildings, vehicles or network work in it yet, so the room that is lef
 - Sprint is the run clip played faster, and walking backwards is the walk clip reversed.
 - Deep water stops you, because there is no swimming.
 - Water mirrors the land and sky, but not soldiers, grass or buildings. There is no sound of water, clothes don't get wet, and boots leave no wet prints.
-- The banks of steep rivers have a sawtooth edge, from the 2 m points of the map.
+- The time of day and the weather are fixed. Clouds are flat and soft-edged, and their shadows drift over the land but do not match the clouds you see.
+- Mountains' shadows are worked out once, when the map loads. While you sculpt they stay as they were until you let go of the mouse, and things built on the land will need their own.
+- No shafts of light, no glow around bright things and no colour grading yet.
 - Sculpting moves land, not water: digging beside a lake does not fill the hole.
 - Players can drop in anywhere, at any time (M), and simply appear there. For testing the map; step 8 decides where and when, and gives it a proper arrival.
 - Grenades and hits are for show; nothing does damage yet.

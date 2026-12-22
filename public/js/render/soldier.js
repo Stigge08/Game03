@@ -12,6 +12,7 @@ import { SOLID, STAIRS } from '/shared/course.js';
 import { heightAt, waterAt } from '/shared/terrain.js';
 import { clamp, wrapAngle } from '/fieldkit/core/math.js';
 import { common, joinPieces, joinSkins, simpler, simplifierReady } from './join.js';
+import { lit } from './light.js';
 import { SHADOW_ONLY } from './world.js';
 
 const CHAR = '/assets/characters/rugged_operator/', WEAPONS = [null, 'rifle_generic', 'pistol_generic', 'launcher_generic', 'grenade_generic'];
@@ -32,6 +33,7 @@ export async function loadSoldierAssets(renderer) {
   for (const w of weapons) w.scene.traverse((q) => { if (q.isMesh) { q.castShadow = true; const g = q.geometry; gear.set(g, [g, simpler(g, 0.6, 0.004), simpler(g, 0.35, 0.012), simpler(g, 0.15, 0.03)]); } });
   // the far model: one mesh a material, and a shape of its own for the shadow
   const parts = [], mats = new Map(), hidden = (o) => { for (let p = o; p; p = p.parent) if (m.defaultHidden.includes(p.name)) return true; return false; }; lod1.scene.traverse((o) => { if (o.isSkinnedMesh && !hidden(o)) { parts.push(o); if (!mats.has(o.material)) mats.set(o.material, []); mats.get(o.material).push(o); } });
+  for (const s of [lod0.scene, lod1.scene, ...weapons.map((w) => w.scene)]) s.traverse((o) => { if (o.isMesh) lit(o.material); });
   const rig = common(parts[0].skeleton); for (const s of [lod0.scene, lod1.scene]) s.traverse((o) => { if (o.isSkinnedMesh && !rig.same(o)) throw new Error(`${o.name}: not the same bones as the rest`); });
   const far = [...mats].map(([material, list]) => { const g = joinSkins(list, rig); return { material, lods: [null, g, simpler(g, 0.4, 0.012), simpler(g, 0.15, 0.03)] }; }), body = joinSkins(parts, rig, true), shade = [simpler(body, 0.4, 0.008), simpler(body, 0.2, 0, true), simpler(body, 0.08, 0, true)];
   return { m, lod0: lod0.scene, far, shade: [...shade, shade[2]], rig, gear, clips, weapons: [null, ...weapons.map((w) => ({ scene: w.scene, pair: m.pairings.find((p) => p.with === w.id) }))] };

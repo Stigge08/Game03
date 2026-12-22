@@ -47,7 +47,8 @@ No trees, buildings, vehicles or network work in it yet, so the room that is lef
 - Soldiers cast shadows only within about 42 m.
 - Sprint is the run clip played faster, and walking backwards is the walk clip reversed.
 - Deep water stops you, because there is no swimming.
-- Water mirrors the land and sky, but not soldiers, grass or buildings. Waterfalls have no spray or mist, nothing splashes, and there is no sound.
+- Water mirrors the land and sky, but not soldiers, grass or buildings. There is no sound of water, clothes don't get wet, and boots leave no wet prints.
+- The banks of steep rivers have a sawtooth edge, from the 2 m points of the map.
 - Sculpting moves land, not water: digging beside a lake does not fill the hole.
 - Players can drop in anywhere, at any time (M), and simply appear there. For testing the map; step 8 decides where and when, and gives it a proper arrival.
 - Grenades and hits are for show; nothing does damage yet.

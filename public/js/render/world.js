@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CELL, DRY, heightAt } from '/shared/terrain.js';
 import { DRAWN, LABELS } from '/shared/course.js';
 import { Grass, NOISE, NATURE, RANDOM } from './grass.js';
+import { RING_GLSL, Spray } from './spray.js';
 
 const SUN = new THREE.Vector3(0.52, 0.62, 0.42).normalize(), FOG = new THREE.Color(0.63, 0.73, 0.83);
 // a mesh with this material is drawn into shadows and nowhere else
@@ -118,7 +119,7 @@ vec3 skyAt(vec3 d, vec3 sun, vec3 fog, float time){
 // map's heights: far cheaper than drawing the scene twice. Where a river runs down a cliff it breaks up and turns white.
 const WATER_VS = `attribute float depth; attribute vec2 flow; attribute float fall; varying float vD; varying float vFall; varying vec2 vF; varying vec3 vW;
 void main(){ vD = depth; vF = flow; vFall = fall; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const WATER_FS = `uniform float time, thick; uniform vec3 sun, fog; uniform highp sampler2D coarse; uniform vec2 span; varying float vD; varying float vFall; varying vec2 vF; varying vec3 vW;${NOISE}${NATURE}${SKY}
+const WATER_FS = `uniform float time, thick; uniform vec3 sun, fog; uniform highp sampler2D coarse; uniform vec2 span; varying float vD; varying float vFall; varying vec2 vF; varying vec3 vW;${NOISE}${NATURE}${SKY}${RING_GLSL}
 vec2 grad(vec2 p){ float e = .12, a = fb(p); return vec2(fb(p + vec2(e, 0.)) - a, fb(p + vec2(0., e)) - a) / e; }
 vec4 landAt(vec2 p){ return textureLod(coarse, (p + span.x) * span.y, 0.); }
 // what a ray from the water meets: the land's colour, and how surely (0: only sky)
@@ -137,6 +138,7 @@ void main(){
   // ripples: carried along with the flow, in two layers that take turns so the pattern never stretches
   vec2 drift = sp > .01 ? vF * (1.6 + white * 2.5) : vec2(.22, .13); float t0 = fract(time * .35), t1 = fract(time * .35 + .5), k = abs(t0 * 2. - 1.);
   vec2 g = mix(grad(vW.xz * .55 - drift * t0 * 1.6), grad(vW.xz * .55 - drift * t1 * 1.6 + 5.3), k) * (.07 + .16 * min(sp, 1.)) + grad(vW.xz * 1.9 + time * vec2(.35, -.22)) * .03 + grad(vW.xz * 5.3 - time * vec2(.5, .31)) * .012 * (1. - smoothstep(8., 40., dist)); g *= 1. / (1. + dist * .025);
+  g += ringAt(vW.xz, time);
   vec3 N = normalize(vec3(dir.x * vFall - g.x, 1., dir.y * vFall - g.y)), R = reflect(-V, N); R.y = abs(R.y) + .002; R = normalize(R);
   float F = .02 + .98 * pow(1. - max(dot(N, V), 0.), 5.); F = mix(F, F * .35, white);
   vec3 sky = skyAt(R, sun, fog, time); if (white < .95) { vec4 m = mirrored(vW + vec3(0., .05, 0.), R); sky = mix(sky, m.rgb, m.a); }
@@ -153,14 +155,14 @@ void main(){
   #include <colorspace_fragment>
 }`;
 export class Water {
-  constructor(map, land) { this.land = land; this.mat = new THREE.ShaderMaterial({ vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: false, uniforms: { ...RANDOM, coarse: land.coarse, span: land.span, time: { value: 0 }, sun: { value: SUN }, fog: { value: FOG }, thick: { value: 0.00085 } } }); this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); this.mesh.frustumCulled = false; this.setMap(map); }
+  constructor(map, land) { this.land = land; this.mat = new THREE.ShaderMaterial({ vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: false, uniforms: { ...RANDOM, coarse: land.coarse, span: land.span, rings: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, -99, 0)) }, ringing: { value: 0 }, time: { value: 0 }, sun: { value: SUN }, fog: { value: FOG }, thick: { value: 0.00085 } } }); this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; this.setMap(map); }
   setMap(map) {
-    this.land.textures(); const { n, h, w, half } = map, id = new Int32Array(n * n).fill(-1), P = [], D = [], F = [], S = [], I = [];
+    this.land.textures(); this.falls = []; const { n, h, w, half } = map, id = new Int32Array(n * n).fill(-1), P = [], D = [], F = [], S = [], I = [];
     const lv = (i, j) => (i < 0 || j < 0 || i >= n || j >= n ? DRY : w[j * n + i]);
     const vert = (i, j) => {
       const k = j * n + i; if (id[k] >= 0) return id[k]; const y = w[k]; let gx = 0, gz = 0;
       for (const s of [3, 6]) { const a = lv(i - s, j), b = lv(i + s, j), c = lv(i, j - s), d = lv(i, j + s); gx += ((a > DRY ? a : y) - (b > DRY ? b : y)) / s; gz += ((c > DRY ? c : y) - (d > DRY ? d : y)) / s; }
-      const l = Math.hypot(gx, gz), sp = l < 0.004 ? 0 : Math.min(1.3, 0.35 + l * 5); P.push(i * CELL - half, y, j * CELL - half); D.push(y - h[k]); F.push(l ? gx / l * sp : 0, l ? gz / l * sp : 0); S.push(Math.min(2, l / 8)); return (id[k] = P.length / 3 - 1);
+      const l = Math.hypot(gx, gz), sp = l < 0.004 ? 0 : Math.min(1.3, 0.35 + l * 5); P.push(i * CELL - half, y, j * CELL - half); D.push(y - h[k]); F.push(l ? gx / l * sp : 0, l ? gz / l * sp : 0); S.push(Math.min(2, l / 8)); if (l > 1) this.falls.push({ x: i * CELL - half, y, z: j * CELL - half, dx: gx / l, dz: gz / l, fall: l / 8, depth: y - h[k] }); return (id[k] = P.length / 3 - 1);
     };
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const q = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]; if (q.some(([a, b]) => w[b * n + a] <= DRY) || q.every(([a, b]) => w[b * n + a] < h[b * n + a])) continue; const [a, b, c, d] = q.map((v) => vert(...v)); I.push(a, c, b, b, c, d); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('depth', new THREE.Float32BufferAttribute(D, 1)); g.setAttribute('flow', new THREE.Float32BufferAttribute(F, 2)); g.setAttribute('fall', new THREE.Float32BufferAttribute(S, 1)); g.setIndex(I); this.mesh.geometry.dispose(); this.mesh.geometry = g; this.mesh.visible = I.length > 0;
@@ -199,11 +201,12 @@ export class World {
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.FogExp2(FOG, 0.00085); this.reach = reach;
     this.sun = new THREE.DirectionalLight(0xfff0d8, 3.3); this.sun.castShadow = true; this.sun.shadow.mapSize.set(shadow, shadow); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.04; Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 260 });
     this.sky = makeSky(); this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight(0xbcd4f0, 0x6b6350, 1.8), this.sky);
-    this.land = new Land(map); this.water = new Water(map, this.land); this.scene.add(this.land.group, this.water.mesh); this.grass = grass ? new Grass() : null; if (grass) { this.scene.add(this.grass.group); this.land.cover.cover.value = 1; this.land.cover.pad = this.grass.uniforms.pad; } this.setMap(map, true);
+    this.land = new Land(map); this.water = new Water(map, this.land); this.scene.add(this.land.group, this.water.mesh); this.spray = new Spray(this.water); this.scene.add(this.spray.group); this.grass = grass ? new Grass() : null; if (grass) { this.scene.add(this.grass.group); this.land.cover.cover.value = 1; this.land.cover.pad = this.grass.uniforms.pad; } this.setMap(map, true);
   }
-  setMap(map, first) { if (!first) { this.land.setMap(map); this.water.setMap(map); } this.map = map; this.grass?.setMap(map, this.land); if (this.course) this.scene.remove(this.course); this.course = map.meta.course ? makeCourse(map.meta.course) : null; if (this.course) this.scene.add(this.course); }
+  setMap(map, first) { if (!first) { this.land.setMap(map); this.water.setMap(map); } this.map = map; this.spray.setMap(map); this.grass?.setMap(map, this.land); if (this.course) this.scene.remove(this.course); this.course = map.meta.course ? makeCourse(map.meta.course) : null; if (this.course) this.scene.add(this.course); }
   // bodies: who stands in the grass
   update(camera, focus, time, bodies = [focus]) {
+    this.spray.update(time, bodies, camera.position);
     this.grass?.update(camera, time, bodies);
     this.land.update(camera.position); this.water.mat.uniforms.thick.value = this.scene.fog.density; this.water.mat.uniforms.time.value = this.sky.material.uniforms.time.value = time;
     const s = this.reach * 2 / this.sun.shadow.mapSize.x * 4, x = Math.round(focus.x / s) * s, z = Math.round(focus.z / s) * s, y = Math.round(focus.y / s) * s;   // (moved in whole steps: still shadows don't crawl)

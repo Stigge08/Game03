@@ -18,7 +18,7 @@ const say = (t) => { $('#say').hidden = !t; if (t) $('#say').textContent = t; };
 
 async function useMap(hash) {
   const r = await fetch(`/map/${hash}`); if (!r.ok) return; const map = decodeMap(await r.arrayBuffer());
-  if (!world) { world = new World(map); renderer.compile(world.scene, camera); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); }
+  if (!world) { world = new World(map); assets.splash = (...a) => world.spray.splash(...a); renderer.compile(world.scene, camera); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); }
   mine ??= new SoldierView(assets, world.scene); mine.lastY = null; crouch = false; client.ready(hash, map); input.yaw = 0; input.pitch = 0;
 }
 const client = new Client({

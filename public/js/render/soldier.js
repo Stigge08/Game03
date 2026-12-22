@@ -9,7 +9,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { CLIPS, ID, clipOf, AIM, DRAW, STOW } from '/shared/clips.js';
 import { hitClip, stairAt } from '/shared/sim.js';
 import { SOLID, STAIRS } from '/shared/course.js';
-import { heightAt } from '/shared/terrain.js';
+import { heightAt, waterAt } from '/shared/terrain.js';
 import { clamp, wrapAngle } from '/fieldkit/core/math.js';
 import { common, joinPieces, joinSkins, simpler, simplifierReady } from './join.js';
 import { SHADOW_ONLY } from './world.js';
@@ -179,7 +179,9 @@ export class SoldierView {
     q2.setFromAxisAngle(axis, a / 3); for (const { b } of this.spine) { b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(q1); b.quaternion.premultiply(q1.clone().invert().multiply(q2).multiply(q1)); b.updateMatrixWorld(true); }
   }
   fly(dt, map) {   // thrown grenades: for show until there is damage
-    for (let i = this.thrown.length - 1; i >= 0; i--) { const g = this.thrown[i]; g.t += dt; g.v.y -= 9.81 * dt; g.o.position.addScaledVector(g.v, dt); g.o.rotation.x += g.v.length() * dt * 0.8; const y = heightAt(map, g.o.position.x, g.o.position.z) + 0.04; if (g.o.position.y < y) { g.o.position.y = y; g.v.y = Math.abs(g.v.y) * 0.32; g.v.x *= 0.62; g.v.z *= 0.62; } if (g.t > 5) { this.scene.remove(g.o); this.thrown.splice(i, 1); } }
+    for (let i = this.thrown.length - 1; i >= 0; i--) {
+      const g = this.thrown[i]; g.t += dt; g.v.y -= 9.81 * dt; g.o.position.addScaledVector(g.v, dt); const w = waterAt(map, g.o.position.x, g.o.position.z), wet = w !== null && g.o.position.y < w; if (wet && !g.wet) { this.A.splash?.(g.o.position.x, w, g.o.position.z, 0.9, g.v.x * 0.15, g.v.z * 0.15); g.v.multiplyScalar(0.25); } g.wet = wet; if (wet) g.v.multiplyScalar(Math.exp(-dt * 3));
+      g.o.rotation.x += g.v.length() * dt * 0.8; const y = heightAt(map, g.o.position.x, g.o.position.z) + 0.04; if (g.o.position.y < y) { g.o.position.y = y; g.v.y = Math.abs(g.v.y) * 0.32; g.v.x *= 0.62; g.v.z *= 0.62; } if (g.t > 5) { this.scene.remove(g.o); this.thrown.splice(i, 1); } }
   }
   dispose() { this.scene.remove(this.group); for (const g of this.thrown) this.scene.remove(g.o); this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.root); }
 }

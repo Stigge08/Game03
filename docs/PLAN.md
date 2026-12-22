@@ -15,7 +15,17 @@ The goal: teams with bots filling empty places, fighting over big believable map
 | 9 | **Vehicles.** Ground, then air; bots use them | | |
 | 10 | **More movement.** Climbing, sliding, prone, swimming | | |
 
-Every step ends with a ten-minute run of `/bench.html` (32 soldiers) on the M1 Air. Draw calls are the first thing to bring down: about 3000 a frame with 32 soldiers, where about 1000 is the goal.
+Every step ends with a ten-minute run of `/bench.html` (32 soldiers) on the M1 Air. Draw calls stay under 1000 a frame with 32 soldiers: about 820 on average since the weapons' pieces are joined when they load (they were about 2,350 of 2,858).
+
+### Frame-rate baseline
+
+Ten minutes of `/bench.html` on the MacBook Air M1, 32 soldiers. Compare new runs with this one, at the same window size.
+
+| Date | Commit | fps, first / last 15 s | Slowest 1% | Late frames | Submit | Animation | Draw calls, max / average | Triangles, max | Pixels | Browser |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-22 | `8c9ca0a` | 60 / 59 | 53 fps | 0.48% | 6.8 ms | 1 ms | 3068 / 2857 | 1,501,062 | 2019x1138 | Chrome 159 |
+
+No trees, buildings, vehicles or network work in it yet, so the room that is left is for those. This run was before the weapons were joined; the next one shows what that gave.
 
 ## To decide before it gets expensive
 

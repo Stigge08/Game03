@@ -11,13 +11,15 @@ import { hitClip, stairAt } from '/shared/sim.js';
 import { SOLID, STAIRS } from '/shared/course.js';
 import { heightAt } from '/shared/terrain.js';
 import { clamp, wrapAngle } from '/fieldkit/core/math.js';
+import { joinPieces } from './join.js';
 
 const CHAR = '/assets/characters/rugged_operator/', WEAPONS = [null, 'rifle_generic', 'pistol_generic', 'launcher_generic', 'grenade_generic'];
+const MOVING = ['magazine'];   // the parts of a weapon that move on their own (add the slide here when it does)
 const json = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json(); };
 
 export async function loadSoldierAssets(renderer) {
   const ktx = new KTX2Loader().setTranscoderPath('/vendor/three/jsm/libs/basis/').detectSupport(renderer), L = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder), m = await json(CHAR + 'manifest.json');
-  const [lod0, lod1, anims, ...weapons] = await Promise.all([...m.files.lods.map((l) => L.loadAsync(CHAR + l.file)), L.loadAsync(CHAR + m.files.animations), ...WEAPONS.slice(1).map(async (w) => { const wm = await json(`/assets/weapons/${w}/manifest.json`), g = await L.loadAsync(`/assets/weapons/${w}/${wm.files.model}`); return { id: wm.id, scene: g.scene }; })]);
+  const [lod0, lod1, anims, ...weapons] = await Promise.all([...m.files.lods.map((l) => L.loadAsync(CHAR + l.file)), L.loadAsync(CHAR + m.files.animations), ...WEAPONS.slice(1).map(async (w) => { const wm = await json(`/assets/weapons/${w}/manifest.json`), g = await L.loadAsync(`/assets/weapons/${w}/${wm.files.model}`); return { id: wm.id, scene: joinPieces(g.scene, MOVING) }; })]);
   // each clip whole, and split at the waist: the legs can walk while the arms reload
   const upper = new Set(); lod0.scene.getObjectByName('spine_01').traverse((o) => upper.add(o.name));
   const part = (c, up) => new THREE.AnimationClip(`${c.name}|${up ? 'up' : 'low'}`, c.duration, c.tracks.filter((t) => upper.has(t.name.slice(0, t.name.lastIndexOf('.'))) === up));

@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { joinPieces, PLAIN } from '../public/js/render/join.js';
+
+test('a weapon is joined into one mesh and one per moving part, in the same places', () => {
+  const root = new THREE.Group(), mag = new THREE.Group(), muzzle = new THREE.Object3D(); mag.name = 'magazine'; muzzle.name = 'muzzle'; mag.position.set(0, -1, 0); mag.rotation.x = 0.3; root.add(mag, muzzle);
+  const add = (to, x, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m); o.position.x = x; o.scale.setScalar(0.5); to.add(o); return o; };
+  const metal = new THREE.MeshStandardMaterial({ color: 0x336699, roughness: 0.4, metalness: 0.6 }), textured = new THREE.MeshStandardMaterial({ map: new THREE.Texture() });
+  add(root, 2, metal); add(root, -2, new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 })); add(mag, 1, metal); add(mag, 0, metal); const kept = add(root, 0, textured);
+  const box = new THREE.Box3().setFromObject(root, true); joinPieces(root, ['magazine']);
+  const meshes = []; root.traverse((o) => { if (o.isMesh) meshes.push(o); }); assert.equal(meshes.length, 3); assert.ok(meshes.includes(kept)); assert.equal(root.getObjectByName('muzzle'), muzzle);
+  const inMag = mag.children[0]; assert.equal(mag.children.length, 1); assert.equal(inMag.material, PLAIN); assert.equal(inMag.geometry.index.count, 72);
+  const s = inMag.geometry.attributes.surface, c = inMag.geometry.attributes.color; assert.ok(Math.abs(s.getX(0) - 0.4) < 1e-6 && Math.abs(s.getY(0) - 0.6) < 1e-6); assert.ok(Math.abs(c.getX(0) - metal.color.r) < 1e-6);
+  const now = new THREE.Box3().setFromObject(root, true); assert.ok(now.min.distanceTo(box.min) < 1e-5 && now.max.distanceTo(box.max) < 1e-5);
+});
+
+test('pieces with textures join by material and keep their texture coordinates', () => {
+  const root = new THREE.Group(), a = new THREE.MeshStandardMaterial({ map: new THREE.Texture() }), b = new THREE.MeshStandardMaterial({ map: new THREE.Texture() });
+  for (const [x, m] of [[0, a], [2, a], [4, b]]) { const o = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m); o.position.x = x; root.add(o); }
+  const uv = [...root.children[0].geometry.attributes.uv.array]; joinPieces(root); assert.equal(root.children.length, 2);
+  const j = root.children.find((o) => o.material === a); assert.equal(j.geometry.index.count, 72); assert.deepEqual([...j.geometry.attributes.uv.array], [...uv, ...uv]);
+});

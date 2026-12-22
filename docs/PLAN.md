@@ -8,7 +8,7 @@ The goal: teams with bots filling empty places, fighting over big believable map
 | 2 | **Terrain editor.** Random land, sculpting, saving, playing | You have made a map you like | Built; waiting for your verdict |
 | 3 | **Animation test.** Every clip on a map | You have approved each clip | Built; waiting for your verdict |
 | 4 | **Combat.** Shooting, health, ragdoll deaths, hit reactions | A fight between two players feels good | |
-| 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | Grass built, waiting for your verdict; trees, rocks, plants and ground textures asked for |
+| 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | Grass and water built, waiting for your verdict; trees, rocks, plants and ground textures asked for |
 | 6 | **Physics and destruction.** Loose objects, buildings that break and fall | Players see the same collapse | |
 | 7 | **Villages and roads** in the editor, from workbench assets | A village can be placed and fought over | |
 | 8 | **Battle.** Teams, squads, capture points, bots | A full match with bots is fun alone | |
@@ -24,8 +24,9 @@ Ten minutes of `/bench.html` on the MacBook Air M1, 32 soldiers. Compare new run
 | Date | Commit | fps, first / last 15 s | Slowest 1% | Late frames | Submit | Animation | Draw calls, max / average | Triangles, max | Pixels | Browser |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 2026-12-22 | `8c9ca0a` | 60 / 59 | 53 fps | 0.48% | 6.8 ms | 1 ms | 3068 / 2857 | 1,501,062 | 2019x1138 | Chrome 159 |
+| 2026-12-23 | `2c8d1b7`, with grass | 60 / 60 | 56 fps | 0% | 3.4 ms | 1.1 ms | 581 / 538 | 1,043,560 | 2197x1046 | Chrome 159 |
 
-No trees, buildings, vehicles or network work in it yet, so the room that is left is for those. This run was before the weapons were joined; the next one shows what that gave.
+No trees, buildings, vehicles or network work in it yet, so the room that is left is for those. The graphics chip took 7.7 ms a frame in the second run (14.4 in the slowest 1%).
 
 ## To decide before it gets expensive
 
@@ -46,7 +47,9 @@ No trees, buildings, vehicles or network work in it yet, so the room that is lef
 - Soldiers cast shadows only within about 42 m.
 - Sprint is the run clip played faster, and walking backwards is the walk clip reversed.
 - Deep water stops you, because there is no swimming.
+- Water mirrors the land and sky, but not soldiers, grass or buildings. Waterfalls have no spray or mist, nothing splashes, and there is no sound.
 - Sculpting moves land, not water: digging beside a lake does not fill the hole.
+- Players can drop in anywhere, at any time (M), and simply appear there. For testing the map; step 8 decides where and when, and gives it a proper arrival.
 - Grenades and hits are for show; nothing does damage yet.
 - The ragdoll file from the workbench is copied but not used.
 - Going down ends on the front but getting up starts on the back: the ragdoll in step 4 goes between them.

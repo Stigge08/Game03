@@ -36,7 +36,7 @@ function landMaterial(cover) {   // cover: 1 where grass stands on it, and it is
       float alt = vW.y + (big - .5) * 46. + (mid - .5) * 14.;
       vec3 col = mix(grass, scree, smoothstep(62., 98., alt)); col = mix(col, scree, smoothstep(.13, .24, slope + (mid - .5) * .12)); col = mix(col, rock, smoothstep(.22, .36, slope + (fine - .5) * .1));
       col = mix(col, snow, smoothstep(104., 128., alt) * (1. - smoothstep(.3, .52, slope + (mid - .5) * .15)));
-      float shore = vWet + (mid - .5) * .9; col = mix(sand, col, smoothstep(.35, 1.1, shore)); col *= mix(.5, 1., smoothstep(-.15, .3, vWet));
+      float steep = smoothstep(.12, .3, slope + (fine - .5) * .1), shore = mix(vWet + (mid - .5) * .9, 4., steep); col = mix(sand, col, smoothstep(.35, 1.1, shore)); float damp = (1. - smoothstep(.12, .5, vWet + (fine - .5) * .2)) * (1. - steep); col *= mix(1., .45, damp);
       diffuseColor.rgb = col;`)
       .replace('#include <normal_fragment_maps>', `
       { float e = .14, k = .5 * (1. - smoothstep(12., 60., length(vViewPosition))); if (k > 0.01) { float a = vn(vW.xz * 3.1) + .5 * vn(vW.xz * 8.), b = vn((vW.xz + vec2(e, 0.)) * 3.1) + .5 * vn((vW.xz + vec2(e, 0.)) * 8.), c = vn((vW.xz + vec2(0., e)) * 3.1) + .5 * vn((vW.xz + vec2(0., e)) * 8.); normal = normalize(normal - k * mat3(viewMatrix) * vec3(b - a, 0., c - a)); } }`);
@@ -44,7 +44,7 @@ function landMaterial(cover) {   // cover: 1 where grass stands on it, and it is
   return m;
 }
 export class Land {
-  constructor(map) { this.group = new THREE.Group(); this.cover = { cover: { value: 0 }, pad: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) } }; this.mat = landMaterial(this.cover); this.setMap(map); }
+  constructor(map) { this.group = new THREE.Group(); this.exact = { value: null }; this.coarse = { value: null }; this.span = { value: new THREE.Vector2() }; this.cover = { cover: { value: 0 }, pad: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) } }; this.mat = landMaterial(this.cover); this.setMap(map); }
   setMap(map) {
     this.clear(); this.map = map; const n = map.n; this.N = new Float32Array(n * n * 3); this.wet = new Float32Array(n * n); this.shade(0, 0, n - 1, n - 1);
     this.index = LODS.map((s) => tileIndex(TILE / s)); this.tiles = [];
@@ -60,6 +60,15 @@ export class Land {
       let best = 99; for (let q = -R; q <= R; q++) for (let p = -R; p <= R; p++) { const u = i + p, v = j + q; if (u < 0 || v < 0 || u >= n || v >= n) continue; const lv = w[v * n + u]; if (lv > DRY) { const e = h[k] - lv + Math.max(0, Math.hypot(p, q) - 1) * 0.12; if (Math.abs(e) < Math.abs(best)) best = e; } }
       this.wet[k] = Math.max(-3, Math.min(4, best));
     }
+  }
+  // the map for shaders: height, normal x and z, height over water. `exact` has every point; `coarse` every second one,
+  // smoothed between, and goes on past the edges mirrored as the far land does (uv = (place + span.x) * span.y)
+  textures() {
+    const { n, h, half } = this.map, c = (n + 1) >> 1, E = new Float32Array(n * n * 4), C = new Uint16Array(c * c * 4), H = THREE.DataUtils.toHalfFloat;
+    for (let k = 0; k < n * n; k++) { E[k * 4] = h[k]; E[k * 4 + 1] = this.N[k * 3]; E[k * 4 + 2] = this.N[k * 3 + 2]; E[k * 4 + 3] = this.wet[k]; }
+    for (let j = 0; j < c; j++) for (let i = 0; i < c; i++) for (let q = 0; q < 4; q++) C[(j * c + i) * 4 + q] = H(E[(j * 2 * n + i * 2) * 4 + q]);
+    const e = new THREE.DataTexture(E, n, n, THREE.RGBAFormat, THREE.FloatType), s = new THREE.DataTexture(C, c, c, THREE.RGBAFormat, THREE.HalfFloatType); s.minFilter = s.magFilter = THREE.LinearFilter; s.wrapS = s.wrapT = THREE.MirroredRepeatWrapping; e.needsUpdate = s.needsUpdate = true;
+    this.exact.value?.dispose(); this.coarse.value?.dispose(); this.exact.value = e; this.coarse.value = s; this.span.value.set(half + CELL, 1 / (c * CELL * 2));
   }
   hasWater(i, j) { const { n, h, w } = this.map; for (let b = j; b <= j + TILE; b++) for (let a = i; a <= i + TILE; a++) if (w[b * n + a] > h[b * n + a]) return true; return false; }
   // a coarse tile's point near water lies under it, or narrow rivers would vanish beneath the simplified land
@@ -97,46 +106,71 @@ function farLand(map) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('wet', new THREE.Float32BufferAttribute(A, 1)); g.setIndex(I); g.computeVertexNormals(); return g;
 }
 
+// ---- sky: also what water mirrors ----
+const SKY = `
+vec3 skyAt(vec3 d, vec3 sun, vec3 fog, float time){
+  float y = max(d.y, 0.), s = max(dot(d, sun), 0.); vec3 c = mix(fog, vec3(.13, .31, .62), pow(y, .5)) + vec3(1., .82, .58) * (pow(s, 40.) * .22 + pow(s, 5.) * .07);
+  if (d.y > .015) { vec2 p = d.xz / (d.y + .12) * 1.5 + time * .004; float q = fb(p) * .65 + fb(p * 2.7 + 4.) * .35, k = smoothstep(.5, .74, q) * smoothstep(.015, .2, d.y); c = mix(c, mix(vec3(.98, .97, .95), vec3(.66, .71, .78), smoothstep(.6, .95, q)) * (.92 + .3 * pow(s, 6.)), k * .85); }
+  return c;
+}`;
 // ---- water: one mesh over every wet cell, at each lake's and river's own height ----
-const WATER_VS = `attribute float depth; attribute vec2 flow; varying float vD; varying vec2 vF; varying vec3 vW;
-void main(){ vD = depth; vF = flow; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const WATER_FS = `uniform float time, thick; uniform vec3 sun, fog; varying float vD; varying vec2 vF; varying vec3 vW;${NOISE}
+// It mirrors the sky and the mountains, which it finds by stepping along the reflected ray over a small copy of the
+// map's heights: far cheaper than drawing the scene twice. Where a river runs down a cliff it breaks up and turns white.
+const WATER_VS = `attribute float depth; attribute vec2 flow; attribute float fall; varying float vD; varying float vFall; varying vec2 vF; varying vec3 vW;
+void main(){ vD = depth; vF = flow; vFall = fall; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const WATER_FS = `uniform float time, thick; uniform vec3 sun, fog; uniform highp sampler2D coarse; uniform vec2 span; varying float vD; varying float vFall; varying vec2 vF; varying vec3 vW;${NOISE}${NATURE}${SKY}
 vec2 grad(vec2 p){ float e = .12, a = fb(p); return vec2(fb(p + vec2(e, 0.)) - a, fb(p + vec2(0., e)) - a) / e; }
+vec4 landAt(vec2 p){ return textureLod(coarse, (p + span.x) * span.y, 0.); }
+// what a ray from the water meets: the land's colour, and how surely (0: only sky)
+vec4 mirrored(vec3 o, vec3 d){
+  float t = 2.5, was = 0., close = 1., a = 1.; vec4 L; bool hit = false; float best = 2.5;
+  for (int i = 0; i < 26; i++) { vec3 p = o + d * t; if (p.y > 230.) break; L = landAt(p.xz); if (p.y < L.x) { hit = true; break; } float c = (p.y - L.x) / t; if (c < close) { close = c; best = t; } was = t; t *= 1.25; }
+  if (!hit) { a = 1. - smoothstep(0., .035, close); if (a <= 0.) return vec4(0.); t = best; }   // (a near miss counts a little, so outlines are soft)
+  else for (int i = 0; i < 5; i++) { float m = (was + t) * .5; vec3 p = o + d * m; if (p.y < landAt(p.xz).x) t = m; else was = m; }
+  vec3 p = o + d * t; L = landAt(p.xz); vec3 n = normalize(vec3(L.y, sqrt(max(.02, 1. - L.y * L.y - L.z * L.z)), L.z)); float slope = 1. - n.y, big = fb(p.xz * .021), alt = p.y + (big - .5) * 46.;
+  vec3 c = mix(meadow(big, .5), vec3(.29, .265, .23), max(smoothstep(62., 98., alt), smoothstep(.13, .24, slope))); c = mix(c, vec3(.27, .255, .235), smoothstep(.22, .36, slope)); c = mix(c, vec3(.86, .89, .94), smoothstep(104., 128., alt) * (1. - smoothstep(.3, .52, slope)));
+  c = mix(vec3(.36, .31, .22), c, max(smoothstep(.35, 1.1, L.w), smoothstep(.15, .35, slope)));
+  c *= vec3(1.05, .93, .74) * max(dot(n, sun), 0.) + vec3(.3, .37, .46); return vec4(mix(c, fog, 1. - exp(-pow(t * thick, 2.))), a);
+}
 void main(){
-  vec3 V = cameraPosition - vW; float dist = length(V); V /= dist; float sp = length(vF);
-  vec2 drift = sp > .01 ? vF * 1.6 : vec2(.22, .13); float t0 = fract(time * .35), t1 = fract(time * .35 + .5), k = abs(t0 * 2. - 1.);
-  vec2 g = mix(grad(vW.xz * .55 - drift * t0 * 1.6), grad(vW.xz * .55 - drift * t1 * 1.6 + 5.3), k) * (.10 + .16 * min(sp, 1.)) + grad(vW.xz * 1.9 + time * vec2(.35, -.22)) * .035; g *= 1. / (1. + dist * .03);
-  vec3 N = normalize(vec3(-g.x, 1., -g.y)), R = reflect(-V, N); R.y = abs(R.y);
-  float F = .02 + .98 * pow(1. - max(dot(N, V), 0.), 5.);
-  vec3 sky = mix(vec3(.66, .76, .86), vec3(.2, .4, .68), pow(clamp(R.y, 0., 1.), .55)), body = mix(vec3(.07, .15, .13), vec3(.012, .05, .065), smoothstep(.2, 4., vD));
-  vec3 col = mix(body, sky, F) + vec3(1., .93, .8) * pow(max(dot(R, sun), 0.), 420.) * 5.;
-  float nearby = 1. - smoothstep(40., 160., dist), a = mix(clamp(vD * .75 + .12, 0., .93), 1., F), foam = mix(.22, smoothstep(.66, .92, fb(vW.xz * .9 - vF * time * 1.1) + min(sp, 1.) * .22 - vD * .1), nearby) * smoothstep(.35, 1.1, sp) + (1. - smoothstep(.0, .16, vD + (fb(vW.xz * 2. + time * .2) - .5) * .18)) * .35;
-  col = mix(col, vec3(.8, .86, .88), clamp(foam, 0., .75)); a = max(a, foam * .8) * smoothstep(0., .06, vD);
+  vec3 V = cameraPosition - vW; float dist = length(V); V /= dist; float sp = length(vF); vec2 dir = sp > .01 ? vF / sp : vec2(0.); float white = smoothstep(.12, .55, vFall);
+  // ripples: carried along with the flow, in two layers that take turns so the pattern never stretches
+  vec2 drift = sp > .01 ? vF * (1.6 + white * 2.5) : vec2(.22, .13); float t0 = fract(time * .35), t1 = fract(time * .35 + .5), k = abs(t0 * 2. - 1.);
+  vec2 g = mix(grad(vW.xz * .55 - drift * t0 * 1.6), grad(vW.xz * .55 - drift * t1 * 1.6 + 5.3), k) * (.07 + .16 * min(sp, 1.)) + grad(vW.xz * 1.9 + time * vec2(.35, -.22)) * .03 + grad(vW.xz * 5.3 - time * vec2(.5, .31)) * .012 * (1. - smoothstep(8., 40., dist)); g *= 1. / (1. + dist * .025);
+  vec3 N = normalize(vec3(dir.x * vFall - g.x, 1., dir.y * vFall - g.y)), R = reflect(-V, N); R.y = abs(R.y) + .002; R = normalize(R);
+  float F = .02 + .98 * pow(1. - max(dot(N, V), 0.), 5.); F = mix(F, F * .35, white);
+  vec3 sky = skyAt(R, sun, fog, time); if (white < .95) { vec4 m = mirrored(vW + vec3(0., .05, 0.), R); sky = mix(sky, m.rgb, m.a); }
+  float path = max(vD, 0.) / max(.3, V.y); vec3 body = mix(vec3(.085, .135, .095), vec3(.010, .042, .05), 1. - exp(-path * .55)) * (.55 + .6 * max(sun.y, 0.));
+  vec3 col = mix(body, sky, F) + vec3(1., .93, .8) * pow(max(dot(normalize(R + vec3(grad(vW.xz * 7. + time * .6), 0.).xzy * .05), sun), 0.), 900.) * 6. * (1. - white);
+  // foam: streaks where it runs fast, a broken edge that laps at a still shore
+  float nearby = 1. - smoothstep(60., 260., dist), s = 0., fine = .5;
+  if (sp > .3) { s = 0.; fine = 0.; for (int i = 0; i < 5; i++) { vec2 q = vW.xz * 2.3 + dir * float(i) * mix(.4, .62, white), u = q * 2.7; s += mix(vn(q - drift * t0 * 5.), vn(q - drift * t1 * 5. + 9.), k) * .2; fine += mix(vn(u - drift * t0 * 13.), vn(u - drift * t1 * 13. + 5.), k) * .2; } }
+  float streak = s * .55 + fine * .45, run = smoothstep(.02, .3, vFall), fast = smoothstep(.57, .72, streak + run * .1 - vD * .02) * run, lap = vD + (fb(vW.xz * 1.6 + time * .12) - .5) * .16, edge = (1. - smoothstep(.0, .11, lap)) * .4 + smoothstep(.6, 1., sin(lap * 26. + time * 1.1 + fb(vW.xz * .5) * 9.)) * (1. - smoothstep(.05, .32, lap)) * .22 * nearby;
+  float foam = clamp(max(mix(fast * .6, .72 + .5 * (streak - .3), white), edge), 0., .97); vec3 froth = mix(vec3(.74, .8, .82), mix(vec3(.36, .47, .53), vec3(.86, .9, .92), smoothstep(.34, .62, streak)), white) * (.42 + .55 * max(dot(normalize(vec3(dir.x * vFall, 1., dir.y * vFall)), sun), 0.)); col = mix(col, froth, foam);
+  float a = mix(1. - exp(-path * 1.15), 1., F); a = max(a, foam) * smoothstep(0., mix(.05, .55, white), vD + (streak - .5) * white * .9);
   float f = 1. - exp(-pow(dist * thick, 2.)); gl_FragColor = vec4(mix(col, fog, f), a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 export class Water {
-  constructor(map) { this.mat = new THREE.ShaderMaterial({ vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: false, uniforms: { ...RANDOM, time: { value: 0 }, sun: { value: SUN }, fog: { value: FOG }, thick: { value: 0.00085 } } }); this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); this.mesh.frustumCulled = false; this.setMap(map); }
+  constructor(map, land) { this.land = land; this.mat = new THREE.ShaderMaterial({ vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: false, uniforms: { ...RANDOM, coarse: land.coarse, span: land.span, time: { value: 0 }, sun: { value: SUN }, fog: { value: FOG }, thick: { value: 0.00085 } } }); this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); this.mesh.frustumCulled = false; this.setMap(map); }
   setMap(map) {
-    const { n, h, w, half } = map, id = new Int32Array(n * n).fill(-1), P = [], D = [], F = [], I = [];
+    this.land.textures(); const { n, h, w, half } = map, id = new Int32Array(n * n).fill(-1), P = [], D = [], F = [], S = [], I = [];
     const lv = (i, j) => (i < 0 || j < 0 || i >= n || j >= n ? DRY : w[j * n + i]);
     const vert = (i, j) => {
       const k = j * n + i; if (id[k] >= 0) return id[k]; const y = w[k]; let gx = 0, gz = 0;
       for (const s of [3, 6]) { const a = lv(i - s, j), b = lv(i + s, j), c = lv(i, j - s), d = lv(i, j + s); gx += ((a > DRY ? a : y) - (b > DRY ? b : y)) / s; gz += ((c > DRY ? c : y) - (d > DRY ? d : y)) / s; }
-      const l = Math.hypot(gx, gz), sp = l < 0.004 ? 0 : Math.min(1.3, 0.35 + l * 5); P.push(i * CELL - half, y, j * CELL - half); D.push(y - h[k]); F.push(l ? gx / l * sp : 0, l ? gz / l * sp : 0); return (id[k] = P.length / 3 - 1);
+      const l = Math.hypot(gx, gz), sp = l < 0.004 ? 0 : Math.min(1.3, 0.35 + l * 5); P.push(i * CELL - half, y, j * CELL - half); D.push(y - h[k]); F.push(l ? gx / l * sp : 0, l ? gz / l * sp : 0); S.push(Math.min(2, l / 8)); return (id[k] = P.length / 3 - 1);
     };
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const q = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]; if (q.some(([a, b]) => w[b * n + a] <= DRY) || q.every(([a, b]) => w[b * n + a] < h[b * n + a])) continue; const [a, b, c, d] = q.map((v) => vert(...v)); I.push(a, c, b, b, c, d); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('depth', new THREE.Float32BufferAttribute(D, 1)); g.setAttribute('flow', new THREE.Float32BufferAttribute(F, 2)); g.setIndex(I); this.mesh.geometry.dispose(); this.mesh.geometry = g; this.mesh.visible = I.length > 0;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('depth', new THREE.Float32BufferAttribute(D, 1)); g.setAttribute('flow', new THREE.Float32BufferAttribute(F, 2)); g.setAttribute('fall', new THREE.Float32BufferAttribute(S, 1)); g.setIndex(I); this.mesh.geometry.dispose(); this.mesh.geometry = g; this.mesh.visible = I.length > 0;
   }
 }
 
-// ---- sky ----
 function makeSky() {
   const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...RANDOM, sun: { value: SUN }, fog: { value: FOG }, time: { value: 0 } }, vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position.z = gl_Position.w * .99999; }',
-    fragmentShader: `uniform vec3 sun, fog; uniform float time; varying vec3 vP;${NOISE}
-    void main(){ vec3 d = normalize(vP); float y = max(d.y, 0.), s = max(dot(d, sun), 0.); vec3 c = mix(fog, vec3(.13, .31, .62), pow(y, .5)); c += vec3(1., .82, .58) * (pow(s, 1600.) * 14. + pow(s, 40.) * .22 + pow(s, 5.) * .07);
-      if (d.y > .015) { vec2 p = d.xz / (d.y + .12) * 1.5 + time * .004; float q = fb(p) * .65 + fb(p * 2.7 + 4.) * .35, k = smoothstep(.5, .74, q) * smoothstep(.015, .2, d.y); c = mix(c, mix(vec3(.98, .97, .95), vec3(.66, .71, .78), smoothstep(.6, .95, q)) * (.92 + .3 * pow(s, 6.)), k * .85); }
+    fragmentShader: `uniform vec3 sun, fog; uniform float time; varying vec3 vP;${NOISE}${SKY}
+    void main(){ vec3 d = normalize(vP), c = skyAt(d, sun, fog, time) + vec3(1., .82, .58) * pow(max(dot(d, sun), 0.), 1600.) * 14.;
       gl_FragColor = vec4(c, 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -165,7 +199,7 @@ export class World {
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.FogExp2(FOG, 0.00085); this.reach = reach;
     this.sun = new THREE.DirectionalLight(0xfff0d8, 3.3); this.sun.castShadow = true; this.sun.shadow.mapSize.set(shadow, shadow); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.04; Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 260 });
     this.sky = makeSky(); this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight(0xbcd4f0, 0x6b6350, 1.8), this.sky);
-    this.land = new Land(map); this.water = new Water(map); this.scene.add(this.land.group, this.water.mesh); this.grass = grass ? new Grass() : null; if (grass) { this.scene.add(this.grass.group); this.land.cover.cover.value = 1; this.land.cover.pad = this.grass.uniforms.pad; } this.setMap(map, true);
+    this.land = new Land(map); this.water = new Water(map, this.land); this.scene.add(this.land.group, this.water.mesh); this.grass = grass ? new Grass() : null; if (grass) { this.scene.add(this.grass.group); this.land.cover.cover.value = 1; this.land.cover.pad = this.grass.uniforms.pad; } this.setMap(map, true);
   }
   setMap(map, first) { if (!first) { this.land.setMap(map); this.water.setMap(map); } this.map = map; this.grass?.setMap(map, this.land); if (this.course) this.scene.remove(this.course); this.course = map.meta.course ? makeCourse(map.meta.course) : null; if (this.course) this.scene.add(this.course); }
   // bodies: who stands in the grass

@@ -75,9 +75,9 @@ export class Grass {
   }
   // land: the Land with this map's normals and wetness
   setMap(map, land) {
-    const { n, h, half } = map, T = new Float32Array(n * n * 4), G = (this.grows = new Uint8Array(n * n)), c = map.meta.course; this.map = map;
-    for (let k = 0; k < n * n; k++) { T[k * 4] = h[k]; T[k * 4 + 1] = land.N[k * 3]; T[k * 4 + 2] = land.N[k * 3 + 2]; T[k * 4 + 3] = land.wet[k]; G[k] = land.N[k * 3 + 1] > 0.72 && land.wet[k] > 0 && h[k] < 116 ? 1 : 0; }
-    const t = new THREE.DataTexture(T, n, n, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; this.uniforms.land.value?.dispose(); this.uniforms.land.value = t; this.uniforms.reach.value = half;
+    const { n, h, half } = map, G = (this.grows = new Uint8Array(n * n)), c = map.meta.course; this.map = map;
+    for (let k = 0; k < n * n; k++) { G[k] = land.N[k * 3 + 1] > 0.72 && land.wet[k] > 0 && h[k] < 116 ? 1 : 0; }
+    this.uniforms.land.value = land.exact.value; this.uniforms.reach.value = half;
     if (c) this.uniforms.pad.value.set(c.x + PAD.x0, c.z + PAD.z0, c.x + PAD.x1, c.z + PAD.z1); else this.uniforms.pad.value.set(1e6, 1e6, 1e6, 1e6);
   }
   // bodies: [{ x, y, z }] whoever stands in it; the nearest few press it down

@@ -155,7 +155,7 @@ export const REACH_CAR = 1.5;
 // the car within reach and the seat he would get, or null: { car, seat } (car counts from 1)
 export function seatFor(map, s) {
   let best = null, least = REACH_CAR; (map.cars || []).forEach((c, i) => {
-    if (Math.hypot(c.vx, c.vz) > 4 || c.hp <= 0) return; const b = c.box, dx = s.x - b.x, dz = s.z - b.z, a = dx * b.cos - dz * b.sin, d = dx * b.sin + dz * b.cos, off = Math.hypot(Math.max(0, Math.abs(a) - BOX.side), Math.max(0, d - BOX.front, BOX.back - d)); if (off >= least || Math.abs(s.y + CAR.cog - b.y) > 1.8) return;
+    if (Math.hypot(c.vx, c.vz) > 4 || c.hp <= 0 || (s.team && c.seats.some((id) => id && id !== s.id && map.teamOf?.(id) !== s.team))) return; const b = c.box, dx = s.x - b.x, dz = s.z - b.z, a = dx * b.cos - dz * b.sin, d = dx * b.sin + dz * b.cos, off = Math.hypot(Math.max(0, Math.abs(a) - BOX.side), Math.max(0, d - BOX.front, BOX.back - d)); if (off >= least || Math.abs(s.y + CAR.cog - b.y) > 1.8) return;
     let seat = -1, l = 1e9; SEATS.forEach((q, k) => { const w = k ? Math.hypot(a - q.door[0], d - q.door[1]) : 0; if (!c.seats[k] && w < l) { l = w; seat = k; } }); if (seat >= 0) { best = { car: i + 1, seat }; least = off; }   // (an empty wheel is always taken first)
   }); return best;
 }

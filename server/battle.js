@@ -1,0 +1,56 @@
+// The battle of the match (shared/battle.js): who is on which side, who holds the flags, the tickets, the score, and the
+// bots that fill the places people leave empty.
+import { OVER, SIDES, TICKETS, drops, friends, inZone, nearest, other } from '../shared/battle.js';
+import { TICK_RATE, landing } from '../shared/sim.js';
+import { writeFlag } from '../shared/protocol.js';
+import { GUNS, NADES, SPARE } from '../shared/weapons.js';
+import { Nav, lay } from './nav.js';
+import { Bots } from './bots.js';
+
+const LOOK = 10;   // ticks between two looks at the flags
+export class Battle {
+  // size: soldiers in all; bots take the places nobody has
+  constructor(game, size, luck = Math.random) { this.game = game; this.size = size; this.luck = luck; this.bots = new Bots(game, this, luck); }
+  open() {
+    const { map } = this.game.current; this.nav = new Nav(map); const at = lay(map, this.nav); if (!at) throw new Error(`no room for a battle on ${map.meta.name}`); this.bases = at.bases; this.places = at.flags; this.ways = at.flags.map((f) => this.nav.field(f.x, f.z)); this.fresh();
+  }
+  fresh() { this.flags = this.places.map((f) => ({ ...f, owner: 0, hold: 0 })); this.tickets = [0, TICKETS, TICKETS]; this.winner = 0; this.left = 0; this.bled = 0; this.bots.fresh(); for (const p of this.game.players.values()) this.clean(p); }
+  clean(p) { p.kills = p.falls = p.score = 0; }
+  count(team, bots) { let n = 0; for (const p of this.game.players.values()) if (p.team === team && (bots === undefined || !!p.bot === bots)) n++; return n; }
+  // someone new: the side with fewer people, or the one that is losing
+  enlist(p) { const a = this.count(1, false), b = this.count(2, false); p.team = a !== b ? (a < b ? 1 : 2) : this.tickets[1] <= this.tickets[2] ? 1 : 2; p.s.team = p.team; this.clean(p); }
+  // where p lands: near the place of his side's that is nearest to the one he asked for
+  where(p, place) {
+    const { map } = this.game.current, to = place ? nearest(drops(this, p.team), place) : this.bases[p.team - 1]; let best = null, most = -1;
+    for (let k = 0; k < 6; k++) { const a = this.luck() * Math.PI * 2, r = 8 + this.luck() * 14, q = landing(map, to.x + Math.sin(a) * r, to.z + Math.cos(a) * r); if (!this.nav.open(q.x, q.z)) continue; let d = 60; for (const e of this.game.players.values()) if (e.alive && !e.s.dead && e.team !== p.team) d = Math.min(d, Math.hypot(e.s.x - q.x, e.s.z - q.z)); for (const e of this.game.players.values()) if (e.alive && e !== p && !e.s.dead && Math.hypot(e.s.x - q.x, e.s.z - q.z) < 1.5) d -= 40; if (d > most) { most = d; best = q; } }
+    return best || landing(map, to.x, to.z);
+  }
+  // told by combat.js: someone went down for good; someone was brought down
+  died(p) { if (this.winner) return; p.falls = Math.min(255, p.falls + 1); this.tickets[p.team] = Math.max(0, this.tickets[p.team] - 1); }
+  felled(p, by) { if (by && by !== p && !friends(by, p) && !this.winner) { by.kills = Math.min(255, by.kills + 1); this.gain(by, 10); } }
+  gain(p, n) { p.score = Math.min(65535, p.score + n); }
+  update() {
+    const { game } = this, now = game.tick; if (this.winner) { if (now % TICK_RATE === 0 && --this.left <= 0) this.again(); this.bots.update(); return; }
+    if (now % LOOK === 0) this.look(now); if (now % TICK_RATE === 0) this.fill(); this.bots.update();
+    const held = [0, 0, 0]; for (const f of this.flags) held[f.owner]++; const most = held[1] > held[2] ? 1 : held[2] > held[1] ? 2 : 0;   // (the side with fewer flags bleeds, faster the fewer it has)
+    if (most && (this.bled += (held[most] - held[other(most)]) / TICK_RATE / 12) >= 1) { this.bled--; this.tickets[other(most)] = Math.max(0, this.tickets[other(most)] - 1); }
+    for (const t of [1, 2]) if (!this.tickets[t] && !this.winner) { this.winner = other(t); this.left = OVER; game.log(`[game] ${SIDES[this.winner]} won`); }
+  }
+  look(now) {
+    this.flags.forEach((f, i) => {
+      const here = [0, 0, 0], who = []; for (const p of this.game.players.values()) if (p.alive && p.s.hp > 0 && inZone(f, p.s)) { here[p.team]++; who.push(p); } const net = here[2] - here[1]; f.here = here;
+      if (net) { const was = f.hold, way = Math.sign(net); f.hold = Math.max(-100, Math.min(100, f.hold + way * (7 + 3 * Math.min(4, Math.abs(net))) * LOOK / TICK_RATE)); const team = way > 0 ? 2 : 1;
+        if (f.owner === other(team) && f.hold * way >= 0) { f.owner = 0; writeFlag(this.game.events.push(), i, 0, team); } if (!f.owner && Math.abs(f.hold) === 100 && Math.abs(was) < 100) { f.owner = team; writeFlag(this.game.events.push(), i, team, team); for (const p of who) if (p.team === team) this.gain(p, 25); } }
+      else if (!here[1] && !here[2] && f.owner && Math.abs(f.hold) < 100) f.hold += (f.owner === 2 ? 1 : -1) * 0.6; f.hold = Math.max(-100, Math.min(100, f.hold));
+      // rounds, rockets and grenades at a flag of one's own
+      if (now % (LOOK * 12) === 0) for (const p of who) if (p.team === f.owner && !here[other(p.team)] && p.s.hp > 0) for (const k of [1, 2, 3]) { const g = GUNS[k], n = g.spare; if (p.s[SPARE[k]] < n && (k < 3 || now % (LOOK * 48) === 0)) p.s[SPARE[k]] = Math.min(n, p.s[SPARE[k]] + g.mag); if (k === 3 && p.s.nades < NADES && now % (LOOK * 96) === 0) p.s.nades++; }
+    });
+  }
+  // the sides change ends: one base is always a little better than the other
+  again() { this.bases = [this.bases[1], this.bases[0]]; this.fresh(); const { game } = this; game.combat.bullets = []; game.combat.nades = []; game.garage.open(); game.fire.open(); for (const p of game.players.values()) { p.s.ride = 0; if (p.alive) game.spawn(p, null); } }
+  // as many bots as there are empty places, evenly
+  fill() {
+    const side = Math.floor(this.size / 2); for (const t of [1, 2]) { const want = Math.max(0, side - this.count(t, false)); let have = this.count(t, true); while (have < want && this.game.players.size < 250) { this.bots.add(t); have++; } if (have > want) this.bots.drop(t); }
+  }
+}
+

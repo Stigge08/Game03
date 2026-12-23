@@ -4,6 +4,7 @@ import { CELL, DRY, heightAt, waterAt } from '/shared/terrain.js';
 import { DRAWN, LABELS } from '/shared/course.js';
 import { Grass, NATURE } from './grass.js';
 import { Wildfires } from './wildfire.js';
+import { Flags } from './flags.js';
 import { Trees } from './trees.js';
 import { Air, HAZE, SHADE, SHADED, Shade, lit } from './light.js';
 import { NOISE, RANDOM } from './noise.js';
@@ -248,6 +249,8 @@ export class World {
   timber(down, dt, eye) {
     this.trees?.timber(down, dt, { crack: (x, y, z, r) => { this.sound?.snap(x, y, z, r); this.chips(x, y, z, eye, 14, 2.6); }, thud: (x, y, z, r, at) => { this.sound?.thud(x, y, z, r); for (const [a, b, c] of at) { this.chips(a, b + 0.3, c, eye, 5, 1.6); this.dust(a, b + 0.3, c, eye); } } });
   }
+  // the battle's flags; team: ours
+  raise(battle, team, dt) { if (battle || this.flags) (this.flags ??= new Flags(this.scene)).update(battle?.flags || [], team, this.map, dt); }
   // what burns (shared/fire.js); now: the match's clock
   burn(fire, now, dt, eye) { this.wild.update(fire, now, dt, eye); }
   chips(x, y, z, eye, n, v) { const F = this.fight, r = (a, b) => a + Math.random() * (b - a); if (!F || Math.hypot(x - eye.x, z - eye.z) > 110) return; for (let i = 0; i < n; i++) F.bit({ x: x + r(-0.4, 0.4), y: y + r(-0.2, 0.4), z: z + r(-0.4, 0.4), vx: r(-v, v), vy: r(0.5, v * 1.3), vz: r(-v, v), life: r(0.8, 2.2), size: r(0.015, 0.045), c: i % 3 ? [0.05, 0.08, 0.03] : [0.34, 0.24, 0.13], a: 1, kind: 2, fall: i % 3 ? 3 : 9.8, drag: i % 3 ? 2 : 0.4 }); }

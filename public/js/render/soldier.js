@@ -79,6 +79,7 @@ const frac = (v) => v - Math.floor(v), GAITS = new Set([ID.walk, ID.run, ID.stai
 const v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 const TURNS = new Set([ID.turn_l_90, ID.turn_r_90]);
 
+const SAND = new THREE.Color(3.3, 2.75, 2);
 export class SoldierView {
   constructor(A, scene) {
     this.A = A; this.scene = scene; this.group = new THREE.Group(); this.root = clone(A.lod0); this.group.add(this.root); scene.add(this.group); this.near = []; this.far = [];
@@ -94,6 +95,11 @@ export class SoldierView {
     this.spine = ['spine_01', 'spine_02', 'spine_03'].map((n) => ({ b: bones[n], q: new THREE.Quaternion(), set: false }));
     this.items = A.weapons.map((w, i) => { if (!w) return null; const o = w.scene.clone(true), mag = o.getObjectByName('magazine') || null, it = { o, pair: w.pair, at: '', mag, home: mag?.parent, local: mag ? { p: mag.position.clone(), q: mag.quaternion.clone(), s: mag.scale.clone() } : null, magOut: false, muzzle: o.getObjectByName('muzzle') }; this.put(it, 'stow'); if (i === 4) { const b = w.scene.clone(true); bones[w.pair.stowSockets[1]]?.add(b); } return it; });
     this.gear = []; this.root.traverse((o) => { const lods = A.gear.get(o.geometry); if (lods) this.gear.push({ o, lods }); }); this.lod = -1; this.setLod(0); this.act = 0; this.limp = null; this.dead = false; this.lie = { x: 0, y: 0, z: 0, yaw: 0, k: 0 }; this.hitN = null; this.lift = 0; this.lastY = null; this.aimW = 0; this.half = 0; this.settle = 0; this.rise = { on: '', now: 0, from: 0, t: 1 };
+  }
+  // which side's clothes: side 2 wears sand, side 1 (and nobody's) the green they are made in
+  wear(team) {
+    if (this.side === team) return; this.side = team; const A = this.A; A.sand ??= new Map(); for (const o of [...this.near, ...this.far]) { const m = (o.userData.own ??= o.material); if (team !== 2 || /head|eye|skin|face|hair|glass|lens/i.test(m.name)) { o.material = m; continue; }
+      if (!A.sand.has(m)) { const q = m.clone(); q.userData = {}; q.color.multiply(SAND); lit(q, { rim: true }); A.sand.set(m, q); } o.material = A.sand.get(m); }
   }
   // the end of the barrel in the world, or null with nothing to shoot in hand; and where the hand holds the weapon
   muzzle(v) { const it = this.items[this.held]; return it?.muzzle && it.at === 'hand' ? it.muzzle.getWorldPosition(v) : null; }

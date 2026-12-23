@@ -65,7 +65,7 @@ export class CarView {
   // burnt out: black, without glass (and new again)
   char(on) {
     if (on === this.burnt) return; this.burnt = on; const A = this.A; A.charred ??= new Map(); for (const o of this.levels.flat()) { o.userData.own ??= o.material; const m = o.userData.own; if (/glass/.test(m.name)) { o.material = on ? HIDDEN : m; continue; }
-      if (on && !A.charred.has(m)) { const q = m.clone(); q.color.multiplyScalar(0.1); q.roughness = 1; q.metalness = 0; if (q.emissive) q.emissive.setScalar(0); lit(q, { rim: true, tag: 'car' }); A.charred.set(m, q); } o.material = on ? A.charred.get(m) : m; }
+      if (on && !A.charred.has(m)) { const q = m.clone(); q.userData = {}; q.color.multiplyScalar(0.1); q.roughness = 1; q.metalness = 0; if (q.emissive) q.emissive.setScalar(0); lit(q, { rim: true, tag: 'car' }); A.charred.set(m, q); } o.material = on ? A.charred.get(m) : m; }
   }
   // where it burns or smokes, by how much of it is left; null: nowhere
   fire(dt) {

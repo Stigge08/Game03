@@ -1,20 +1,22 @@
 // The messages, over fieldkit's sessions (deltas, acks, reconnects). Bump VERSION when any of this or sim.js changes.
 import { clamp } from '../fieldkit/core/math.js';
 import { EXACT } from './sim.js';
+export { readBattle, writeBattle } from './battle.js';
 import { EXACT as CAR_EXACT, fromTold, travels } from './car.js';
 
-export const VERSION = 8, SNAPSHOT_EVERY = 3;
+export const VERSION = 9, SNAPSHOT_EVERY = 3;
 export const C = { HELLO: 1, INPUT: 2, ACK: 3, PING: 4, READY: 5, DROP: 6 };
 export const S = { WELCOME: 10, SNAPSHOT: 11, DELTA: 12, EVENTS: 13, PONG: 14, KICK: 15, MAP: 16 };
 
 // READY: hash, then where to drop in; DROP: where. A place is a flag (0: at the map's own spawn), x and z.
 export const writePlace = (w, p) => { w.u8(p ? 1 : 0); if (p) w.pos(p.x).pos(p.z); return w; }, readPlace = (r) => (r.u8() ? { x: r.pos(), z: r.pos() } : null);
 
-// what is told once (S.EVENTS). HIT: a shot of yours hit; HURT: you were hit, from there; FELL: someone went down or died; THROWN: a grenade; BLAST: something went off (blast.js)
-export const EV = { HIT: 1, HURT: 2, FELL: 3, THROWN: 4, BLAST: 5 };
+// what is told once (S.EVENTS). HIT: a shot of yours hit; HURT: you were hit, from there; FELL: someone went down or died; THROWN: a grenade; BLAST: something went off (blast.js); FLAG: a flag was taken (team) or lost (team 0, by)
+export const EV = { HIT: 1, HURT: 2, FELL: 3, THROWN: 4, BLAST: 5, FLAG: 6 };
 export const writeHit = (w, id, flags) => w.u8(EV.HIT).u8(id).u8(flags), writeHurt = (w, x, z, n) => w.u8(EV.HURT).pos(x).pos(z).u8(n), writeFell = (w, by, id, flags) => w.u8(EV.FELL).u8(by).u8(id).u8(flags);   // flags: 1 head, 2 down, 4 dead, 8 run over, 16 a blast, 32 fire
 export const writeThrown = (w, id, g) => w.u8(EV.THROWN).u8(id).pos(g.x).pos(g.y).pos(g.z).i16(g.vx * 500).i16(g.vy * 500).i16(g.vz * 500), writeBlast = (w, kind, by, x, y, z) => w.u8(EV.BLAST).u8(kind).u8(by).pos(x).pos(y).pos(z);
-export function readEvent(r) { const type = r.u8(); if (type === EV.HIT) return { type, id: r.u8(), flags: r.u8() }; if (type === EV.HURT) return { type, x: r.pos(), z: r.pos(), amount: r.u8() }; if (type === EV.FELL) return { type, by: r.u8(), id: r.u8(), flags: r.u8() }; if (type === EV.THROWN) return { type, id: r.u8(), x: r.pos(), y: r.pos(), z: r.pos(), vx: r.i16() / 500, vy: r.i16() / 500, vz: r.i16() / 500 }; if (type === EV.BLAST) return { type, kind: r.u8(), by: r.u8(), x: r.pos(), y: r.pos(), z: r.pos() }; throw new Error(`event ${type}`); }
+export const writeFlag = (w, flag, team, by) => w.u8(EV.FLAG).u8(flag).u8(team).u8(by);
+export function readEvent(r) { const type = r.u8(); if (type === EV.FLAG) return { type, flag: r.u8(), team: r.u8(), by: r.u8() }; if (type === EV.HIT) return { type, id: r.u8(), flags: r.u8() }; if (type === EV.HURT) return { type, x: r.pos(), z: r.pos(), amount: r.u8() }; if (type === EV.FELL) return { type, by: r.u8(), id: r.u8(), flags: r.u8() }; if (type === EV.THROWN) return { type, id: r.u8(), x: r.pos(), y: r.pos(), z: r.pos(), vx: r.i16() / 500, vy: r.i16() / 500, vz: r.i16() / 500 }; if (type === EV.BLAST) return { type, kind: r.u8(), by: r.u8(), x: r.pos(), y: r.pos(), z: r.pos() }; throw new Error(`event ${type}`); }
 
 const PITCH = 20000;   // (steps of 0.003 degrees: 5 mm at 100 m)
 const TAU = Math.PI * 2, ang = (a) => Math.round((((a % TAU) + TAU) % TAU) / TAU * 65536) & 65535, unang = (v) => { const a = v / 65536 * TAU; return a > Math.PI ? a - TAU : a; };
@@ -51,15 +53,15 @@ export function readCars(r) {
 }
 // everyone, for drawing
 export function writePlayer(w, p) {
-  const s = p.s; w.u8(p.id).u8(flags(s) | (p.alive ? 8 : 0)).pos(s.x).pos(s.y).pos(s.z).i8(s.vx * 16).i8(s.vz * 16).u16(ang(s.yaw)).u16(ang(s.aimYaw)).i8(s.aimPitch * 80)
-    .u8(s.weapon).u8(s.act).u16(s.actT).u8(s.hit).u8(s.hitN).u8(s.shots & 255).u8(s.ride | s.seat << 4).str(p.name);
+  const s = p.s; w.u8(p.id).u8(flags(s) | (p.alive ? 8 : 0) | (p.team || 0) << 5).pos(s.x).pos(s.y).pos(s.z).i8(s.vx * 16).i8(s.vz * 16).u16(ang(s.yaw)).u16(ang(s.aimYaw)).i8(s.aimPitch * 80)
+    .u8(s.weapon).u8(s.act).u16(s.actT).u8(s.hit).u8(s.hitN).u8(s.shots & 255).u8(s.ride | s.seat << 4).u8(p.kills || 0).u8(p.falls || 0).u16(p.score || 0).str(p.name);
 }
 export function readPlayers(r) {
   const out = new Map();
   for (let n = r.u8(); n > 0; n--) {
-    const p = { id: r.u8() }, f = r.u8(); unflag(p, f); p.alive = !!(f & 8);
+    const p = { id: r.u8() }, f = r.u8(); unflag(p, f); p.alive = !!(f & 8); p.team = f >> 5 & 3;
     p.x = r.pos(); p.y = r.pos(); p.z = r.pos(); p.vx = r.i8() / 16; p.vz = r.i8() / 16; p.yaw = unang(r.u16()); p.aimYaw = unang(r.u16()); p.aimPitch = r.i8() / 80;
-    p.weapon = r.u8(); p.act = r.u8(); p.actT = r.u16(); p.hit = r.u8(); p.hitN = r.u8(); p.shots = r.u8(); const at = r.u8(); p.ride = at & 15; p.seat = at >> 4; p.name = r.str(); out.set(p.id, p);
+    p.weapon = r.u8(); p.act = r.u8(); p.actT = r.u16(); p.hit = r.u8(); p.hitN = r.u8(); p.shots = r.u8(); const at = r.u8(); p.ride = at & 15; p.seat = at >> 4; p.kills = r.u8(); p.falls = r.u8(); p.score = r.u16(); p.name = r.str(); out.set(p.id, p);
   }
   return out;
 }

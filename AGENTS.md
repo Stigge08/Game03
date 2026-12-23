@@ -54,6 +54,7 @@ shared/     runs in both server and browser: no DOM, no Three.js, no Node
   sim.js       a soldier's movement and actions
   weapons.js   the guns: pace, speed, damage, spread, recoil · bullets.js how bullets fly, what they meet, and the shape of a body
   blast.js     what explodes: grenades in flight, how a blast fades, who it catches
+  battle.js    the battle: sides, flags, tickets, where a side may drop in
   fire.js      what burns: squares of 4 m, for how long, when it hurts
   physics.js   the physics world (Rapier): land and course as solid ground, ragdolls, thrown things
   clips.js     the animation table (numbers are ids on the wire)
@@ -61,14 +62,14 @@ shared/     runs in both server and browser: no DOM, no Three.js, no Node
   trees.js     where the woods stand, trunks, felling · car.js the car: driving, seats, what it runs into
   protocol.js  messages
   weather.js   the hour, sun, moon and weather, worked out from the match's clock (look and sound only, so never sent)
-server/     game.js the match · combat.js hits, blasts, damage, going down, helping up · practice.js soldiers to shoot at, until there are bots · garage.js the match's cars, trees standing up again · wildfire.js what catches fire, how it spreads, whom it burns · maps.js map files · index.js HTTP, sockets, start-up
+server/     game.js the match · combat.js hits, blasts, damage, going down, helping up · battle.js sides, flags, tickets, score · bots.js what the bots see, decide and do · nav.js where one can walk, and the way to each flag · practice.js soldiers to shoot at when there is no battle · garage.js the match's cars, trees standing up again · wildfire.js what catches fire, how it spreads, whom it burns · maps.js map files · index.js HTTP, sockets, start-up
 public/     index.html + js/main.js the game · editor.html + js/editor.js the map editor
-  js/controls.js keys, mouse and gamepad turned into the same actions, and the lists the help shows · js/touch.js the buttons for fingers · js/app.js installing, updates, full screen · js/fighthud.js crosshair, hits, health, who fell
+  js/controls.js keys, mouse and gamepad turned into the same actions, and the lists the help shows · js/touch.js the buttons for fingers · js/app.js installing, updates, full screen · js/fighthud.js crosshair, hits, health, who fell · js/battlehud.js tickets, flags, marks over our own side, score
   js/net.js      prediction and interpolation (no DOM: tests run it)
   js/mapview.js  the map seen from above, to choose where to drop in
   js/render/     Three.js only here: world.js land, water, sky · soldier.js the character · ragdoll.js it going limp · light.js sun, haze, baked shade · noise.js · join.js fewer draw calls and triangles · grass.js · spray.js mist and splashes
                load.js reading models · trees.js the woods, trees falling · car.js the car · seats.js how riders sit
-               sky.js clouds, stars, moon · rain.js rain and snow · tracks.js prints in snow, mud and sand · front.js the war in the distance, lightning · fleet.js its aircraft and tracers · far.js the mountains beyond the map · life.js birds, insects, leaves, breath · sparks.js the puffs and streaks these share · fight.js tracers, flashes, impacts, casings, rockets and grenades in flight · blast.js explosions, fire, scorched ground · wildfire.js grass and trees burning, the ash they leave · icons.js weapon icons drawn from the models
+               sky.js clouds, stars, moon · rain.js rain and snow · tracks.js prints in snow, mud and sand · front.js the war in the distance, lightning · fleet.js its aircraft and tracers · far.js the mountains beyond the map · life.js birds, insects, leaves, breath · sparks.js the puffs and streaks these share · fight.js tracers, flashes, impacts, casings, rockets and grenades in flight · blast.js explosions, fire, scorched ground · wildfire.js grass and trees burning, the ash they leave · flags.js the flags on their poles · icons.js weapon icons drawn from the models
   js/sound.js    every sound, made in code
 maps/       finished maps (<name>.g3map)
 tools/      command-line helpers, bench/ the 32-player benchmark      test/  node:test
@@ -87,6 +88,8 @@ fieldkit/ assets/   from other repos  vendor/  Three.js and Rapier, made by npm 
 - **A new character or stance** needs the body shapes in `shared/bullets.js` measured again from its bones.
 - **Woods are planted, not sent.** `plant` in `shared/trees.js` works them out from the map with sums every engine rounds alike (no `sin`, `cos` or `hypot`). A change there moves everyone's trees: bump `VERSION`. Only which trees lie, and which way, is sent. What fells one is weight times speed against thickness (`toBreak`), so a heavier vehicle needs no rule of its own.
 - **Blasts come from the server.** Browsers fly the same rockets and grenades, but nothing goes off until `EV.BLAST` says so. A new thing that explodes is a line in `BLASTS` (`shared/blast.js`). Smoke over smoke is what costs most on the M1: measure with blasts close to the camera, not only with the bench.
+- **Bots play by the same rules.** A bot only makes up input for `step`, as a player's keys do; it never moves, hits or knows anything else. It may not see through hills or woods (`see`, `hidden` in `server/bots.js`). The way to a flag is worked out once for the whole map (`server/nav.js`), so don't search for paths per bot. After a change there, play whole battles without a browser and look at distances, flags and tickets before looking at one.
+- **Sides are `team` 1 and 2; 0 means no battle**, and then everyone can hurt everyone. Ask `friends(a, b)` (`shared/battle.js`), never compare teams by hand. On the screen we are blue and they are red, whichever side we are.
 - **Fire is the server's.** It sends only which squares burn and since when (`map.fire`); how black, how hot and where it hurts is worked out from that in `shared/fire.js`. Fires end by the heat they start with (`heat` in `BLASTS`), not by luck, so none takes the whole map.
 - **Maps are data.** Never regenerate one from its seed to share it: browsers round differently and would build different land. Save the file.
 - **Positions reach 512 m from the middle** (fieldkit's `pos`), so maps are at most 1024 m across.

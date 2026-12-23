@@ -87,6 +87,8 @@ export class Sound extends AudioCore {
       m.o.out.gain.setTargetAtTime(far > 300 ? 0 : i === own ? 0.5 : 0.9, t, 0.1); const P = m.o.pan; P.positionX.setTargetAtTime(p.x, t, 0.03); P.positionY.setTargetAtTime(p.y + 0.8, t, 0.03); P.positionZ.setTargetAtTime(p.z, t, 0.03); const doors = v.doors.some((d) => d > 0.05); if (m.doors && !doors) this.door(p.x, p.y + 1, p.z); m.doors = doors;
     });
   }
+  // a flag changed hands: two notes up for us, down for them
+  flag(good) { const c = this._chain(null, 0.35, 0); if (c) (good ? [392, 587] : [392, 294]).forEach((f, i) => { this._tone(c.out, c.when + i * 0.16, 0.5, f, f, 0.5); this._tone(c.out, c.when + i * 0.16, 0.3, f * 2, f * 2, 0.16); }); }
   // a fire near by: a low roar and crackling. f: the nearest burning square (wildfire.js) or null
   blaze(f, dt) {
     if (!this.beds || !this._live()) return; const near = f ? clamp01(1.15 - f.far / 55) * Math.min(1, f.power + 0.3) : 0; this.beds.blaze.g.gain.setTargetAtTime(0.55 * near * near, this.ctx.currentTime, 0.4);

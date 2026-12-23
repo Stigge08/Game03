@@ -18,6 +18,7 @@ import { wrapAngle } from '/fieldkit/core/math.js';
 import { decodeMap, heightAt, waterAt } from '/shared/terrain.js';
 import { treeAt } from '/shared/trees.js';
 import { FightHud } from './fighthud.js';
+import { BattleHud, whose } from './battlehud.js';
 import { Fight } from './render/fight.js';
 import { BLASTS } from '/shared/blast.js';
 import { GUNS, MAG, SPARE, spreadOf } from '/shared/weapons.js';
@@ -46,19 +47,20 @@ const client = new Client({
   onShot: (b, s) => { if (b.nade) { fight?.nade(b, true, client.id); return; } fight?.shot(b, mine, true, client.id); kick(GUNS[s.weapon]); }, onEvent: happened,
   onStatus: (s) => { if (joined) say(s === 'open' ? '' : 'Connection lost. Reconnecting…'); },
 });
-const input = new Controls(canvas, client.s, (what) => ({ map: () => dropMap($('#drop').hidden), weather: () => weather($('#weather').hidden), clips: () => panel($('#clips').hidden), help: () => help($('#keys').hidden) })[what]?.());
-Promise.all([loadSoldierAssets(renderer), loadTrees(renderer)]).then(async ([a, trees]) => { a.trees = trees; a.car = await loadCar(renderer, a.lod0); assets = a; if (pendingMap && typeof pendingMap === 'string') pendingMap = useMap(pendingMap); loadPhysics().then(() => { if (world) physics(world.map); }).catch((e) => console.error('no physics: soldiers fall by the clip instead', e)); SLOTS.forEach((q) => { const w = a.weapons[q.slot]; if (w && q.slot < 4) cells.get(q.slot).pic.replaceChildren(weaponIcon(renderer, w.scene)); }); const g = weaponIcon(renderer, a.weapons[4].scene, 40, 40); cells.get('grenade').pic.replaceChildren(g); fingers.all.grenade.replaceChildren(weaponIcon(renderer, a.weapons[4].scene, 40, 40)); $('#msg').textContent = 'Walk the terrain and try every animation on the test course.'; $('#go').disabled = false; if (new URLSearchParams(location.search).has('auto')) enter(); },
+const input = new Controls(canvas, client.s, (what) => ({ map: () => dropMap($('#drop').hidden), weather: () => weather($('#weather').hidden), help: () => help($('#keys').hidden) })[what]?.());
+Promise.all([loadSoldierAssets(renderer), loadTrees(renderer)]).then(async ([a, trees]) => { a.trees = trees; a.car = await loadCar(renderer, a.lod0); assets = a; if (pendingMap && typeof pendingMap === 'string') pendingMap = useMap(pendingMap); loadPhysics().then(() => { if (world) physics(world.map); }).catch((e) => console.error('no physics: soldiers fall by the clip instead', e)); SLOTS.forEach((q) => { const w = a.weapons[q.slot]; if (w && q.slot < 4) cells.get(q.slot).pic.replaceChildren(weaponIcon(renderer, w.scene)); }); const g = weaponIcon(renderer, a.weapons[4].scene, 40, 40); cells.get('grenade').pic.replaceChildren(g); fingers.all.grenade.replaceChildren(weaponIcon(renderer, a.weapons[4].scene, 40, 40)); $('#msg').textContent = 'Take the flags with your side and hold them.'; $('#go').disabled = false; if (new URLSearchParams(location.search).has('auto')) enter(); },
   (e) => { console.error(e); $('#msg').textContent = 'The soldier or the woods could not be loaded. Reload the page to try again.'; });
 $('#name').value = localStorage.getItem('game03.name') || '';
 // ---- where to drop in: chosen before entering, and with M while playing ----
 const first = new MapView($('#where'), (p, moved) => { client.place = p; $('#place').textContent = moved ? 'You can’t stand there, so you’ll land at the nearest place you can.' : 'You’ll land here. Choose somewhere else to change it.'; });
+const hudBattle = new BattleHud($('#battle'), $('#board .halves')), teamOf = (id) => names()?.get(id)?.team || 0;
 const hudFight = new FightHud($('#fight')), names = () => client.last?.players, nameOf = (id) => names()?.get(id)?.name || 'Someone'; let hurtAt = -1e9, wish = null, wishAt = 0, diedAt = 0;
 const again = new MapView($('#drop'), (p) => {
   if (client.s.dead) { wish = p; $('#dropTitle').textContent = 'Dropping in…'; return; } if (performance.now() - hurtAt < 6000 || client.s.hp === 0) { say('You can’t leave in the middle of a fight.'); setTimeout(() => say(''), 2500); dropMap(false); return; }
   client.drop(p); fresh = true; input.orders.reset(); dropMap(false);
 });
 function happened(e) {   // told by the server
-  if (e.type === EV.HIT) { hudFight.hit(e.flags); sound.marked(e.flags); } else if (e.type === EV.HURT) { hurtAt = performance.now(); hudFight.hurt(e); sound.struck(); shake = Math.min(1, shake + 0.6); } else if (e.type === EV.THROWN) { if (e.id !== client.id) fight?.nade({ nade: true, x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, t: 0, still: false, rang: 0 }, false, e.id); } else if (e.type === EV.BLAST) { const B = BLASTS[e.kind], d = Math.hypot(e.x - eye.x, e.y - eye.y, e.z - eye.z); fight?.boom(e.kind, e.x, e.y, e.z, e.by, camera.position); if (assets) assets.blown = { x: e.x, z: e.z, reach: B.reach, at: performance.now() }; shake = Math.min(2.6, shake + 3 * B.wide / (1 + (d / 9) ** 1.6)); if (d < 9) sound.ring(1 - d / 9); } else if (e.type === EV.FELL) hudFight.fell(nameOf(e.by), nameOf(e.id), e.flags, e.by === client.id || e.id === client.id);
+  if (e.type === EV.HIT) { hudFight.hit(e.flags); sound.marked(e.flags); } else if (e.type === EV.HURT) { hurtAt = performance.now(); hudFight.hurt(e); sound.struck(); shake = Math.min(1, shake + 0.6); } else if (e.type === EV.THROWN) { if (e.id !== client.id) fight?.nade({ nade: true, x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, t: 0, still: false, rang: 0 }, false, e.id); } else if (e.type === EV.BLAST) { const B = BLASTS[e.kind], d = Math.hypot(e.x - eye.x, e.y - eye.y, e.z - eye.z); fight?.boom(e.kind, e.x, e.y, e.z, e.by, camera.position); if (assets) assets.blown = { x: e.x, z: e.z, reach: B.reach, at: performance.now() }; shake = Math.min(2.6, shake + 3 * B.wide / (1 + (d / 9) ** 1.6)); if (d < 9) sound.ring(1 - d / 9); } else if (e.type === EV.FELL) hudFight.fell(nameOf(e.by), nameOf(e.id), e.flags, e.by === client.id || e.id === client.id, client.battle ? [whose(client.team, teamOf(e.by)), whose(client.team, teamOf(e.id))] : []); else if (e.type === EV.FLAG) { hudBattle.flag(e, client.team); sound.flag(e.team === client.team || (!e.team && e.by === client.team)); }
 }
 // ---- recoil: each shot throws the view up and a little aside; when it stops, what the player didn't pull down himself comes back ----
 const thrown = { up: 0, side: 0, owed: 0, at: 0, was: 0 }; let shake = 0;
@@ -67,17 +69,17 @@ function recoil(dt) {
   const mineDown = Math.max(0, thrown.was - input.pitch); thrown.owed = Math.max(0, thrown.owed - mineDown); const f = 1 - Math.exp(-dt * 38), u = thrown.up * f, s = thrown.side * f; thrown.up -= u; thrown.side -= s; input.pitch = Math.min(1.35, input.pitch + u); input.yaw += s; thrown.owed += u;
   if (performance.now() - thrown.at > 110 && thrown.owed > 0) { const back = thrown.owed * (1 - Math.exp(-dt * 7)); thrown.owed -= back; if (thrown.owed < 1e-4) thrown.owed = 0; input.pitch -= back; } thrown.was = input.pitch;
 }
-fetch('/map/current').then(async (r) => { if (r.ok) first.show(decodeMap(await r.arrayBuffer())); }).catch(() => { $('#place').textContent = 'The server can’t be reached. Check your connection and reload.'; });
+fetch('/map/current').then(async (r) => { if (!r.ok) return; first.show(decodeMap(await r.arrayBuffer())); if ((await (await fetch('/api/stats')).json()).battle) { first.battle({ flags: [], bases: [] }, 0); first.box.style.cursor = 'default'; $('#place').textContent = 'You begin at your side’s base. After that you choose: the base, or a flag your side holds.'; client.sided = true; } }).catch(() => { $('#place').textContent = 'The server can’t be reached. Check your connection and reload.'; });
 let fresh = false;   // just dropped in: nothing carries over from where the soldier was
 // ---- one thing open at a time: the menu, the drop map or a panel. The mouse is let go while it is, and taken back after ----
-const SHEETS = ['#menu', '#drop', '#weather', '#clips'], sheet = () => SHEETS.map($).find((e) => !e.hidden) || null;
+const SHEETS = ['#menu', '#drop', '#weather', '#clips', '#board'], sheet = () => SHEETS.map($).find((e) => !e.hidden && !e.classList.contains('held')) || null;
 function show(id, open) { if (open === !$(id).hidden) return false; for (const s of SHEETS) $(s).hidden = !(open && s === id); if (open) document.body.dataset.sheet = id.slice(1); else delete document.body.dataset.sheet; if (open) { document.exitPointerLock?.(); fingers.let(); } else { document.activeElement?.blur?.(); if (input.mode === 'kbm') input.requestLock(); } return true; }
-function dropMap(open) { if (open && (!client.alive || (client.s.hp === 0 && !client.s.dead))) return; if (open) $('#dropTitle').textContent = client.s.dead ? 'Choose where to drop in' : 'Drop in somewhere else'; if (show('#drop', open) && open) { again.show(world.map, client.s); again.box.focus(); } }
+function dropMap(open) { if (open && (!client.alive || (client.s.hp === 0 && !client.s.dead))) return; if (open) $('#dropTitle').textContent = client.s.dead ? 'Choose where to drop in' : 'Drop in somewhere else'; if (show('#drop', open) && open) { again.show(world.map, client.s); again.battle(client.battle, client.team); $('#dropText').textContent = client.battle ? 'Choose your base or a flag your side holds. ' : 'Choose where you want to land. '; again.box.focus(); } }
 function menu(open) { if (show('#menu', open) && open) { controlsList(); $('#resume').focus({ preventScroll: true }); } }
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && joined && !input.locked && performance.now() - input.unlockedAt > 200) { if (sheet()) show('#' + sheet().id, false); else menu(true); } });
 input.onLockChange = (on) => { if (!on && joined && !sheet() && document.hasFocus()) menu(true); };   // Esc gives the mouse back: that is the menu
 function enter() { if (joined) return; joined = true; const n = $('#name').value.trim() || 'Soldier'; localStorage.setItem('game03.name', n); $('#start').hidden = true; playing(true); input.enabled = true; sound.init(); client.connect(n); stayAwake(); if (input.isTouch && canFill() && !document.fullscreenElement) fill(); }
-function playing(on) { document.body.classList.toggle('playing', on); for (const id of ['#hud', '#dot', '#slots', '#fight']) $(id).hidden = !on; help(on && localStorage.getItem('game03.help') !== '0', false); }
+function playing(on) { document.body.classList.toggle('playing', on); for (const id of ['#hud', '#dot', '#slots', '#fight', '#battle']) $(id).hidden = !on; help(on && localStorage.getItem('game03.help') !== '0', false); }
 $('#start form').addEventListener('submit', (e) => { e.preventDefault(); enter(); if (input.mode === 'kbm') input.requestLock(); });
 
 // ---- what is on the screen for each way of playing ----
@@ -93,7 +95,7 @@ function help(open, keep = true) { $('#keys').hidden = !open; if (keep) localSto
 function device() {   // the hints follow what the player is using
   const m = input.mode; document.body.dataset.mode = m; $('#touch').classList.toggle('on', m === 'touch'); if (m !== 'touch') { fingers.let(); keysHtml($('#keys'), helpFor(m, input.padStyle)); } controlsList(); count();
   for (const { q, cap } of cells.values()) cap.textContent = m === 'pad' ? input.padLabel(q.pad) : q.key;
-  if (!client.place) $('#place').textContent = m === 'pad' ? 'Move the marker with the right stick to choose where you drop in.' : 'Choose on the map where you drop in.';
+  if (!client.place && !client.sided) $('#place').textContent = m === 'pad' ? 'Move the marker with the right stick to choose where you drop in.' : 'Choose on the map where you drop in.';
   for (const e of document.querySelectorAll('[data-pad]')) { e.dataset.key ??= e.textContent; e.textContent = m === 'pad' ? input.padLabel(Number(e.dataset.pad)) : e.dataset.key; }
 }
 input.onDevice = device;
@@ -108,7 +110,7 @@ function pads(dt) {   // the gamepad: menus and maps while one is up, the soldie
   padMenu.update(root, root?.id === 'start' ? $('#go') : root?.id === 'menu' ? $('#resume') : null);
 }
 // ---- the menu ----
-$('#resume').onclick = () => menu(false); $('#toMap').onclick = () => dropMap(true); $('#toWeather').onclick = () => weather(true); $('#toClips').onclick = () => panel(true); for (const b of document.querySelectorAll('.close')) b.onclick = () => show('#' + b.closest('.panel').id, false);
+$('#resume').onclick = () => menu(false); $('#toMap').onclick = () => dropMap(true); $('#toBoard').onclick = () => show('#board', true); $('#toWeather').onclick = () => weather(true); $('#toClips').onclick = () => panel(true); for (const b of document.querySelectorAll('.close')) b.onclick = () => show('#' + b.closest('.panel').id, false);
 $('#fill').hidden = !canFill(); $('#fill').onclick = fill; installButton($('#install'), $('#installNote'));
 $('#sens').value = input.sens; $('#sens').oninput = (e) => { input.sens = Number(e.target.value); localStorage.setItem('game03.sens', String(input.sens)); $('#sensOut').textContent = input.sens.toFixed(2); }; $('#sensOut').textContent = input.sens.toFixed(2);
 $('#invert').checked = input.invertY; $('#invert').onchange = (e) => { input.invertY = e.target.checked; localStorage.setItem('game03.invert', input.invertY ? '1' : '0'); };
@@ -142,6 +144,12 @@ function hud(s) {
   const car = s.ride ? client.map?.cars?.[s.ride - 1] : null; once('ride', !!car, (on) => { document.body.classList.toggle('riding', on); $('#ride').hidden = !on; }); if (car) { once('speed', Math.round(Math.abs(rides[s.ride - 1]?.speed || 0) * 3.6), (v) => { $('#ride b').textContent = v; }); once('seats', car.seats.join() + s.seat, () => { $('#ride .seats').replaceChildren(...SEATS.map((q, i) => { const e = document.createElement('i'); e.className = i === s.seat ? 'me' : car.seats[i] ? 'full' : ''; e.textContent = i + 1; e.title = q.name; return e; })); }); }
   once('click', joined && client.alive && input.mode === 'kbm' && !input.locked && !input.free && !sheet(), (on) => { $('#click').hidden = !on; });
   fingers.show({ aim: input.finger.aim, crouch: input.orders.crouch, use });
+}
+
+// the score: while Tab is held, from the menu, and between two battles
+let boardAt = 0; function board(now) {
+  const e = $('#board'), asSheet = document.body.dataset.sheet === 'board', held = joined && client.team && !asSheet && !sheet() && (input.keys.has('Tab') || !!client.battle?.winner); e.classList.toggle('held', !!held); if (!asSheet) e.hidden = !held;
+  if ((asSheet || held) && now > boardAt && client.last && client.team) { boardAt = now + 400; hudBattle.score(client.last.players, client.team, client.id); }
 }
 
 // ---- the frame ----
@@ -181,11 +189,13 @@ function frame(now) {
   else if (client.alive) { chase.in = 0; look(s, client.offset, dt); mine.update(s, dt, world.map, camera.position, client.offset); mark(s.act); if (mine.low.id) mark(mine.low.id); if (mine.up.id) mark(mine.up.id); if (s.hit && s.hitN) mark(CLIPS.findIndex((c) => c.name === 'hit_head') + s.hit); }
   const here = new Set(), bodies = client.alive ? [s] : []; s.id = client.id; client.nearDown = false; for (const o of client.others()) { here.add(o.id); let v = others.get(o.id); if (!v) others.set(o.id, (v = new SoldierView(assets, world.scene))); if (o.ride && rides[o.ride - 1]?.c) v.sit(o, rides[o.ride - 1], camera.position); else v.update(o, dt, world.map, camera.position); bodies.push(o);
     const n = v.shots === undefined ? 0 : (o.shots - v.shots) & 255; v.shots = o.shots; if (n && n < 4 && GUNS[o.weapon]) fight.shot(bulletOf(world.map, Object.assign({}, o, { side: 0.6, eye: o.crouch ? 1.12 : 1.58, heat: 30 }), o.shots, true), v, false, o.id);
-    if (isDown(o) && !o.dead && toFallen(o, s.x, s.z) < REACH) client.nearDown = true; }
+    v.wear(o.team); o.down = isDown(o); if (o.down && !o.dead && (!client.team || o.team === client.team) && toFallen(o, s.x, s.z) < REACH) client.nearDown = true; }
   world.burn(world.map.fire, client.net.serverTick() / TICK_RATE, dt, camera.position); fight.update(dt, world.map, bodies, camera.position);
   for (const [id, v] of others) if (!here.has(id)) { v.dispose(); others.delete(id); }
-  if (!$('#drop').hidden) again.people(s, bodies.filter((b) => b !== s));
-  world.update(camera, s, time, bodies.filter((b) => !b.ride), client.net.serverTick() / TICK_RATE); world.render(renderer, camera); sound.update(world, camera, input.yaw, time, dt); sound.motors(rides, s.ride - 1, dt); sound.blaze(world.wild.near, dt);
+  mine.wear(client.team); world.raise(client.battle, client.team, dt);
+  if (!$('#drop').hidden) { again.battle(client.battle, client.team); again.people(s, bodies.filter((b) => b !== s && (!client.team || b.team === client.team)), client.team); }
+  board(now);
+  world.update(camera, s, time, bodies.filter((b) => !b.ride), client.net.serverTick() / TICK_RATE); world.render(renderer, camera); hudBattle.update(client.battle, client.team, s, bodies.filter((b) => b !== s), camera, (x, z) => heightAt(world.map, x, z), dt); sound.update(world, camera, input.yaw, time, dt); sound.motors(rides, s.ride - 1, dt); sound.blaze(world.wild.near, dt);
   if (!$('#weather').hidden) { const h = world.air.w.hour; $('#time').textContent = clock(h); if (fixed.hour === null) $('#hour').value = h; }
   for (const [id, b] of buttons) b.classList.toggle('now', id === s.act);
   input.adsAmount = aim; hud(s); const gun = GUNS[s.weapon]; hudFight.update(s, { gun, gap: gun ? Math.tan(spreadOf(gun, s, !!(s.aim && s.buttons & BTN.AIM))) * innerHeight / 2 / Math.tan(camera.fov * Math.PI / 360) + 5 : 0, yaw: input.yaw, blood: client.blood, helped: client.helped, helping: s.hp > 0, dead: s.dead, hold: input.mode === 'touch' ? 'the button' : input.mode === 'pad' ? input.padLabel(2) : 'E', dt });

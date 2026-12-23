@@ -1,0 +1,49 @@
+// Where a soldier can walk, for the bots: the land in squares of 4 m. For each place they are sent to, the way there from
+// every square is worked out once, when the map is loaded; after that finding the way is only stepping to a lower number.
+import { MOVE } from '../shared/sim.js';
+import { heightAt, waterAt } from '../shared/terrain.js';
+import { near } from '../shared/trees.js';
+
+export const SQUARE = 4;
+const AROUND = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
+export class Nav {
+  constructor(map) {
+    this.map = map; const n = (this.n = Math.floor(map.size / SQUARE)), c = map.meta.course; this.y = new Float32Array(n * n); this.cost = new Float32Array(n * n);   // cost: how much slower than open ground; 0: no way
+    for (let k = 0; k < n * n; k++) {
+      const [x, z] = this.mid(k), y = (this.y[k] = heightAt(map, x, z)), w = waterAt(map, x, z), deep = w === null ? 0 : w - y, gx = (heightAt(map, x + 2, z) - heightAt(map, x - 2, z)) / 4, gz = (heightAt(map, x, z + 2) - heightAt(map, x, z - 2)) / 4, g = Math.sqrt(gx * gx + gz * gz);
+      const out = Math.max(Math.abs(x), Math.abs(z)) > map.half - MOVE.margin - 4, course = c && x > c.x - 14 && x < c.x + 14 && z > c.z - 4 && z < c.z + 22; this.cost[k] = out || course || deep > 0.95 || g > 0.9 ? 0 : 1 + g * 1.2 + Math.max(0, deep - 0.2) * 3;
+    }
+  }
+  mid(k) { return [((k % this.n) + 0.5) * SQUARE - this.map.half, (Math.floor(k / this.n) + 0.5) * SQUARE - this.map.half]; }
+  at(x, z) { const { n } = this, i = Math.floor((x + this.map.half) / SQUARE), j = Math.floor((z + this.map.half) / SQUARE); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; }
+  open(x, z) { const k = this.at(x, z); return k >= 0 && this.cost[k] > 0; }
+  // metres (roughly) to (x, z) from every square: Infinity where there is no way
+  field(x, z) {
+    const { n, cost, y } = this, d = new Float32Array(n * n).fill(Infinity); const from = this.at(x, z); if (from < 0) return d; d[from] = 0; const dist = [0], items = [from];
+    const push = (v, k) => { let i = items.length; items.push(k); dist.push(v); while (i) { const p = (i - 1) >> 1; if (dist[p] <= v) break; items[i] = items[p]; dist[i] = dist[p]; i = p; } items[i] = k; dist[i] = v; };
+    const pop = () => { const k = items[0], v = dist[0], lk = items.pop(), lv = dist.pop(), m = items.length; if (m) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= m) break; if (c + 1 < m && dist[c + 1] < dist[c]) c++; if (dist[c] >= lv) break; items[i] = items[c]; dist[i] = dist[c]; i = c; } items[i] = lk; dist[i] = lv; } return [v, k]; };
+    while (items.length) {
+      const [v, k] = pop(); if (v > d[k]) continue; const i = k % n, j = (k - i) / n;
+      for (let q = 0; q < 8; q++) { const a = i + AROUND[q][0], b = j + AROUND[q][1]; if (a < 0 || b < 0 || a >= n || b >= n) continue; const m = b * n + a; if (!cost[m]) continue; if (q > 3 && (!cost[j * n + a] || !cost[b * n + i])) continue;
+        const l = q > 3 ? SQUARE * Math.SQRT2 : SQUARE; if (Math.abs(y[m] - y[k]) > l * 0.95) continue; const t = Math.fround(v + l * (cost[m] + cost[k] || 1) / 2);   // (as it is kept: a finer number would look shorter than itself, for ever)
+         if (t < d[m]) { d[m] = t; push(t, m); } }
+    }
+    return d;
+  }
+  // some steps along the way from (x, z): a place to head for, or null when there is no way or he is there
+  next(field, x, z, steps = 3) {
+    const { n } = this; let k = this.at(x, z); if (k < 0) return null; if (!(field[k] < Infinity)) { let best = -1; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const m = k + b * n + a; if (m >= 0 && m < field.length && field[m] < (best < 0 ? Infinity : field[best])) best = m; } return best < 0 ? null : this.mid(best); }
+    if (field[k] < SQUARE) return null; for (let s = 0; s < steps; s++) { let best = k; const i = k % n, j = (k - i) / n; for (let q = 0; q < 8; q++) { const a = i + AROUND[q][0], b = j + AROUND[q][1]; if (a < 0 || b < 0 || a >= n || b >= n) continue; if (q > 3 && (!this.cost[j * n + a] || !this.cost[b * n + i])) continue; const m = b * n + a; if (field[m] < field[best]) best = m; } if (best === k) break; k = best; } return this.mid(k);
+  }
+}
+// Flags and bases for a map that has none of its own (meta.battle): along the line through the spawn where the ground
+// is best, the two bases about 380 m apart and five flags between them.
+const LAYOUT = [[-125, 25], [-45, -80], [0, 45], [45, -75], [125, 20]], BASE = 190;
+export function lay(map, nav) {
+  if (map.meta.battle) return map.meta.battle; const s = map.meta.spawn, c = map.meta.course, home = nav.field(s.x + 30, s.z + 5), reach = map.half - 60; let best = null, least = Infinity;
+  const flat = (x, z) => { let v = 0; for (const [a, b] of [[6, 0], [-6, 0], [0, 6], [0, -6]]) { const q = waterAt(map, x + a, z + b); v += Math.abs(heightAt(map, x + a, z + b) - heightAt(map, x, z)) + (q !== null && q > heightAt(map, x + a, z + b) ? 3 : 0); } return v; };
+  const woods = (x, z) => { let n = 0; for (const k of near(map, x, z, 16)) if ((map.trees.x[k] - x) ** 2 + (map.trees.z[k] - z) ** 2 < 256) n++; return Math.max(0, n - 2); };   // (a tree or two is good cover, a wood hides the flag)
+  const settle = (x, z) => { let at = null, low = Infinity; for (let b = -42; b <= 42; b += 6) for (let a = -42; a <= 42; a += 6) { const X = x + a, Z = z + b, k = nav.at(X, Z); if (k < 0 || !(home[k] < Infinity) || Math.max(Math.abs(X), Math.abs(Z)) > reach || (c && Math.abs(X - c.x) < 28 && Z > c.z - 18 && Z < c.z + 36)) continue; const v = Math.hypot(a, b) * 0.12 + flat(X, Z) * 1.4 + woods(X, Z) * 0.9; if (v < low) { low = v; at = { x: X, z: Z }; } } return at && [at, low]; };
+  for (let k = 0; k < 24; k++) { const t = k / 24 * Math.PI * 2, S = Math.sin(t), C = Math.cos(t), put = ([a, b]) => settle(s.x + S * a + C * b, s.z + C * a - S * b), all = [[-BASE, 0], [BASE, 0], ...LAYOUT].map(put); if (all.some((q) => !q)) continue; const v = all.reduce((n, q) => n + q[1], 0) + Math.abs(home[nav.at(all[0][0].x, all[0][0].z)] - home[nav.at(all[1][0].x, all[1][0].z)]) * 0.1; if (v < least) { least = v; best = all.map((q) => q[0]); } }
+  return best && { bases: best.slice(0, 2), flags: best.slice(2) };
+}

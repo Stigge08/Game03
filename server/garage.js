@@ -1,5 +1,6 @@
 // The cars of the match: those nobody drives roll on and come to rest, whoever stands in the way is run over, and one
 // left far off, on its roof or in deep water goes back to where it began.
+import { friends } from '../shared/battle.js';
 import { BOOM } from '../shared/blast.js';
 import { BOX, CAR, shove, asTold, drive, heading, leave, parked, ride, stand, toWorld, upright } from '../shared/car.js';
 import { MOST_DOWN } from '../shared/trees.js';
@@ -42,7 +43,7 @@ export class Garage {
     for (const p of game.players.values()) {
       const s = p.s; if (!p.alive || s.dead || s.ride || game.tick - (p.ranAt ?? -99) < 40 || Math.abs(s.y - foot) > 1.4) continue; const dx = s.x - c.x, dz = s.z - c.z, a = dx * C - dz * S, d = dx * S + dz * C;
       if (Math.abs(a) > BOX.side + 0.4 || d > BOX.front + 0.55 || d < BOX.back - 0.55 || (c.vx * dx + c.vz * dz) / Math.max(0.5, Math.hypot(dx, dz)) < 2.5) continue;
-      const by = c.seats[0] ? game.players.get(c.seats[0]) || p : p; if (game.tick < p.safeTill) continue; p.ranAt = game.tick; s.vx = c.vx * 0.9; s.vz = c.vz * 0.9; c.vx *= 0.97; c.vz *= 0.97; game.combat.harm(p, by, Math.round((v - 2) * 13), Math.atan2(c.vx, c.vz), 8);
+      const by = c.seats[0] ? game.players.get(c.seats[0]) || p : p; if (game.tick < p.safeTill || friends(by, p)) continue; p.ranAt = game.tick; s.vx = c.vx * 0.9; s.vz = c.vz * 0.9; c.vx *= 0.97; c.vz *= 0.97; game.combat.harm(p, by, Math.round((v - 2) * 13), Math.atan2(c.vx, c.vz), 8);
     }
   }
 }

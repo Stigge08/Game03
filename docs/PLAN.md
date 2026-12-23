@@ -11,7 +11,7 @@ The goal: teams with bots filling empty places, fighting over big believable map
 | 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | Grass, flowers, water, light, day and night, weather, prints, sound and a war in the distance built, waiting for your verdict; spruce woods in, with young trees that cars run down; rocks, plants, more kinds of tree and ground textures asked for |
 | 6 | **Physics and destruction.** Loose objects, buildings that break and fall | Players see the same collapse | |
 | 7 | **Villages and roads** in the editor, from workbench assets | A village can be placed and fought over | |
-| 8 | **Battle.** Teams, squads, capture points, bots | A full match with bots is fun alone | |
+| 8 | **Battle.** Teams, squads, capture points, bots | A full match with bots is fun alone | Built: two sides of 16, five flags, tickets, bots, score; waiting for your verdict |
 | 9 | **Vehicles.** Ground, then air; bots use them | | Started: a patrol car with five seats. Next a tank: it needs its own numbers beside `CAR`, and its weight alone brings down most of the big trees (`toBreak` in `shared/trees.js`) |
 | 10 | **More movement.** Climbing, sliding, prone, swimming | | |
 
@@ -65,12 +65,16 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 - Mountains' shadows are worked out once, when the map loads. While you sculpt they stay as they were until you let go of the mouse, and things built on the land will need their own.
 - No shafts of light and no glow around bright things yet.
 - Sculpting moves land, not water: digging beside a lake does not fill the hole.
-- Players can drop in anywhere, at any time (M), and simply appear there. For testing the map; step 8 decides where and when, and gives it a proper arrival.
+- In a battle you drop in at your base or a flag your side holds, and simply appear there: there is no arrival. With `BOTS=0` anywhere, for testing the map.
 - The launcher has no reload clip: the empty tube goes on the back and a loaded one comes off it. The pistol's slide doesn't move. Rockets and grenades, like rounds, are only filled up by dropping in again.
 - Explosions, fire and smoke are puffs made in code until the workbench's flipbooks arrive (one texture array, 8 x 8 frames of 192 px). Smoke is black at night, and only the brightest fire near by lights its surroundings. Together they may cover about two screens (`COVER` in `fight.js`): more of it is left out, or the M1 falls under 60 fps.
-- Fire burns grass and spruces only. Soldiers and practice targets are hurt by it but don't catch fire, have no pain animation for it, and practice soldiers don't step out of it. Smoke hides nothing from anyone but the eye and doesn't choke. Burnt trees keep their shape and lose needles; a big fire lights its surroundings from one point. Flames are drawn by a shader until the workbench's fire loop arrives.
+- Fire burns grass and spruces only. Soldiers are hurt by it but don't catch fire and have no pain animation for it. Bots go round it and run out of it. Smoke hides nothing from anyone but the eye and doesn't choke. Burnt trees keep their shape and lose needles; a big fire lights its surroundings from one point. Flames are drawn by a shader until the workbench's fire loop arrives.
 - A blast scorches the ground and burns the grass away, but digs no hole. The marks are kept by each player's own computer, so someone who joins later doesn't see them.
-- Everyone can hit everyone: there are no teams yet. The practice soldiers are not bots: they keep to their posts.
+- Bots fight on foot with the rifle, grenades and the launcher (against cars). They don't drive, ride along, use the pistol or talk, all play equally well, and see nothing of smoke. Their skill is one guess (`skill`, `wide` in `server/bots.js`) until people have played against them.
+- Both sides are the same soldier; the enemy's clothes are only tinted. They need a uniform of their own from the workbench.
+- Flags and bases are placed by rule where the ground is open, and can't be moved in the editor yet (a map may carry them in `meta.battle`). There is no small map while playing, no squads for people, and you can't choose your side.
+- On `valley` the north-east base wins more often (47 tickets ahead after 7 minutes, over 48 simulated battles). The sides change ends after each battle, which makes it even over two; a layout that is fair by itself needs flags placed by hand.
+- When a bot makes room for someone, it vanishes, a dead one first.
 - There is no firing animation: the weapon and spine are pushed back in code. Getting up after being helped is a quick blend, the helper has no animation, and the dead vanish when they drop in again.
 - Hit areas are rounded bars measured from the skeleton for five stances, not the exact pose: an arm held out can be missed, and leaning isn't followed.
 - Flash, dust and tracers are shapes made in code; textures are asked of the workbench. The flash lights the air at night, not the ground or soldiers. Gunshots are made in code and need recordings.

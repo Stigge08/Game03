@@ -51,7 +51,7 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 
 ## Asked of the asset workbench
 
-- Clips: sprint, strafing and walking backwards, ready poses for pistol and launcher, reviving someone, launcher reload, swimming, high vault and mantle, ladder, leg hits. (Sent to the workbench session.)
+- Clips: getting in, sitting and getting out for the passengers and the gunner, a ready pose for the launcher, reviving someone, launcher reload, swimming, high vault and mantle, ladder, leg hits. (Sent to the workbench session.)
 - Ground textures, trees, rocks, bushes and ground plants (step 5), with distance versions. (Sent.)
 - For jumping and calling in fire: transport plane with a cabin and ramp, parachute and pack, ground-attack jet, binoculars, flare gun; clips for free fall, diving, hanging and steering, landing, sitting in the plane, running out, raising and looking through binoculars, firing a flare, a kick. (Not sent yet.)
 - Then: the first buildings, made of parts that can break (steps 6 and 7).
@@ -62,7 +62,7 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 - Grass casts no shadows of its own, ends at 70 m, and is not shown in the editor.
 - Soldiers and weapons beyond 24 m use shapes the game simplifies itself when it loads. Versions made by hand in the workbench would look better for the same cost.
 - Soldiers cast shadows only within about 42 m.
-- Sprint is the run clip played faster, and walking backwards is the walk clip reversed.
+- Aiming, someone going aslant walks ahead (or back) with the body turned up to 45°, rather than a mix of two clips. Crouched there are only steps ahead: backwards is that clip reversed, and sideways he turns.
 - Deep water stops you, because there is no swimming.
 - Water mirrors the land and sky, but not soldiers, grass or buildings. Clothes don't get wet or snowy.
 - Weather is for the eye and ear only: snow, mud and wind don't slow anyone or move a bullet. Prints are kept by each player's own computer, so someone who joins later doesn't see the old ones.
@@ -103,7 +103,7 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 - The tool is an empty hand: it has no model, no clips and nothing to do yet. It is asked of the workbench, and so is a reload clip for the launcher.
 - Weapons change with the draw and stow clips played twice as fast as made (0.65 to 1 s each way). Clips made for that speed would look better.
 - E gets you up and in and out of cars. Doors and ammunition come with those features, and need clips.
-- Getting in and out of the car is instant: there are no clips for it. Those inside sit in a fixed pose, and the driver's hands don't follow the wheel.
+- Only the driver is seen getting in and out, by his own door and with the car standing (2.3 s in, 1.7 s out: the clips at twice their speed). From the other side, for the other seats and at speed it is instant, and passengers sit in a fixed pose. His hands are up to 4 cm off the door and don't follow the wheel.
 - The car takes damage from blasts only, not from bullets or crashes, can't be repaired, and its wreck is the same shape painted black: no doors or wheels come off. Nobody shoots from it, and the ring on its roof has no gun. Ground is the same grip everywhere: mud, snow and rain don't slow it yet.
 - One kind of tree, spruce, planted by rule: trees can't be placed by hand in the editor, and bullets don't fell them (blasts do).
 - A felled tree bends at the stump instead of splintering. The car doesn't push branches aside: it goes through them while the tree comes down. A lying trunk stops neither soldiers nor bullets, and hurts nobody it falls on. Trees stand again after ten minutes, when nobody is within 160 m.

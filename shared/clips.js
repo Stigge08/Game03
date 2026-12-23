@@ -1,4 +1,4 @@
-// Every clip of animations.male_operator 1.0.0, in a fixed order: a clip's number (its index + 1) is its action id on
+// Every clip of animations.male_operator 1.2.0, in a fixed order: a clip's number (its index + 1) is its action id on
 // the wire. Durations come from the GLB, the rest from its manifest; test/clips.test.js checks this table against both,
 // so a new asset version that changes something fails a test instead of drifting.
 //   dur     seconds                        loop    repeats until something ends it
@@ -7,6 +7,7 @@
 //   travel  metres forward over the clip   turn    degrees added to the heading when it ends
 //   ref     m/s the clip was made for      entry   where it starts, metres before the obstacle (or first step)
 //   add     additive hit reaction          marks   { marker: seconds }
+//   car     plays in the driver's seat or at his door, in the car's own space (car.js, soldier.js)
 export const CLIPS = [
   { name: 'idle', dur: 6.67, loop: true, soft: true },
   { name: 'walk', dur: 1.07, loop: true, soft: true, ref: 1.4062 },
@@ -21,8 +22,8 @@ export const CLIPS = [
   { name: 'stow_light', dur: 1.3, upper: true, slot: 2, marks: { attach_stow: 0.85 } },
   { name: 'reload_light', dur: 2.1, upper: true, slot: 2, marks: { mag_out: 0.4, mag_in: 1.65 } },
   { name: 'aim_heavy', dur: 3, loop: true, upper: true, slot: 3 },
-  { name: 'draw_heavy', dur: 2.03, upper: true, slot: 3, marks: { attach_hand_l: 0.36, attach_hand: 0.82 } },
-  { name: 'stow_heavy', dur: 2.03, upper: true, slot: 3, marks: { attach_hand_l: 1.23, attach_stow: 1.69 } },
+  { name: 'draw_heavy', dur: 2.03, upper: true, slot: 3, marks: { attach_hand_r: 0.36, attach_hand_l: 1, attach_hand: 1.2 } },
+  { name: 'stow_heavy', dur: 2.03, upper: true, slot: 3, marks: { attach_hand_l: 0.85, attach_hand_r: 1.05, attach_stow: 1.69 } },
   { name: 'grenade_throw', dur: 2.1, upper: true, marks: { grenade_spawn: 0.45, grenade_pin: 0.76, grenade_release: 1.22 } },
   { name: 'turn_l_90', dur: 1.1, soft: true, turn: 90 },
   { name: 'turn_r_90', dur: 1.1, soft: true, turn: -90 },
@@ -37,14 +38,25 @@ export const CLIPS = [
   { name: 'vault_low', dur: 2, travel: 2.8, ref: 1.4, entry: 1.1 },
   { name: 'vault_low_run', dur: 1, travel: 3.5, ref: 3.5, entry: 1.5 },
   { name: 'vault_medium', dur: 0.97, travel: 3.383, ref: 3.5, entry: 1.42 },
-  { name: 'stairs_up', dur: 1.2, loop: true, soft: true, ref: 0.467, entry: 0.258 },
-  { name: 'stairs_down', dur: 1.1, loop: true, soft: true, ref: 0.509, entry: 0.218 },
+  { name: 'stairs_up', dur: 1.2, loop: true, soft: true, ref: 0.467, entry: 0.26 },
+  { name: 'stairs_down', dur: 1.1, loop: true, soft: true, ref: 0.509, entry: 0.22 },
   { name: 'crouch_idle', dur: 3, loop: true, soft: true },
   { name: 'stand_to_crouch', dur: 0.5, soft: true },
   { name: 'crouch_to_stand', dur: 0.53, soft: true },
   { name: 'crouch_walk', dur: 1.13, loop: true, soft: true, ref: 0.838 },
   { name: 'downed_recover', dur: 1.6 },
   { name: 'downed_wave', dur: 2.4, loop: true },
+  { name: 'sprint', dur: 0.63, loop: true, soft: true, ref: 5.1995 },
+  { name: 'walk_back', dur: 1.13, loop: true, soft: true, ref: 0.9706 },
+  { name: 'run_back', dur: 0.67, loop: true, soft: true, ref: 2.5005 },
+  { name: 'walk_strafe_l', dur: 0.6, loop: true, soft: true, ref: 0.9333 },
+  { name: 'walk_strafe_r', dur: 0.6, loop: true, soft: true, ref: 0.9333 },
+  { name: 'run_strafe_l', dur: 0.5, loop: true, soft: true, ref: 2.4 },
+  { name: 'run_strafe_r', dur: 0.5, loop: true, soft: true, ref: 2.4 },
+  { name: 'ready_light', dur: 3, loop: true, upper: true, slot: 2 },
+  { name: 'vehicle_enter_driver', dur: 4.6, car: true, marks: { foot_l_step: 1.9, gear_stow: 2.2, door_latch: 3.76 } },
+  { name: 'vehicle_drive', dur: 4, loop: true, car: true },
+  { name: 'vehicle_exit_driver', dur: 3.47, car: true, marks: { gear_unstow: 1.74 } },
 ];
 export const ID = Object.fromEntries(CLIPS.map((c, i) => [c.name, i + 1]));
 export const clipOf = (id) => CLIPS[id - 1] || null;
@@ -53,4 +65,5 @@ export const clipOf = (id) => CLIPS[id - 1] || null;
 export const DRAW = [0, ID.draw_medium, ID.draw_light, ID.draw_heavy, 0, 0];
 export const STOW = [0, ID.stow_medium, ID.stow_light, ID.stow_heavy, 0, 0];
 export const RELOAD = [0, ID.reload_medium, ID.reload_light, 0, 0, 0];
+export const CARRY = [0, ID.ready_medium, ID.ready_light, ID.aim_heavy, 0, 0];   // in hand, but not aimed
 export const AIM = [0, ID.aim_medium, ID.aim_light, ID.aim_heavy, 0, 0];

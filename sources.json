@@ -8,7 +8,7 @@
   "assets": {
     "repo": "https://github.com/Stigge08/Game-Asset-Workbench",
     "branch": "main",
-    "commit": "76177c09a3dcad3c11d2418693aa6a948cb4e355",
+    "commit": "faed0a393b651f1f13b671ccf1832b2ce4a190b0",
     "packages": {
       "art/characters/rugged_operator/export": "assets/characters/rugged_operator",
       "art/animations/male_operator/export": "assets/animations/male_operator",

@@ -5,6 +5,7 @@
 import { clamp } from '../fieldkit/core/math.js';
 import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
+import { CLIPS, ID } from './clips.js';
 import { groundAt } from './sim.js';
 import { fell, lying, near, over, toBreak, treeAt } from './trees.js';
 
@@ -161,14 +162,22 @@ export function seatFor(map, s) {
 }
 export function sit(map, s, { car, seat }) { const c = map.cars[car - 1]; if (!upright(c)) stand(map, c, c.x, c.z, heading(c)); c.seats[seat] = s.id; s.ride = car; s.seat = seat; c.still = 0; return ride(map, s); }
 export function change(map, s, to) { const c = map.cars[s.ride - 1]; if (to < 0) { to = s.seat; do to = (to + 1) % SEATS.length; while (c.seats[to] && to !== s.seat); } if (to >= SEATS.length || c.seats[to]) return; c.seats[s.seat] = 0; c.seats[to] = s.id; s.seat = to; }
+// The driver gets in and out by his door, in sight (the other seats have no clips for it yet). from, to: the part of the clip,
+// in ticks, while he still or already stands beside the car, where bullets meet him
+const IN = ID.vehicle_enter_driver, OUT = ID.vehicle_exit_driver;
+export const DOORSTEP = { [IN]: { at: [1.8, 0, -0.45], turn: -Math.PI / 2, from: 0, to: CLIPS[IN - 1].marks.foot_l_step * 60 }, [OUT]: { at: [2.05, 0, -0.45], turn: Math.PI / 2, from: CLIPS[OUT - 1].marks.gear_unstow * 60, to: 1e9 } };
+export const outside = (s) => { const D = DOORSTEP[s.act]; return s.ride && D && s.actT >= D.from && s.actT < D.to ? D : null; };
+export const atDoor = (map, s, { car, seat }) => { const c = map.cars[car - 1]; if (seat || !upright(c) || Math.abs(speedOf(c)) > 0.6) return false; const h = heading(c), dx = s.x - c.x, dz = s.z - c.z, a = dx * Math.cos(h) - dz * Math.sin(h), d = dx * Math.sin(h) + dz * Math.cos(h); return a > 1 && Math.hypot(a - 1.8, d + 0.45) < 1.7; };
+export const canStep = (map, s) => { const c = map.cars[s.ride - 1]; return !s.seat && upright(c) && Math.abs(speedOf(c)) < 0.6 && !!room(map, c, DOORSTEP[OUT].at[0], DOORSTEP[OUT].at[2], 0.35); };
+function room(map, c, a, d, step = 1.3) { const h = heading(c), S = Math.sin(h), C = Math.cos(h), x = c.x + C * a + S * d, z = c.z - S * a + C * d, y = groundAt(map, x, z, c.y), w = waterAt(map, x, z); return Math.abs(y - (c.y - CAR.cog)) < step && !(w !== null && w - y > 1.2) && !treeAt(map, x, z, 0.35) && Math.max(Math.abs(x), Math.abs(z)) < map.half - 13 ? [x, y, z] : null; }
 // where the rider is now
-export function ride(map, s) { const c = map.cars[s.ride - 1], [x, y, z] = toWorld(c, SEATS[s.seat].at); s.x = x; s.y = y - HIPS; s.z = z; s.vx = c.vx; s.vy = c.vy; s.vz = c.vz; s.yaw = heading(c); s.grounded = true; s.crouch = s.aim = false; }
+export function ride(map, s) { const c = map.cars[s.ride - 1], D = outside(s), [x, y, z] = toWorld(c, D ? D.at : SEATS[s.seat].at); s.x = x; s.y = D ? y : y - HIPS; s.z = z; s.vx = c.vx; s.vy = c.vy; s.vz = c.vz; s.yaw = heading(c) + (D ? D.turn : 0); s.grounded = true; s.crouch = s.aim = false; }
 // Out beside his door, or wherever there is room; false: nowhere
 export function leave(map, s, always = false) {
-  const c = map.cars[s.ride - 1], q = SEATS[s.seat], h = heading(c), S = Math.sin(h), C = Math.cos(h); let out = null;
-  for (const [a, d] of [q.door, [-q.door[0], q.door[1]], SEATS[0].door, SEATS[1].door, [1.8, -2], [-1.8, -2], [0, -3.3], [0, 3.3]]) { const x = c.x + C * a + S * d, z = c.z - S * a + C * d, y = groundAt(map, x, z, c.y), w = waterAt(map, x, z); if (Math.abs(y - (c.y - CAR.cog)) < 1.3 && !(w !== null && w - y > 1.2) && !treeAt(map, x, z, 0.35) && Math.max(Math.abs(x), Math.abs(z)) < map.half - 13) { out = [x, y, z]; break; } }
-  if (!out) { if (!always) return false; out = [c.x + C * 1.8, 0, c.z - S * 1.8]; out[1] = groundAt(map, out[0], out[2], 1e4); }
-  c.seats[s.seat] = 0; s.ride = 0; s.seat = 0; [s.x, s.y, s.z] = out; s.vx = c.vx * 0.5; s.vz = c.vz * 0.5; s.vy = 0; s.grounded = true; s.yaw = h; return true;
+  const c = map.cars[s.ride - 1], q = SEATS[s.seat], h = heading(c), D = s.act === OUT ? DOORSTEP[OUT] : null; let out = null;
+  for (const [a, d] of [...(D ? [[D.at[0], D.at[2]]] : []), q.door, [-q.door[0], q.door[1]], SEATS[0].door, SEATS[1].door, [1.8, -2], [-1.8, -2], [0, -3.3], [0, 3.3]]) if ((out = room(map, c, a, d))) break;
+  if (!out) { if (!always) return false; out = [c.x + Math.cos(h) * 1.8, 0, c.z - Math.sin(h) * 1.8]; out[1] = groundAt(map, out[0], out[2], 1e4); }
+  c.seats[s.seat] = 0; s.ride = 0; s.seat = 0; s.act = s.actT = 0; [s.x, s.y, s.z] = out; s.vx = c.vx * 0.5; s.vz = c.vz * 0.5; s.vy = 0; s.grounded = true; s.yaw = h + (D ? D.turn : 0); return true;
 }
 
 // thrown by a blast at (x, y, z): away and up, turning as it goes. push: kg m/s

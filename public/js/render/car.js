@@ -41,7 +41,8 @@ export class CarView {
     const away = g.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; if (l !== this.lod) { this.lod = l; this.levels.forEach((q, i) => { for (const o of q) o.visible = i === l; }); } for (const o of this.shade) o.visible = away < 90;
     v1.set(c.vx, c.vy, c.vz); const f = v2.set(0, 0, 1).applyQuaternion(g.quaternion).dot(v1); this.speed = f; const moving = v1.lengthSq() > 0.004;
     // someone gets in or out: his door swings open and shut
-    if (this.seats) c.seats.forEach((id, i) => { if (i < 4 && !!id !== !!this.seats[i]) this.doors[i] = 1.1; if (id !== this.seats[i]) this.quiet = 0; }); this.seats = [...c.seats];
+    if (this.seats) c.seats.forEach((id, i) => { if (i < 4 && !!id !== !!this.seats[i] && !(i === 0 && this.hush > 0)) this.doors[i] = 1.1; if (id !== this.seats[i]) this.quiet = 0; }); this.seats = [...c.seats];
+    if (this.led !== undefined) { this.hush = 0.4; this.doors[0] = 0; this.quiet = 0; } else this.hush = Math.max(0, (this.hush || 0) - dt);   // (led: whoever gets in or out moves the door himself, soldier.js)
     this.quiet = moving || Math.abs(c.steer - (this.steer || 0)) > 1e-4 || this.doors.some(Boolean) ? 0 : this.quiet + dt; this.steer = c.steer; if (this.quiet > 6 || away > 260) return;   // (parked and at rest: as it was)
     const def = this.def.suspension; this.def.wheels.forEach((w, i) => {
       const t = clamp(c.travel[i], -def.droop, def.bump), u = this.of(w.upright), front = i < 2, ack = front && Math.abs(c.steer) > 1e-4 ? Math.atan(1 / (1 / Math.tan(c.steer) - w.centre[0] / CAR.wheelbase)) : 0; if (!(c.hand && !front)) this.spin[i] += f / w.radius * dt;
@@ -49,7 +50,7 @@ export class CarView {
     });
     const rack = this.of(def.steering.rack); rack.bone.position.x = rack.pos.x - def.steering.armM * Math.sin(c.steer); this.joint(def.steering.wheel, c.steer / rad * def.steering.wheelRatio);
     this.def.propshafts.forEach((p, i) => { const r = this.of(p.bone); r.bone.quaternion.copy(r.quat).multiply(q1.setFromAxisAngle(Y, (this.spin[i * 2] + this.spin[i * 2 + 1]) / 2 * p.ratio)); });
-    this.doors = this.doors.map((t, i) => { if (!t) return 0; t = Math.max(0, t - dt); const k = Math.sin(Math.min(1, t / 1.1) * Math.PI); this.joint(['door_fl', 'door_fr', 'door_rl', 'door_rr'][i], (i % 2 ? 1 : -1) * 62 * k); return t; });
+    this.doors = this.doors.map((t, i) => { if (!t) return 0; t = Math.max(0, t - dt); const k = Math.sin(Math.min(1, t / 1.1) * Math.PI); this.joint(['door_fl', 'door_fr', 'door_rl', 'door_rr'][i], (i % 2 ? 1 : -1) * 62 * k); return t; }); if (this.led !== undefined) { this.joint('door_fl', -this.led); this.led = undefined; }
     if (l < 2) {
       if (l === 0) { g.updateMatrixWorld(true); for (const k of this.links) { k.r.bone.parent.worldToLocal(k.target.getWorldPosition(v1)).sub(k.r.pos); const len = v1.length(); k.r.bone.quaternion.copy(q1.setFromUnitVectors(k.dir, v1.divideScalar(len))).multiply(k.r.quat); if (k.stretch) k.r.bone.scale.y = len / k.len; } }
       this.swing(c, dt);

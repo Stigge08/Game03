@@ -11,7 +11,7 @@ import { bulletOf, meet } from './bullets.js';
 import { around, treeAt } from './trees.js';
 import { AIR, sky } from './sky.js';
 import { CALLS, LOWERED, RAISED, RECON, flareOf, spotted } from './strike.js';
-import { besides, carHit, change, drive, leave, ride, seatFor, sit, speedOf } from './car.js';
+import { atDoor, besides, canStep, carHit, change, drive, leave, ride, seatFor, sit, speedOf } from './car.js';
 
 export const TICK_RATE = 60, DT = 1 / TICK_RATE;
 // held buttons. FIRE brings the weapon up, and shoots where weapons.js has a gun for it; USE: for what takes a while (helping someone up)
@@ -21,7 +21,8 @@ export const BTN = { JUMP: 1, SPRINT: 2, WALK: 4, CROUCH: 8, AIM: 16, FIRE: 32, 
 // SEAT + n: move to seat n of the car (car.js), NEXT_SEAT: to the next one that is free. CALL + n: what the next flare asks for (strike.js)
 export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113, SEAT: 120, NEXT_SEAT: 119, RECON: 105, CALL: 130 };
 export const MOVE = {
-  walk: 1.4062, hip: 2.3, run: 3.4773, sprint: 5.2, crouch: 0.838, stairs: 0.95,   // m/s (sprint: the run clip played faster, until there is a sprint)
+  walk: 1.4062, hip: 2.3, run: 3.4773, sprint: 5.2, crouch: 0.838, stairs: 0.95,   // m/s
+  aside: 1.1,   // sideways or backwards with the sights up
   jump: 3.9, gravity: 11.5, step: 0.4, radius: 0.3, tall: 1.86, low: 1.3, slope: 1.05, wade: 1.3, margin: 12,
 };
 const HITS = [ID.hit_head, ID.hit_torso, ID.hit_arm_l, ID.hit_arm_r];
@@ -165,7 +166,7 @@ function jump(s) { if (s.act && !clipOf(s.act).soft) { s.vy = MOVE.jump; s.groun
 function command(map, s, cmd) {
   if (cmd === CMD.USE) {   // (shot down: only someone else can help)
     if (isDown(s)) { if (s.hp > 0) revive(map, s, s.hp); return; } const to = s.grounded && !s.dead && map.cars && !clipOf(s.act)?.travel ? seatFor(map, s) : null;
-    if (to) { Object.assign(s, { weapon: 0, next: 0, act: 0, actT: 0, up: 0, ready: 0, cool: 0, heat: 0, eye: EYE.stand, side: EYE.hip }); sit(map, s, to); } return;
+    if (to) { Object.assign(s, { weapon: 0, next: 0, act: 0, actT: 0, up: 0, ready: 0, cool: 0, heat: 0, eye: EYE.stand, side: EYE.hip }); const door = atDoor(map, s, to); sit(map, s, to); if (door) { begin(s, ID.vehicle_enter_driver); ride(map, s); } } return;
   }
   if (cmd >= 1 && cmd <= CLIPS.length) return play(map, s, cmd);
   if (isDown(s)) return;
@@ -177,7 +178,7 @@ function command(map, s, cmd) {
   else if (cmd === CMD.GRENADE && s.nades > 0) grenade(s);
 }
 function play(map, s, id) {   // the test panel: any clip, with whatever it needs put in place first
-  const c = CLIPS[id - 1];
+  const c = CLIPS[id - 1]; if (c.car) return;
   if (c.add) { s.hit = HITS.indexOf(id) + 1; s.hitN = (s.hitN + 1) & 255; return; }
   if (!s.grounded) return;
   s.next = 0;
@@ -199,14 +200,18 @@ function finish(map, s, c) {
 // In a car: the driver's input drives it, everyone else goes along
 function riding(map, s, input) {
   const c = map.cars[s.ride - 1]; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch;
-  if (input.cmd === CMD.USE && Math.abs(speedOf(c)) < 8 && leave(map, s)) return settle(s);
-  if (input.cmd >= CMD.NEXT_SEAT && input.cmd <= CMD.SEAT + 4) change(map, s, input.cmd - CMD.SEAT);
-  if (s.seat === 0) { drive(map, c, { mx: input.mx, mz: input.mz, hand: !!(input.buttons & BTN.JUMP) }); c.horn = !!(input.buttons & BTN.FIRE); c.idle = 0; }
+  // getting in and out at the driver's door takes a while; at speed, or anywhere else, he is out at once
+  if (s.act) { s.actT += QUICK; if (s.actT >= ticksOf(s.act)) { if (s.act === ID.vehicle_exit_driver) { leave(map, s, true); return settle(s); } begin(s, 0); } }
+  else if (input.cmd === CMD.USE && canStep(map, s)) begin(s, ID.vehicle_exit_driver);
+  else if (input.cmd === CMD.USE && Math.abs(speedOf(c)) < 8 && leave(map, s)) return settle(s);
+  if (!s.act && input.cmd >= CMD.NEXT_SEAT && input.cmd <= CMD.SEAT + 4) change(map, s, input.cmd - CMD.SEAT);
+  const ready = !s.act || (s.act === ID.vehicle_enter_driver && s.actT > clipOf(s.act).marks.door_latch * TICK_RATE);   // (off he goes as soon as the door is shut)
+  if (s.seat === 0) { drive(map, c, ready ? { mx: input.mx, mz: input.mz, hand: !!(input.buttons & BTN.JUMP) } : { mx: 0, mz: 0, hand: true }); c.horn = ready && !!(input.buttons & BTN.FIRE); c.idle = 0; }
   ride(map, s); settle(s);
 }
 export function step(map, s, input, shot) {
   if (s.wait) s.wait--; if (s.air) return sky(map, s, input);
-  if (s.ride) { if (map.cars?.[s.ride - 1]) return riding(map, s, input); s.ride = 0; }
+  if (s.ride) { if (map.cars?.[s.ride - 1]) return riding(map, s, input); s.ride = 0; } if (clipOf(s.act)?.car) begin(s, 0);
   const pressed = input.buttons & ~s.buttons; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch;
   if (input.cmd) command(map, s, input.cmd);
   if (s.cool) s.cool--; s.heat = Math.max(0, s.heat - COOLING); s.pull = pressed & BTN.FIRE ? 20 : s.pull && s.pull - 1; const trigger = !!(input.buttons & BTN.FIRE), sights = !!(input.buttons & BTN.AIM); s.ready = trigger ? READY : input.buttons & BTN.SPRINT ? 0 : Math.max(0, s.ready - 1);
@@ -251,6 +256,7 @@ export function step(map, s, input, shot) {
   // walking
   const water = waterAt(map, s.x, s.z), depth = water === null ? 0 : water - s.y;
   let speed = s.crouch ? MOVE.crouch : (s.aim && sights) || s.flare || (input.buttons & BTN.WALK) ? MOVE.walk : s.aim ? MOVE.hip : input.buttons & BTN.SPRINT ? MOVE.sprint : MOVE.run;
+  if (speed === MOVE.walk && s.aim && mz < 0.5) speed = MOVE.aside;
   if (s.grounded && slowedByStairs(map, s.x, s.z, dx, dz)) speed = Math.min(speed, MOVE.stairs);
   if (depth > 0.25) speed *= 1 - 0.6 * clamp((depth - 0.25) / 0.9, 0, 1);
   if (locked) speed = 0;
@@ -274,11 +280,12 @@ export function step(map, s, input, shot) {
     s.vy -= MOVE.gravity * DT; s.y += s.vy * DT;
     if (s.y <= g) { const hard = -s.vy; s.y = g; s.vy = 0; s.grounded = true; if (hard > 2.4 && !wants && !busy(s)) begin(s, ID.land); }
   }
-  // facing: the way it goes, or while aiming the legs keep within a quarter turn of the aim (walking backwards if need be)
+  // facing: the way it goes. While aiming the body keeps to the aim: straight aside he steps sideways, back he walks
+  // backwards, and in between he turns a little (crouched there are only steps ahead, and those reversed)
   const v = Math.hypot(s.vx, s.vz);
   if (!locked) {
     if (v > 0.2 && wants) {
-      let to = Math.atan2(s.vx, s.vz); if (s.aim && Math.abs(wrapAngle(to - s.aimYaw)) > 1.75) to += Math.PI;
+      let to = Math.atan2(s.vx, s.vz); if (s.aim) { const off = wrapAngle(to - s.aimYaw), a = Math.abs(off); if (a > (s.crouch ? 1.75 : 2.1)) to += Math.PI; else if (a > 1.05 && !s.crouch) to -= Math.sign(off) * Math.PI / 2; }
       s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(to - s.yaw), -0.16, 0.16));
     } else if (s.aim && !s.act && !s.crouch) { const off = wrapAngle(s.aimYaw - s.yaw); if (Math.abs(off) > 1.2) begin(s, off > 0 ? ID.turn_l_90 : ID.turn_r_90); }
     else if (s.act === ID.grenade_throw || s.flare) s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(s.aimYaw - s.yaw), -0.14, 0.14));

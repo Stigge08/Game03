@@ -8,7 +8,7 @@ The goal: teams with bots filling empty places, fighting over big believable map
 | 2 | **Terrain editor.** Random land, sculpting, saving, playing | You have made a map you like | Built; waiting for your verdict |
 | 3 | **Animation test.** Every clip on a map | You have approved each clip | Built; waiting for your verdict |
 | 4 | **Combat.** Shooting, health, ragdoll deaths, hit reactions | A fight between two players feels good | |
-| 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | Grass, water, light and haze built, waiting for your verdict; trees, rocks, plants and ground textures asked for |
+| 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | Grass, flowers, water, light, day and night, weather, prints, sound and a war in the distance built, waiting for your verdict; trees, rocks, plants and ground textures asked for |
 | 6 | **Physics and destruction.** Loose objects, buildings that break and fall | Players see the same collapse | |
 | 7 | **Villages and roads** in the editor, from workbench assets | A village can be placed and fought over | |
 | 8 | **Battle.** Teams, squads, capture points, bots | A full match with bots is fun alone | |
@@ -28,6 +28,8 @@ Ten minutes of `/bench.html` on the MacBook Air M1, 32 soldiers. Compare new run
 
 No trees, buildings, vehicles or network work in it yet, so the room that is left is for those. The graphics chip took 7.7 ms a frame in the second run (14.4 in the slowest 1%).
 
+With day, night, weather, the detailed mountains and the war at its fullest: five minutes in snow on 2026-12-23 held 60 fps from the first minute to the last, with no late frames (2020x1138, Chrome 159; graphics chip 11.4 ms, 15.4 in the slowest 1%, of the 16.7 there are; at most 593 draw calls and 1,123,222 triangles). In 8-second runs the chip took 9.9 ms in fair weather, 11.0 in a storm or a rainy night and 11.7 in a blizzard. The war is about 0.1 of that. `/bench.html?hour=9&weather=snow&war=1` tests one of them. The ten-minute run is still to be done.
+
 ## To decide before it gets expensive
 
 - **Physics engine** (before step 4). Ragdolls and loose objects need one; Rapier is the likely choice. The server decides what matters (what broke, where a vehicle is), and small debris is only for show.
@@ -41,16 +43,24 @@ No trees, buildings, vehicles or network work in it yet, so the room that is lef
 
 ## Known gaps
 
-- The soil between the blades is drawn from noise until the ground textures arrive, and there are no flowers, weeds or other plants in the grass.
+- The soil between the blades is drawn from noise until the ground textures arrive. The flowers are blades with a coloured head, seen within 15 m; there are no weeds or other plants.
 - Grass casts no shadows of its own, ends at 70 m, and is not shown in the editor.
 - Soldiers and weapons beyond 24 m use shapes the game simplifies itself when it loads. Versions made by hand in the workbench would look better for the same cost.
 - Soldiers cast shadows only within about 42 m.
 - Sprint is the run clip played faster, and walking backwards is the walk clip reversed.
 - Deep water stops you, because there is no swimming.
-- Water mirrors the land and sky, but not soldiers, grass or buildings. There is no sound of water, clothes don't get wet, and boots leave no wet prints.
-- The time of day and the weather are fixed. Clouds are flat and soft-edged, and their shadows drift over the land but do not match the clouds you see.
+- Water mirrors the land and sky, but not soldiers, grass or buildings. Clothes don't get wet or snowy.
+- Weather is for the eye and ear only: snow, mud and wind don't slow anyone or move a bullet. Prints are kept by each player's own computer, so someone who joins later doesn't see the old ones.
+- The panel on T changes the hour, the weather and the distant war for yourself only.
+- The aircraft and birds are simple shapes made in code, fit only for the distance they fly at. They need models from the workbench if they are ever to come closer.
+- The maps' own mountains have single points that stand up like small pyramids at the foot of steep slopes: the generator's rain leaves them. The generator should smooth them for new maps; `valley` keeps its shape until its owner wants it changed.
+- Rock is drawn from noise until the workbench's textures and rocks arrive. From 40 m on, steep rock stands out up to 7 m further than what you collide with; it sinks back as you come near.
+- Every sound is made in code. Wind, rain and thunder hold up; birds and steps need recordings, and so does the distant war, which is silent unless turned up under T.
+- The far war is a backdrop, 1.3 to 4 km off: it never comes closer and nothing in it can be reached.
+- Clouds are repainted over a couple of seconds, so fast changes in them are smoothed out. Lightning lights the land evenly and casts no shadows.
+- Nights are lit by the moon alone. There are no lamps or torches, and flares light the sky more than the ground.
 - Mountains' shadows are worked out once, when the map loads. While you sculpt they stay as they were until you let go of the mouse, and things built on the land will need their own.
-- No shafts of light, no glow around bright things and no colour grading yet.
+- No shafts of light and no glow around bright things yet.
 - Sculpting moves land, not water: digging beside a lake does not fill the hole.
 - Players can drop in anywhere, at any time (M), and simply appear there. For testing the map; step 8 decides where and when, and gives it a proper arrival.
 - Grenades and hits are for show; nothing does damage yet.

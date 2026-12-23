@@ -33,7 +33,7 @@ void main(){
   float r = dot(vAt, vAt); if (r > 1. || vA < .004) discard; vec3 V = normalize(vW - cameraPosition); float back = pow(max(dot(V, sun), 0.), 6.), a; vec3 c;
   if (vKind < .5) { a = vA * (1. - r * r); c = mix(vec3(.55, .66, .72), vec3(1.), smoothstep(.7, 0., length(vAt - vec2(-.2, .3)))) * (.8 + back * 1.2); }
   else { float f = vn(vAt * 1.9 + vSeed * 40.) * .5 + vn(vAt * 4.3 - vSeed * 23. + time * .15) * .32 + vn(vAt * 9.1 + vSeed * 11.) * .18; a = vA * (1. - r) * smoothstep(.28, .68, f + (1. - r) * .22); a *= smoothstep(0., .9, vW.y - textureLod(coarse, (vW.xz + span.x) * span.y, 0.).x + .25); c = vec3(.74, .8, .84) * (.86 + .3 * f) + vec3(1., .9, .7) * back * .45; }   // (thinner towards the ground, so no edge shows where they meet)
-  c *= .5 + .5 * lightAt(vW.xz).x; gl_FragColor = vec4(haze(c, vW - cameraPosition, thick), a);
+  c *= (.5 + .5 * lightAt(vW.xz).x) * bright + flash * .4; gl_FragColor = vec4(haze(c, vW - cameraPosition, thick), a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;

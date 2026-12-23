@@ -12,7 +12,7 @@ const api = async (path, o = {}) => { const r = await fetch(`/api/editor/${path}
 
 // ---- the map on screen ----
 function show(m, look) {
-  map = m; if (!world) world = new World(m, { shadow: 4096, reach: 330, grass: false }); else world.setMap(m); world.scene.fog.density = 0.00028; flag.position.set(m.meta.spawn.x, heightAt(m, m.meta.spawn.x, m.meta.spawn.z), m.meta.spawn.z); world.scene.add(flag, ring);
+  map = m; if (!world) world = new World(m, { shadow: 4096, reach: 330, grass: false }); else world.setMap(m); world.thick = 0.00028; world.air.set({ hour: 10, kind: 'fair' }); flag.position.set(m.meta.spawn.x, heightAt(m, m.meta.spawn.x, m.meta.spawn.z), m.meta.spawn.z); world.scene.add(flag, ring);
   if (look) { const h = m.half; orbit.target.set(0, 10, 0); camera.position.set(-h * 0.2, h * 0.95, -h * 1.25); }
   const q = m.meta.params; if (q) Object.assign(params, q); fields(); $('#name').value = m.meta.name === 'untitled' ? $('#name').value : m.meta.name;
 }
@@ -66,7 +66,7 @@ function size() { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); 
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!world) return;
   if (drag && over) { const r = Number($('#brush').value), p = Number($('#power').value) / 100; dab(map, tool, hit.x, hit.z, r, tool === 'raise' || tool === 'lower' ? p * dt * 60 : Math.min(1, p * dt * 30), drag.target); world.land.changed(hit.x, hit.z, r); circle(); }
-  orbit.update(); const min = heightAt(map, camera.position.x, camera.position.z) + 3; if (camera.position.y < min) camera.position.y = min; focus.copy(orbit.target); world.update(camera, focus, now / 1000); renderer.render(world.scene, camera);
+  orbit.update(); const min = heightAt(map, camera.position.x, camera.position.z) + 3; if (camera.position.y < min) camera.position.y = min; focus.copy(orbit.target); world.update(camera, focus, now / 1000); world.render(renderer, camera);
 }
 requestAnimationFrame(frame); fields();
 window.G3E = { get map() { return map; }, camera, orbit, get world() { return world; }, params };

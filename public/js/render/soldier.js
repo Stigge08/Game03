@@ -33,7 +33,7 @@ export async function loadSoldierAssets(renderer) {
   for (const w of weapons) w.scene.traverse((q) => { if (q.isMesh) { q.castShadow = true; const g = q.geometry; gear.set(g, [g, simpler(g, 0.6, 0.004), simpler(g, 0.35, 0.012), simpler(g, 0.15, 0.03)]); } });
   // the far model: one mesh a material, and a shape of its own for the shadow
   const parts = [], mats = new Map(), hidden = (o) => { for (let p = o; p; p = p.parent) if (m.defaultHidden.includes(p.name)) return true; return false; }; lod1.scene.traverse((o) => { if (o.isSkinnedMesh && !hidden(o)) { parts.push(o); if (!mats.has(o.material)) mats.set(o.material, []); mats.get(o.material).push(o); } });
-  for (const s of [lod0.scene, lod1.scene, ...weapons.map((w) => w.scene)]) s.traverse((o) => { if (o.isMesh) lit(o.material); });
+  for (const s of [lod0.scene, lod1.scene, ...weapons.map((w) => w.scene)]) s.traverse((o) => { if (o.isMesh) lit(o.material, { rim: true }); });
   const rig = common(parts[0].skeleton); for (const s of [lod0.scene, lod1.scene]) s.traverse((o) => { if (o.isSkinnedMesh && !rig.same(o)) throw new Error(`${o.name}: not the same bones as the rest`); });
   const far = [...mats].map(([material, list]) => { const g = joinSkins(list, rig); return { material, lods: [null, g, simpler(g, 0.4, 0.012), simpler(g, 0.15, 0.03)] }; }), body = joinSkins(parts, rig, true), shade = [simpler(body, 0.4, 0.008), simpler(body, 0.2, 0, true), simpler(body, 0.08, 0, true)];
   return { m, lod0: lod0.scene, far, shade: [...shade, shade[2]], rig, gear, clips, weapons: [null, ...weapons.map((w) => ({ scene: w.scene, pair: m.pairings.find((p) => p.with === w.id) }))] };
@@ -166,7 +166,15 @@ export class SoldierView {
     this.act = s.act;
 
     for (const p of this.spine) if (p.set) { p.b.quaternion.copy(p.q); p.set = false; }   // (the mixer writes only what changed: take last frame's twist out first)
-    this.mixer.update(dt); this.carry(s, t); this.point(s, dt); this.fly(dt, map);
+    this.mixer.update(dt); this.carry(s, t); this.point(s, dt); this.fly(dt, map); if (this.lod < 3 && this.A.step) this.feet(s, dt, map);
+  }
+  // where each foot comes down: tells the world once a step (a print, a sound)
+  feet(s, dt, map) {
+    this.sole ??= ['l', 'r'].map((q) => ({ b: this.bones[`foot_${q}`], t: this.bones[`ball_${q}`] || this.bones[`toe_${q}`], x: 0, y: 0, z: 0, down: true, side: q === 'l' ? -1 : 1 }));
+    for (const f of this.sole) {
+      if (!f.b) return; f.b.getWorldPosition(v2); const v = dt > 0 ? Math.hypot(v2.x - f.x, v2.z - f.z) / dt : 9, high = v2.y - heightAt(map, v2.x, v2.z), moved = f.px === undefined || Math.hypot(v2.x - f.px, v2.z - f.pz) > 0.12; f.x = v2.x; f.z = v2.z;
+      const on = s.grounded && high < 0.17 && v < Math.max(0.5, Math.hypot(s.vx, s.vz) * 0.35); if (on && !f.down && moved) { f.px = v2.x; f.pz = v2.z; let dir = this.group.rotation.y; if (f.t) { f.t.getWorldPosition(v3); if (Math.hypot(v3.x - v2.x, v3.z - v2.z) > 0.03) dir = Math.atan2(v3.x - v2.x, v3.z - v2.z); } this.A.step(v2.x + Math.sin(dir) * 0.07, v2.z + Math.cos(dir) * 0.07, dir, f.side, Math.hypot(s.vx, s.vz), s); } f.down = on || (f.down && high < 0.2);
+    }
   }
   // Aiming: the spine turns until the weapon points where the player looks, whatever the legs are doing.
   point(s, dt) {

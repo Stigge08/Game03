@@ -2,6 +2,8 @@
 // Every frame is one tick of the fight whatever the frame rate, so each run does the same work and runs compare.
 //   buttons        a real run: frame rates on this computer
 //   ?grass=0       without grass, to see what it costs
+//   ?hour=22&weather=storm   at that hour, in that weather (their names: shared/weather.js); otherwise the match's first minutes
+//   ?war=1   how much war there is in the distance, 0 to 1
 //   ?frames=40     the workload only, for CI (no graphics card there): 40 frames spread over the fight, then window.BENCH
 import * as THREE from 'three';
 import { makeRenderer, World } from './render/world.js';
@@ -22,7 +24,7 @@ function look() {   // from behind the middle of it, turning slowly: the crowd c
 }
 const stats = (v) => { const s = [...v].sort((a, b) => a - b), q = (p) => s[Math.min(s.length - 1, Math.floor(s.length * p))] ?? 0; return { avg: v.reduce((a, b) => a + b, 0) / (v.length || 1), p50: q(0.5), p99: q(0.99), max: s[s.length - 1] ?? 0 }; }, r2 = (v) => Math.round(v * 100) / 100;
 function draw(m) {   // one frame, timed
-  const t0 = performance.now(); pose(); const t1 = performance.now(); look(); world.update(camera, team[0].s, tick / 60, team.map((p) => p.s)); clocked(m, () => renderer.render(world.scene, camera)); const t2 = performance.now(); m.anim.push(t1 - t0); m.submit.push(t2 - t1); m.draws.push(renderer.info.render.calls); m.tris.push(renderer.info.render.triangles);
+  const t0 = performance.now(); pose(); const t1 = performance.now(); look(); world.update(camera, team[0].s, tick / 60, team.map((p) => p.s)); clocked(m, () => world.render(renderer, camera)); const t2 = performance.now(); m.anim.push(t1 - t0); m.submit.push(t2 - t1); m.draws.push(renderer.info.render.calls); m.tris.push(renderer.info.render.triangles);
 }
 const fresh = () => ({ anim: [], submit: [], draws: [], tris: [], gaps: [], gpu: [] });
 // how long the graphics chip works on a frame, where the browser tells (the answer comes some frames later)
@@ -53,6 +55,9 @@ for (const b of document.querySelectorAll('[data-s]')) b.onclick = () => run(Num
 $('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#out').textContent); $('#copy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('#out')); $('#msg').textContent = 'Press Ctrl or Cmd + C to copy the selected result.'; } };
 try {
   const r = await fetch('/map/current'); if (!r.ok) throw new Error('no map'); map = decodeMap(await r.arrayBuffer()); const A = await loadSoldierAssets(renderer);
-  world = new World(map, { grass: query.get('grass') !== '0' }); team = Array.from({ length: SOLDIERS }, () => ({ s: newSoldier(), v: new SoldierView(A, world.scene) }));
+  world = new World(map, { grass: query.get('grass') !== '0' }); A.step = (...a) => world.step(...a); team = Array.from({ length: SOLDIERS }, () => ({ s: newSoldier(), v: new SoldierView(A, world.scene) }));
+  if (query.get('war')) world.front.level = Number(query.get('war'));
+  if (query.get('hour') || query.get('weather')) world.air.set({ hour: query.get('hour') ? Number(query.get('hour')) : null, kind: query.get('weather') });
+  window.WORLD = world;   // (to switch parts off by hand and see what they cost)
   if (only) window.BENCH = await workload(only); else { reset(); draw(fresh()); $('#msg').textContent = 'Draws 32 fighting soldiers at full resolution. Plug the computer in, close other tabs and keep this one in view.'; for (const b of document.querySelectorAll('button')) b.disabled = false; }
 } catch (e) { console.error(e); window.BENCH = { error: String(e.stack || e) }; $('#msg').textContent = 'The benchmark could not start. Reload the page to try again.'; }

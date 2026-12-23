@@ -7,6 +7,7 @@ import { CELL } from '/shared/terrain.js';
 import { PAD } from '/shared/course.js';
 import { lit } from './light.js';
 import { NOISE, RANDOM } from './noise.js';
+import { PRESSED, TRACKS } from './tracks.js';
 
 // what the land is like at a place. Shared by the land's material, the grass's and the water's mirror: they must agree.
 export const NATURE = `
@@ -37,14 +38,18 @@ const PLACE = `
   float n = ${many}${LEVELS[LEVELS.length - 1].blades}., keep = clamp((n - b) / (n * .15), 0., 1.) * step(s3, amount * 1.05);
   float tall = mix(.17, .42, smoothstep(.2, .8, tuft * .6 + mid * .5)) * (.6 + .75 * s1) * (.45 + .55 * amount) * keep * (1. - smoothstep(${(END * 0.6).toFixed(1)}, ${END.toFixed(1)}, d)) * smoothstep(.35, 1.1, distance(cameraPosition, g));
   float turn = s2 * 6.2832; vec2 lean = vec2(sin(turn), cos(turn)) * (.2 + .55 * s3), side = vec2(lean.y, -lean.x) / length(lean), see = normalize(cameraPosition.xz - g.xz + 1e-4); see = vec2(-see.y, see.x); side = normalize(mix(side, see * (dot(side, see) < 0. ? -1. : 1.), .45));
-  float gust = vn(g.xz * .075 - vec2(.83, .55) * time * .5) * .7 + vn(g.xz * .31 - vec2(.83, .55) * time * 1.3) * .3; vec2 blow = vec2(.83, .55) * (.08 + gust * gust * 1.1) + side * sin(time * (2.6 + s1 * 2.4) + s2 * 25.) * .07 * (.4 + gust);
+  float gust = vn(g.xz * .075 - blown * .16) * .7 + vn(g.xz * .31 - blown * .42) * .3; vec2 blow = vec2(.83, .55) * (.04 + gale * .3 + gust * gust * (.45 + gale * 1.9)) + side * sin(time * (2.6 + s1 * 2.4) + s2 * 25.) * (.035 + .1 * gale) * (.4 + gust);
   for (int i = 0; i < ${BENT}; i++) { vec2 v = g.xz - bent[i].xz; float l = length(v), p = (1. - smoothstep(.12, .55, l)) * (1. - smoothstep(.3, .8, abs(g.y - bent[i].y))); blow += v / max(l, .05) * p * 1.3; tall *= 1. - .6 * p; }
-  lean += blow; float far = length(lean); lean *= min(1., 1.25 / max(far, .01)); far = min(far, 1.25);
+  float snowy = smoothstep(.15, .9, lying * (.6 + .7 * vn(g.xz * .7))); tall *= mix(1., step(.62, s3) * .85, snowy); if (max(abs(g.x - soft.x), abs(g.z - soft.y)) < 30.) tall *= 1. - .62 * smoothstep(.15, .8, pressed(g.xz).x); lean += blow; float far = length(lean); lean *= min(1., 1.25 / max(far, .01)); far = min(far, 1.25);
   float wide = max(.0065 * (.75 + .5 * s2) * pow(${LEVELS[0].blades}. / n, .62), d * .00055) * mix(1., .62, t) * step(.001, tall);
-  vec3 placed = g + vec3(lean.x * t * t * tall, tall * t * (1. - .28 * far * t) - .02, lean.y * t * t * tall) + vec3(side.x, 0., side.y) * position.x * wide;
+  float kin = h21(floor(g.xz * .16) * .31 + 2.), bloom = step(.962, fract(s1 * 61.7 + s2 * 13.1)) * smoothstep(.5, .62, vn(g.xz * .09 + 5.) * .7 + vn(g.xz * .6) * .3) * (1. - smoothstep(9., 14.5, d)) * (1. - snowy) * step(.3, amount); wide = mix(wide, max(t > .4 ? .011 + .007 * s3 : .0015, d * .0005), bloom); tall *= 1. + .25 * bloom; lean *= 1. - .5 * bloom;   // (some blades are flowers: a stalk with a small head, tilted so it shows from above too)
+  float u = mix(t, t < .01 ? .84 * smoothstep(5., 7., d) : t < .4 ? .94 : t < .7 ? .97 : 1., bloom), nod = bloom * (t > .9 ? .03 : t > .4 ? .008 : 0.) * (.7 + .6 * s3) * step(.001, tall);
+  vec3 placed = g + vec3(lean.x * u * u * tall - side.y * nod, tall * u * (1. - .28 * far * u) - .02, lean.y * u * u * tall + side.x * nod) + vec3(side.x, 0., side.y) * position.x * wide;
+  placed.y -= .21 * snowy * smoothstep(6.5, 10., max(abs(g.x - soft.x), abs(g.z - soft.y)));   // (nearer, the snow itself is raised round them: tracks.js)
   vec3 objectNormal = normalize(up + vec3(side.x, 0., side.y) * position.x * .35 + vec3(lean.x, 0., lean.y) * .3 * t);
   float fine = fb(g.xz * 1.7), flat_ = smoothstep(18., ${(END * 0.75).toFixed(1)}, d); vec3 col = meadow(big, mid) * (.78 + .45 * fine); col = mix(col, vec3(.27, .235, .11), step(.9, s1) * .55); col *= mix(vec3(1.12, 1., .8), vec3(.88, 1.02, 1.1), s2);
-  vCol = col * mix(mix(.3, 1.5, t), 1.02, flat_ * .8); vUp = t;`;
+  if (bloom > .5 && t > .4) col = (kin < .38 ? vec3(.5, .49, .44) : kin < .66 ? vec3(.5, .37, .05) : kin < .86 ? vec3(.23, .15, .36) : vec3(.42, .075, .05)) * (.8 + .4 * s1);
+  vCol = mix(col * mix(mix(.3, 1.5, t), 1.02, flat_ * .8), vec3(.78, .82, .88), snowy * (.18 + .62 * step(.45, s2)) * smoothstep(-.1, .8, t + flat_ * .5)); vCol *= 1. - .22 * wet; vUp = t * (1. - snowy * .7);`;
 const LIGHT = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', `
   float dotNL = saturate(dot(geometryNormal, directLight.direction)); dotNL += pow(saturate(dot(-geometryViewDir, directLight.direction)), 3.) * .7 * vUp + pow(saturate(dot(geometryNormal, normalize(directLight.direction + geometryViewDir))), 24.) * .35 * vUp;`);   // (sun through the blades, and a sheen on them)
 
@@ -52,7 +57,7 @@ function grassMaterial(uniforms) {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform sampler2D land; uniform float time, reach; uniform vec4 pad; uniform vec3 bent[${BENT}]; attribute vec2 cell; varying vec3 vCol; varying float vUp;${NOISE}${NATURE}`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform sampler2D land; uniform float time, reach; uniform vec4 pad; uniform vec3 bent[${BENT}]; attribute vec2 cell; varying vec3 vCol; varying float vUp;${NOISE}${NATURE}${PRESSED}`)
       .replace('#include <beginnormal_vertex>', PLACE).replace('#include <begin_vertex>', 'vec3 transformed = placed;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCol; varying float vUp;').replace('#include <color_fragment>', 'diffuseColor.rgb = vCol;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;').replace('#include <lights_lambert_pars_fragment>', LIGHT);
@@ -63,8 +68,8 @@ function grassMaterial(uniforms) {
 const box = new THREE.Box3(), frustum = new THREE.Frustum(), M = new THREE.Matrix4();
 export class Grass {
   constructor() {
-    this.group = new THREE.Group(); this.uniforms = { ...RANDOM, land: { value: null }, time: { value: 0 }, reach: { value: 0 }, pad: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) }, bent: { value: Array.from({ length: BENT }, () => new THREE.Vector3(0, -1e4, 0)) } }; const mat = grassMaterial(this.uniforms); 
-    this.levels = LEVELS.map((l) => { const g = patch(l), size = Math.ceil(Math.PI * (l.to / CELL + 2) ** 2), cell = new THREE.InstancedBufferAttribute(new Float32Array(size * 2), 2).setUsage(THREE.DynamicDrawUsage); g.setAttribute('cell', cell); g.instanceCount = 0; const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; this.group.add(mesh); return { to: l.to, size, cell, mesh, count: 0 }; });
+    this.group = new THREE.Group(); this.uniforms = { ...RANDOM, ...TRACKS, land: { value: null }, time: { value: 0 }, reach: { value: 0 }, pad: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) }, bent: { value: Array.from({ length: BENT }, () => new THREE.Vector3(0, -1e4, 0)) } }; const mat = grassMaterial(this.uniforms);
+    this.levels = LEVELS.map((l) => { const g = patch(l), size = Math.ceil(Math.PI * (l.to / CELL + 2) ** 2), cell = new THREE.InstancedBufferAttribute(new Float32Array(size * 2), 2).setUsage(THREE.DynamicDrawUsage); g.setAttribute('cell', cell); g.instanceCount = 0; const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = -3; this.group.add(mesh); return { to: l.to, size, cell, mesh, count: 0 }; });
   }
   // land: the Land with this map's normals and wetness
   setMap(map, land) {

@@ -21,7 +21,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
   const game = new Game(current, { log });
   const dirs = (list, base) => list.map((d) => [`/${base ? base + '/' : ''}${d}/`, join(ROOT, base || '', d)]);
   const statics = createStaticHost({
-    mounts: [...dirs(['core', 'wire', 'client', 'input', 'quality', 'gfx', 'devtools'], 'fieldkit'), ...dirs(['shared', 'assets', 'vendor']), ['/', join(ROOT, 'public')]],
+    mounts: [...dirs(['core', 'wire', 'client', 'input', 'quality', 'gfx', 'audio', 'devtools'], 'fieldkit'), ...dirs(['shared', 'assets', 'vendor']), ['/', join(ROOT, 'public')]],
     dev, log, cacheDir: join(ROOT, '.static-cache'), headers: { 'X-Content-Type-Options': 'nosniff' },
   });
   // The editor's calls: only in dev, only from this machine, and only from our own page (another site can't send the header)

@@ -4,7 +4,7 @@ A browser multiplayer combined-arms game. So far: a map editor for terrain, and 
 
 ## Run it
 
-Needs Node 20 or newer.
+Needs Node 20 or newer; `npm test` needs 22.
 
 ```sh
 npm install
@@ -24,6 +24,10 @@ Open the editor, press **Randomize** until you like the land, and tick what to k
 Choose where to drop in on the start screen, or press **M** in the game to drop in somewhere else.
 
 Press **Tab** in the game for a list of all 37. Most also come from playing: walk the course in front of you. Hold **Space** towards a wall to vault it.
+
+## Time and weather
+
+A day takes 26 minutes and a night 11, and the weather changes every few minutes, the same for everyone. Press **T** in the game to pick an hour or a kind of weather for yourself, to set the sound volume, and to choose how much war goes on in the distance (0% turns it off) and how loud it is.
 
 ## Benchmark
 

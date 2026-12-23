@@ -44,7 +44,7 @@ In a car:
 | Handbrake, horn | Space, left mouse button | A, none |
 | Change seat | 1–5, or Q for the next | Y |
 
-**Putting things down (testing).** With `npm run dev`, P opens a list: a patrol car in front of you, repair or blow up the car you look at, an explosion or a fire where you look, and taking your cars away again. A number chooses; P twice does the last thing again. It isn't there with `npm start`.
+**Putting things down (testing).** With `npm run dev`, P opens a list: a patrol car in front of you, repair or blow up the car you look at, an explosion or a fire where you look, and taking your cars away again. A number chooses; P twice does the last thing again. It isn't there with `npm start`. The numbers open groups: vehicles, trees and plants, rocks, weapons and effects. Models are put down at true size to walk round; the line at the top names the one you look at, with how far off it is, which of its simpler versions is drawn and its triangles. Weapons hang at chest height, and grass lies flat round the smallest things, so that they can be seen. Nothing stops you walking through a model.
 
 Young trees fall when the car hits them fast enough; big ones stop it.
 

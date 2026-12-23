@@ -27,3 +27,11 @@ test('a simpler shape has fewer triangles, the same points and nearly the same s
   const g = new THREE.SphereGeometry(1, 48, 32), s = simpler(g, 0.2, 0.05); assert.ok(s.index.count < g.index.count * 0.3 && s.index.count > 60); assert.equal(s.attributes.position, g.attributes.position);
   const used = new THREE.Box3(), v = new THREE.Vector3(); for (const i of s.index.array) used.expandByPoint(v.fromBufferAttribute(g.attributes.position, i)); assert.ok(used.min.x < -0.93 && used.max.y > 0.93);
 });
+
+test('a packed mesh is unpacked, also when there is nothing to join it with, and a finer weapon costs no more far off', async () => {
+  const { weaponLevels, simplifierReady } = await import('../public/js/render/join.js'); await simplifierReady;
+  const root = new THREE.Group(), g = new THREE.BoxGeometry(2, 2, 2, 40, 40, 40), p = g.attributes.position, packed = new Int16Array(p.count * 3); for (let i = 0; i < packed.length; i++) packed[i] = Math.round(p.array[i] * 32767);
+  g.setAttribute('position', new THREE.BufferAttribute(packed, 3, true)); root.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: new THREE.Texture() }))); joinPieces(root);
+  const o = root.children[0].geometry, q = o.attributes.position; assert.ok(q.array instanceof Float32Array); assert.ok(Math.abs(q.getY(0) - 1) < 1e-3); const L = weaponLevels(o); assert.equal(L[0], o);
+  assert.ok(L[1].index.count <= 3600, `${L[1].index.count}`); assert.ok(L[2].index.count <= L[1].index.count && L[3].index.count <= L[2].index.count);
+});

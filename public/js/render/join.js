@@ -15,6 +15,8 @@ PLAIN.onBeforeCompile = (s) => {
 lit(PLAIN, { rim: true });
 const isPlain = (m) => m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !m.transparent && !m.alphaTest && !m.vertexColors && !m.emissive.getHex() && !Object.values(m).some((v) => v?.isTexture);
 
+const isPacked = (g) => { const p = g.attributes.position; return !!p.isInterleavedBufferAttribute || !(p.array instanceof Float32Array); };   // (simpler() needs plain numbers, in metres)
+
 // A piece's shape, moved to where it stands. (Packed numbers are unpacked first: they can't hold the moved positions.)
 function shape(mesh, matrix, plain) {
   const g = new THREE.BufferGeometry(), src = mesh.geometry, n = src.attributes.position.count;
@@ -33,7 +35,7 @@ export function joinPieces(root, moving = []) {
     if (!groups.has(key)) groups.set(key, { home, plain, list: [] }); groups.get(key).list.push(o);
   }
   for (const { home, plain, list } of groups.values()) {
-    if (!plain && list.length < 2) continue;
+    if (!plain && list.length < 2 && !isPacked(list[0].geometry)) continue;
     const back = home.matrixWorld.clone().invert(), parts = list.map((o) => shape(o, back.clone().multiply(o.matrixWorld), plain)), mesh = new THREE.Mesh(mergeGeometries(parts), plain ? PLAIN : list[0].material); mesh.name = `${home.name}_joined`;
     for (const o of list) o.removeFromParent(); home.add(mesh);
   }
@@ -45,6 +47,8 @@ export function common(skeleton) {
   const { bones, boneInverses: R } = skeleton, k = 1 / Math.cbrt(R[0].determinant()), rest = R.map((m) => m.clone().multiply(new THREE.Matrix4().makeScale(k, k, k))), at = new Map(bones.map((b, i) => [b.name, i]));
   return { names: bones.map((b) => b.name), rest, fit: (o) => rest[at.get(o.skeleton.bones[0].name)].clone().invert().multiply(o.skeleton.boneInverses[0]).multiply(o.bindMatrix), same: (o) => o.skeleton.bones.length === bones.length && o.skeleton.bones.every((b, i) => b.name === bones[i].name) };
 }
+// A weapon's mesh for near by and three distances. The far ones have about as many triangles whatever the model has: a finer weapon costs more only close to the camera.
+export function weaponLevels(g) { const k = Math.min(1, 5400 / g.index.count); return [g, simpler(g, 0.6 * k, 0.004), simpler(g, 0.35 * k, 0.012), simpler(g, 0.15 * k, 0.03)]; }
 // Skinned meshes made for the same bones, as one.
 export function joinSkins(meshes, rig, plain = false) { const list = meshes.map((o) => shape(o, rig.fit(o))); for (const g of list) for (const k of Object.keys(g.attributes)) if (plain && !/^(position|normal|skin)/.test(k)) g.deleteAttribute(k); return list.length > 1 ? mergeGeometries(list) : list[0]; }
 // The same shape with about `keep` of its triangles, off by at most `off` metres. It uses the same points, so it costs

@@ -1,5 +1,6 @@
 // Things to put down where one stands, for trying them out. Only for whoever runs the game with --dev, on that computer
 // (index.js checks). The page asks for one by name; what it is, where it lands and whether there is room is settled here.
+// Models are only to look at: the server keeps where they lie, the page draws them (public/js/render/props.js).
 // A car is a car like any other: anyone can drive it, bots too, and it burns and comes back where it was put down.
 import { BLASTS, BOOM } from '../shared/blast.js';
 import { heading, leave, newCar, stand, upright } from '../shared/car.js';
@@ -9,21 +10,32 @@ import { plotOf } from '../shared/fire.js';
 import { treeAt } from '../shared/trees.js';
 
 export const MOST_CARS = 12;   // (what a rider sits in is told in four bits: 15 at most)
+const MOST_MODELS = 60, SPRUCE = '/assets/trees/spruce/', ROCKS = '/assets/rocks/valley/', PLANTS = '/assets/plants/valley/', ARMS = '/assets/weapons/';
+// a model to look at: a line here, once its files are in assets/. kind: how props.js draws it; size: how far in front of him it goes (m)
+const look = (group, name, size, model) => ({ group, name, does: (t, p, l) => t.lay(p, l, name, size, model) });
 const NO = (said) => ({ ok: false, said }), YES = (said) => ({ ok: true, said }), SIGHT = 300;
 // name: as the list shows it; does: (testing, player, look) => what to tell him
 const THINGS = {
-  car: { name: 'Patrol car', does: (t, p, l) => t.car(p, l) },
-  repair: { name: 'Repair the car I look at', does: (t, p, l) => t.with(p, l, (c) => { c.hp = 100; c.by = null; if (!upright(c)) stand(t.map, c, c.x, c.z, heading(c)); return YES('Repaired'); }) },
-  wreck: { name: 'Blow up the car I look at', does: (t, p, l) => t.with(p, l, (c) => { if (c.hp <= 0) return NO('It is a wreck already'); t.game.garage.hurt(c, 100, p); return YES('Blown up'); }) },
-  blast: { name: 'Explosion where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { t.game.combat.blast(BOOM.rocket, x, y + 0.1, z, p); return YES('Explosion'); }) },
-  fire: { name: 'Fire where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { const { fire } = t.game; if (fire.dry() <= 0) return NO('Too wet to burn'); return fire.light(plotOf(t.map, x, z), BLASTS[BOOM.car].heat, p) ? YES('Fire') : NO('Nothing burns there'); }) },
-  undo: { name: 'Remove the last one', does: (t) => t.remove(1) },
-  clear: { name: 'Remove all I put down', does: (t) => t.remove(Infinity) },
+  car: { group: 'Vehicles', name: 'Patrol car', does: (t, p, l) => t.car(p, l) },
+  repair: { group: 'Vehicles', name: 'Repair the car I look at', does: (t, p, l) => t.with(p, l, (c) => { c.hp = 100; c.by = null; if (!upright(c)) stand(t.map, c, c.x, c.z, heading(c)); return YES('Repaired'); }) },
+  wreck: { group: 'Vehicles', name: 'Blow up the car I look at', does: (t, p, l) => t.with(p, l, (c) => { if (c.hp <= 0) return NO('It is a wreck already'); t.game.garage.hurt(c, 100, p); return YES('Blown up'); }) },
+  burnt: look('Vehicles', 'Burnt-out patrol truck', 7, { kind: 'wreck', dir: '/assets/vehicles/patrol_generic_wreck/' }),
+  spruce_a: look('Trees and plants', 'Spruce, 18 m', 9, { kind: 'tree', dir: SPRUCE, variant: 'a' }), spruce_b: look('Trees and plants', 'Spruce, 13 m', 9, { kind: 'tree', dir: SPRUCE, variant: 'b' }), spruce_c: look('Trees and plants', 'Spruce, 21 m', 9, { kind: 'tree', dir: SPRUCE, variant: 'c' }),
+  juniper: look('Trees and plants', 'Juniper', 4, { kind: 'plant', dir: PLANTS, variant: 'juniper_a' }), fern: look('Trees and plants', 'Male fern', 3, { kind: 'plant', dir: PLANTS, variant: 'fern_a' }),
+  boulder_a: look('Rocks', 'Boulder, 0.8 m', 4, { kind: 'rock', dir: ROCKS, variant: 'boulder_a' }), boulder_b: look('Rocks', 'Boulder, 1.8 m', 5, { kind: 'rock', dir: ROCKS, variant: 'boulder_b' }), boulder_c: look('Rocks', 'Boulder, 2.9 m', 7, { kind: 'rock', dir: ROCKS, variant: 'boulder_c' }),
+  stone_a: look('Rocks', 'Stone, 16 cm', 2.5, { kind: 'rock', dir: ROCKS, variant: 'stone_a' }), stone_b: look('Rocks', 'Stone, 28 cm', 2.5, { kind: 'rock', dir: ROCKS, variant: 'stone_b' }), stone_c: look('Rocks', 'Stone, 29 cm, flat', 2.5, { kind: 'rock', dir: ROCKS, variant: 'stone_c' }), cliff: look('Rocks', 'Outcrop, 6.4 m', 12, { kind: 'rock', dir: ROCKS, variant: 'cliff_a' }),
+  rifle: look('Weapons', 'Rifle', 1.6, { kind: 'weapon', dir: `${ARMS}rifle_generic/` }), rifle_close: look('Weapons', 'Rifle, close-up version', 1.6, { kind: 'weapon', dir: `${ARMS}rifle_generic/`, close: true }), pistol: look('Weapons', 'Pistol', 1.6, { kind: 'weapon', dir: `${ARMS}pistol_generic/` }), pistol_close: look('Weapons', 'Pistol, close-up version', 1.6, { kind: 'weapon', dir: `${ARMS}pistol_generic/`, close: true }),
+  launcher: look('Weapons', 'Rocket launcher', 1.8, { kind: 'weapon', dir: `${ARMS}launcher_generic/` }), grenade: look('Weapons', 'Grenade', 1.6, { kind: 'weapon', dir: `${ARMS}grenade_generic/` }),
+  blast: { group: 'Effects', name: 'Explosion where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { t.game.combat.blast(BOOM.rocket, x, y + 0.1, z, p); return YES('Explosion'); }) },
+  fire: { group: 'Effects', name: 'Fire where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { const { fire } = t.game; if (fire.dry() <= 0) return NO('Too wet to burn'); return fire.light(plotOf(t.map, x, z), BLASTS[BOOM.car].heat, p) ? YES('Fire') : NO('Nothing burns there'); }) },
+  undo: { name: 'Remove the last one', does: (t) => t.undo(1) },
+  clear: { name: 'Remove all I put down', does: (t) => t.undo(Infinity) },
 };
 export class Testing {
-  constructor(game) { this.game = game; this.of = null; this.own = 0; }
-  get map() { const { map } = this.game.current; if (this.of !== map.cars) { this.of = map.cars; this.own = 0; } return map; }   // own: how many at the end of the list were put down (a new map has none)
-  list() { return Object.entries(THINGS).map(([id, t]) => ({ id, name: t.name })); }
+  constructor(game) { this.game = game; this.of = null; this.own = 0; this.laid = []; this.order = []; this.next = 1; }   // laid: the models; order: what was put down, the last at the end: 'car' or a model's number
+  get map() { const { map } = this.game.current; if (this.of !== map.cars) { this.of = map.cars; this.own = 0; this.laid = []; this.order = []; } return map; }   // own: how many at the end of the list were put down (a new map has none)
+  list() { return Object.entries(THINGS).map(([id, t]) => ({ id, name: t.name, group: t.group || '' })); }
+  get models() { return this.map && this.laid; }
   // o: { token: who asks, what, yaw, pitch: where he looks }
   ask(o) {
     const p = typeof o?.token === 'string' && o.token && [...this.game.players.values()].find((q) => q.token === o.token), thing = Object.hasOwn(THINGS, o?.what) && THINGS[o.what]; if (!p || !thing) return NO('Unknown'); if (![o.yaw, o.pitch].every(Number.isFinite)) return NO('Unknown');
@@ -33,8 +45,18 @@ export class Testing {
     const { map } = this, { s } = p, sin = Math.sin(yaw), cos = Math.cos(yaw), edge = map.half - 16; if (map.cars.length >= MOST_CARS) return NO(`${MOST_CARS} cars is the most`); if (this.leaving) return NO('One moment');
     for (let d = s.ride ? 9 : 6; d <= 14; d++) { const x = s.x + sin * d, z = s.z + cos * d, w = waterAt(map, x, z); if (Math.max(Math.abs(x), Math.abs(z)) > edge || (w !== null && w > heightAt(map, x, z) + 0.5) || Math.abs(heightAt(map, x, z) - s.y) > 6) continue;
       if ([-2.2, 0, 2.2].some((a) => treeAt(map, x + sin * a, z + cos * a, 1.3)) || map.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 5.8)) continue; const c = newCar(map, x, z, yaw); if (!upright(c)) continue;
-      c.idle = c.alone = 0; map.cars.push(c); this.own++; return YES(`Patrol car, ${map.cars.length} of ${MOST_CARS}`); }
+      c.idle = c.alone = 0; map.cars.push(c); this.own++; this.order.push('car'); return YES(`Patrol car, ${map.cars.length} of ${MOST_CARS}`); }
     return NO('No room in front of you');
+  }
+  // a model on the ground in front of him, turned the way he looks, and a little to the right: he would stand in front of it himself
+  lay(p, { yaw }, name, size, model) {
+    const { map } = this, { s } = p, d = size + (s.ride ? 4 : 0), a = 0.7 + size * 0.2, x = s.x + Math.sin(yaw) * d - Math.cos(yaw) * a, z = s.z + Math.cos(yaw) * d + Math.sin(yaw) * a; if (this.laid.length >= MOST_MODELS) return NO(`${MOST_MODELS} models is the most`); if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 2) return NO('That is outside the map');
+    const id = this.next++; this.laid.push({ id, name, model, x, z, yaw }); this.order.push(id); return YES(name);
+  }
+  // takes away the last n things put down, cars and models alike
+  undo(n) {
+    if (!this.map || !this.order.length) return NO('Nothing left that was put down'); const gone = this.order.slice(-Math.min(n, this.order.length)), cars = gone.filter((q) => q === 'car').length; if (cars) { const a = this.remove(cars); if (!a.ok) return a; }
+    this.order.length -= gone.length; this.laid = this.laid.filter((m) => !gone.includes(m.id)); return YES(gone.length > 1 ? `${gone.length} removed` : 'Removed');
   }
   // where he looks, on the land
   at(p, { yaw, pitch }, then) {

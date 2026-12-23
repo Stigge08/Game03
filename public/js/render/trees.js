@@ -13,7 +13,7 @@ import { NOISE, RANDOM } from './noise.js';
 
 const DIR = '/assets/trees/spruce/';
 // how far each level is drawn, at the normal view (metres); BAND: over how many it melts into the next; ROOM: how many at most of a kind
-const FAR = [15, 38, 78], BAND = [3, 6, 12], ROOM = [90, 260, 900], SHADE_ROOM = 420, OUT = 520;
+export const FAR = [15, 38, 78], BAND = [3, 6, 12]; const ROOM = [90, 260, 900], SHADE_ROOM = 420, OUT = 520;
 
 const COMMON = `attribute vec4 tree, look, fall; uniform vec3 eye; uniform float zoom; uniform vec4 span; varying vec2 vMelt; varying vec3 vTree;
 vec3 turned(vec3 v){ return vec3(v.x * look.y + v.z * look.x, v.y, v.z * look.y - v.x * look.x); }
@@ -35,12 +35,13 @@ const BARE = (uv, n, out) => `if (vTree.x < 0.) { vec2 q = floor(${uv} * ${n}); 
 const SNOW = 'float white = smoothstep(-.1, .75, dot(normal, viewMatrix[1].xyz)) * smoothstep(.05, .6, lying) * (.6 + .4 * fract(vTree.y * 5.)) * smoothstep(.004, .05, diffuseColor.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .41, .56), white * .8);\n#include <lights_lambert_fragment>';
 const THROUGH = 'float through = pow(clamp(dot(geometryViewDir, -directionalLights[0].direction) * .5 + .5, 0., 1.), 5.); reflectedLight.directDiffuse += directionalLights[0].color * lightHere.x * diffuseColor.rgb * vec3(.9, 1.05, .6) * through * .1;';
 
-function dress(m, uniforms, span, leaves) {
+// gives: needles right before the camera give way
+export function dress(m, uniforms, span, leaves, gives = true) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, RANDOM, uniforms, { span: { value: span } });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 _wind;${NOISE}\n${COMMON}`).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = tipped(turned(normal), smoothstep(.1, .7, position.y));').replace('#include <begin_vertex>', `${PLACE} melt();${SWAY}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMelt; varying vec3 vTree; uniform vec3 eye;')
-      .replace('#include <alphatest_fragment>', leaves ? `${MELT}\n${EDGE} if (vViewPosition.z < 4.2) { float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (dots > smoothstep(3.3, 4.2, vViewPosition.z)) discard; } ${BARE('vMapUv', 'vec2(110., 34.)', '.72')}` : MELT);   // (needles right before the camera give way)
+      .replace('#include <alphatest_fragment>', leaves ? `${MELT}\n${EDGE} ${gives ? 'if (vViewPosition.z < 4.2) { float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (dots > smoothstep(3.3, 4.2, vViewPosition.z)) discard; }' : ''} ${BARE('vMapUv', 'vec2(110., 34.)', '.72')}` : MELT);   // (needles right before the camera give way)
     s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${leaves ? TINT : ''} ${BURNT}`);
     if (leaves) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'gl_FragColor = vec4(outgoingLight, diffuseColor.a);\n#ifdef USE_FOG\n gl_FragColor.rgb = haze(gl_FragColor.rgb, vRay, fogDensity);\n#endif')
       .replace('#include <normal_fragment_begin>', m.normalMap ? 'float faceDirection = 1.; vec3 normal = normalize(vNormal); mat3 tbn = getTangentFrame(-vViewPosition, normal, vNormalMapUv); vec3 nonPerturbedNormal = normal;' : 'float faceDirection = 1.; vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;')   // (the crown's normals point outwards on both sides of a card)
@@ -48,9 +49,9 @@ function dress(m, uniforms, span, leaves) {
       // beyond the real shadows a crown keeps part of the sun off itself, as the cards do
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${THROUGH}\nreflectedLight.indirectDiffuse *= vec3(2.2, 2.1, 1.4); { vec2 off = abs(vRay.xz + cameraPosition.xz - shadowed.xy); reflectedLight.directDiffuse *= mix(1., mix(.25, .85, vColor.r), smoothstep(shadowed.z - 6., shadowed.z, max(off.x, off.y))); }`);
   };
-  m.customProgramCacheKey = () => `tree ${leaves} ${!!m.normalMap}`; return lit(m);
+  m.customProgramCacheKey = () => `tree ${leaves} ${!!m.normalMap} ${gives}`; return lit(m);
 }
-function dressCard(m, uniforms, span) {
+export function dressCard(m, uniforms, span) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms, { span: { value: span } });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${COMMON}`)
@@ -63,18 +64,20 @@ function dressCard(m, uniforms, span) {
   };
   m.customProgramCacheKey = () => 'tree card'; return lit(m);
 }
-function shadowOf(leaves, map, uniforms) {
+export function shadowOf(leaves, map, uniforms) {
   const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, map: leaves ? map : null, alphaTest: leaves ? 0.5 : 0 });
   m.onBeforeCompile = (s) => { Object.assign(s.uniforms, RANDOM, uniforms, { span: { value: new THREE.Vector4() } }); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 _wind; uniform vec2 blown; uniform float clock, gale;${NOISE}\n${COMMON}`).replace('#include <begin_vertex>', `${PLACE}${SWAY}`); Object.assign(s.uniforms, { blown: SHADE.blown, clock: SHADE.clock, gale: SHADE.gale }); };
   m.customProgramCacheKey = () => `tree shadow ${leaves}`; return m;
 }
 
-export async function loadTrees(renderer) {
+let one = null;
+export const loadTrees = (renderer) => (one ??= readTrees(renderer));
+async function readTrees(renderer) {
   const m = await json(DIR + 'manifest.json'), g = await models(renderer).loadAsync(DIR + m.files.model), parts = (name) => { const o = []; g.scene.getObjectByName(name).traverse((q) => { if (q.isMesh) o.push(q); }); return o; };
   return { m, kinds: m.variants.map((v) => ({ lods: v.lods.map((l) => parts(l.node)), card: parts(v.impostor.node)[0] })) };
 }
 const frustum = new THREE.Frustum(), M = new THREE.Matrix4(), ball = new THREE.Sphere(), shadeBox = new THREE.Box3(), fold = (v, H) => { v = Math.abs(((v + H) % (4 * H) + 4 * H) % (4 * H)); return (v > 2 * H ? 4 * H - v : v) - H; };
-function many(geometry, tree, look, count = 0, fall = null) { const g = new THREE.InstancedBufferGeometry(); g.index = geometry.index; for (const k in geometry.attributes) g.setAttribute(k, geometry.attributes[k]); g.setAttribute('tree', tree); g.setAttribute('look', look); if (fall) g.setAttribute('fall', fall); g.instanceCount = count; return g; }
+export function many(geometry, tree, look, count = 0, fall = null) { const g = new THREE.InstancedBufferGeometry(); g.index = geometry.index; for (const k in geometry.attributes) g.setAttribute(k, geometry.attributes[k]); g.setAttribute('tree', tree); g.setAttribute('look', look); if (fall) g.setAttribute('fall', fall); g.instanceCount = count; return g; }
 export class Trees {
   constructor(A, shadowOnly) {
     this.A = A; this.group = new THREE.Group(); this.uniforms = { eye: { value: new THREE.Vector3() }, zoom: { value: 1 } }; const U = this.uniforms, mats = new Map(), list = (room) => ({ n: 0, room, tree: new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4).setUsage(THREE.DynamicDrawUsage), look: new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4).setUsage(THREE.DynamicDrawUsage), fall: new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4).setUsage(THREE.DynamicDrawUsage), meshes: [] });

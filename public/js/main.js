@@ -47,7 +47,7 @@ const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = make
 const rides = []; let plane = null, chutes = null, fight = null, world = null, assets = null, mine = null, pendingMap = null, joined = false; const others = new Map(), seen = new Set();
 const sound = new Sound(); const say = (t) => { $('#say').hidden = !t; if (t) $('#say').textContent = t; };
 
-let tests = null, version = ''; fetch('/api/version').then((r) => r.json()).then((v) => { version = v.version; $('#version').textContent = version; if (v.testing) import('./testing.js').then((m) => m.testing(client, input)).then((f) => { if (f) { tests = f; HELP.push(TESTING); device(); } }); }).catch(() => {});   // which game this is (server/version.js)
+let tests = null, version = ''; fetch('/api/version').then((r) => r.json()).then((v) => { version = v.version; $('#version').textContent = version; if (v.testing) import('./testing.js').then((m) => m.testing(client, input, G)).then((f) => { if (f) { tests = f; HELP.push(TESTING); device(); } }); }).catch(() => {});   // which game this is (server/version.js)
 
 async function useMap(hash) {
   const r = await fetch(`/map/${hash}`); if (!r.ok) return; const map = decodeMap(await r.arrayBuffer());

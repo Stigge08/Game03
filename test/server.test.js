@@ -72,3 +72,14 @@ test('things put down for testing: a real car in front of whoever asks, taken aw
   } finally { await t.end(a); }
   t = await setup(false); try { assert.equal((await fetch(url(), { headers: H })).status, 404); assert.equal((await fetch(url(), { method: 'POST', headers: H, body: '{}' })).status, 404); assert.equal('testing' in (await (await fetch(`${t.base}/api/version`)).json()), false); } finally { await t.end(); }
 });
+
+test('models to look at: put down in front of whoever asks, told to every page, taken away in turn with the cars; their files are there', async () => {
+  const t = await setup(true); let a; try {
+    const url = `${t.base}/api/test/things`; a = await t.join1('Ada'); const g = t.srv.game, m = g.current.map, p = g.players.get(a.id), dry = landing(m, 60, 40), ask = async (what) => (await fetch(url, { method: 'POST', headers: H, body: JSON.stringify({ token: p.token, what, yaw: 0.5, pitch: 0 }) })).json(); Object.assign(p.s, { x: dry.x, y: dry.y, z: dry.z });
+    const { things } = await (await fetch(url, { headers: H })).json(), kinds = things.filter((q) => ['Trees and plants', 'Rocks', 'Weapons'].includes(q.group)).concat(things.find((q) => q.id === 'burnt')), cars = m.cars.length; assert.equal(kinds.length, 19);
+    for (const [group, n] of Object.entries(things.reduce((o, q) => ({ ...o, [q.group]: (o[q.group] || 0) + 1 }), {}))) assert.ok(n <= 9, `${group}: a number for each`);
+    for (const k of kinds) { const r = await ask(k.id), l = r.models.at(-1); assert.ok(r.ok, k.id); assert.equal(l.name, k.name); assert.equal((await fetch(`${t.base}${l.model.dir}manifest.json`)).status, 200, l.model.dir); if (l.model.variant && l.model.kind !== 'tree') assert.ok((await (await fetch(`${t.base}${l.model.dir}manifest.json`)).json()).variants.some((v) => v.id === l.model.variant), l.model.variant); }
+    const f = (await ask('fern')).models.at(-1); assert.ok(Math.abs(Math.hypot(f.x - p.s.x, f.z - p.s.z) - Math.hypot(3, 1.3)) < 0.05 && (f.x - p.s.x) * Math.sin(0.5) + (f.z - p.s.z) * Math.cos(0.5) > 2.9); assert.equal(f.yaw, 0.5); assert.equal(m.cars.length, cars);
+    assert.equal((await ask('undo')).models.length, 19); assert.equal((await (await fetch(url, { headers: H })).json()).models.length, 19); assert.equal((await ask('clear')).models.length, 0); assert.equal((await ask('undo')).ok, false);
+  } finally { await t.end(a); }
+});

@@ -10,7 +10,7 @@ import { SOLID, STAIRS } from '/shared/course.js';
 import { heightAt } from '/shared/terrain.js';
 import { clamp, wrapAngle } from '/fieldkit/core/math.js';
 import { Ragdoll, ragdollRig } from './ragdoll.js';
-import { besideBones, common, joinPieces, joinSkins, simpler, simplifierReady } from './join.js';
+import { besideBones, common, joinPieces, joinSkins, simpler, weaponLevels, simplifierReady } from './join.js';
 import { lit } from './light.js';
 import { json, models } from './load.js';
 import { SHADOW_ONLY } from './world.js';
@@ -32,7 +32,7 @@ export async function loadSoldierAssets(renderer) {
   const part = (c, up) => new THREE.AnimationClip(`${c.name}|${up ? 'up' : 'low'}`, c.duration, c.tracks.filter((t) => upper.has(t.name.slice(0, t.name.lastIndexOf('.'))) === up));
   const clips = CLIPS.map((c) => { const a = anims.animations.find((q) => q.name === c.name); if (!a) throw new Error(`no clip ${c.name}`); return c.add ? { add: THREE.AnimationUtils.makeClipAdditive(a.clone(), 0, undefined, 30) } : { low: part(a, false), up: part(a, true) }; });
   const gear = new Map();   // a weapon's mesh: its levels
-  for (const w of weapons) w.scene.traverse((q) => { if (q.isMesh) { q.castShadow = true; const g = q.geometry; gear.set(g, [g, simpler(g, 0.6, 0.004), simpler(g, 0.35, 0.012), simpler(g, 0.15, 0.03)]); } });
+  for (const w of weapons) w.scene.traverse((q) => { if (q.isMesh) { q.castShadow = true; gear.set(q.geometry, weaponLevels(q.geometry)); } });
   // the far model: one mesh a material, and a shape of its own for the shadow
   const parts = [], mats = new Map(), hidden = (o) => { for (let p = o; p; p = p.parent) if (m.defaultHidden.includes(p.name)) return true; return false; }; lod1.scene.traverse((o) => { if (o.isSkinnedMesh && !hidden(o)) { parts.push(o); if (!mats.has(o.material)) mats.set(o.material, []); mats.get(o.material).push(o); } });
   for (const s of [lod0.scene, lod1.scene, ...weapons.map((w) => w.scene)]) s.traverse((o) => { if (o.isMesh) lit(o.material, { rim: true }); });

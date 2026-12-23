@@ -1,6 +1,6 @@
 # Game03
 
-A browser multiplayer combined-arms game. So far: battles over five flags with bots in every empty place, weapons, explosions, fire, a car, weather, and a map editor.
+A browser multiplayer combined-arms game. So far: battles over five flags with bots in every empty place, weapons, explosions, fire, skydiving, artillery to call in, a car, weather, and a map editor.
 
 ## Run it
 
@@ -27,7 +27,8 @@ Open the editor, press **Randomize** until you like the land, and tick what to k
 | Fire, aim | Left, right mouse button | RT, LT | Buttons; drag on Fire to look too |
 | Medium, light, heavy weapon | 1, 2, 3 or the wheel | D-pad left, up, right, or Y | The bar at the bottom |
 | Tool, grenade | 4, G | RB, LB | The bar, a button |
-| Last weapon, put away | Q, X | D-pad down puts away | |
+| Binoculars | 5 or B | D-pad down | The bar |
+| Last weapon, put away | Q, X | | |
 | Reload, use (hold to help someone up) | R, E | X for both | Buttons |
 | Sprint | Shift | Click the left stick | Push the stick far up |
 | Jump (hold to vault), crouch | Space, C | A, B | Buttons |
@@ -55,9 +56,30 @@ Two sides of 16 fight over five flags, A to E. You join the side with fewer peop
 
 - **Take a flag** by standing within 14 m of it. More of you makes it faster; an enemy there holds it up.
 - **Tickets:** each side starts with 250. Every death costs one, and the side with fewer flags keeps losing them. At zero the battle is lost, and a new one starts after 15 seconds, with the sides at each other's base.
-- **Drop in** at your base or at a flag your side holds: pick it on the map.
+- **Drop in** at your base or at a flag your side holds: pick it on the map. Or jump from the plane.
 - **Ammunition** comes back at flags your side holds.
 - You can't shoot your own side, but your own grenade still hurts you, and fire hurts everyone.
+
+## The plane
+
+A transport plane crosses the map all the time, a new line each pass. Press **Jump from the plane** on the start screen or the drop map to go aboard; the map shows where it is.
+
+- When the lamp turns green, press **Space** (A on a gamepad) to run out over the ramp. You have about 17 seconds. Whoever stays gets a boot from the jumpmaster.
+- Falling: move to drift; look down and go forward to dive. **Space** opens the parachute. It opens by itself when you get low.
+- Under the parachute, left and right turn, forward is faster, back is slower. You can be shot, and can't take flags, until you land.
+
+## Calling in fire
+
+Everyone carries binoculars and a flare gun. Take out the binoculars, look through them with aim, and press fire on a spot up to 650 m away. You fire a flare there, and its colour says what comes:
+
+| Colour | Who answers | With | Wait until the next call |
+| --- | --- | --- | --- |
+| Green | Tank | 3 light shells, soon and close together | 40 s |
+| Yellow | Artillery | 10 light shells, spread out | 60 s |
+| Red | Heavy artillery | 5 heavy shells | 90 s |
+| Blue | Plane | 6 heavy bombs in a line | 120 s |
+
+The wheel or **R** changes the call, and so do 1 to 4 while you look through them (X on a gamepad, the round arrow on a phone). Everyone sees the smoke, the enemy too, so they have a few seconds to run. Your own side can't be hurt by it, but you can.
 
 ## Fighting
 

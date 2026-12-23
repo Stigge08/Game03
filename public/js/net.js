@@ -7,6 +7,7 @@ import { lerp, lerpAngle } from '../../fieldkit/core/math.js';
 import { newSoldier, step, TICK_RATE } from '../../shared/sim.js';
 import { ID } from '../../shared/clips.js';
 import { travels } from '../../shared/car.js';
+import { outside, planeAt } from '../../shared/plane.js';
 import { VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePlace, readSelf, readPlayers, readCars, readDown, readFire, readBattle, readEvent } from '../../shared/protocol.js';
 
 class Net extends Connection {
@@ -35,7 +36,7 @@ export class Client {
   drop(place) { if (this.alive) this.net.send(writePlace(new Writer(8).u8(C.DROP), place).bytes()); }
   input(raw) {   // once a tick
     if (!this.alive || !this.map || this.net.state !== 'open') return false;
-    const i = quantizeInput({ ...raw, seq: ++this.seq, see: Math.round(this.seen() * 4) }); step(this.map, this.s, i, this.onShot); this.pending.push(i);
+    const see = Math.round(this.seen() * 4), i = quantizeInput({ ...raw, seq: ++this.seq, see }); i.at = see / 4; step(this.map, this.s, i, this.onShot); this.pending.push(i);
     const l = this.pending.list.slice(-3), w = new Writer(40).u8(C.INPUT).u8(l.length); for (const q of l) writeInput(w, q); this.net.send(w.bytes()); return true;
   }
   seen() { return Math.max(0, this.net.serverTick() - this.net.interpDelay()); }   // the tick the others are drawn at
@@ -60,15 +61,17 @@ export class Client {
     const T = this.map?.trees, pair = T && this.net.sample(this.seen()); if (!pair) return null; const own = this.alive && this.s.ride && !this.s.seat, out = new Map(pair[0].down); for (const [k, b] of T.down) if (own || this.lay?.has(k)) out.set(k, b); return (this.lay = out);
   }
   *others() {   // everyone else as they were a moment ago
-    const t = this.seen(), pair = this.net.sample(t); if (!pair) return; const [a, b, k] = pair;
+    const t = this.seen(), pair = this.net.sample(t); if (!pair) return; const [a, b, k] = pair; let P = null;
+    // those in the plane are told by where in it they stand; they are drawn with the plane, and are where it is
+    const aboard = (o) => { if (o.air !== 1) return o; P ??= planeAt(t, this.map.half); const ox = o.x, oz = o.z; return { ...o, ...outside(P, ox, oz), ox, oz }; };
     for (const [id, q] of b.players) {
-      if (id === this.id || !q.alive) continue; const p = a.players.get(id); if (!p || !p.alive || Math.hypot(p.x - q.x, p.z - q.z) > 5) { yield q; continue; }
+      if (id === this.id || !q.alive) continue; const p = a.players.get(id); if (!p || !p.alive || (p.air === 1) !== (q.air === 1) || Math.hypot(p.x - q.x, p.z - q.z) > (q.air > 1 ? 30 : 5)) { yield aboard(q); continue; }
       const o = { ...p, x: lerp(p.x, q.x, k), y: lerp(p.y, q.y, k), z: lerp(p.z, q.z, k), vx: lerp(p.vx, q.vx, k), vz: lerp(p.vz, q.vz, k), yaw: lerpAngle(p.yaw, q.yaw, k), aimYaw: lerpAngle(p.aimYaw, q.aimYaw, k), aimPitch: lerp(p.aimPitch, q.aimPitch, k) };
       // a clip that turned the soldier hands over in one frame: no sliding between the two headings
       if (p.act !== q.act && (p.act === 17 || p.act === 18)) o.yaw = p.yaw;
       if (p.act !== q.act && (p.act === ID.downed || q.act === ID.downed)) { o.x = p.x; o.y = p.y; o.z = p.z; o.yaw = p.yaw; }   // (nor when he falls, or turns over to sit)
       if (p.act === q.act && q.actT >= p.actT) o.actT = lerp(p.actT, q.actT, k); else if (p.act) o.actT = p.actT + k * (b.tick - a.tick);
-      yield o;
+      yield aboard(o);
     }
   }
 }

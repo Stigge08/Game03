@@ -8,10 +8,10 @@ The goal: teams with bots filling empty places, fighting over big believable map
 | 2 | **Terrain editor.** Random land, sculpting, saving, playing | You have made a map you like | Built; waiting for your verdict |
 | 3 | **Animation test.** Every clip on a map | You have approved each clip | Built; waiting for your verdict |
 | 4 | **Combat.** Shooting, health, ragdoll deaths, hit reactions | A fight between two players feels good | Medium weapon, hits, damage, going down, helping up and effects and ragdolls built, waiting for your verdict; light, heavy and grenades left |
-| 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | Grass, flowers, water, light, day and night, weather, prints, sound and a war in the distance built, waiting for your verdict; spruce woods in, with young trees that cars run down; rocks, plants, more kinds of tree and ground textures asked for |
+| 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | Grass, flowers, water, light, day and night, weather, prints, sound and a war in the distance built, waiting for your verdict; spruce woods in, with young trees that cars run down; rock on the cliffs in; loose rocks, plants, more kinds of tree and more ground textures asked for |
 | 6 | **Physics and destruction.** Loose objects, buildings that break and fall | Players see the same collapse | |
 | 7 | **Villages and roads** in the editor, from workbench assets | A village can be placed and fought over | |
-| 8 | **Battle.** Teams, squads, capture points, bots | A full match with bots is fun alone | Built: two sides of 16, five flags, tickets, bots, score; waiting for your verdict |
+| 8 | **Battle.** Teams, squads, capture points, bots | A full match with bots is fun alone | Built: two sides of 16, five flags, tickets, bots, score, jumping from a plane, fire called in with flares; waiting for your verdict |
 | 9 | **Vehicles.** Ground, then air; bots use them | | Started: a patrol car with five seats. Next a tank: it needs its own numbers beside `CAR`, and its weight alone brings down most of the big trees (`toBreak` in `shared/trees.js`) |
 | 10 | **More movement.** Climbing, sliding, prone, swimming | | |
 
@@ -28,6 +28,17 @@ Ten minutes of `/bench.html` on the MacBook Air M1, 32 soldiers. Compare new run
 
 No trees, buildings, vehicles or network work in it yet, so the room that is left is for those. The graphics chip took 7.7 ms a frame in the second run (14.4 in the slowest 1%).
 
+Slower computers than ours, 2026-12-23: a player reported drops to 19 fps. A battle with 32 bots, 30 to 45 s, before and after (longest frames, and the same with Chrome's processor slowed four times):
+
+| | Average | Slowest 1% | Longest |
+| --- | --- | --- | --- |
+| M1 Air, before | 16.7 ms | 21.7 ms | 74 ms |
+| M1 Air, after | 16.7 ms | 18.8 ms | 20.5 ms |
+| Slowed four times, before | 25 ms | 47 ms | 177 ms |
+| Slowed four times, after | 21 ms | 33 ms | 48 ms |
+
+What did it: footprints redrawn a few a frame, everything drawn once while loading, distant and unseen soldiers posed less often, weapons drawn beside the bones. What is left there is mostly three.js drawing.
+
 With day, night, weather, the detailed mountains and the war at its fullest: five minutes in snow on 2026-12-23 held 60 fps from the first minute to the last, with no late frames (2020x1138, Chrome 159; graphics chip 11.4 ms, 15.4 in the slowest 1%, of the 16.7 there are; at most 593 draw calls and 1,123,222 triangles). In 8-second runs the chip took 9.9 ms in fair weather, 11.0 in a storm or a rainy night and 11.7 in a blizzard. The war is about 0.1 of that. `/bench.html?hour=9&weather=snow&war=1` tests one of them. The ten-minute run is still to be done.
 
 ## To decide before it gets expensive
@@ -40,8 +51,9 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 
 ## Asked of the asset workbench
 
-- Clips: sprint, strafing and walking backwards, ready poses for pistol and launcher, reviving someone, launcher reload, swimming, high vault and mantle, ladder, leg hits. (Sent to the workbench session.)
+- Clips: getting in, sitting and getting out for the passengers and the gunner, a ready pose for the launcher, reviving someone, launcher reload, swimming, high vault and mantle, ladder, leg hits. (Sent to the workbench session.)
 - Ground textures, trees, rocks, bushes and ground plants (step 5), with distance versions. (Sent.)
+- For jumping and calling in fire: transport plane with a cabin and ramp, parachute and pack, ground-attack jet, binoculars, flare gun; clips for free fall, diving, hanging and steering, landing, sitting in the plane, running out, raising and looking through binoculars, firing a flare, a kick. (Not sent yet.)
 - Then: the first buildings, made of parts that can break (steps 6 and 7).
 
 ## Known gaps
@@ -50,22 +62,29 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 - Grass casts no shadows of its own, ends at 70 m, and is not shown in the editor.
 - Soldiers and weapons beyond 24 m use shapes the game simplifies itself when it loads. Versions made by hand in the workbench would look better for the same cost.
 - Soldiers cast shadows only within about 42 m.
-- Sprint is the run clip played faster, and walking backwards is the walk clip reversed.
+- Aiming, someone going aslant walks ahead (or back) with the body turned up to 45°, rather than a mix of two clips. Crouched there are only steps ahead: backwards is that clip reversed, and sideways he turns.
 - Deep water stops you, because there is no swimming.
 - Water mirrors the land and sky, but not soldiers, grass or buildings. Clothes don't get wet or snowy.
 - Weather is for the eye and ear only: snow, mud and wind don't slow anyone or move a bullet. Prints are kept by each player's own computer, so someone who joins later doesn't see the old ones.
 - The panel on T changes the hour, the weather and the distant war for yourself only.
 - The aircraft and birds are simple shapes made in code, fit only for the distance they fly at. They need models from the workbench if they are ever to come closer.
 - The maps' own mountains have single points that stand up like small pyramids at the foot of steep slopes: the generator's rain leaves them. The generator should smooth them for new maps; `valley` keeps its shape until its owner wants it changed.
-- Rock is drawn from noise until the workbench's textures and rocks arrive. From 40 m on, steep rock stands out up to 7 m further than what you collide with; it sinks back as you come near.
-- Every sound is made in code. Wind, rain and thunder hold up; birds and steps need recordings, and so does the distant war, which is silent unless turned up under T.
+- Cliffs wear the workbench's rock (`public/js/render/rock.js`) out to 150 m; beyond that mostly the land's own large shapes. Its edge against grass is soft, not stone by stone, the cliff itself is still a smooth surface 2 m between points, and there are no loose rocks yet. It flickers slightly more in the distance than before. From 40 m on, steep rock stands out up to 7 m further than what you collide with; it sinks back as you come near.
+- Every sound is made in code. Wind, rain and thunder hold up; birds and steps need recordings, and so does the distant war, which is silent unless turned up under T. How loud each sound is at each distance was measured, not yet judged by ear in a long battle.
 - The far war is a backdrop, 1.3 to 4 km off: it never comes closer and nothing in it can be reached.
 - Clouds are repainted over a couple of seconds, so fast changes in them are smoothed out. Lightning lights the land evenly and casts no shadows.
 - Nights are lit by the moon alone. There are no lamps or torches, and flares light the sky more than the ground.
 - Mountains' shadows are worked out once, when the map loads. While you sculpt they stay as they were until you let go of the mouse, and things built on the land will need their own.
 - No shafts of light and no glow around bright things yet.
 - Sculpting moves land, not water: digging beside a lake does not fill the hole.
-- In a battle you drop in at your base or a flag your side holds, and simply appear there: there is no arrival. With `BOTS=0` anywhere, for testing the map.
+- In a battle you drop in at your base or a flag your side holds, and simply appear there, unless you jump from the plane. With `BOTS=0` anywhere, for testing the map.
+- The transport plane, the jet, the parachute, the binoculars and the flare gun are made in code. The plane holds up from a distance; inside, it is bare. All need models from the workbench.
+- Falling, hanging under the parachute, looking through the binoculars, firing the flare and the jumpmaster's kick are poses set in code, not clips. There is no pack on the back, landing is the ordinary landing clip, and someone dead in the air only goes limp by a pose. The jumpmaster looks like any other soldier.
+- The parachute doesn't meet trees, hills or other parachutes, and folds up as one stiff piece. Wind doesn't move a jumper.
+- Nobody can shoot while falling or hanging, or shoot the plane down.
+- Everyone has the binoculars: there is no recon class yet. Shells come from outside the map, not from a tank or gun that stands somewhere. They dig no holes.
+- Through the binoculars, land beyond 70 m has no grass, and far slopes look smooth.
+- Bots call in fire and jump, by a guess of how often (`server/bots.js`). In simulated battles about one in five who jump is shot before landing.
 - The launcher has no reload clip: the empty tube goes on the back and a loaded one comes off it. The pistol's slide doesn't move. Rockets and grenades, like rounds, are only filled up by dropping in again.
 - Explosions, fire and smoke are puffs made in code until the workbench's flipbooks arrive (one texture array, 8 x 8 frames of 192 px). Smoke is black at night, and only the brightest fire near by lights its surroundings. Together they may cover about two screens (`COVER` in `fight.js`): more of it is left out, or the M1 falls under 60 fps.
 - Fire burns grass and spruces only. Soldiers are hurt by it but don't catch fire and have no pain animation for it. Bots go round it and run out of it. Smoke hides nothing from anyone but the eye and doesn't choke. Burnt trees keep their shape and lose needles; a big fire lights its surroundings from one point. Flames are drawn by a shader until the workbench's fire loop arrives.
@@ -84,7 +103,7 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 - The tool is an empty hand: it has no model, no clips and nothing to do yet. It is asked of the workbench, and so is a reload clip for the launcher.
 - Weapons change with the draw and stow clips played twice as fast as made (0.65 to 1 s each way). Clips made for that speed would look better.
 - E gets you up and in and out of cars. Doors and ammunition come with those features, and need clips.
-- Getting in and out of the car is instant: there are no clips for it. Those inside sit in a fixed pose, and the driver's hands don't follow the wheel.
+- Only the driver is seen getting in and out, by his own door and with the car standing (2.3 s in, 1.7 s out: the clips at twice their speed). From the other side, for the other seats and at speed it is instant, and passengers sit in a fixed pose. His hands are up to 4 cm off the door and don't follow the wheel.
 - The car takes damage from blasts only, not from bullets or crashes, can't be repaired, and its wreck is the same shape painted black: no doors or wheels come off. Nobody shoots from it, and the ring on its roof has no gun. Ground is the same grip everywhere: mud, snow and rain don't slow it yet.
 - One kind of tree, spruce, planted by rule: trees can't be placed by hand in the editor, and bullets don't fell them (blasts do).
 - A felled tree bends at the stump instead of splintering. The car doesn't push branches aside: it goes through them while the tree comes down. A lying trunk stops neither soldiers nor bullets, and hurts nobody it falls on. Trees stand again after ten minutes, when nobody is within 160 m.

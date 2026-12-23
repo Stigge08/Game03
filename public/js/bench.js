@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { makeRenderer, World } from './render/world.js';
 import { loadSoldierAssets, SoldierView } from './render/soldier.js';
 import { loadTrees } from './render/trees.js';
+import { loadRock } from './render/rock.js';
 import { decodeMap, heightAt } from '/shared/terrain.js';
 import { newSoldier, spawnSoldier, step } from '/shared/sim.js';
 import { Fight } from './render/fight.js';
@@ -25,7 +26,9 @@ function size() { const p = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, 
 addEventListener('resize', size); size();
 function reset() { tick = 0; map.trees.down.clear(); const at = map.meta.spawn; map.cars = cars.map((_, i) => { const c = newCar(map, at.x + CARS[i][0], at.z + CARS[i][1], CARS[i][2]); c.travel = travels(c); return c; }); team.forEach((p, i) => { spawnSoldier(p.s, map, place(i)); p.v.lastY = null; }); }
 function advance() { map.cars.forEach((c, i) => { const o = drives(i, tick); c.seats[0] = o ? 1 : 0; drive(map, c, o); c.travel = travels(c); }); for (let i = 0; i < SOLDIERS; i++) step(map, team[i].s, { seq: 0, ...orders(i, tick) }, (b) => (b.nade ? fight.nade(b, false, i) : fight.shot(b, team[i].v, false, i))); tick++; }
-function pose() { A.physics.step(1 / 60); for (const p of team) p.v.update(p.s, 1 / 60, map, camera.position); world.timber(map.trees.down, 1 / 60, camera.position); world.park(cars, map.cars, -1, null, 1 / 60, camera.position); fight.update(1 / 60, map, team.map((p, i) => Object.assign(p.s, { id: i })), camera.position); }
+const sight = new THREE.Frustum(), PV = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 3), v0 = (p) => p === team[0];
+function pose() { A.physics.step(1 / 60); camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const p of team) { ball.center.set(p.s.x, p.s.y + 1, p.s.z); const t = v0(p) ? 1 / 60 : p.v.due(p.s, 1 / 60, camera.position, sight.intersectsSphere(ball), 1, false); if (t) p.v.update(p.s, t, map, camera.position); }   // (as main.js does it)
+  world.timber(map.trees.down, 1 / 60, camera.position); world.park(cars, map.cars, -1, null, 1 / 60, camera.position); fight.update(1 / 60, map, team.map((p, i) => Object.assign(p.s, { id: i })), camera.position); }
 function look() {   // from behind the middle of it, turning slowly: the crowd comes and goes
   const c = map.meta.spawn, a = 0.5 + Math.sin(tick / LOOP * Math.PI * 2) * 0.9, x = c.x - Math.sin(a) * 6, z = c.z - Math.cos(a) * 6, y = heightAt(map, x, z) + 2.1; camera.position.set(x, y, z); camera.lookAt(x + Math.sin(a) * 10, y - 0.6, z + Math.cos(a) * 10);
 }
@@ -61,7 +64,7 @@ async function run(seconds) {
 for (const b of document.querySelectorAll('[data-s]')) b.onclick = () => run(Number(b.dataset.s));
 $('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#out').textContent); $('#copy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('#out')); $('#msg').textContent = 'Press Ctrl or Cmd + C to copy the selected result.'; } };
 try {
-  const r = await fetch('/map/current'); if (!r.ok) throw new Error('no map'); map = decodeMap(await r.arrayBuffer()); const at = query.get('at')?.split(',').map(Number); if (at) map.meta.spawn = { x: at[0], z: at[1] }; A = await loadSoldierAssets(renderer); await loadPhysics(); A.physics = new Physics(map);
+  const r = await fetch('/map/current'); if (!r.ok) throw new Error('no map'); map = decodeMap(await r.arrayBuffer()); const at = query.get('at')?.split(',').map(Number); if (at) map.meta.spawn = { x: at[0], z: at[1] }; A = await loadSoldierAssets(renderer); await loadRock(renderer); await loadPhysics(); A.physics = new Physics(map);
   world = new World(map, { grass: query.get('grass') !== '0' }); if (query.get('trees') !== '0') world.addTrees(await loadTrees(renderer)); if (query.get('cars') !== '0') { const kit = await loadCar(renderer, A.lod0); cars = CARS.map(() => new CarView(kit, world)); } window.FIGHT = fight = new Fight(world); fight.model = A.weapons[4].scene; fight.alone = true; A.step = (...a) => world.step(...a); team = Array.from({ length: SOLDIERS }, () => ({ s: newSoldier(), v: new SoldierView(A, world.scene) }));
   if (query.get('war')) world.front.level = Number(query.get('war'));
   if (query.get('hour') || query.get('weather')) world.air.set({ hour: query.get('hour') ? Number(query.get('hour')) : null, kind: query.get('weather') });

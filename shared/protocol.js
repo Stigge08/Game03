@@ -4,19 +4,20 @@ import { EXACT } from './sim.js';
 export { readBattle, writeBattle } from './battle.js';
 import { EXACT as CAR_EXACT, fromTold, travels } from './car.js';
 
-export const VERSION = 9, SNAPSHOT_EVERY = 3;
+export const VERSION = 11, SNAPSHOT_EVERY = 3;
 export const C = { HELLO: 1, INPUT: 2, ACK: 3, PING: 4, READY: 5, DROP: 6 };
 export const S = { WELCOME: 10, SNAPSHOT: 11, DELTA: 12, EVENTS: 13, PONG: 14, KICK: 15, MAP: 16 };
 
-// READY: hash, then where to drop in; DROP: where. A place is a flag (0: at the map's own spawn), x and z.
-export const writePlace = (w, p) => { w.u8(p ? 1 : 0); if (p) w.pos(p.x).pos(p.z); return w; }, readPlace = (r) => (r.u8() ? { x: r.pos(), z: r.pos() } : null);
+// READY: hash, then where to drop in; DROP: where. A place is a flag (0: at the map's own spawn, 2: aboard the plane), x and z.
+export const writePlace = (w, p) => { w.u8(p ? (p.plane ? 2 : 1) : 0); if (p && !p.plane) w.pos(p.x).pos(p.z); return w; }, readPlace = (r) => { const k = r.u8(); return k === 2 ? { plane: true } : k ? { x: r.pos(), z: r.pos() } : null; };
 
-// what is told once (S.EVENTS). HIT: a shot of yours hit; HURT: you were hit, from there; FELL: someone went down or died; THROWN: a grenade; BLAST: something went off (blast.js); FLAG: a flag was taken (team) or lost (team 0, by)
-export const EV = { HIT: 1, HURT: 2, FELL: 3, THROWN: 4, BLAST: 5, FLAG: 6 };
+// what is told once (S.EVENTS). HIT: a shot of yours hit; HURT: you were hit, from there; FELL: someone went down or died; THROWN: a grenade; BLAST: something went off (blast.js); FLAG: a flag was taken (team) or lost (team 0, by); FLARE: someone marked a spot (strike.js); SHELL: one is on its way there, from so many degrees, and lands in so many ticks
+export const EV = { HIT: 1, HURT: 2, FELL: 3, THROWN: 4, BLAST: 5, FLAG: 6, FLARE: 7, SHELL: 8 };
 export const writeHit = (w, id, flags) => w.u8(EV.HIT).u8(id).u8(flags), writeHurt = (w, x, z, n) => w.u8(EV.HURT).pos(x).pos(z).u8(n), writeFell = (w, by, id, flags) => w.u8(EV.FELL).u8(by).u8(id).u8(flags);   // flags: 1 head, 2 down, 4 dead, 8 run over, 16 a blast, 32 fire
 export const writeThrown = (w, id, g) => w.u8(EV.THROWN).u8(id).pos(g.x).pos(g.y).pos(g.z).i16(g.vx * 500).i16(g.vy * 500).i16(g.vz * 500), writeBlast = (w, kind, by, x, y, z) => w.u8(EV.BLAST).u8(kind).u8(by).pos(x).pos(y).pos(z);
 export const writeFlag = (w, flag, team, by) => w.u8(EV.FLAG).u8(flag).u8(team).u8(by);
-export function readEvent(r) { const type = r.u8(); if (type === EV.FLAG) return { type, flag: r.u8(), team: r.u8(), by: r.u8() }; if (type === EV.HIT) return { type, id: r.u8(), flags: r.u8() }; if (type === EV.HURT) return { type, x: r.pos(), z: r.pos(), amount: r.u8() }; if (type === EV.FELL) return { type, by: r.u8(), id: r.u8(), flags: r.u8() }; if (type === EV.THROWN) return { type, id: r.u8(), x: r.pos(), y: r.pos(), z: r.pos(), vx: r.i16() / 500, vy: r.i16() / 500, vz: r.i16() / 500 }; if (type === EV.BLAST) return { type, kind: r.u8(), by: r.u8(), x: r.pos(), y: r.pos(), z: r.pos() }; throw new Error(`event ${type}`); }
+export const writeFlare = (w, id, f) => w.u8(EV.FLARE).u8(id).u8(f.call).pos(f.x).pos(f.y).pos(f.z).pos(f.tx).pos(f.ty).pos(f.tz), writeShell = (w, call, x, y, z, from, ticks) => w.u8(EV.SHELL).u8(call).pos(x).pos(y).pos(z).u8(Math.round(from / TAU * 256) & 255).u16(ticks);
+export function readEvent(r) { const type = r.u8(); if (type === EV.FLARE) return { type, id: r.u8(), call: r.u8(), x: r.pos(), y: r.pos(), z: r.pos(), tx: r.pos(), ty: r.pos(), tz: r.pos() }; if (type === EV.SHELL) return { type, call: r.u8(), x: r.pos(), y: r.pos(), z: r.pos(), from: r.u8() / 256 * TAU, ticks: r.u16() }; if (type === EV.FLAG) return { type, flag: r.u8(), team: r.u8(), by: r.u8() }; if (type === EV.HIT) return { type, id: r.u8(), flags: r.u8() }; if (type === EV.HURT) return { type, x: r.pos(), z: r.pos(), amount: r.u8() }; if (type === EV.FELL) return { type, by: r.u8(), id: r.u8(), flags: r.u8() }; if (type === EV.THROWN) return { type, id: r.u8(), x: r.pos(), y: r.pos(), z: r.pos(), vx: r.i16() / 500, vy: r.i16() / 500, vz: r.i16() / 500 }; if (type === EV.BLAST) return { type, kind: r.u8(), by: r.u8(), x: r.pos(), y: r.pos(), z: r.pos() }; throw new Error(`event ${type}`); }
 
 const PITCH = 20000;   // (steps of 0.003 degrees: 5 mm at 100 m)
 const TAU = Math.PI * 2, ang = (a) => Math.round((((a % TAU) + TAU) % TAU) / TAU * 65536) & 65535, unang = (v) => { const a = v / 65536 * TAU; return a > Math.PI ? a - TAU : a; };
@@ -31,13 +32,13 @@ const unflag = (s, f) => { s.grounded = !!(f & 1); s.crouch = !!(f & 2); s.aim =
 export function writeSelf(w, p) {
   const s = p.s; w.u32(p.lastSeq).u8(p.id).u8(p.alive ? 1 : 0); for (const k of EXACT) w.f32(s[k]);
   w.u8(flags(s)).u8(s.buttons).u8(s.weapon).u8(s.next).u8(s.act).u16(s.actT).u8(s.hit).u8(s.hitN)
-    .u8(s.hp).u8(s.mag).u8(s.spare).u8(s.cool).u8(s.heat).u8(s.up).u8(s.ready).u16(s.shots).u8(p.blood || 0).u8(p.helped || 0).u8(s.ride | s.seat << 4).u8(s.mag2).u8(s.spare2).u8(s.mag3).u8(s.spare3).u8(s.nades).u8(s.pull);   // blood: what is left while down; helped: how far getting up has come, of 100
+    .u8(s.hp).u8(s.mag).u8(s.spare).u8(s.cool).u8(s.heat).u8(s.up).u8(s.ready).u16(s.shots).u8(p.blood || 0).u8(p.helped || 0).u8(s.ride | s.seat << 4).u8(s.mag2).u8(s.spare2).u8(s.mag3).u8(s.spare3).u8(s.nades).u8(s.pull).u8(s.air | s.call << 4).u8(s.leg).u8(s.flare).u16(s.wait);   // blood: what is left while down; helped: how far getting up has come, of 100
   if (s.ride && !s.seat) for (const k of CAR_EXACT) w.f32(p.car[k]);   // (at the wheel: all of the car)
 }
 export function readSelf(r) {
   const s = {}, o = { lastSeq: r.u32(), id: r.u8(), alive: !!r.u8(), s }; for (const k of EXACT) s[k] = r.f32();
   unflag(s, r.u8()); s.buttons = r.u8(); s.weapon = r.u8(); s.next = r.u8(); s.act = r.u8(); s.actT = r.u16(); s.hit = r.u8(); s.hitN = r.u8();
-  s.hp = r.u8(); s.mag = r.u8(); s.spare = r.u8(); s.cool = r.u8(); s.heat = r.u8(); s.up = r.u8(); s.ready = r.u8(); s.shots = r.u16(); o.blood = r.u8(); o.helped = r.u8(); const at = r.u8(); s.ride = at & 15; s.seat = at >> 4; s.mag2 = r.u8(); s.spare2 = r.u8(); s.mag3 = r.u8(); s.spare3 = r.u8(); s.nades = r.u8(); s.pull = r.u8(); if (s.ride && !s.seat) { o.car = {}; for (const k of CAR_EXACT) o.car[k] = r.f32(); } return o;
+  s.hp = r.u8(); s.mag = r.u8(); s.spare = r.u8(); s.cool = r.u8(); s.heat = r.u8(); s.up = r.u8(); s.ready = r.u8(); s.shots = r.u16(); o.blood = r.u8(); o.helped = r.u8(); const at = r.u8(); s.ride = at & 15; s.seat = at >> 4; s.mag2 = r.u8(); s.spare2 = r.u8(); s.mag3 = r.u8(); s.spare3 = r.u8(); s.nades = r.u8(); s.pull = r.u8(); const up = r.u8(); s.air = up & 15; s.call = up >> 4; s.leg = r.u8(); s.flare = r.u8(); s.wait = r.u16(); if (s.ride && !s.seat) { o.car = {}; for (const k of CAR_EXACT) o.car[k] = r.f32(); } return o;
 }
 // the cars, for drawing and to walk into; the driver's own is in writeSelf besides
 export function writeCars(w, cars = []) {
@@ -53,15 +54,15 @@ export function readCars(r) {
 }
 // everyone, for drawing
 export function writePlayer(w, p) {
-  const s = p.s; w.u8(p.id).u8(flags(s) | (p.alive ? 8 : 0) | (p.team || 0) << 5).pos(s.x).pos(s.y).pos(s.z).i8(s.vx * 16).i8(s.vz * 16).u16(ang(s.yaw)).u16(ang(s.aimYaw)).i8(s.aimPitch * 80)
-    .u8(s.weapon).u8(s.act).u16(s.actT).u8(s.hit).u8(s.hitN).u8(s.shots & 255).u8(s.ride | s.seat << 4).u8(p.kills || 0).u8(p.falls || 0).u16(p.score || 0).str(p.name);
+  const s = p.s, on = s.air === 1; w.u8(p.id).u8(flags(s) | (p.alive ? 8 : 0) | (p.team || 0) << 5).pos(on ? s.ox : s.x).pos(on ? 0 : s.y).pos(on ? s.oz : s.z).i8(s.vx * 16).i8(s.vz * 16).u16(ang(s.yaw)).u16(ang(s.aimYaw)).i8(s.aimPitch * 80)
+    .u8(s.weapon).u8(s.act).u16(s.actT).u8(s.hit).u8(s.hitN).u8(s.shots & 255).u8(s.ride | s.seat << 4).u8(p.kills || 0).u8(p.falls || 0).u16(p.score || 0).u8(s.air | (s.flare ? 4 : 0)).str(p.name);   // (in the plane: where in it)
 }
 export function readPlayers(r) {
   const out = new Map();
   for (let n = r.u8(); n > 0; n--) {
     const p = { id: r.u8() }, f = r.u8(); unflag(p, f); p.alive = !!(f & 8); p.team = f >> 5 & 3;
     p.x = r.pos(); p.y = r.pos(); p.z = r.pos(); p.vx = r.i8() / 16; p.vz = r.i8() / 16; p.yaw = unang(r.u16()); p.aimYaw = unang(r.u16()); p.aimPitch = r.i8() / 80;
-    p.weapon = r.u8(); p.act = r.u8(); p.actT = r.u16(); p.hit = r.u8(); p.hitN = r.u8(); p.shots = r.u8(); const at = r.u8(); p.ride = at & 15; p.seat = at >> 4; p.kills = r.u8(); p.falls = r.u8(); p.score = r.u16(); p.name = r.str(); out.set(p.id, p);
+    p.weapon = r.u8(); p.act = r.u8(); p.actT = r.u16(); p.hit = r.u8(); p.hitN = r.u8(); p.shots = r.u8(); const at = r.u8(); p.ride = at & 15; p.seat = at >> 4; p.kills = r.u8(); p.falls = r.u8(); p.score = r.u16(); const up = r.u8(); p.air = up & 3; p.flare = up >> 2; p.name = r.str(); out.set(p.id, p);
   }
   return out;
 }

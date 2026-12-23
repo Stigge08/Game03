@@ -7,6 +7,8 @@ import { Garage } from './garage.js';
 import { Battle } from './battle.js';
 import { Wildfire } from './wildfire.js';
 import { CALM, Combat, WAIT, ticksBack } from './combat.js';
+import { Strikes } from './strikes.js';
+import { board } from '../shared/sky.js';
 import { Practice } from './practice.js';
 import { VERSION, SNAPSHOT_EVERY, C, S, readInput, readPlace, writeSelf, writePlayer, writeCars, writeDown, writeFire, writeBattle } from '../shared/protocol.js';
 
@@ -16,16 +18,16 @@ export const MAX_PLAYERS = 32;
 export class Game {
   // map: { hash, map } (server/maps.js)
   // practice: how many practice soldiers; harmless: see combat.js; battle: soldiers in all, in two sides (0: no sides)
-  constructor(current, { log = () => {}, practice = 0, harmless = false, cars = true, battle = 0, luck = Math.random } = {}) { this.current = current; this.log = log; this.tick = 0; this.players = new Map(); this.events = new EventQueue(256); this.stats = createNetStats(); this.quiet = new Uint8Array(0); this.combat = new Combat(this, { harmless }); this.garage = new Garage(this, cars); this.practice = new Practice(this, practice); this.fire = new Wildfire(this, luck); this.battle = battle ? new Battle(this, battle, luck) : null; this.battle?.open(); current.map.teamOf = this.teamOf = (id) => this.players.get(id)?.team || 0; }
+  constructor(current, { log = () => {}, practice = 0, harmless = false, cars = true, battle = 0, luck = Math.random } = {}) { this.current = current; this.log = log; this.tick = 0; this.players = new Map(); this.events = new EventQueue(256); this.stats = createNetStats(); this.quiet = new Uint8Array(0); this.combat = new Combat(this, { harmless }); this.garage = new Garage(this, cars); this.practice = new Practice(this, practice); this.fire = new Wildfire(this, luck); this.strikes = new Strikes(this, luck); this.battle = battle ? new Battle(this, battle, luck) : null; this.battle?.open(); current.map.teamOf = this.teamOf = (id) => this.players.get(id)?.team || 0; }
   setMap(current) {   // everyone loads it and starts again at its spawn
     this.current = current; this.log(`[game] map ${current.map.meta.name} (${current.hash})`);
     for (const p of this.players.values()) { p.alive = false; p.conn?.send(this.mapMessage()); }
-    this.combat.bullets = []; this.combat.nades = []; for (const p of this.players.values()) p.s.ride = 0; this.garage.open(); this.fire.open(); current.map.teamOf = this.teamOf; this.battle?.open(); if (this.battle) for (const p of this.players.values()) if (p.bot) p.alive = false;
+    this.combat.bullets = []; this.combat.nades = []; this.strikes.clear(); for (const p of this.players.values()) p.s.ride = p.s.air = 0; this.garage.open(); this.fire.open(); current.map.teamOf = this.teamOf; this.battle?.open(); if (this.battle) for (const p of this.players.values()) if (p.bot) p.alive = false;
   }
   mapMessage() { return new Writer(64).u8(S.MAP).str(this.current.hash).str(this.current.map.meta.name).bytes(); }
   // place: where the player asked to drop in; null: at the map's spawn, a little apart from the others
   spawn(p, place) {
-    p.dropAt = this.tick; this.combat.fresh(p); if (this.battle) place = this.battle.where(p, place); if (place) { spawnSoldier(p.s, this.current.map, [0, 0], landing(this.current.map, place.x, place.z)); p.alive = true; return; }
+    p.dropAt = this.tick; this.combat.fresh(p); if (place?.plane) { const c = p.s.ride && this.current.map.cars?.[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; board(this.current.map, p.s, this.tick); p.alive = true; return; } if (this.battle) place = this.battle.where(p, place); if (place) { spawnSoldier(p.s, this.current.map, [0, 0], landing(this.current.map, place.x, place.z)); p.alive = true; return; }
     const a = p.id * 2.4, r = p.id === 1 ? 0 : 1.2 + (p.id % 5) * 0.35; spawnSoldier(p.s, this.current.map, [Math.sin(a) * r, Math.cos(a) * r * 0.6]); p.alive = true;
   }
   add(name, conn) {
@@ -34,8 +36,9 @@ export class Game {
     this.players.set(id, p); return p;
   }
   update() {
-    this.tick++; this.garage.update(); this.practice.update(); this.battle?.update(); this.combat.update(); this.fire.update();
+    this.tick++; this.garage.update(); this.practice.update(); this.battle?.update(); this.strikes.update(); this.combat.update(); this.fire.update();
     for (const p of this.players.values()) p.budget = Math.min(TICK_RATE, p.budget + 1.05);   // (inputs carry a tick each: no more than time allows)
+    for (const p of this.players.values()) if (p.alive && p.s.air && !p.bot && this.tick - (p.steppedAt || 0) > TICK_RATE / 2) step(this.current.map, p.s, { mx: 0, mz: 0, yaw: p.s.aimYaw, pitch: 0, buttons: 0, cmd: 0, at: this.tick });   // (nothing heard from him: he falls all the same)
     if (this.tick % SNAPSHOT_EVERY) return;
     const common = new Writer(1024).u8(this.players.size); for (const p of this.players.values()) writePlayer(common, p); this.garage.told(); writeCars(common, this.current.map.cars); writeDown(common, this.current.map.trees); writeFire(common, this.current.map.fire); writeBattle(common, this.battle);
     const body = common.bytes();
@@ -45,11 +48,11 @@ export class Game {
   message(p, data) {
     const r = new Reader(data), type = r.u8();
     if (type === C.INPUT) {
-      for (let n = r.u8(); n > 0; n--) { const i = readInput(r); if (i.seq <= p.lastSeq || p.budget < 1) continue; p.budget--; p.lastSeq = i.seq; if (p.alive) step(this.current.map, p.s, i, (b) => this.combat.shoot(p, b, ticksBack(this.tick, i.see))); }
+      for (let n = r.u8(); n > 0; n--) { const i = readInput(r); if (i.seq <= p.lastSeq || p.budget < 1) continue; p.budget--; p.lastSeq = i.seq; i.at = this.tick - ticksBack(this.tick, i.see); p.steppedAt = this.tick; if (p.alive) step(this.current.map, p.s, i, (b) => this.combat.shoot(p, b, ticksBack(this.tick, i.see))); }
     } else if (type === C.ACK) p.session.ack(r.u32());
     else if (type === C.PING) p.conn.send(new Writer(17).u8(S.PONG).f64(r.f64()).f64(this.tick).bytes());
     else if (type === C.READY && r.str() === this.current.hash && !p.alive) this.spawn(p, readPlace(r));
-    else if (type === C.DROP && p.alive && this.tick - p.dropAt >= TICK_RATE / 2 && (p.s.dead ? this.tick - p.deadAt >= WAIT : p.s.hp > 0 && this.tick - p.hurtAt > CALM)) this.spawn(p, readPlace(r));   // (alive too, for trying the map, but not to get out of a fight)
+    else if (type === C.DROP && p.alive && (!p.s.air || p.s.dead) && this.tick - p.dropAt >= TICK_RATE / 2 && (p.s.dead ? this.tick - p.deadAt >= WAIT : p.s.hp > 0 && this.tick - p.hurtAt > CALM)) this.spawn(p, readPlace(r));   // (alive too, for trying the map, but not to get out of a fight)
   }
   connect(conn) {
     let p = null;

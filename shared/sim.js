@@ -9,17 +9,20 @@ import { GUNS, HOT, MAG, NADES, SPARE } from './weapons.js';
 import { grenadeOf } from './blast.js';
 import { bulletOf, meet } from './bullets.js';
 import { around, treeAt } from './trees.js';
-import { besides, carHit, change, drive, leave, ride, seatFor, sit, speedOf } from './car.js';
+import { AIR, sky } from './sky.js';
+import { CALLS, LOWERED, RAISED, RECON, flareOf, spotted } from './strike.js';
+import { atDoor, besides, canStep, carHit, change, drive, leave, ride, seatFor, sit, speedOf } from './car.js';
 
 export const TICK_RATE = 60, DT = 1 / TICK_RATE;
 // held buttons. FIRE brings the weapon up, and shoots where weapons.js has a gun for it; USE: for what takes a while (helping someone up)
 export const BTN = { JUMP: 1, SPRINT: 2, WALK: 4, CROUCH: 8, AIM: 16, FIRE: 32, USE: 64 };
 // what an input can ask for once: 1..CLIPS.length plays that clip (the test panel), or one of these
 // HANDS + n: take slot n of clips.js in hand (0: put everything away). USE: whatever there is to do here: get up, get in, get out.
-// SEAT + n: move to seat n of the car (car.js), NEXT_SEAT: to the next one that is free
-export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113, SEAT: 120, NEXT_SEAT: 119 };
+// SEAT + n: move to seat n of the car (car.js), NEXT_SEAT: to the next one that is free. CALL + n: what the next flare asks for (strike.js)
+export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113, SEAT: 120, NEXT_SEAT: 119, RECON: 105, CALL: 130 };
 export const MOVE = {
-  walk: 1.4062, hip: 2.3, run: 3.4773, sprint: 5.2, crouch: 0.838, stairs: 0.95,   // m/s (sprint: the run clip played faster, until there is a sprint)
+  walk: 1.4062, hip: 2.3, run: 3.4773, sprint: 5.2, crouch: 0.838, stairs: 0.95,   // m/s
+  aside: 1.1,   // sideways or backwards with the sights up
   jump: 3.9, gravity: 11.5, step: 0.4, radius: 0.3, tall: 1.86, low: 1.3, slope: 1.05, wade: 1.3, margin: 12,
 };
 const HITS = [ID.hit_head, ID.hit_torso, ID.hit_arm_l, ID.hit_arm_r];
@@ -32,12 +35,13 @@ const EYE = { stand: 1.58, crouch: 1.12, down: 0.7, hip: 0.42, aim: 0.66 }, RAIS
 export function newSoldier() {
   return { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aimYaw: 0, aimPitch: 0, grounded: true, crouch: false, aim: false, buttons: 0,
     weapon: 0, next: 0, act: 0, actT: 0, hit: 0, hitN: 0, ex: 0, ey: 0, ez: 0, ox: 0, oz: 0,
-    eye: EYE.stand, side: EYE.hip, hp: 100, dead: false, mag: GUNS[1].mag, spare: GUNS[1].spare, mag2: GUNS[2].mag, spare2: GUNS[2].spare, mag3: GUNS[3].mag, spare3: GUNS[3].spare, nades: NADES, pull: 0, cool: 0, heat: 0, up: 0, ready: 0, shots: 0, ride: 0, seat: 0 };   // ride: which car he sits in, counted from 1
+    eye: EYE.stand, side: EYE.hip, hp: 100, dead: false, mag: GUNS[1].mag, spare: GUNS[1].spare, mag2: GUNS[2].mag, spare2: GUNS[2].spare, mag3: GUNS[3].mag, spare3: GUNS[3].spare, nades: NADES, pull: 0, cool: 0, heat: 0, up: 0, ready: 0, shots: 0, ride: 0, seat: 0,   // ride: which car he sits in, counted from 1
+    air: 0, leg: 0, call: 1, flare: 0, wait: 0 };   // air: in the plane, falling, under a parachute (sky.js). call: what a flare asks for, flare: ticks since he began to fire one, wait: ticks until the next (strike.js)
 }
 export function spawnSoldier(s, map, offset = [0, 0], from = map.meta.spawn) {
   const x = from.x + offset[0], z = from.z + offset[1];
   const c = s.ride && map.cars?.[s.ride - 1]; if (c && c.seats[s.seat] === s.id) c.seats[s.seat] = 0;
-  Object.assign(s, newSoldier(), { x: Math.fround(x), z: Math.fround(z), hitN: s.hitN, shots: s.shots }); s.y = Math.fround(groundAt(map, x, z, 1e4));
+  Object.assign(s, newSoldier(), { x: Math.fround(x), z: Math.fround(z), hitN: s.hitN, shots: s.shots, wait: s.wait, call: s.call }); s.y = Math.fround(groundAt(map, x, z, 1e4));
 }
 
 // Where a soldier dropped at (x, z) lands: there, or the nearest place to stand (not a cliff, deep water, a tree, the test
@@ -72,7 +76,7 @@ function slowedByStairs(map, x, z, dx, dz) {
   if (stairAt(map, x, z)) return true; const c = map.meta.course; if (!c || Math.abs(dz) < 0.7) return false; const lx = x - c.x, lz = z - c.z;
   return SOLID.some((f) => f.stairs && lx >= f.x0 && lx <= f.x1 && (dz > 0 ? lz < f.z0 && lz > f.z0 - 0.7 : lz > f.z1 && lz < f.z1 + 0.7));
 }
-function collide(map, s, x, z, tall) {   // push a standing circle out of the trunks and the fixtures
+export function collide(map, s, x, z, tall) {   // push a standing circle out of the trunks and the fixtures
   [x, z] = around(map, x, z, MOVE.radius); if (map.cars) [x, z] = besides(map, s, x, z, tall, MOVE.radius); const c = map.meta.course; if (!c) return [x, z]; const R = MOVE.radius; let lx = x - c.x, lz = z - c.z;
   if (lx < -12 || lx > 12 || lz < -2 || lz > 20) return [x, z];
   for (const f of SOLID) {
@@ -102,7 +106,7 @@ function vaultAhead(map, s, dir) {
 
 // ---- actions ----
 function begin(s, id) { s.act = id; s.actT = 0; }
-function beginTravel(map, s, id, x, z, yaw) {   // over the clip the soldier moves from the clip's start to its end; (ox, oz): how far off that start it stood
+function beginTravel(map, s, id, x, z, yaw) { s.flare = 0;   // over the clip the soldier moves from the clip's start to its end; (ox, oz): how far off that start it stood
   const T = CLIPS[id - 1].travel, fx = Math.sin(yaw), fz = Math.cos(yaw);
   if (s.act && DRAW.includes(s.act)) s.next = THROW + clipOf(s.act).slot;   // (half out: comes out again afterwards)
   if (s.weapon) s.next = 0;   // (still in hand: putting it away is called off)
@@ -117,10 +121,10 @@ const busy = (s) => { const c = clipOf(s.act); return !!c && !c.soft && !c.loop;
 // made, because a swap has to answer at once. While one weapon is going away the choice can still change, and a swap
 // breaks off a reload.
 // A throw needs both hands: put the weapon away, throw, take it out again. `next` holds the weapon to come back to, + THROW.
-const THROW = 4, QUICK = 2;
+export const THROW = 8; const QUICK = 2;
 const swaps = (id) => !!id && (DRAW.includes(id) || STOW.includes(id)), stowing = (s) => !!s.act && STOW.includes(s.act), reloading = (s) => !!s.act && RELOAD.includes(s.act);
 export function canTake(s, k) {   // would asking for slot k do something now?
-  if (isDown(s) || !s.grounded) return false;
+  if (isDown(s) || !s.grounded || s.air || s.flare) return false;
   if (s.next > THROW) return k > 0 && s.next !== THROW + k;
   if (stowing(s)) return s.next !== k;
   const c = clipOf(s.act); if ((busy(s) && !reloading(s)) || (c && !c.soft && !c.upper)) return false;
@@ -142,7 +146,7 @@ function fill(s, w) { const n = Math.min(GUNS[w].mag - s[MAG[w]], s[SPARE[w]]); 
 // way: which way he falls (null: forward), or the nearest to it with room. He lies along his yaw, hips LIE metres ahead of
 // where he stood and head beyond: that is where bullets meet him, and where the ragdoll is led (physics.js).
 export const LIE = 1;
-export function knock(map, s, way = null) { if (s.ride) leave(map, s, true); if (way !== null) s.yaw = Math.fround(roomToFall(map, s, way)); s.hp = 0; s.next = 0; s.crouch = s.aim = false; begin(s, ID.downed); }
+export function knock(map, s, way = null) { if (s.ride) leave(map, s, true); if (way !== null) s.yaw = Math.fround(roomToFall(map, s, way)); s.hp = 0; s.next = s.flare = 0; s.crouch = s.aim = false; begin(s, ID.downed); }
 function roomToFall(map, s, way) {
   for (const d of [0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2, Math.PI]) { const a = wrapAngle(way + d), x = s.x + Math.sin(a) * 1.9, z = s.z + Math.cos(a) * 1.9, g = groundAt(map, x, z, s.y); if (Math.abs(g - s.y) < 0.8 && !meet(map, s.x, s.y + 0.4, s.z, x, g + 0.4, z)) return a; }
   return wrapAngle(way);
@@ -162,18 +166,19 @@ function jump(s) { if (s.act && !clipOf(s.act).soft) { s.vy = MOVE.jump; s.groun
 function command(map, s, cmd) {
   if (cmd === CMD.USE) {   // (shot down: only someone else can help)
     if (isDown(s)) { if (s.hp > 0) revive(map, s, s.hp); return; } const to = s.grounded && !s.dead && map.cars && !clipOf(s.act)?.travel ? seatFor(map, s) : null;
-    if (to) { Object.assign(s, { weapon: 0, next: 0, act: 0, actT: 0, up: 0, ready: 0, cool: 0, heat: 0, eye: EYE.stand, side: EYE.hip }); sit(map, s, to); } return;
+    if (to) { Object.assign(s, { weapon: 0, next: 0, act: 0, actT: 0, up: 0, ready: 0, cool: 0, heat: 0, eye: EYE.stand, side: EYE.hip }); const door = atDoor(map, s, to); sit(map, s, to); if (door) { begin(s, ID.vehicle_enter_driver); ride(map, s); } } return;
   }
   if (cmd >= 1 && cmd <= CLIPS.length) return play(map, s, cmd);
   if (isDown(s)) return;
   if (cmd === CMD.DOWN) { s.next = 0; s.crouch = false; return begin(s, ID.downed); }
-  if (cmd >= CMD.HANDS && cmd <= CMD.TOOL) return take(s, cmd - CMD.HANDS);
+  if (cmd >= CMD.HANDS && cmd <= CMD.RECON) return take(s, cmd - CMD.HANDS);
+  if (cmd > CMD.CALL && cmd < CMD.CALL + CALLS.length) { if (!s.flare) s.call = cmd - CMD.CALL; return; } if (s.flare) return;
   if (!s.grounded || (busy(s) && !(cmd === CMD.GRENADE && (reloading(s) || stowing(s))))) return;
   if (cmd === CMD.RELOAD) reload(s);
   else if (cmd === CMD.GRENADE && s.nades > 0) grenade(s);
 }
 function play(map, s, id) {   // the test panel: any clip, with whatever it needs put in place first
-  const c = CLIPS[id - 1];
+  const c = CLIPS[id - 1]; if (c.car) return;
   if (c.add) { s.hit = HITS.indexOf(id) + 1; s.hitN = (s.hitN + 1) & 255; return; }
   if (!s.grounded) return;
   s.next = 0;
@@ -195,13 +200,18 @@ function finish(map, s, c) {
 // In a car: the driver's input drives it, everyone else goes along
 function riding(map, s, input) {
   const c = map.cars[s.ride - 1]; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch;
-  if (input.cmd === CMD.USE && Math.abs(speedOf(c)) < 8 && leave(map, s)) return settle(s);
-  if (input.cmd >= CMD.NEXT_SEAT && input.cmd <= CMD.SEAT + 4) change(map, s, input.cmd - CMD.SEAT);
-  if (s.seat === 0) { drive(map, c, { mx: input.mx, mz: input.mz, hand: !!(input.buttons & BTN.JUMP) }); c.horn = !!(input.buttons & BTN.FIRE); c.idle = 0; }
+  // getting in and out at the driver's door takes a while; at speed, or anywhere else, he is out at once
+  if (s.act) { s.actT += QUICK; if (s.actT >= ticksOf(s.act)) { if (s.act === ID.vehicle_exit_driver) { leave(map, s, true); return settle(s); } begin(s, 0); } }
+  else if (input.cmd === CMD.USE && canStep(map, s)) begin(s, ID.vehicle_exit_driver);
+  else if (input.cmd === CMD.USE && Math.abs(speedOf(c)) < 8 && leave(map, s)) return settle(s);
+  if (!s.act && input.cmd >= CMD.NEXT_SEAT && input.cmd <= CMD.SEAT + 4) change(map, s, input.cmd - CMD.SEAT);
+  const ready = !s.act || (s.act === ID.vehicle_enter_driver && s.actT > clipOf(s.act).marks.door_latch * TICK_RATE);   // (off he goes as soon as the door is shut)
+  if (s.seat === 0) { drive(map, c, ready ? { mx: input.mx, mz: input.mz, hand: !!(input.buttons & BTN.JUMP) } : { mx: 0, mz: 0, hand: true }); c.horn = ready && !!(input.buttons & BTN.FIRE); c.idle = 0; }
   ride(map, s); settle(s);
 }
 export function step(map, s, input, shot) {
-  if (s.ride) { if (map.cars?.[s.ride - 1]) return riding(map, s, input); s.ride = 0; }
+  if (s.wait) s.wait--; if (s.air) return sky(map, s, input);
+  if (s.ride) { if (map.cars?.[s.ride - 1]) return riding(map, s, input); s.ride = 0; } if (clipOf(s.act)?.car) begin(s, 0);
   const pressed = input.buttons & ~s.buttons; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch;
   if (input.cmd) command(map, s, input.cmd);
   if (s.cool) s.cool--; s.heat = Math.max(0, s.heat - COOLING); s.pull = pressed & BTN.FIRE ? 20 : s.pull && s.pull - 1; const trigger = !!(input.buttons & BTN.FIRE), sights = !!(input.buttons & BTN.AIM); s.ready = trigger ? READY : input.buttons & BTN.SPRINT ? 0 : Math.max(0, s.ready - 1);
@@ -229,7 +239,7 @@ export function step(map, s, input, shot) {
     c = clipOf(s.act);
   }
   const locked = !!c && !c.upper && !c.soft && s.act !== ID.jump_start;
-  s.aim = (sights || s.ready > 0) && AIM[s.weapon] > 0 && s.grounded && !locked && !busy(s);
+  s.aim = (s.weapon === RECON ? sights && !s.flare : (sights || s.ready > 0) && AIM[s.weapon] > 0) && s.grounded && !locked && !busy(s);
   s.up = s.aim ? Math.min(60, s.up + 1) : 0;
   if (c?.loop && c.upper && s.aim) { begin(s, 0); c = null; }
 
@@ -245,7 +255,8 @@ export function step(map, s, input, shot) {
 
   // walking
   const water = waterAt(map, s.x, s.z), depth = water === null ? 0 : water - s.y;
-  let speed = s.crouch ? MOVE.crouch : (s.aim && sights) || (input.buttons & BTN.WALK) ? MOVE.walk : s.aim ? MOVE.hip : input.buttons & BTN.SPRINT ? MOVE.sprint : MOVE.run;
+  let speed = s.crouch ? MOVE.crouch : (s.aim && sights) || s.flare || (input.buttons & BTN.WALK) ? MOVE.walk : s.aim ? MOVE.hip : input.buttons & BTN.SPRINT ? MOVE.sprint : MOVE.run;
+  if (speed === MOVE.walk && s.aim && mz < 0.5) speed = MOVE.aside;
   if (s.grounded && slowedByStairs(map, s.x, s.z, dx, dz)) speed = Math.min(speed, MOVE.stairs);
   if (depth > 0.25) speed *= 1 - 0.6 * clamp((depth - 0.25) / 0.9, 0, 1);
   if (locked) speed = 0;
@@ -269,23 +280,31 @@ export function step(map, s, input, shot) {
     s.vy -= MOVE.gravity * DT; s.y += s.vy * DT;
     if (s.y <= g) { const hard = -s.vy; s.y = g; s.vy = 0; s.grounded = true; if (hard > 2.4 && !wants && !busy(s)) begin(s, ID.land); }
   }
-  // facing: the way it goes, or while aiming the legs keep within a quarter turn of the aim (walking backwards if need be)
+  // facing: the way it goes. While aiming the body keeps to the aim: straight aside he steps sideways, back he walks
+  // backwards, and in between he turns a little (crouched there are only steps ahead, and those reversed)
   const v = Math.hypot(s.vx, s.vz);
   if (!locked) {
     if (v > 0.2 && wants) {
-      let to = Math.atan2(s.vx, s.vz); if (s.aim && Math.abs(wrapAngle(to - s.aimYaw)) > 1.75) to += Math.PI;
+      let to = Math.atan2(s.vx, s.vz); if (s.aim) { const off = wrapAngle(to - s.aimYaw), a = Math.abs(off); if (a > (s.crouch ? 1.75 : 2.1)) to += Math.PI; else if (a > 1.05 && !s.crouch) to -= Math.sign(off) * Math.PI / 2; }
       s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(to - s.yaw), -0.16, 0.16));
     } else if (s.aim && !s.act && !s.crouch) { const off = wrapAngle(s.aimYaw - s.yaw); if (Math.abs(off) > 1.2) begin(s, off > 0 ? ID.turn_l_90 : ID.turn_r_90); }
-    else if (s.act === ID.grenade_throw) s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(s.aimYaw - s.yaw), -0.14, 0.14));
+    else if (s.act === ID.grenade_throw || s.flare) s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(s.aimYaw - s.yaw), -0.14, 0.14));
     else if (s.aim && s.crouch) s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(s.aimYaw - s.yaw), -0.06, 0.06));
   }
   settle(s);
+  if (s.weapon === RECON) return mark(map, s, shot);
   // shooting, from where this tick has brought him
   const gun = GUNS[s.weapon], M = MAG[s.weapon]; if (gun?.blast !== undefined && !s[M] && !s.cool && !s.act && s.grounded) return reload(s);   // (one shot and it is empty)
   if (!gun || !(gun.once ? s.pull : trigger) || !s.aim || s.up < (gun.raise || RAISE) || s.cool) return;
   if (!s[M]) { if (!s.act) reload(s); return; }
   s[M]--; s.pull = 0; s.cool = gun.every; s.shots = (s.shots + 1) & 65535; const b = shot && bulletOf(map, s, s.shots, sights); s.heat = Math.min(HOT, s.heat + WARMS); if (b) shot(b, s);
 }
+// through the binoculars: a pull marks what he looks at; then he lowers them and fires the flare there
+function mark(map, s, shot) {
+  if (s.flare) { s.flare++; if (s.flare === RAISED) shot?.(flareOf(s), s); if (s.flare > LOWERED) { s.flare = 0; s.ex = s.ey = s.ez = 0; } return; }
+  if (!s.aim || s.up < 12 || !s.pull || s.wait) return; const m = spotted(map, s); s.pull = 0; if (!m) return; s.ex = m.x; s.ey = m.y; s.ez = m.z; s.flare = 1; s.wait = CALLS[s.call].wait * TICK_RATE; settle(s);
+}
+export { AIR };
 const F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'ex', 'ey', 'ez', 'ox', 'oz', 'eye', 'side'];
-function settle(s) { for (const k of F) s[k] = Math.fround(s[k]); }   // as the snapshot carries them
+export function settle(s) { for (const k of F) s[k] = Math.fround(s[k]); }   // as the snapshot carries them
 export const EXACT = F;

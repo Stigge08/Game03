@@ -5,7 +5,7 @@ import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { CLIPS, ID } from './clips.js';
 import { trunkHit } from './trees.js';
-import { carHit } from './car.js';
+import { carHit, outside } from './car.js';
 import { GUNS, scatter, spreadOf } from './weapons.js';
 
 export const GRAVITY = 9.81, LIFE = 2.5;
@@ -60,15 +60,16 @@ function fixture(map, ax, ay, az, dx, dy, dz, len) {
 // What of a body can be hit, by stance: rounded bars from one point to another (metres ahead, up, left of the feet), as
 // measured on the drawn skeleton. [part, ahead, up, left, ahead, up, left, thickness]
 const BODY = {
-  stand: [['head', 0.17, 1.76, -0.17, 0.15, 1.68, -0.16, 0.13], ['body', 0.05, 1.4, -0.12, 0, 0.98, -0.05, 0.23], ['legs', 0.03, 0.85, -0.02, 0.05, 0.12, 0.02, 0.21]],
-  run: [['head', 0.31, 1.61, -0.04, 0.27, 1.53, -0.04, 0.13], ['body', 0.12, 1.28, 0, 0, 0.88, 0, 0.23], ['legs', 0.1, 0.75, 0, 0, 0.14, 0, 0.22]],
-  crouch: [['head', 0.2, 1.29, -0.05, 0.18, 1.21, -0.05, 0.13], ['body', 0.03, 0.97, 0, -0.1, 0.58, 0, 0.23], ['legs', 0.22, 0.48, 0, 0, 0.14, 0, 0.27]],
+  stand: [['head', 0.2, 1.74, -0.28, 0.17, 1.66, -0.26, 0.13], ['body', 0.03, 1.4, -0.12, 0, 0.98, -0.06, 0.23], ['legs', 0.03, 0.85, -0.02, 0.05, 0.12, 0.02, 0.21]],
+  walk: [['head', 0.2, 1.73, -0.18, 0.17, 1.65, -0.17, 0.13], ['body', 0.04, 1.38, -0.04, 0, 0.96, 0, 0.23], ['legs', 0.1, 0.78, 0, 0.02, 0.12, 0, 0.22]],
+  run: [['head', 0.33, 1.64, -0.09, 0.3, 1.55, -0.08, 0.13], ['body', 0.12, 1.28, 0, 0, 0.88, 0, 0.23], ['legs', 0.1, 0.75, 0, 0, 0.14, 0, 0.22]],
+  crouch: [['head', 0.26, 1.21, -0.07, 0.11, 1.22, -0.2, 0.13], ['body', 0.03, 0.97, 0, -0.1, 0.58, 0, 0.23], ['legs', 0.22, 0.48, 0, 0, 0.14, 0, 0.27]],
   down: [['head', 1.84, 0.3, 0, 1.75, 0.31, 0, 0.13], ['body', 1.46, 0.26, 0, 1.03, 0.2, 0, 0.21], ['legs', 0.95, 0.2, 0, 0.12, 0.2, 0, 0.2]],
-  sit: [['head', -0.42, 1.12, -0.02, -0.4, 1.04, -0.02, 0.13], ['body', -0.3, 0.78, 0, -0.02, 0.46, 0, 0.23], ['legs', 0.05, 0.4, 0, 0.62, 0.17, 0, 0.22]],
+  sit: [['head', -0.55, 1, -0.01, -0.5, 0.91, -0.01, 0.13], ['body', -0.36, 0.7, 0, -0.02, 0.43, 0, 0.21], ['legs', 0.05, 0.42, 0, 0.66, 0.24, 0, 0.24]],
   ride: [['head', 0.02, 1.3, 0, 0, 1.2, 0, 0.13], ['body', -0.03, 0.95, 0, 0.02, 0.6, 0, 0.21], ['legs', 0.05, 0.5, 0, 0.5, 0.42, 0, 0.19]],
 };
 const FALLEN = Math.round(CLIPS[ID.downed - 1].marks.downed_ground * 45);   // (lying from about here on, in ticks)
-const stance = (s) => (s.ride ? 'ride' : s.act === ID.downed ? (s.actT > FALLEN ? 'down' : 'stand') : s.act === ID.downed_recover || s.act === ID.downed_wave ? 'sit' : s.crouch ? 'crouch' : Math.hypot(s.vx, s.vz) > 2.5 ? 'run' : 'stand');
+const stance = (s) => (s.ride && !outside(s) ? 'ride' : s.act === ID.downed ? (s.actT > FALLEN ? 'down' : 'stand') : s.act === ID.downed_recover || s.act === ID.downed_wave ? 'sit' : s.crouch ? 'crouch' : Math.hypot(s.vx, s.vz) > 2.5 ? 'run' : Math.hypot(s.vx, s.vz) > 0.4 ? 'walk' : 'stand');
 // Where the way from a to b enters soldier s: { t, part, arm (-1 right, 1 left, 0) } or null
 export function strike(s, ax, ay, az, bx, by, bz) {
   const dx = bx - ax, dy = by - ay, dz = bz - az, l2 = dx * dx + dy * dy + dz * dz || 1e-9, m = clamp(((s.x - ax) * dx + (s.y + 0.9 - ay) * dy + (s.z - az) * dz) / l2, 0, 1);

@@ -22,7 +22,7 @@ const less = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 
 export class Physics {
   constructor(map) {   // after loadPhysics()
-    this.map = map; this.world = new R.World({ x: 0, y: -GRAVITY, z: 0 }); this.world.timestep = STEP / 2; this.acc = 0; this.moving = new Set(); this.falling = 0;
+    this.map = map; this.world = new R.World({ x: 0, y: -GRAVITY, z: 0 }); this.world.timestep = STEP / 2; this.world.numSolverIterations = 6; this.acc = 0; this.moving = new Set(); this.falling = 0;
     // the land: the same grid and the same triangles as heightAt(), which Rapier wants column by column
     const n = map.n, h = new Float32Array(n * n); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) h[i * n + j] = map.h[j * n + i];
     const solid = (d) => this.world.createCollider(d.setFriction(0.9).setRestitution(0.1).setCollisionGroups(groups(G.WORLD, ALL)));

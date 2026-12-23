@@ -56,3 +56,12 @@ export function simpler(g, keep, off, rough = false) {
   const most = Math.floor(I.length * keep / 3) * 3, [index] = rough ? MeshoptSimplifier.simplifySloppy(I, p, 3, null, most, 1) : MeshoptSimplifier.simplifyWithAttributes(I, p, 3, n, 3, [0.3, 0.3, 0.3], null, most, off / scale, ['Prune']);
   for (const [k, a] of Object.entries(g.attributes)) out.setAttribute(k, a); out.setIndex(new THREE.BufferAttribute(p.length / 3 < 65536 ? new Uint16Array(index) : index, 1)); return out;
 }
+
+// Whatever hangs on bones (weapons, a magazine) is drawn from a list beside them: a stand-in that shares its place with
+// the real one. The bones are then left out when three.js looks for what to draw, twice a frame, a hundred for each
+// soldier. Call follow() when something was shown, hidden or swapped for a simpler model.
+export function besideBones(root, to) {
+  const list = [], bones = []; root.traverse((o) => { if (o.isBone && !o.parent.isBone) bones.push(o); });
+  for (const b of bones) { b.traverse((o) => { if (!o.isMesh || o.isSkinnedMesh) return; const d = new o.constructor(o.geometry, o.material); d.castShadow = o.castShadow; d.receiveShadow = o.receiveShadow; d.renderOrder = o.renderOrder; d.matrixAutoUpdate = d.matrixWorldAutoUpdate = false; d.matrixWorld = o.matrixWorld; d.updateMatrixWorld = () => {}; to.add(d); list.push([d, o]); }); b.visible = false; }
+  return { follow() { for (const [d, o] of list) { d.geometry = o.geometry; let on = true; for (let p = o; on && p && !p.isBone; p = p.parent) on = p.visible; d.visible = on; } } };
+}

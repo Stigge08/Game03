@@ -17,7 +17,7 @@ export class Tracks {
   constructor() {
     this.data = new Uint8Array(PX * PX * 2); const t = (this.tex = new THREE.DataTexture(this.data, PX, PX, THREE.RGFormat, THREE.UnsignedByteType)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; TRACKS.tracks.value = t; this.clear();
   }
-  clear() { this.tiles = new Map(); this.count = 0; this.held = new Array(SIDE * SIDE).fill(''); this.used = new Uint8Array(SIDE * SIDE); this.turn = 0; this.data.fill(0); this.tex.clearUpdateRanges(); this.tex.needsUpdate = true; this.who = new Map(); }
+  clear() { this.tiles = new Map(); this.count = 0; this.held = new Array(SIDE * SIDE).fill(''); this.i0 = null; this.used = new Uint8Array(SIDE * SIDE); this.turn = 0; this.queue = []; this.data.fill(0); this.tex.clearUpdateRanges(); this.tex.needsUpdate = true; this.who = new Map(); }
   // a print: kind 0 a boot (dir: where it points), 1 a leg pushed through; deep 0..1
   add(x, z, dir, kind, deep) {
     const s = { x, z, dir, kind, deep }, r = 0.45, seen = new Set(); this.count++;
@@ -27,7 +27,8 @@ export class Tracks {
   stamp({ x, z, dir, kind, deep }, ti, tj) {   // into one tile
     const D = this.data, s = Math.sin(dir), c = Math.cos(dir), r = kind ? 0.42 : 0.3, ox = ti * TPX, oz = tj * TPX, i0 = Math.max(ox, Math.floor((x - r) * SCALE)), i1 = Math.min(ox + TPX - 1, Math.ceil((x + r) * SCALE)), j0 = Math.max(oz, Math.floor((z - r) * SCALE)), j1 = Math.min(oz + TPX - 1, Math.ceil((z + r) * SCALE));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const dx = (i + 0.5) / SCALE - x, dz = (j + 0.5) / SCALE - z, along = dx * s + dz * c, side = dx * c - dz * s; let d;
+      const dx = (i + 0.5) / SCALE - x, dz = (j + 0.5) / SCALE - z, along = dx * s + dz * c, side = dx * c - dz * s; let d; if (dx * dx + dz * dz > (kind ? 0.09 : 0.12)) continue;   // (the corners: nothing reaches them)
+
       if (kind) d = Math.hypot(along, side) - 0.13; else { const t = Math.max(-0.1, Math.min(0.1, along)), w = 0.047 + 0.012 * Math.cos((along - 0.05) * 18); d = Math.hypot(along - t, side) - w; }   // (a sole: narrow at the arch, round at the toe and the heel)
       const soft = kind ? 0.1 : 0.03, down = Math.max(0, Math.min(1, 0.5 - d / soft)), up = d > 0 ? Math.exp(-(((d - 0.05) / 0.045) ** 2)) : 0, o = (wrap(j, PX) * PX + wrap(i, PX)) * 2; let v = down * down * (3 - 2 * down) * deep; if (!kind && down > 0.9) v *= 0.93 + 0.07 * Math.sign(Math.sin(along * 190));   // (treads)
       v = v * 255 | 0; if (v > D[o]) D[o] = v; const u = up * deep * (kind ? 150 : 190) * (1 - D[o] / 255) | 0; if (u > D[o + 1]) D[o + 1] = u; if (v > 90) D[o + 1] = Math.min(D[o + 1], 255 - v);
@@ -37,13 +38,16 @@ export class Tracks {
   send(row, x, n) { this.tex.addUpdateRange((row * PX + x) * 4, n * 4); this.waits = true; }   // (only what changed goes to the graphics chip; three.js counts four numbers a point here, whatever the format)
   sendTile(at) { const x = (at % SIDE) * TPX, z = Math.floor(at / SIDE) * TPX; for (let b = 0; b < TPX; b++) this.send(z + b, x, TPX); }
   fill(i, j) {   // a tile comes into reach: what was there before is wiped, and its own prints drawn again
-    const at = wrap(j, SIDE) * SIDE + wrap(i, SIDE), k = `${i},${j}`; if (this.held[at] === k) return; this.held[at] = k; if (this.used[at]) { const x = wrap(i, SIDE) * TPX, z = wrap(j, SIDE) * TPX; for (let b = 0; b < TPX; b++) this.data.fill(0, ((z + b) * PX + x) * 2, ((z + b) * PX + x + TPX) * 2); this.used[at] = 0; this.sendTile(at); } for (const s of this.tiles.get(k) || []) this.stamp(s, i, j);
+    const at = wrap(j, SIDE) * SIDE + wrap(i, SIDE), k = `${i},${j}`; if (this.held[at] === k) return; this.held[at] = k; if (this.used[at]) { const x = wrap(i, SIDE) * TPX, z = wrap(j, SIDE) * TPX; for (let b = 0; b < TPX; b++) this.data.fill(0, ((z + b) * PX + x) * 2, ((z + b) * PX + x + TPX) * 2); this.used[at] = 0; this.sendTile(at); } const l = this.tiles.get(k); if (l?.length) this.queue.push({ at, k, i, j, l: l.slice(), n: l.length });
   }
+  // Prints of ground that came into reach, 30 m away: a few a frame, newest first. (All at once took 40 ms on a slow computer)
+  redraw(ms) { const end = performance.now() + ms; while (this.queue.length) { const q = this.queue[0]; if (this.held[q.at] !== q.k) { this.queue.shift(); continue; } for (let c = 0; c < 8 && q.n; c++) this.stamp(q.l[--q.n], q.i, q.j); if (!q.n) this.queue.shift(); if (performance.now() > end) return; } }
   // new snow covers old prints: a tile a frame, and those not in the picture in the list
   snowed(at, k) { const l = this.tiles.get(this.held[at]); if (l) for (let i = l.length - 1; i >= 0; i--) if ((l[i].deep *= k) < 0.08) l.splice(i, 1); if (!this.used[at]) return; const D = this.data, x = (at % SIDE) * TPX, z = Math.floor(at / SIDE) * TPX; for (let b = 0; b < TPX; b++) for (let i = ((z + b) * PX + x) * 2, e = i + TPX * 2; i < e; i++) if (D[i]) D[i] *= k; this.sendTile(at); }
   update(focus, bodies) {
     this.beat = ((this.beat || 0) + 1) % 3; if (this.waits && !this.beat) { this.waits = false; this.tex.needsUpdate = true; }   // (gathered over three frames: many small uploads cost more than few)
-    const ci = Math.floor(focus.x / TILE), cj = Math.floor(focus.z / TILE), h = SIDE / 2; for (let j = cj - h + (wrap(focus.z, TILE) > TILE / 2 ? 1 : 0), b = 0; b < SIDE; b++, j++) for (let i = ci - h + (wrap(focus.x, TILE) > TILE / 2 ? 1 : 0), a = 0; a < SIDE; a++, i++) this.fill(i, j);
+    const i0 = Math.round(focus.x / TILE) - SIDE / 2, j0 = Math.round(focus.z / TILE) - SIDE / 2; if (i0 !== this.i0 || j0 !== this.j0) { this.i0 = i0; this.j0 = j0; for (let j = j0; j < j0 + SIDE; j++) for (let i = i0; i < i0 + SIDE; i++) this.fill(i, j); }
+    this.redraw(0.7);
     for (const b of bodies) {   // the trough that legs plough
       const k = b.id ?? b; if (b.grounded === false || (b.x - focus.x) ** 2 + (b.z - focus.z) ** 2 > 3600) { this.who.delete(k); continue; } const q = this.who.get(k); if (!q) { this.who.set(k, { x: b.x, z: b.z }); continue; }
       const dx = b.x - q.x, dz = b.z - q.z, l = Math.hypot(dx, dz); if (l > 4) { q.x = b.x; q.z = b.z; } else if (l > 0.12) { for (let s = 0.12; s <= l; s += 0.12) this.add(q.x + dx * s / l, q.z + dz * s / l, 0, 1, 0.38 + 0.12 * Math.sin((q.x + q.z) * 9)); q.x = b.x; q.z = b.z; }

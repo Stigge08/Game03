@@ -37,10 +37,15 @@ test('a grenade: weapon away, throw, the same weapon out again, also when a vaul
 });
 test('every clip can be played, and lets go again', () => {
   const m = flat();
-  for (let id = 1; id <= CLIPS.length; id++) { const s = at(7.5, 0), c = CLIPS[id - 1]; run(m, s, 2, { cmd: id }); if (c.add) assert.equal(s.hitN, 1); else assert.equal(s.act, id, c.name); run(m, s, 700); run(m, s, 5, { cmd: CMD.USE }); run(m, s, 90, { mz: 1 }); assert.ok(Math.hypot(s.vx, s.vz) > 2, `${c.name} still holds`); assert.ok(Number.isFinite(s.x + s.y + s.z)); }
+  for (let id = 1; id <= CLIPS.length; id++) { const s = at(7.5, 0), c = CLIPS[id - 1]; run(m, s, 2, { cmd: id }); if (c.car) { assert.equal(s.act, 0, 'only in a car'); continue; } if (c.add) assert.equal(s.hitN, 1); else assert.equal(s.act, id, c.name); run(m, s, 700); run(m, s, 5, { cmd: CMD.USE }); run(m, s, 90, { mz: 1 }); assert.ok(Math.hypot(s.vx, s.vz) > 2, `${c.name} still holds`); assert.ok(Number.isFinite(s.x + s.y + s.z)); }
 });
 test('steep ground and deep water stop you', () => {
   const m = blankMap(512); for (let j = 0; j < m.n; j++) for (let i = 0; i < m.n; i++) { const x = i * 2 - 256; m.h[j * m.n + i] = x > 20 ? (x - 20) * 1.6 : x < -20 ? (x + 20) * 0.3 : 0; if (x < -18) m.w[j * m.n + i] = -0.1; }
   let s = at(0, 0); run(m, s, 900, { mx: -1 }); assert.ok(s.x < 26, `climbed to ${s.x}`); s = at(0, 0); run(m, s, 1500, { mx: 1 }); assert.ok(s.x < -20 && s.y > -1.5, `waded to ${s.x} ${s.y}`);
+});
+test('aiming, the body keeps to the aim: aside, back and in between; without aiming he turns the way he goes', () => {
+  const m = flat(); m.meta.course = null; const deg = (s) => Math.round(s.yaw * 180 / Math.PI), go = (mx, mz, buttons) => { const s = at(0, 0); run(m, s, 60, { cmd: CMD.MEDIUM }); run(m, s, 60, { mx, mz, buttons }); return s; }, A = BTN.AIM;
+  let s = go(1, 0, A); assert.ok(Math.abs(deg(s)) <= 1 && s.x < 0, `aside: ${deg(s)}`); assert.ok(Math.abs(Math.hypot(s.vx, s.vz) - 1.1) < 0.02); s = go(0, -1, A); assert.ok(Math.abs(deg(s)) <= 1 && s.z < 0, `back: ${deg(s)}`);
+  s = go(-1, 1, A); assert.equal(deg(s), 45); assert.ok(Math.abs(Math.hypot(s.vx, s.vz) - 1.4062) < 0.02); s = go(-1, -1, A); assert.equal(deg(s), -45); s = go(-1, 0, 0); assert.equal(deg(s), 90);
 });
 test('spawning puts the feet on the ground', () => { const m = flat(); m.h.fill(12); m.meta.course = null; const s = newSoldier(); spawnSoldier(s, m); assert.equal(s.y, 12); });

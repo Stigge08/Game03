@@ -1,29 +1,30 @@
 // The controls: keyboard and mouse, gamepad and touch, all turned into the same actions and one input a tick for
 // shared/sim.js. The lists here are also what the help and the menu show, so they can't say something else.
 import { InputDevices, PAD } from '../../fieldkit/input/devices.js';
-import { BTN, CMD, canTake, isDown } from '../../shared/sim.js';
+import { BTN, CMD, THROW, canTake, isDown } from '../../shared/sim.js';
+import { CALLS, RECON } from '../../shared/strike.js';
 import { DRAW, STOW } from '../../shared/clips.js';
 
 // what can be taken in hand, in the wheel's order (numbers: shared/clips.js)
-export const SLOTS = [{ slot: 1, name: 'Medium', key: '1', pad: 14 }, { slot: 2, name: 'Light', key: '2', pad: 12 }, { slot: 3, name: 'Heavy', key: '3', pad: 15 }, { slot: 4, name: 'Tool', key: '4', pad: 5 }];
+export const SLOTS = [{ slot: 1, name: 'Medium', key: '1', pad: 14 }, { slot: 2, name: 'Light', key: '2', pad: 12 }, { slot: 3, name: 'Heavy', key: '3', pad: 15 }, { slot: 4, name: 'Tool', key: '4', pad: 5 }, { slot: 5, name: 'Recon', key: '5', pad: 13 }];
 const KEYS = {
-  Digit1: ['take', 1], Digit2: ['take', 2], Digit3: ['take', 3], Digit4: ['take', 4], Digit5: ['take', 5], KeyX: ['take', 0], KeyQ: ['last'], KeyR: ['cmd', CMD.RELOAD], KeyG: ['cmd', CMD.GRENADE], KeyE: ['cmd', CMD.USE], KeyC: ['crouch'],
+  Digit1: ['take', 1], Digit2: ['take', 2], Digit3: ['take', 3], Digit4: ['take', 4], Digit5: ['take', 5], KeyX: ['take', 0], KeyQ: ['last'], KeyR: ['cmd', CMD.RELOAD], KeyG: ['cmd', CMD.GRENADE], KeyE: ['cmd', CMD.USE], KeyC: ['crouch'], KeyB: ['take', 5],
   KeyK: ['cmd', CMD.DOWN], KeyM: ['map'], KeyT: ['weather'], KeyH: ['help'],
 };
 // for the help: what, on the keyboard and mouse, on a gamepad (button numbers as in PAD, or words)
 export const HELP = [
   ['Move', ['W', 'A', 'S', 'D'], ['Left stick']], ['Look', ['Mouse'], ['Right stick']], ['Fire', ['Left mouse'], [7]], ['Aim', ['Right mouse'], [6]],
-  ['Change weapon', ['Wheel'], [3]], ['Medium, light, heavy', ['1', '2', '3'], [14, 12, 15]], ['Tool', ['4'], [5]], ['Last weapon', ['Q'], null], ['Put away', ['X'], [13]],
+  ['Change weapon', ['Wheel'], [3]], ['Medium, light, heavy', ['1', '2', '3'], [14, 12, 15]], ['Tool', ['4'], [5]], ['Binoculars, to call in fire', ['5', 'B'], [13]], ['With them: look through, mark a spot', ['Right mouse', 'Left mouse'], [6, 7]], ['With them: tank, artillery or plane', ['Wheel', 'R'], [2]], ['Last weapon', ['Q'], null], ['Put away', ['X'], null],
   ['Reload', ['R'], [2]], ['Throw a grenade', ['G'], [4]], ['Use, get in or out, hold to help someone up', ['E'], [2]],
   ['Sprint', ['Shift'], [10]], ['Jump, hold to vault', ['Space'], [0]], ['Crouch', ['C'], [1]], ['Walk', ['Alt'], ['Left stick, a little']],
   ['In a car: drive', ['W', 'A', 'S', 'D'], [7, 6, 'Left stick']], ['Handbrake', ['Space'], [0]], ['Horn', ['Left mouse'], null], ['Change seat', ['1–5', 'Q'], [3]],
-  ['Drop in elsewhere', ['M'], [8]], ['Menu', ['Esc'], [9]], ['Score', ['Tab'], null], ['Time and weather', ['T'], null], ['Go down (test)', ['K'], null], ['Show or hide this', ['H'], null],
+  ['In the plane or falling: jump, open the parachute', ['Space'], [0]], ['Drop in elsewhere', ['M'], [8]], ['Menu', ['Esc'], [9]], ['Score', ['Tab'], null], ['Time and weather', ['T'], null], ['Go down (test)', ['K'], null], ['Show or hide this', ['H'], null],
 ];
 export const helpFor = (mode, style = 'xbox') => HELP.map(([what, keys, pad]) => [what, mode === 'pad' ? pad?.map((b) => (typeof b === 'number' ? PAD[style][b] : b)) : keys]).filter((r) => r[1]);
 
 // the slot a soldier holds or is busy taking out
 export function holding(s) {
-  if (s.next) return s.next > 4 ? s.next - 4 : s.next; if (!s.act) return s.weapon;
+  if (s.next) return s.next > THROW ? s.next - THROW : s.next; if (!s.act) return s.weapon;
   const k = DRAW.indexOf(s.act); return k > 0 ? k : STOW.includes(s.act) ? 0 : s.weapon;
 }
 // How the scroll wheel counts: the first movement after a pause is a step at once; what follows (a trackpad's long
@@ -69,7 +70,9 @@ export class Controls extends InputDevices {
   }
   get mode() { return this.device === 'pad' ? 'pad' : this.isTouch ? 'touch' : 'kbm'; }
   do(name, arg) {
-    const o = this.orders; if (!['take', 'turn', 'last', 'cmd', 'crouch'].includes(name)) return this.on(name); if (this.still) return; if (this.orders.s.ride) { if (name === 'take' && arg) o.cmd = CMD.SEAT + arg - 1; else if (name === 'turn' || name === 'last') o.cmd = CMD.NEXT_SEAT; else if (name === 'cmd' && arg === CMD.USE) o.cmd = arg; return; } if (name === 'take' && arg > 4) return; if (name === 'cmd' && arg === CMD.USE && this.helping) return;   // (E beside someone down helps him up, by holding)
+    const o = this.orders; if (!['take', 'turn', 'last', 'cmd', 'crouch'].includes(name)) return this.on(name); if (this.still) return; if (this.orders.s.ride) { if (name === 'take' && arg) o.cmd = CMD.SEAT + arg - 1; else if (name === 'turn' || name === 'last') o.cmd = CMD.NEXT_SEAT; else if (name === 'cmd' && arg === CMD.USE) o.cmd = arg; return; } const s = o.s; if (s.weapon === RECON && !s.next && !s.flare) {   // the binoculars: what the flare will ask for
+      const n = CALLS.length - 1, turn = name === 'cmd' && arg === CMD.RELOAD ? 1 : name === 'turn' && s.aim ? arg : 0; if (turn) { o.cmd = CMD.CALL + (s.call - 1 + turn + n) % n + 1; return; } if (name === 'take' && s.aim && arg && arg <= n) { o.cmd = CMD.CALL + arg; return; } }
+    if (name === 'cmd' && arg === CMD.USE && this.helping) return;   // (E beside someone down helps him up, by holding)
     if (name === 'cmd') o.cmd = arg; else if (name === 'crouch') { o.crouch = !o.crouch; this.pad.sprint = false; } else o[name](arg);
   }
   keyDown(e) { if (this.enabled && !e.repeat && !e.metaKey && !e.ctrlKey && KEYS[e.code]) this.do(...KEYS[e.code]); }
@@ -78,7 +81,7 @@ export class Controls extends InputDevices {
     const p = this.pad, use = this.near || isDown(this.orders.s) || this.orders.s.ride > 0; if (!this.enabled) return;
     for (const [k, i] of [['jump', 0], ['fire', 7], ['aim', 6], ['use', 2]]) p[k] = b(i) && (p[k] || edge(i));   // (a button still down from a menu doesn't count)
     if (edge(10)) p.sprint = !p.sprint; if (Math.hypot(this.gp.mx, this.gp.mz) < 0.4 || p.aim || p.fire) p.sprint = false;
-    if (edge(1)) this.do('crouch'); if (edge(2)) this.do('cmd', use ? CMD.USE : CMD.RELOAD); if (edge(3)) this.do('turn', 1); if (edge(4)) this.do('cmd', CMD.GRENADE); if (edge(13)) this.do('take', 0); if (edge(8)) this.do('map');
+    if (edge(1)) this.do('crouch'); if (edge(2)) this.do('cmd', use ? CMD.USE : CMD.RELOAD); if (edge(3)) this.do('turn', 1); if (edge(4)) this.do('cmd', CMD.GRENADE); if (edge(8)) this.do('map');
     for (const q of SLOTS) if (edge(q.pad)) this.do('take', q.slot);
   }
   padGone() { Object.assign(this.pad, { jump: false, fire: false, aim: false, use: false, sprint: false }); }

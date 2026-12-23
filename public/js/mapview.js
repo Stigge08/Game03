@@ -18,7 +18,7 @@ function paint(canvas, { n, h, w, trees, size, half }) {
 export class MapView {
   // onPick({ x, z }, moved): a place was chosen; moved: it wasn't one to stand on, so this is the nearest that is
   constructor(parent, onPick) {
-    this.onPick = onPick; this.map = null; this.dots = []; const b = (this.box = document.createElement('div')); b.className = 'map'; b.tabIndex = 0; b.setAttribute('role', 'application'); b.setAttribute('aria-label', 'Map. Click where to land, or move the marker with the arrow keys and press Enter.'); this.canvas = document.createElement('canvas'); b.append(this.canvas); parent.append(b); this.spawn = this.dot('spawn'); this.mark = this.dot('pick'); this.me = this.dot('me');
+    this.onPick = onPick; this.map = null; this.dots = []; const b = (this.box = document.createElement('div')); b.className = 'map'; b.tabIndex = 0; b.setAttribute('role', 'application'); b.setAttribute('aria-label', 'Map. Click where to land, or move the marker with the arrow keys and press Enter.'); this.canvas = document.createElement('canvas'); b.append(this.canvas); parent.append(b); this.spawn = this.dot('spawn'); this.mark = this.dot('pick'); this.me = this.dot('me'); this.wing = this.dot('plane'); this.wing.innerHTML = '<svg viewBox="-12 -12 24 24"><path d="M0-11 1.6-7 1.6-3 11 1 11 3.4 1.6 1.6 1.2 7 4 9.4 4 11 0 10-4 11-4 9.4-1.2 7-1.600 1.600-11 3.400-11 1-1.600-3-1.600-7Z"/></svg>';
     b.addEventListener('click', (e) => { if (!this.map) return; const r = b.getBoundingClientRect(), s = this.map.size; this.pick(this.map.half - (e.clientX - r.left) / r.width * s, this.map.half - (e.clientY - r.top) / r.height * s); });
     b.addEventListener('keydown', (e) => { const m = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [1, 0], ArrowRight: [-1, 0] }[e.code]; if (!this.map || (!m && e.code !== 'Enter')) return; e.preventDefault(); const c = this.cursor || this.from, H = this.map.half - 14; if (!m) return this.pick(c.x, c.z); this.cursor = { x: Math.max(-H, Math.min(H, c.x + m[0] * 12)), z: Math.max(-H, Math.min(H, c.z + m[1] * 12)) }; this.put(this.mark, this.cursor); });
   }
@@ -34,6 +34,8 @@ export class MapView {
   pick(x, z) { if (this.b) { if (!this.team) return; const p = nearest(drops(this.b, this.team), { x, z }); this.cursor = p; this.put(this.mark, p); return this.onPick(p, false); } const p = landing(this.map, x, z); this.cursor = p; this.put(this.mark, p); this.onPick(p, Math.hypot(p.x - x, p.z - z) > 1.5); }
   // by gamepad: a stick moves the marker (metres right and down the page), then take() picks the place
   nudge(right, down) { if (!this.map || (!right && !down)) return; const c = this.cursor || this.from, H = this.map.half - 14; this.cursor = { x: Math.max(-H, Math.min(H, c.x - right)), z: Math.max(-H, Math.min(H, c.z - down)) }; this.put(this.mark, this.cursor); }
+  // the transport plane, on its way over
+  plane(P) { if (!this.map) return; const H = this.map.half * 1.02; this.put(this.wing, Math.abs(P.x) < H && Math.abs(P.z) < H ? P : null); this.wing.firstChild.style.transform = `rotate(${-P.yaw}rad)`; }
   take() { const c = this.cursor || this.from; if (c) this.pick(c.x, c.z); }
   people(me, others, team = 0) { this.put(this.me, me); while (this.dots.length < others.length) this.dots.push(this.dot('other')); this.dots.forEach((d, i) => { this.put(d, others[i]); d.classList.toggle('us', !!team); }); }
 }

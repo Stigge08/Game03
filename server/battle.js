@@ -38,7 +38,7 @@ export class Battle {
   }
   look(now) {
     this.flags.forEach((f, i) => {
-      const here = [0, 0, 0], who = []; for (const p of this.game.players.values()) if (p.alive && p.s.hp > 0 && inZone(f, p.s)) { here[p.team]++; who.push(p); } const net = here[2] - here[1]; f.here = here;
+      const here = [0, 0, 0], who = []; for (const p of this.game.players.values()) if (p.alive && p.s.hp > 0 && !p.s.air && inZone(f, p.s)) { here[p.team]++; who.push(p); } const net = here[2] - here[1]; f.here = here;
       if (net) { const was = f.hold, way = Math.sign(net); f.hold = Math.max(-100, Math.min(100, f.hold + way * (7 + 3 * Math.min(4, Math.abs(net))) * LOOK / TICK_RATE)); const team = way > 0 ? 2 : 1;
         if (f.owner === other(team) && f.hold * way >= 0) { f.owner = 0; writeFlag(this.game.events.push(), i, 0, team); } if (!f.owner && Math.abs(f.hold) === 100 && Math.abs(was) < 100) { f.owner = team; writeFlag(this.game.events.push(), i, team, team); for (const p of who) if (p.team === team) this.gain(p, 25); } }
       else if (!here[1] && !here[2] && f.owner && Math.abs(f.hold) < 100) f.hold += (f.owner === 2 ? 1 : -1) * 0.6; f.hold = Math.max(-100, Math.min(100, f.hold));
@@ -47,7 +47,7 @@ export class Battle {
     });
   }
   // the sides change ends: one base is always a little better than the other
-  again() { this.bases = [this.bases[1], this.bases[0]]; this.fresh(); const { game } = this; game.combat.bullets = []; game.combat.nades = []; game.garage.open(); game.fire.open(); for (const p of game.players.values()) { p.s.ride = 0; if (p.alive) game.spawn(p, null); } }
+  again() { this.bases = [this.bases[1], this.bases[0]]; this.fresh(); const { game } = this; game.combat.bullets = []; game.combat.nades = []; game.strikes.clear(); game.garage.open(); game.fire.open(); for (const p of game.players.values()) { p.s.ride = 0; if (p.alive) game.spawn(p, null); } }
   // as many bots as there are empty places, evenly
   fill() {
     const side = Math.floor(this.size / 2); for (const t of [1, 2]) { const want = Math.max(0, side - this.count(t, false)); let have = this.count(t, true); while (have < want && this.game.players.size < 250) { this.bots.add(t); have++; } if (have > want) this.bots.drop(t); }

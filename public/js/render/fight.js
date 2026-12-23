@@ -8,6 +8,7 @@ import { FUSE, toss } from '/shared/blast.js';
 import { GUNS } from '/shared/weapons.js';
 import { SHADE, lit } from './light.js';
 import { Blasts } from './blast.js';
+import { StrikeView } from './strikes.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), BITS = 1100, COVER = 2.2, HOLES = 160, CASES = 40, v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m1 = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1), Z = new THREE.Vector3(0, 0, 1), NONE = new THREE.Matrix4().makeScale(0, 0, 0);
 // dust: colour of the cloud, clod: of the bits that fly, n: how many of each; hole: how wide a mark it leaves (m)
@@ -25,9 +26,9 @@ export class Fight {
     this.holes = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), hole, HOLES); this.holes.frustumCulled = false; this.holes.count = 0; this.holes.renderOrder = 1; this.holes.visible = false;
     const steel = new THREE.MeshStandardMaterial({ color: 0x4a5138, roughness: 0.6, metalness: 0.3 }), warhead = new THREE.LatheGeometry([[0, -0.3], [0.025, -0.3], [0.03, 0.02], [0.042, 0.06], [0.042, 0.2], [0.014, 0.34], [0, 0.36]].map(([r, y]) => new THREE.Vector2(r, y)), 10).rotateX(Math.PI / 2); lit(steel); this.shell = [warhead, steel];
     const brass = new THREE.MeshStandardMaterial({ color: 0xb08d3c, metalness: 0.85, roughness: 0.35 }); lit(brass); this.brass = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0055, 0.006, 0.042, 7), brass, CASES); this.brass.frustumCulled = false; this.brass.visible = false; for (let i = 0; i < CASES; i++) this.brass.setMatrixAt(i, NONE); this.group.add(this.holes, this.brass);
-    this.nades = []; this.model = null; this.alone = false; this.blasts = new Blasts(this, world, sound); world.scene.add(this.group); world.fight = this;   // model: a grenade to copy; alone: no server to say where things go off (the benchmark)
+    this.nades = []; this.model = null; this.alone = false; this.blasts = new Blasts(this, world, sound); this.strikes = new StrikeView(world, this, sound); world.scene.add(this.group); world.fight = this;   // model: a grenade to copy; alone: no server to say where things go off (the benchmark)
   }
-  clear() { for (const g of this.nades || []) this.group.remove(g.o); this.nades = []; for (const q of this.shots) if (q.o) this.group.remove(q.o); this.blasts.clear(); this.shots.length = this.bits.length = this.flashes.length = this.cases.length = 0; this.holes.count = this.nextHole = 0; this.holes.visible = this.brass.visible = false; }
+  clear() { for (const g of this.nades || []) this.group.remove(g.o); this.nades = []; for (const q of this.shots) if (q.o) this.group.remove(q.o); this.blasts.clear(); this.strikes.clear(); this.shots.length = this.bits.length = this.flashes.length = this.cases.length = 0; this.holes.count = this.nextHole = 0; this.holes.visible = this.brass.visible = false; }
   // a grenade in the air: g as shared/blast.js makes it
   nade(g, own, id) { if (!this.model) return; const o = this.model.clone(true); o.position.set(g.x, g.y, g.z); this.group.add(o); this.nades.push({ g, o, id, own, w: new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), spin: rnd(7, 13) }); if (own) this.sound?.pin(); }
   // the server says something went off: what was on its way to it is gone
@@ -74,7 +75,7 @@ export class Fight {
       if (hit) { this.flesh(ax + (ex - ax) * hit.t, ay + (ey - ay) * hit.t, az + (ez - az) * hit.t, q.d); return false; } if (met) { this.land(met, b, q.own); return false; } if (lost(map, b)) return false;
     } return true; });
     this.nades = this.nades.filter((q) => { const { g, o } = q; for (let i = 0; i < steps; i++) { toss(map, g, h); if (g.rang > 0.8) { if (g.on === 'water') this.world.spray.splash(g.x, g.y, g.z, 0.8); else this.sound?.clink(g.x, g.y, g.z, g.on, Math.min(1, g.rang / 9)); q.spin *= 0.6; } } o.position.set(g.x, g.y - 0.01, g.z); if (!g.still) o.quaternion.premultiply(q2.setFromAxisAngle(q.w, q.spin * dt)); if (g.t < FUSE + (this.alone ? 0 : 0.8)) return true; this.group.remove(o); if (this.alone) this.blasts.boom(1, g.x, g.y, g.z, eye); return false; });
-    this.blasts.update(dt, eye); for (const f of this.flashes) f.t += dt; this.flashes = this.flashes.filter((f) => f.t < 0.05);
+    this.strikes.update(dt, eye); this.blasts.update(dt, eye); for (const f of this.flashes) f.t += dt; this.flashes = this.flashes.filter((f) => f.t < 0.05);
     let live = 0; for (const o of this.bits) { o.t += dt; if (o.t >= o.life) continue; if (o.lift) o.vy += o.lift * dt; const k = Math.exp(-(o.drag || 0) * dt), w = o.wind; o.vx = (w ? w[0] : 0) + (o.vx - (w ? w[0] : 0)) * k; o.vz = (w ? w[1] : 0) + (o.vz - (w ? w[1] : 0)) * k; o.vy = o.vy * k - (o.fall || 0) * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; this.bits[live++] = o; } this.bits.length = live;
     if (this.cases.length) {
       this.cases = this.cases.filter((c) => { c.t += dt; if (c.t > 6 || this.cases.length > CASES && c.t > 1) { this.brass.setMatrixAt(c.i, NONE); return false; } if (!c.still) { c.vy -= 9.8 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; const y = heightAt(map, c.x, c.z) + 0.007; if (c.y < y) { c.y = y; if (c.vy < -1.4) { if (!c.rang) { c.rang = true; if (c.own) this.sound?.casing(c.x, c.y, c.z, this.world.under(c.x, c.z)); } c.vy *= -0.3; c.vx *= 0.5; c.vz *= 0.5; c.spin *= 0.6; } else c.still = true; } if (c.still) c.q.setFromAxisAngle(v1.set(Math.cos(c.spin), 0, Math.sin(c.spin)), Math.PI / 2); else c.q.premultiply(q2.setFromAxisAngle(c.w, c.spin * dt)); } this.brass.setMatrixAt(c.i, m1.compose(v1.set(c.x, c.y, c.z), c.q, ONE)); return true; });
@@ -86,6 +87,7 @@ export class Fight {
     while (q.laid > 1.15) { q.laid -= 1.15; const t = q.laid / 1.75, g = rnd(0.55, 0.75); this.bit({ x: X - (x - ax) * t + rnd(-0.05, 0.05), y: Y - (y - ay) * t + rnd(-0.05, 0.05), z: Z0 - (z - az) * t + rnd(-0.05, 0.05), vx: rnd(-0.3, 0.3), vy: rnd(0, 0.4), vz: rnd(-0.3, 0.3), wind, life: rnd(0.9, 2.1), size: 0.07, grow: rnd(0.3, 0.6), c: [g, g, g], a: 0.34, drag: 1 }); }
   }
   draw(S) {   // into the world's sparks (sparks.js), once a frame
+    this.strikes.draw(S);
     const L = SHADE.bright.value, night = SHADE.night.value;
     // Smoke over smoke over smoke is what costs the graphics chip most: past COVER screens' worth of it, some are left out
     // (always the same ones, so nothing flickers), and more come back as it thins

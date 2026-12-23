@@ -9,12 +9,14 @@ import { CLIPS, ID } from './clips.js';
 import { groundAt } from './sim.js';
 import { fell, lying, near, over, toBreak, treeAt } from './trees.js';
 
-// assets/vehicles/patrol_generic, its manifest (test/car.test.js compares). COG: the middle of the mass over the root
-export const CAR = { mass: 3400, cog: 0.9, unsprung: 90, rideHz: 1.5, bumpDamp: 0.38, reboundDamp: 0.7, tyre: 450000, grip: 0.8, force: 12000, power: 150000, brake: 0.75, engineBrake: 0.06, top: 31, wheelbase: 3.3, r: 0.49, bump: 0.1, droop: 0.14, steerMax: 34 * Math.PI / 180, wheels: [[0.95, 0.49, 1.65], [-0.95, 0.49, 1.65], [0.95, 0.49, -1.65], [-0.95, 0.49, -1.65]] };
+// assets/vehicles/patrol_generic, its manifest (test/car.test.js compares). COG: the middle of the mass over the root.
+// Made to be fun before real: grip is more than such a car has, and lean (how much of the tyres' sideways pull tips the
+// body) keeps it on its wheels all the same. slick: what is left of the grip of a wheel locked by the handbrake
+export const CAR = { mass: 3400, cog: 0.9, unsprung: 90, rideHz: 1.5, bumpDamp: 0.38, reboundDamp: 0.7, tyre: 450000, grip: 1.15, lean: 0.55, slick: 0.62, force: 15000, power: 170000, brake: 1.02, engineBrake: 0.06, top: 31, wheelbase: 3.3, r: 0.49, bump: 0.1, droop: 0.14, steerMax: 34 * Math.PI / 180, wheels: [[0.95, 0.49, 1.65], [-0.95, 0.49, 1.65], [0.95, 0.49, -1.65], [-0.95, 0.49, -1.65]] };
 // at: the hips of who sits there; door: where he gets in and out (x, z)
 export const SEATS = [{ name: 'driver', at: [0.5, 0.95, -0.1], door: [1.75, 0.23] }, { name: 'passenger', at: [-0.5, 0.95, -0.1], door: [-1.75, 0.23] }, { name: 'rear left', at: [0.6, 0.95, -0.88], door: [1.75, -0.69] }, { name: 'rear right', at: [-0.6, 0.95, -0.88], door: [-1.75, -0.69] }, { name: 'gunner', at: [0, 1.61, -0.5], door: [0, -3.3] }];
 export const HIPS = 0.5;   // a rider's own height (his feet, were he standing) is this far under his hips
-const G = 9.81, SUBS = 4, H = 1 / 60 / SUBS, SPRUNG = CAR.mass / 4 - CAR.unsprung, K = SPRUNG * (2 * Math.PI * CAR.rideHz) ** 2, SAG = SPRUNG * G / K, CC = 2 * Math.sqrt(K * SPRUNG), SINK = CAR.mass / 4 * G / CAR.tyre;
+const G = 9.81, SUBS = 4, H = 1 / 60 / SUBS, TURN = 3.4 * H, SPRUNG = CAR.mass / 4 - CAR.unsprung, K = SPRUNG * (2 * Math.PI * CAR.rideHz) ** 2, SAG = SPRUNG * G / K, CC = 2 * Math.sqrt(K * SPRUNG), SINK = CAR.mass / 4 * G / CAR.tyre;
 const [IX, IY, IZ] = [CAR.mass / 12 * (1.4 ** 2 + 4.9 ** 2), CAR.mass / 12 * (2.1 ** 2 + 4.9 ** 2), CAR.mass / 12 * (2.1 ** 2 + 1.4 ** 2)];
 const HULL = [[1, 0.6, 2.5], [1, 0.6, -2.5], [1.05, 1.3, 2.2], [1.05, 1.3, -2.3], [0.9, 1.95, 0.35], [0.9, 1.95, -1.25], [0.5, 2.37, -0.1]].flatMap(([x, y, z]) => [[x, y - CAR.cog, z], [-x, y - CAR.cog, z]]);
 export const BOX = { side: 1.12, front: 2.69, back: -2.75, top: 1.95 };
@@ -48,6 +50,8 @@ const T = new Float64Array(9);
 export function toWorld(c, [a, b, d]) { axes(c, T); b -= CAR.cog; return [c.x + T[0] * a + T[3] * b + T[6] * d, c.y + T[1] * a + T[4] * b + T[7] * d, c.z + T[2] * a + T[5] * b + T[8] * d]; }
 export const heading = (c) => { axes(c, T); return Math.atan2(T[6], T[8]); };
 export const speedOf = (c) => { axes(c, T); return c.vx * T[6] + c.vy * T[7] + c.vz * T[8]; };
+// how hard the tyres skid, 0 to 1: sideways, or locked by the handbrake (for dust, tracks and sound)
+export const skids = (c) => { axes(c, T); const v = Math.hypot(c.vx, c.vz), side = Math.abs(c.vx * T[0] + c.vy * T[1] + c.vz * T[2]); return upright(c) ? Math.max(smooth(side, 1.2, 5), c.hand ? smooth(v, 2, 8) * 0.8 : 0) : 0; };
 export const upright = (c) => 1 - 2 * (c.qx * c.qx + c.qz * c.qz) > 0.35;
 
 let LOGS = [];   // felled trunks about the car being driven
@@ -63,14 +67,17 @@ export function drive(map, c, i) {
   // stood for a moment with nothing asked of it: it rests, and costs nothing
   if (!throttle && Math.abs(steer) < 0.02 && Math.abs(c.steer) < 0.02 && Math.hypot(c.vx, c.vy, c.vz) < 0.06 && Math.hypot(c.wx, c.wy, c.wz) < 0.05) c.still = Math.min(60, c.still + 1); else c.still = 0;
   if (c.still >= 30) { c.vx = c.vy = c.vz = c.wx = c.wy = c.wz = 0; for (let w = 0; w < 4; w++) c[`o${w}`] = c[`u${w}`] = 0; return; }
-  LOGS = lying(map, c.x, c.z, 3.5); for (let n = 0; n < SUBS; n++) sub(map, c, throttle, brake, steer, hand);
+  brake *= 1 - 0.3 * Math.min(1, Math.abs(steer)); LOGS = lying(map, c.x, c.z, 3.5);   // (steering, the brakes leave the tyres some grip to turn with)
+  for (let n = 0; n < SUBS; n++) sub(map, c, throttle, brake, steer, hand);
   if (deep > 0.45) { const d = Math.exp(-clamp((deep - 0.45) * 2.6, 0, 4) / 60); c.vx *= d; c.vz *= d; }
   against(map, c); const E = map.half - 14; if (Math.abs(c.x) > E) { c.x = clamp(c.x, -E, E); c.vx *= -0.2; } if (Math.abs(c.z) > E) { c.z = clamp(c.z, -E, E); c.vz *= -0.2; }
   LOGS = []; settle(c); if (!EXACT.every((k) => Number.isFinite(c[k]))) stand(map, c, c.home.x, c.home.z, c.home.yaw);
 }
 function sub(map, c, throttle, brake, steer, hand) {
   axes(c); const ux = R[3], uy = R[4], uz = R[5], v = c.vx * R[6] + c.vy * R[7] + c.vz * R[8], m = CAR.mass, l = Math.hypot(R[6], R[8]) || 1, sy = R[6] / l, cy = R[8] / l;
-  const lim = CAR.steerMax / (1 + (v / 17) ** 2); c.steer += clamp(steer * lim - c.steer, -1.9 * H, 1.9 * H);
+  // the wheel turns less the faster it goes; in a slide the front wheels follow the way it is moving, so it can be held and caught
+  const lim = CAR.steerMax / (1 + (v / 20) ** 2), side = c.vx * R[0] + c.vy * R[1] + c.vz * R[2], slide = v > 3 ? Math.atan2(side, v) : 0, along = Math.sign(slide) * Math.max(0, Math.abs(slide) - 0.1) * 0.75;
+  c.steer += clamp(clamp(steer * lim + along, -CAR.steerMax, CAR.steerMax) - c.steer, -TURN, TURN); const loose = smooth(Math.abs(slide), 0.12, 0.4);
   let fx = 0, fy = -(m - 4 * CAR.unsprung) * G, fz = 0, mx = 0, my = 0, mz = 0, down = 0; const engine = throttle * Math.min(CAR.force, CAR.power / Math.max(3, Math.abs(v))) * Math.max(0, 1 - (Math.abs(v) / (v * throttle < 0 ? 99 : throttle < 0 ? 6 : CAR.top)) ** 4);
   const push = (ax, ay, az, X, Y, Z) => { fx += X; fy += Y; fz += Z; mx += ay * Z - az * Y; my += az * X - ax * Z; mz += ax * Y - ay * X; };
   for (let i = 0; i < 4; i++) {
@@ -82,15 +89,17 @@ function sub(map, c, throttle, brake, steer, hand) {
     const ack = front && Math.abs(c.steer) > 1e-4 ? Math.atan(1 / (1 / Math.tan(c.steer) - a / CAR.wheelbase)) : 0, sa = Math.sin(ack), ca = Math.cos(ack), wx = sy * ca + cy * sa, wz = cy * ca - sy * sa, px = c.x + ax + ux * t, pz = c.z + az + uz * t, gy = contact(map, px, pz, wx, wz, h - CAR.r), D = gy - h, flat = Math.max(0, D - 0.025), back = 1 - 0.85 * smooth(u, 0, 0.3);
     const load = Math.max(0, CAR.tyre * (D - flat + flat * back + SINK) - (D > 0 ? 2600 : 900) * u); c.load[i] = load; if (load > 0) down++; u += ((load - fs * uy) / CAR.unsprung - G) * H; c[U1] = u; c[H1] = h + u * H; push(ax, ay, az, ux * fs, uy * fs, uz * fs);
     // the tyre on the ground, by how it moves over it
-    const cyy = h - CAR.r - c.y, gx = c.vx + c.wy * az - c.wz * cyy, gz = c.vz + c.wx * cyy - c.wy * ax, vf = gx * wx + gz * wz, vs = gx * wz - gz * wx, cap = CAR.grip * load, locked = hand && !front; let F = engine / 4 - Math.tanh(vf * 3) * (load * 0.018 + 0.1125 * vf * vf);
-    F -= Math.tanh(vf * 3) * (locked ? cap : brake * CAR.brake * load); if (!throttle) F -= Math.tanh(vf * 1.5) * CAR.engineBrake * load; let S = -cap * (front ? 1 : 1.05) * Math.sin(1.3 * Math.atan((front ? 7 : 14) * Math.atan2(vs, Math.max(2, Math.abs(vf)))));
+    const cyy = h - CAR.r - c.y, gx = c.vx + c.wy * az - c.wz * cyy, gz = c.vz + c.wx * cyy - c.wy * ax, vf = gx * wx + gz * wz, vs = gx * wz - gz * wx, cap = CAR.grip * load * (front ? 1 : 1 - 0.2 * loose), locked = hand && !front; let F = engine / 4 - Math.tanh(vf * 3) * (load * 0.018 + 0.1125 * vf * vf);
+    F -= Math.tanh(vf * 3) * brake * CAR.brake * (front ? 1.05 : 0.8) * load; if (!throttle) F -= Math.tanh(vf * 1.5) * CAR.engineBrake * load; let S = -cap * (front ? 1 : 1.05) * Math.sin(1.3 * Math.atan((front ? 7 : 14) * Math.atan2(vs, Math.max(2, Math.abs(vf)))));
+    if (locked) { const g = -cap * CAR.slick / Math.max(0.5, Math.hypot(vf, vs)); F = g * vf; S = g * vs; }   // (it drags against the way it moves, and holds nothing sideways)
     if (!throttle && load > 0 && Math.abs(v) < 0.5) { F = -30000 * vf; S = -30000 * vs; }   // (parked: each tyre holds)
     const all = Math.hypot(F, S); if (all > cap && all > 0) { F *= cap / all; S *= cap / all; }
-    const e = 0.25, nx = clamp((groundAt(map, px + e, pz, h - CAR.r) - groundAt(map, px - e, pz, h - CAR.r)) / (2 * e), -0.5, 0.5), nz = clamp((groundAt(map, px, pz + e, h - CAR.r) - groundAt(map, px, pz - e, h - CAR.r)) / (2 * e), -0.5, 0.5); push(ax, cyy, az, wx * F + wz * S - load * nx, 0, wz * F - wx * S - load * nz);
+    const e = 0.25, nx = clamp((groundAt(map, px + e, pz, h - CAR.r) - groundAt(map, px - e, pz, h - CAR.r)) / (2 * e), -0.5, 0.5), nz = clamp((groundAt(map, px, pz + e, h - CAR.r) - groundAt(map, px, pz - e, h - CAR.r)) / (2 * e), -0.5, 0.5); const X = wx * F + wz * S - load * nx, Z = wz * F - wx * S - load * nz, tip = (X * cy - Z * sy) * cyy * (1 - CAR.lean); push(ax, cyy, az, X, 0, Z); mx += sy * tip; mz += cy * tip;
     c[O1] += ((locked ? 0 : vf / CAR.r) - c[O1]) * Math.min(1, H * (load > 100 ? 60 : 0.6));
   }
   // steadying: a nudge towards the turn asked for, as far as the grip allows (not with the handbrake)
-  if (!hand && v > 4) { const most = 0.85 * CAR.grip * G / v, turn = clamp(v * Math.tan(c.steer) / CAR.wheelbase, -most, most); my += down / 4 * clamp(30000 * (turn - c.wy), -8000, 8000); }
+  if (!hand && v > 4) { const most = 0.85 * (1 - 0.5 * brake) * CAR.grip * G / v, turn = clamp(v * Math.tan(c.steer) / CAR.wheelbase, -most, most); my += (1 - 0.6 * loose) * down / 4 * clamp(45000 * (turn - c.wy), -14000, 14000); }
+  else if (v > 3 && Math.abs(c.wy) > 1.4) my -= down / 4 * 20000 * (c.wy - Math.sign(c.wy) * 1.4);   // (it swings round, but doesn't spin like a top)
   for (const [a, b, d] of HULL) {   // the body on the ground
     const ax = R[0] * a + ux * b + R[6] * d, ay = R[1] * a + uy * b + R[7] * d, az = R[2] * a + uz * b + R[8] * d, deep = heightAt(map, c.x + ax, c.z + az) - c.y - ay; if (deep <= 0) continue;
     const X = c.vx + c.wy * az - c.wz * ay, Y = c.vy + c.wz * ax - c.wx * az, Z = c.vz + c.wx * ay - c.wy * ax, n = Math.max(0, 160000 * Math.min(deep, 0.5) - 14000 * Y), s = Math.max(0.3, Math.hypot(X, Z)); push(ax, ay, az, -X / s * 0.5 * n, n, -Z / s * 0.5 * n);

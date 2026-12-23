@@ -7,7 +7,7 @@ import { LIE, groundAt } from '/shared/sim.js';
 import { LEAD } from '/shared/physics.js';
 import { clamp, wrapAngle } from '/fieldkit/core/math.js';
 
-const RISE = 0.7, MOST = 8, FAR = 80, STILL = 0.12, LONGEST = 5, FASTEST = 2.6, CLOSE = 14;   // s to ease into the clip; bodies falling at once; m from the camera; m/s that counts as lying still; s until it is made to; m/s it starts with at most; m within which it is solved with full care
+const RISE = 0.7, MOST = 8, FAR = 80, STILL = 0.12, LONGEST = 5, FASTEST = 2.6, CLOSE = 14, OFF = 0.1;   // s to ease into the clip; bodies falling at once; m from the camera; m/s that counts as lying still; s until it is made to; m/s it starts with at most; m within which it is solved with full care; m his hips may lie from where the server has them
 const p1 = new THREE.Vector3(), p2 = new THREE.Vector3(), p3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
 const heading = (a, b) => Math.hypot(b.x - a.x, b.z - a.z) > 0.15 ? Math.atan2(b.x - a.x, b.z - a.z) : null;
 
@@ -54,7 +54,8 @@ export class Ragdoll {
     if (!this.still) {
       const hips = this.parts.pelvis.body.translation(); if (!(Math.abs(hips.y - s.y) < 4) || !(Math.hypot(hips.x - this.to.x, hips.z - this.to.z) < 4)) return false;   // (fell through or flew off: never seen, but the clip takes over)
       if (this.t < LEAD.time) P.lead(this, this.to, this.way, dt);
-      else { let fast = 0; for (const m of Object.values(this.parts)) { const v = m.body.linvel(); fast = Math.max(fast, Math.hypot(v.x, v.y, v.z)); } this.calm = fast < STILL ? this.calm + dt : 0; }
+      else { if (Math.hypot(hips.x - this.to.x, hips.z - this.to.z) > OFF) P.lead(this, this.to, this.way, dt * 0.4); let fast = 0;   // (lightly held after that, or he rolls away down a slope)
+        for (const m of Object.values(this.parts)) { const v = m.body.linvel(); fast = Math.max(fast, Math.hypot(v.x, v.y, v.z)); } this.calm = fast < STILL ? this.calm + dt : 0; }
       for (const d of this.driven) if (d.m) d.at = P.read(d.m);
       if (this.calm > 0.25 || this.t > LONGEST) { this.still = true; this.free(); }
     }

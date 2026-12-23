@@ -4,7 +4,7 @@ import { Connection } from '../../fieldkit/client/connection.js';
 import { InputQueue, absorbError, decayError } from '../../fieldkit/client/predict.js';
 import { Writer } from '../../fieldkit/wire/codec.js';
 import { lerp, lerpAngle } from '../../fieldkit/core/math.js';
-import { newSoldier, step, TICK_RATE } from '../../shared/sim.js';
+import { isDown, newSoldier, person, step, TICK_RATE } from '../../shared/sim.js';
 import { ID } from '../../shared/clips.js';
 import { travels } from '../../shared/car.js';
 import { outside, planeAt } from '../../shared/plane.js';
@@ -42,7 +42,7 @@ export class Client {
   seen() { return Math.max(0, this.net.serverTick() - this.net.interpDelay()); }   // the tick the others are drawn at
   snapshot(r) {
     const tick = r.u32(), me = readSelf(r), players = readPlayers(r), cars = readCars(r), down = readDown(r), fire = readFire(r), battle = readBattle(r); this.last = { tick, players, cars, down, battle }; this.battle = battle; this.team = this.s.team = players.get(this.id)?.team || 0; this.net.pushSnapshot(this.last);
-    if (!this.map) return; this.map.cars = cars.map((c) => ({ ...c, seats: [...c.seats], load: [...c.load] })); if (this.map.trees) this.map.trees.down = new Map(down); this.map.fire = fire; this.map.teamOf = (id) => players.get(id)?.team || 0;   // (to walk into, and to drive on from here)
+    if (!this.map) return; this.map.cars = cars.map((c) => ({ ...c, seats: [...c.seats], load: [...c.load] })); if (this.map.trees) this.map.trees.down = new Map(down); this.map.fire = fire; this.map.teamOf = (id) => players.get(id)?.team || 0; const near = [...players.values()].filter((p) => p.alive && !p.dead && !p.air && !p.ride).map((p) => person(p.id, p.team, p, isDown(p))); this.map.people = () => near;   // (to walk into, and to drive on from here)
     const was = this.alive, { x, y, z } = this.s; this.alive = me.alive; if (!me.alive) { this.pending.clear(); return; }
     this.pending.ack(me.lastSeq); this.blood = me.blood; this.helped = me.helped; Object.assign(this.s, me.s); if (me.car) Object.assign(this.map.cars[me.s.ride - 1], me.car); this.pending.replay((i) => step(this.map, this.s, i));
     if (was) { absorbError(this.offset, x - this.s.x, y - this.s.y, z - this.s.z, 3); this.error = Math.hypot(x - this.s.x, y - this.s.y, z - this.s.z); } else this.offset.fill(0);

@@ -6,6 +6,7 @@ import { SOLID } from '../shared/course.js';
 import { bulletOf, fly, meet, strike } from '../shared/bullets.js';
 import { GUNS, damageAt } from '../shared/weapons.js';
 import { ID } from '../shared/clips.js';
+import { newCar } from '../shared/car.js';
 import { Game } from '../server/game.js';
 import { ticksBack } from '../server/combat.js';
 import { quantizeInput, readInput, writeInput } from '../shared/protocol.js';
@@ -56,4 +57,23 @@ test('he falls the way the shot carries him, not through a wall, and sits up whe
   for (let t = 0; t < 300; t++) step(m, s, idle); assert.equal(s.act, ID.downed_wave); assert.ok(Math.hypot(s.x - 100 - Math.sin(1), s.z - 100 - Math.cos(1)) < 0.01, 'at his hips'); assert.ok(Math.abs(Math.cos(s.yaw - 1) + 1) < 1e-6, 'facing his feet');
   perish(m, s); assert.ok(Math.hypot(s.x - 100, s.z - 100) < 0.01, 'lies back where he lay'); assert.ok(Math.abs(Math.cos(s.yaw - 1) - 1) < 1e-6);
   const f = SOLID.find((q) => !q.stairs && q.x0 === 0.5 && q.h0 === 1), w = newSoldier(); w.x = (f.x0 + f.x1) / 2; w.z = f.z0 - 0.5; knock(m, w, 0); assert.ok(Math.abs(w.yaw) > 0.5, `into the wall: ${w.yaw}`);
+});
+test('helping up: he walks to the side of the hips while his weapon goes away, kneels, and has it back afterwards; as fast as before', () => {
+  for (const [x, z] of [[1.4, 31], [-1.2, 30.4], [0.2, 32.9], [0.3, 28.6]]) { const { g, add, tick } = match(), b = add('B', 0, 30), c = add('C', x, z); knock(g.current.map, b.s, 0); b.blood = 100; b.downAt = g.tick; const acts = []; let when = 0, slid = 0, px = c.s.x, pz = c.s.z;
+    tick(300, (p, t) => { if (p !== c) return {}; if (acts.at(-1) !== c.s.act) acts.push(c.s.act); if (b.s.hp && !when) when = t; if (c.s.act >= ID.revive_other_enter && c.s.actT > 10) slid += Math.hypot(c.s.x - px, c.s.z - pz); px = c.s.x; pz = c.s.z; if (c.s.act === ID.revive_other_loop) { assert.ok(Math.abs(Math.hypot(c.s.x - 0, c.s.z - 31) - 0.7) < 0.05, `${c.s.x} ${c.s.z}`); assert.ok(Math.cos(c.s.yaw - Math.atan2(-c.s.x, 31 - c.s.z)) > 0.99); } return { buttons: when ? 0 : BTN.USE }; });
+    assert.ok(when >= 149 && when <= 152, `up after ${when} ticks`); const order = [ID.stow_medium, ID.revive_other_enter, ID.revive_other_loop, ID.revive_other_exit, ID.draw_medium].map((a) => acts.indexOf(a)); assert.ok(order.every((q, i) => q >= 0 && (!i || q > order[i - 1])), `${acts}`); assert.ok(slid < 0.06, `slid ${slid}`); assert.equal(c.s.weapon, 1); assert.equal(c.s.aid, 0); }
+});
+test('letting go, being shot down and the other dying half way all end it cleanly, whenever they come', () => {
+  for (let at = 5; at < 145; at += 9) for (const how of ['let go', 'shot', 'gone']) { const { g, add, tick } = match(), b = add('B', 0, 30), c = add('C', 1.4, 31), d = add('D', 60, 60); knock(g.current.map, b.s, 0); b.blood = 100; b.downAt = g.tick; tick(at, (p) => (p === c ? { buttons: BTN.USE } : {})); assert.ok(c.s.aid);
+    if (how === 'gone') g.combat.die(b); if (how === 'shot') { c.s.hp = 1; g.combat.harm(c, d, 50, 0); assert.equal(c.s.aid, 0); assert.ok(isDown(c.s)); tick(300, (p) => (p === d ? {} : {})); Object.assign(d.s, { x: c.s.x + 1, z: c.s.z }); tick(330, (p) => (p === d && c.s.hp === 0 ? { buttons: BTN.USE } : {})); assert.equal(c.s.hp > 0, true); }
+    let n = 0; while (n < 200 && !(c.s.weapon === 1 && !c.s.act)) { tick(1, (p) => (p === c && how === 'gone' ? { buttons: BTN.USE } : {})); n++; } assert.ok(n < 170, `${how} at ${at}: ${n}, weapon ${c.s.weapon}, act ${c.s.act}`); assert.ok(Number.isFinite(c.s.x)); }
+});
+test('who wants to run is on his feet soon after letting go; with something in the way he helps all the same, and two take a side each', () => {
+  { const { g, add, tick } = match(), b = add('B', 0, 30), c = add('C', 1.4, 31); knock(g.current.map, b.s, 0); b.blood = 100; tick(120, (p) => (p === c ? { buttons: BTN.USE } : {})); assert.equal(c.s.act, ID.revive_other_loop); let n = 0; const z = c.s.z; while (Math.hypot(c.s.vx, c.s.vz) < 2 && n < 100) { tick(1, (p) => (p === c ? { mz: 1 } : {})); n++; } assert.ok(n < 48, `${n} ticks`); assert.ok(c.s.z > z); }
+  { const { g, add, tick } = match(), m = g.current.map; m.cars = [newCar(m, 1.7, 31, 0), newCar(m, -1.7, 31, 0)]; g.garage.told?.(); const b = add('B', 0, 30), c = add('C', 0, 29.4); knock(m, b.s, 0); Object.assign(b.s, { x: 0, z: 30, yaw: 0 }); b.blood = 100; tick(190, (p) => (p === c && !b.s.hp ? { buttons: BTN.USE } : {})); assert.equal(b.s.hp, 40, 'between two cars'); }
+  { const { g, add, tick } = match(), b = add('B', 0, 30), c = add('C', 1.2, 31), d = add('D', 1.3, 30.2); knock(g.current.map, b.s, 0); b.blood = 100; tick(60, (p) => (p === c ? { buttons: BTN.USE } : {})); tick(80, (p) => (p !== b ? { buttons: BTN.USE } : {})); assert.ok(d.s.act === ID.revive_other_enter || d.s.act === ID.revive_other_loop); assert.ok(Math.hypot(c.s.x - d.s.x, c.s.z - d.s.z) > 0.6); }
+});
+test('a body on an elbow and one kneeling are met where they are drawn', () => {
+  const s = newSoldier(), side = (y, z, o) => strike({ ...s, ...o }, -20, y, z, 20, y, z)?.part; const wave = { act: ID.downed_wave, actT: 20 }, knee = { act: ID.revive_other_loop, actT: 20 };
+  assert.equal(side(0.6, -0.63, wave), 'head'); assert.equal(side(0.28, -0.25, wave), 'body'); assert.equal(side(0.14, 0.8, wave), 'legs'); assert.equal(side(0.9, -0.4, wave), undefined); assert.equal(side(1.05, 0.5, knee), 'head'); assert.equal(side(0.7, 0.15, knee), 'body'); assert.equal(side(1.4, 0.2, knee), undefined);
 });

@@ -1,4 +1,4 @@
-// Every clip of animations.male_operator 1.2.0, in a fixed order: a clip's number (its index + 1) is its action id on
+// Every clip of animations.male_operator 1.3.0, in a fixed order: a clip's number (its index + 1) is its action id on
 // the wire. Durations come from the GLB, the rest from its manifest; test/clips.test.js checks this table against both,
 // so a new asset version that changes something fails a test instead of drifting.
 //   dur     seconds                        loop    repeats until something ends it
@@ -44,7 +44,7 @@ export const CLIPS = [
   { name: 'stand_to_crouch', dur: 0.5, soft: true },
   { name: 'crouch_to_stand', dur: 0.53, soft: true },
   { name: 'crouch_walk', dur: 1.13, loop: true, soft: true, ref: 0.838 },
-  { name: 'downed_recover', dur: 1.6 },
+  { name: 'downed_recover', dur: 1.6, marks: { downed_elbow: 1.15 } },
   { name: 'downed_wave', dur: 2.4, loop: true },
   { name: 'sprint', dur: 0.63, loop: true, soft: true, ref: 5.1995 },
   { name: 'walk_back', dur: 1.13, loop: true, soft: true, ref: 0.9706 },
@@ -57,6 +57,9 @@ export const CLIPS = [
   { name: 'vehicle_enter_driver', dur: 4.6, car: true, marks: { foot_l_step: 1.9, gear_stow: 2.2, door_latch: 3.76 } },
   { name: 'vehicle_drive', dur: 4, loop: true, car: true },
   { name: 'vehicle_exit_driver', dur: 3.47, car: true, marks: { gear_unstow: 1.74 } },
+  { name: 'revive_other_enter', dur: 0.9, marks: { knee_down: 0.6, hands_on: 0.87 } },
+  { name: 'revive_other_loop', dur: 2.4, loop: true },
+  { name: 'revive_other_exit', dur: 1.1, marks: { hands_off: 0.08 } },
 ];
 export const ID = Object.fromEntries(CLIPS.map((c, i) => [c.name, i + 1]));
 export const clipOf = (id) => CLIPS[id - 1] || null;

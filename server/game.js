@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { EventQueue, SnapshotSession, createNetStats } from '../fieldkit/server/session.js';
-import { landing, newSoldier, spawnSoldier, step, TICK_RATE } from '../shared/sim.js';
+import { landing, newSoldier, person, spawnSoldier, step, TICK_RATE } from '../shared/sim.js';
 import { Garage } from './garage.js';
 import { Battle } from './battle.js';
 import { Wildfire } from './wildfire.js';
@@ -18,11 +18,12 @@ export const MAX_PLAYERS = 32;
 export class Game {
   // map: { hash, map } (server/maps.js)
   // practice: how many practice soldiers; harmless: see combat.js; battle: soldiers in all, in two sides (0: no sides)
-  constructor(current, { log = () => {}, practice = 0, harmless = false, cars = true, battle = 0, luck = Math.random } = {}) { this.current = current; this.log = log; this.tick = 0; this.players = new Map(); this.events = new EventQueue(256); this.stats = createNetStats(); this.quiet = new Uint8Array(0); this.combat = new Combat(this, { harmless }); this.garage = new Garage(this, cars); this.practice = new Practice(this, practice); this.fire = new Wildfire(this, luck); this.strikes = new Strikes(this, luck); this.battle = battle ? new Battle(this, battle, luck) : null; this.battle?.open(); current.map.teamOf = this.teamOf = (id) => this.players.get(id)?.team || 0; }
+  constructor(current, { log = () => {}, practice = 0, harmless = false, cars = true, battle = 0, luck = Math.random } = {}) { this.current = current; this.log = log; this.tick = 0; this.players = new Map(); this.events = new EventQueue(256); this.stats = createNetStats(); this.quiet = new Uint8Array(0); this.combat = new Combat(this, { harmless }); this.garage = new Garage(this, cars); this.practice = new Practice(this, practice); this.fire = new Wildfire(this, luck); this.strikes = new Strikes(this, luck); this.battle = battle ? new Battle(this, battle, luck) : null; this.battle?.open(); current.map.teamOf = this.teamOf = (id) => this.players.get(id)?.team || 0; current.map.people = this.people = () => [...this.players.values()].filter((p) => p.alive && !p.s.dead && !p.s.air && !p.s.ride).map((p) => person(p.id, p.team, p.s, p.s.hp === 0));   // (whom one can help up: sim.js)
+    }
   setMap(current) {   // everyone loads it and starts again at its spawn
     this.current = current; this.log(`[game] map ${current.map.meta.name} (${current.hash})`);
     for (const p of this.players.values()) { p.alive = false; p.conn?.send(this.mapMessage()); }
-    this.combat.bullets = []; this.combat.nades = []; this.strikes.clear(); for (const p of this.players.values()) p.s.ride = p.s.air = 0; this.garage.open(); this.fire.open(); current.map.teamOf = this.teamOf; this.battle?.open(); if (this.battle) for (const p of this.players.values()) if (p.bot) p.alive = false;
+    this.combat.bullets = []; this.combat.nades = []; this.strikes.clear(); for (const p of this.players.values()) p.s.ride = p.s.air = 0; this.garage.open(); this.fire.open(); current.map.teamOf = this.teamOf; current.map.people = this.people; this.battle?.open(); if (this.battle) for (const p of this.players.values()) if (p.bot) p.alive = false;
   }
   mapMessage() { return new Writer(64).u8(S.MAP).str(this.current.hash).str(this.current.map.meta.name).bytes(); }
   // place: where the player asked to drop in; null: at the map's spawn, a little apart from the others

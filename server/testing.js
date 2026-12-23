@@ -6,6 +6,7 @@ import { BLASTS, BOOM } from '../shared/blast.js';
 import { heading, leave, newCar, stand, upright } from '../shared/car.js';
 import { clamp } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
+import { knock, landing } from '../shared/sim.js';
 import { plotOf } from '../shared/fire.js';
 import { treeAt } from '../shared/trees.js';
 
@@ -20,6 +21,8 @@ const THINGS = {
   repair: { group: 'Vehicles', name: 'Repair the car I look at', does: (t, p, l) => t.with(p, l, (c) => { c.hp = 100; c.by = null; if (!upright(c)) stand(t.map, c, c.x, c.z, heading(c)); return YES('Repaired'); }) },
   wreck: { group: 'Vehicles', name: 'Blow up the car I look at', does: (t, p, l) => t.with(p, l, (c) => { if (c.hp <= 0) return NO('It is a wreck already'); t.game.garage.hurt(c, 100, p); return YES('Blown up'); }) },
   burnt: look('Vehicles', 'Burnt-out patrol truck', 7, { kind: 'wreck', dir: '/assets/vehicles/patrol_generic_wreck/' }),
+  wounded: { group: 'Soldiers', name: 'A wounded mate in front of me', does: (t, p, l) => t.wounded(p, l) },
+  down: { group: 'Soldiers', name: 'Wound me', does: (t, p) => { if (p.s.hp <= 0 || p.s.ride) return NO('Not now'); t.fell(p, p.s.yaw); return YES('Down'); } },
   spruce_a: look('Trees and plants', 'Spruce, 18 m', 9, { kind: 'tree', dir: SPRUCE, variant: 'a' }), spruce_b: look('Trees and plants', 'Spruce, 13 m', 9, { kind: 'tree', dir: SPRUCE, variant: 'b' }), spruce_c: look('Trees and plants', 'Spruce, 21 m', 9, { kind: 'tree', dir: SPRUCE, variant: 'c' }),
   juniper: look('Trees and plants', 'Juniper', 4, { kind: 'plant', dir: PLANTS, variant: 'juniper_a' }), fern: look('Trees and plants', 'Male fern', 3, { kind: 'plant', dir: PLANTS, variant: 'fern_a' }),
   boulder_a: look('Rocks', 'Boulder, 0.8 m', 4, { kind: 'rock', dir: ROCKS, variant: 'boulder_a' }), boulder_b: look('Rocks', 'Boulder, 1.8 m', 5, { kind: 'rock', dir: ROCKS, variant: 'boulder_b' }), boulder_c: look('Rocks', 'Boulder, 2.9 m', 7, { kind: 'rock', dir: ROCKS, variant: 'boulder_c' }),
@@ -47,6 +50,12 @@ export class Testing {
       if ([-2.2, 0, 2.2].some((a) => treeAt(map, x + sin * a, z + cos * a, 1.3)) || map.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 5.8)) continue; const c = newCar(map, x, z, yaw); if (!upright(c)) continue;
       c.idle = c.alone = 0; map.cars.push(c); this.own++; this.order.push('car'); return YES(`Patrol car, ${map.cars.length} of ${MOST_CARS}`); }
     return NO('No room in front of you');
+  }
+  // the nearest bot of his side, shot down where he can help it up
+  fell(q, way) { knock(this.map, q.s, way); q.s.vx = q.s.vz = 0; q.blood = 100; q.downAt = this.game.tick; }
+  wounded(p, { yaw }) {
+    const { map } = this, { s } = p, far = (q) => Math.hypot(q.s.x - s.x, q.s.z - s.z), q = [...this.game.players.values()].filter((o) => o.bot && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.ride && !o.s.air && o.team === p.team).sort((a, b) => far(a) - far(b))[0]; if (!q) return NO('No bot of your side is on foot');
+    const at = landing(map, s.x + Math.sin(yaw) * 3.5, s.z + Math.cos(yaw) * 3.5); Object.assign(q.s, { x: Math.fround(at.x), z: Math.fround(at.z), y: Math.fround(heightAt(map, at.x, at.z)), act: 0, aid: 0, grounded: true }); this.fell(q, yaw + Math.PI / 2); return YES(q.name);
   }
   // a model on the ground in front of him, turned the way he looks, and a little to the right: he would stand in front of it himself
   lay(p, { yaw }, name, size, model) {

@@ -7,7 +7,7 @@ import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { GUNS, HOT, MAG, NADES, SPARE } from './weapons.js';
 import { grenadeOf } from './blast.js';
-import { bulletOf, meet } from './bullets.js';
+import { bulletOf, kneels, meet } from './bullets.js';
 import { around, treeAt } from './trees.js';
 import { AIR, sky } from './sky.js';
 import { CALLS, LOWERED, RAISED, RECON, flareOf, spotted } from './strike.js';
@@ -35,7 +35,7 @@ const EYE = { stand: 1.58, crouch: 1.12, down: 0.7, hip: 0.42, aim: 0.66 }, RAIS
 export function newSoldier() {
   return { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aimYaw: 0, aimPitch: 0, grounded: true, crouch: false, aim: false, buttons: 0,
     weapon: 0, next: 0, act: 0, actT: 0, hit: 0, hitN: 0, ex: 0, ey: 0, ez: 0, ox: 0, oz: 0,
-    eye: EYE.stand, side: EYE.hip, hp: 100, dead: false, mag: GUNS[1].mag, spare: GUNS[1].spare, mag2: GUNS[2].mag, spare2: GUNS[2].spare, mag3: GUNS[3].mag, spare3: GUNS[3].spare, nades: NADES, pull: 0, cool: 0, heat: 0, up: 0, ready: 0, shots: 0, ride: 0, seat: 0,   // ride: which car he sits in, counted from 1
+    eye: EYE.stand, side: EYE.hip, hp: 100, dead: false, mag: GUNS[1].mag, spare: GUNS[1].spare, mag2: GUNS[2].mag, spare2: GUNS[2].spare, mag3: GUNS[3].mag, spare3: GUNS[3].spare, nades: NADES, pull: 0, cool: 0, heat: 0, up: 0, ready: 0, shots: 0, aid: 0, ride: 0, seat: 0,   // ride: which car he sits in, counted from 1
     air: 0, leg: 0, call: 1, flare: 0, wait: 0 };   // air: in the plane, falling, under a parachute (sky.js). call: what a flare asks for, flare: ticks since he began to fire one, wait: ticks until the next (strike.js)
 }
 export function spawnSoldier(s, map, offset = [0, 0], from = map.meta.spawn) {
@@ -136,8 +136,10 @@ function take(s, k) {
 }
 function takeOut(s, k) { s.next = 0; if (DRAW[k]) begin(s, DRAW[k]); else s.weapon = k; }
 function putAway(s) { if (STOW[s.weapon]) begin(s, STOW[s.weapon]); else { begin(s, 0); emptied(s); } }
-function emptied(s) { s.weapon = 0; if (s.next > THROW) begin(s, ID.grenade_throw); else if (s.next) takeOut(s, s.next); }
+function emptied(s) { s.weapon = 0; if (s.aid) return; if (s.next > THROW) begin(s, ID.grenade_throw); else if (s.next) takeOut(s, s.next); }
 function grenade(s) { if (stowing(s)) { if (s.next <= THROW) s.next = THROW + (s.next || s.weapon); } else if (s.weapon) { s.next = THROW + s.weapon; putAway(s); } else begin(s, ID.grenade_throw); }
+// (what he had, or was about to have, in his hands: kept while he lies there, so that he has it when he is up again)
+const kept = (s) => (s.weapon ? 0 : s.next > THROW ? s.next : s.act && DRAW.includes(s.act) ? THROW + clipOf(s.act).slot : 0);
 const rearm = (s) => { if (s.next > THROW && !s.weapon) takeOut(s, s.next - THROW); };
 // (the launcher has no clip for it: the empty tube goes on the back and a loaded one comes off it)
 function reload(s) { const w = s.weapon, g = GUNS[w]; if (g && !(s[MAG[w]] < g.mag && s[SPARE[w]] > 0)) return; if (RELOAD[w]) begin(s, RELOAD[w]); else if (g) { s.next = w; putAway(s); } }
@@ -146,7 +148,7 @@ function fill(s, w) { const n = Math.min(GUNS[w].mag - s[MAG[w]], s[SPARE[w]]); 
 // way: which way he falls (null: forward), or the nearest to it with room. He lies along his yaw, hips LIE metres ahead of
 // where he stood and head beyond: that is where bullets meet him, and where the ragdoll is led (physics.js).
 export const LIE = 1;
-export function knock(map, s, way = null) { if (s.ride) leave(map, s, true); if (way !== null) s.yaw = Math.fround(roomToFall(map, s, way)); s.hp = 0; s.next = s.flare = 0; s.crouch = s.aim = false; begin(s, ID.downed); }
+export function knock(map, s, way = null) { if (s.ride) leave(map, s, true); if (way !== null) s.yaw = Math.fround(roomToFall(map, s, way)); s.hp = 0; s.next = kept(s); s.flare = s.aid = 0; s.crouch = s.aim = false; begin(s, ID.downed); }
 function roomToFall(map, s, way) {
   for (const d of [0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2, Math.PI]) { const a = wrapAngle(way + d), x = s.x + Math.sin(a) * 1.9, z = s.z + Math.cos(a) * 1.9, g = groundAt(map, x, z, s.y); if (Math.abs(g - s.y) < 0.8 && !meet(map, s.x, s.y + 0.4, s.z, x, g + 0.4, z)) return a; }
   return wrapAngle(way);
@@ -159,13 +161,13 @@ function turnOver(map, s) {
 export function perish(map, s, way = null) { if (!isDown(s)) knock(map, s, way); else if (s.act !== ID.downed) { turnOver(map, s); begin(s, ID.downed); s.actT = ticksOf(ID.downed); } s.hp = 0; s.dead = true; }   // (from sitting: lies down again)
 // how far (x, z) is from someone lying down, head to feet; REACH: near enough to help
 export const REACH = 1.6;
-export function toFallen(q, x, z) { const f = Math.sin(q.yaw), g = Math.cos(q.yaw), k = clamp((x - q.x) * f + (z - q.z) * g, 0, 1.8); return Math.hypot(q.x + f * k - x, q.z + g * k - z); }
-export function revive(map, s, hp) { if (s.act === ID.downed) turnOver(map, s); s.hp = hp; s.dead = false; begin(s, 0); }
+export function toFallen(q, x, z) { const f = Math.sin(q.yaw), g = Math.cos(q.yaw), flat = q.act === ID.downed, k = clamp((x - q.x) * f + (z - q.z) * g, flat ? 0 : -0.7, flat ? 1.8 : 0.9); return Math.hypot(q.x + f * k - x, q.z + g * k - z); }
+export function revive(map, s, hp) { if (s.act === ID.downed) turnOver(map, s); s.hp = hp; s.dead = false; begin(s, ID.crouch_to_stand); }
 export function flinch(s, part, arm) { s.hit = part === 'head' ? 1 : arm > 0 ? 3 : arm < 0 ? 4 : 2; s.hitN = (s.hitN + 1) & 255; }
 function jump(s) { if (s.act && !clipOf(s.act).soft) { s.vy = MOVE.jump; s.grounded = false; } else { begin(s, ID.jump_start); s.actT = 12; } }   // (the clip's first 0.2 s, the wind-up, is skipped)
 function command(map, s, cmd) {
   if (cmd === CMD.USE) {   // (shot down: only someone else can help)
-    if (isDown(s)) { if (s.hp > 0) revive(map, s, s.hp); return; } const to = s.grounded && !s.dead && map.cars && !clipOf(s.act)?.travel ? seatFor(map, s) : null;
+    if (isDown(s)) { if (s.hp > 0) revive(map, s, s.hp); return; } if (s.grounded && toHelp(map, s)) return; const to = s.grounded && !s.dead && map.cars && !clipOf(s.act)?.travel ? seatFor(map, s) : null;
     if (to) { Object.assign(s, { weapon: 0, next: 0, act: 0, actT: 0, up: 0, ready: 0, cool: 0, heat: 0, eye: EYE.stand, side: EYE.hip }); const door = atDoor(map, s, to); sit(map, s, to); if (door) { begin(s, ID.vehicle_enter_driver); ride(map, s); } } return;
   }
   if (cmd >= 1 && cmd <= CLIPS.length) return play(map, s, cmd);
@@ -193,6 +195,53 @@ function finish(map, s, c) {
   else if (STOW.includes(id)) emptied(s);
   else if (id === ID.grenade_throw) rearm(s);
   else if (id === ID.downed_recover) begin(s, ID.downed_wave);
+  else if (id === ID.revive_other_enter) begin(s, s.aid ? ID.revive_other_loop : ID.revive_other_exit);   // (nobody there: the test panel)
+  else if (id === ID.revive_other_exit) rearm(s);
+}
+
+// ---- helping someone up ----
+// Held down, USE takes him to a free place beside the other's hips while his weapon goes away, and down on one knee there.
+// `aid`: ticks since he began (0: he isn't). Until he gets up, (ex, ez) is the place, (ox, oz) the hips he faces and `next`
+// the weapon to come back to. How long it takes, and that it counts, is the server's (combat.js): these are only the moves.
+// map.people() gives everyone as the snapshot tells them, on both ends: [{ id, team, x, y, z, yaw, act, down }]
+const BESIDE = 0.7, LATE = Math.round(1.5 * TICK_RATE), KNEE = Math.round(CLIPS[ID.revive_other_enter - 1].marks.knee_down * TICK_RATE), UP_BY = 0.5;
+const near64 = (v) => Math.round(v * 64) / 64, nearTurn = (a) => Math.round(a / Math.PI * 32768) * Math.PI / 32768;
+export const person = (id, team, s, down) => ({ id, team, x: near64(s.x), y: near64(s.y), z: near64(s.z), yaw: nearTurn(s.yaw), act: s.act, down });
+export function hipsOf(q) { const k = q.act === ID.downed ? LIE : 0; return [q.x + Math.sin(q.yaw) * k, q.z + Math.cos(q.yaw) * k]; }
+// the nearest one down within reach whom he may help
+export function toHelp(map, s) {
+  let best = null, d = REACH; for (const q of map.people?.() || []) { if (!q.down || q.id === s.id || (s.team && q.team !== s.team) || Math.abs(q.y - s.y) > 1.5) continue; const l = toFallen(q, s.x, s.z); if (l < d) { d = l; best = q; } } return best;
+}
+// Where to kneel: beside the hips, on the side that is nearest, rather the left; or a little up or down the body, if something
+// is in the way there. No room at all: where he stands.
+function beside(map, s, q) {
+  const [hx, hz] = hipsOf(q), fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), own = q.act === ID.downed ? -1 : 1, others = map.people().filter((o) => o.id !== s.id && !o.down && (o.act === ID.revive_other_enter || o.act === ID.revive_other_loop)); let best = [s.x, s.z], least = Infinity;
+  for (const side of [1, -1]) for (const along of [0, 0.35, -0.35, 0.7, -0.7]) {
+    const x = hx + fz * BESIDE * side + fx * along, z = hz - fx * BESIDE * side + fz * along, cost = Math.hypot(x - s.x, z - s.z) + Math.abs(along) * 1.5 + (side === own ? 0 : 0.25); if (cost >= least) continue;
+    const g = groundAt(map, x, z, q.y + 0.3), w = waterAt(map, x, z), [cx, cz] = collide(map, { y: g }, x, z, MOVE.tall);
+    if (Math.abs(cx - x) + Math.abs(cz - z) > 0.02 || Math.abs(g - q.y) > 0.5 || (w !== null && w - g > 0.6) || others.some((o) => Math.hypot(o.x - x, o.z - z) < 0.6) || meet(map, s.x, s.y + 0.7, s.z, x, g + 0.7, z)) continue; least = cost; best = [x, z];
+  }
+  return best;
+}
+// begins, goes on or lets go. Returns what the rest of the step is to take for the keys
+function helping(map, s, input) {
+  const held = !!(input.buttons & BTN.USE);
+  if (!s.aid) {
+    const c = clipOf(s.act); if (!held || !s.grounded || s.hp <= 0 || s.flare || (c && !c.soft && !c.upper) || (s.act && s.act === ID.grenade_throw)) return input; const q = toHelp(map, s); if (!q) return input;
+    [s.ex, s.ez] = beside(map, s, q); [s.ox, s.oz] = hipsOf(q); s.aid = 1; s.crouch = s.aim = false; s.ready = 0;
+    if (stowing(s)) { if (s.next <= THROW) s.next = THROW + (s.next || s.weapon); } else { s.next = kept(s) || (s.weapon && THROW + s.weapon); if (s.weapon) putAway(s); else begin(s, 0); }
+  } else if (!held || !map.people?.().some((q) => { if (!q.down) return false; const [x, z] = hipsOf(q); return Math.hypot(x - s.ox, z - s.oz) < 0.8; })) { letGo(s); return input; }
+  s.aid = Math.min(255, s.aid + 1); const still = { ...input, mx: 0, mz: 0, buttons: 0, cmd: 0 }, dx = s.ex - s.x, dz = s.ez - s.z, d = Math.hypot(dx, dz);
+  if (s.act === ID.revive_other_enter || s.act === ID.revive_other_loop) { if (d < 0.15) { s.x += dx * 0.15; s.z += dz * 0.15; } return still; }
+  if (d < 0.07 || s.aid > LATE || (s.aid > 25 && Math.hypot(s.vx, s.vz) < 0.12)) { if (!s.act || s.aid > LATE + 30) begin(s, ID.revive_other_enter); return still; }   // (there, or something is in the way: then from here)
+  const v = Math.min(MOVE.hip, 0.3 + d * 6) / MOVE.run, x = dx / d * v, z = dz / d * v, sy = Math.sin(input.yaw), cy = Math.cos(input.yaw); return { ...still, mx: sy * z - cy * x, mz: cy * z + sy * x };
+}
+// up again, from however far down he was, and the weapon back in his hands
+function letGo(s) {
+  s.aid = 0; const T = ticksOf(ID.revive_other_exit);
+  if (s.act === ID.revive_other_loop) begin(s, ID.revive_other_exit);
+  else if (s.act === ID.revive_other_enter) { const k = Math.min(1, s.actT / KNEE); if (k < 0.2) { begin(s, 0); rearm(s); } else { begin(s, ID.revive_other_exit); s.actT = Math.round((1 - k) * 0.8 * T); } }
+  else if (stowing(s)) { if (s.next > THROW) s.next -= THROW; } else rearm(s);
 }
 
 // ---- a tick ----
@@ -210,12 +259,13 @@ function riding(map, s, input) {
   ride(map, s); settle(s);
 }
 export function step(map, s, input, shot) {
-  if (s.wait) s.wait--; if (s.air) return sky(map, s, input);
+  if (s.wait) s.wait--; if (s.air) { s.aid = 0; return sky(map, s, input); }
   if (s.ride) { if (map.cars?.[s.ride - 1]) return riding(map, s, input); s.ride = 0; } if (clipOf(s.act)?.car) begin(s, 0);
   const pressed = input.buttons & ~s.buttons; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch;
+  if (s.aid || input.buttons & BTN.USE) input = helping(map, s, input);
   if (input.cmd) command(map, s, input.cmd);
   if (s.cool) s.cool--; s.heat = Math.max(0, s.heat - COOLING); s.pull = pressed & BTN.FIRE ? 20 : s.pull && s.pull - 1; const trigger = !!(input.buttons & BTN.FIRE), sights = !!(input.buttons & BTN.AIM); s.ready = trigger ? READY : input.buttons & BTN.SPRINT ? 0 : Math.max(0, s.ready - 1);
-  s.eye += ((isDown(s) ? EYE.down : s.crouch ? EYE.crouch : EYE.stand) - s.eye) * 0.14; let side = s.aim && sights ? EYE.aim : EYE.hip; if (map.cars?.length) { const w = side + 0.3, h = carHit(map, s.x, s.y + s.eye, s.z, -Math.cos(s.aimYaw) * w, 0, Math.sin(s.aimYaw) * w); if (h) side = Math.max(0, h.t * w - 0.3); } s.side += (side - s.side) * 0.17;   // (the view keeps out of a car beside him)
+  s.eye += ((isDown(s) ? EYE.down : s.crouch || kneels(s) ? EYE.crouch : EYE.stand) - s.eye) * 0.14; let side = s.aim && sights ? EYE.aim : EYE.hip; if (map.cars?.length) { const w = side + 0.3, h = carHit(map, s.x, s.y + s.eye, s.z, -Math.cos(s.aimYaw) * w, 0, Math.sin(s.aimYaw) * w); if (h) side = Math.max(0, h.t * w - 0.3); } s.side += (side - s.side) * 0.17;   // (the view keeps out of a car beside him)
   let mx = input.mx, mz = input.mz; const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
   const wants = len > 0.1;
   let c = clipOf(s.act);
@@ -232,9 +282,10 @@ export function step(map, s, input, shot) {
       if (t >= 1) finish(map, s, c);
       return settle(s);
     }
-    if (c.hold) { if (s.actT > end + 90 && !s.dead) { turnOver(map, s); begin(s, ID.downed_recover); } }   // lies there a moment, then sits up and waves for help
+    if (c.hold) { if (s.actT > end + 90 && !s.dead) { turnOver(map, s); if (s.weapon) { s.next = THROW + s.weapon; s.weapon = 0; } begin(s, ID.downed_recover); } }   // lies there a moment, then sits up and waves for help
     else if (s.act === ID.jump_start && s.actT === Math.round(c.marks.takeoff * TICK_RATE)) { s.vy = MOVE.jump; s.grounded = false; }
     if (reloading(s) && GUNS[s.weapon] && s.actT === Math.round(c.marks.mag_in * TICK_RATE)) fill(s, s.weapon); if (s.act === ID.grenade_throw && s.nades > 0) { const at = Math.round(c.marks.grenade_release * TICK_RATE); if (s.actT >= at && s.actT < at + QUICK) { s.nades--; shot?.(grenadeOf(map, s), s); } }   // (full once the magazine is in)
+    if (s.act === ID.revive_other_exit && s.actT > end * UP_BY && (wants || trigger || sights)) s.actT = end;   // (in a hurry: off he goes as soon as he is on his feet)
     if (s.act && !c.loop && !c.hold && s.actT >= end) finish(map, s, c);
     c = clipOf(s.act);
   }
@@ -243,6 +294,8 @@ export function step(map, s, input, shot) {
   s.up = s.aim ? Math.min(60, s.up + 1) : 0;
   if (c?.loop && c.upper && s.aim) { begin(s, 0); c = null; }
 
+  if (s.act === ID.revive_other_loop && !s.aid && wants) { begin(s, ID.revive_other_exit); return settle(s); }   // (the test panel)
+  if (!s.act && s.next > THROW && !s.weapon && !s.aid && s.grounded) { rearm(s); c = clipOf(s.act); }   // (up again: what he had in his hands comes out)
   // crouching and standing up
   const low = !!(input.buttons & BTN.CROUCH);
   if (s.grounded && !locked && low !== s.crouch && (low || headroom(map, s))) { s.crouch = low; if (!wants && (!s.act || c?.soft)) begin(s, low ? ID.stand_to_crouch : ID.crouch_to_stand); }
@@ -283,7 +336,8 @@ export function step(map, s, input, shot) {
   // facing: the way it goes. While aiming the body keeps to the aim: straight aside he steps sideways, back he walks
   // backwards, and in between he turns a little (crouched there are only steps ahead, and those reversed)
   const v = Math.hypot(s.vx, s.vz);
-  if (!locked) {
+  if (s.aid) { const l = Math.hypot(s.ox - s.x, s.oz - s.z); if (l > 0.05) s.yaw = wrapAngle(s.yaw + clamp(wrapAngle((!s.act || kneels(s) || Math.hypot(s.ex - s.x, s.ez - s.z) < 0.3 || v < 0.2 ? Math.atan2(s.ox - s.x, s.oz - s.z) : Math.atan2(s.vx, s.vz)) - s.yaw), -0.13, 0.13)); }
+  else if (!locked) {
     if (v > 0.2 && wants) {
       let to = Math.atan2(s.vx, s.vz); if (s.aim) { const off = wrapAngle(to - s.aimYaw), a = Math.abs(off); if (a > (s.crouch ? 1.75 : 2.1)) to += Math.PI; else if (a > 1.05 && !s.crouch) to -= Math.sign(off) * Math.PI / 2; }
       s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(to - s.yaw), -0.16, 0.16));

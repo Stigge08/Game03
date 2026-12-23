@@ -107,7 +107,7 @@ Later: a launch menu that lists the running games (mode, map, difficulty, people
 - Flags and bases are placed by rule where the ground is open, and can't be moved in the editor yet (a map may carry them in `meta.battle`). There is no small map while playing, no squads for people, and you can't choose your side.
 - On `valley` the north-east base wins more often (47 tickets ahead after 7 minutes, over 48 simulated battles). The sides change ends after each battle, which makes it even over two; a layout that is fair by itself needs flags placed by hand.
 - When a bot makes room for someone, it vanishes, a dead one first.
-- There is no firing animation: the weapon and spine are pushed back in code. Getting up after being helped is a quick blend, the helper has no animation, and the dead vanish when they drop in again.
+- There is no firing animation: the weapon and spine are pushed back in code. Getting up after being helped goes from lying straight into rising from a crouch: there is no clip of its own for it. A helper who has to get to the other side walks over the body. The dead vanish when they drop in again.
 - Hit areas are rounded bars measured from the skeleton for five stances, not the exact pose: an arm held out can be missed, and leaning isn't followed.
 - Flash, dust and tracers are shapes made in code; textures are asked of the workbench. The flash lights the air at night, not the ground or soldiers. Gunshots are made in code and need recordings.
 - Recoil is worked out in the player's browser, so a cheater could remove it. Where shots scatter is the server's.
@@ -126,8 +126,7 @@ Later: a launch menu that lists the running games (mode, map, difficulty, people
 - Rocks and plants to come (spruces not counted) may together take 1 ms of graphics time and 100,000 triangles, shadows included: the owner's limit.
 - Baking the ground's noise adds about half a second to loading on the M1 Air; it could be saved as files instead.
 - A gamepad doesn't rumble and has no aim help, buttons can't be changed, and with only a gamepad the sound may wait for a click.
-- Sitting up wounded, the soldier floats: in the clips `downed_recover` and `downed_wave` the hips are 46 cm up. To be fixed in the workbench.
-- A limp body is for show: each player sees it lie a little differently, about 20 to 40 cm from where the server has it. On a slope the server's body is level, so a shot at the head or feet can miss.
+- A limp body is for show: each player sees it lie a little differently, up to 70 cm from where the server has it while they lie limp; once up on an elbow, exactly there. On a slope the server's body is level, so a shot at the head or feet can miss.
 - Limp bodies ignore water and standing soldiers, and don't jerk when they are shot again. The weapon stays in the hand.
 - At most eight bodies fall at once, and none beyond 80 m: the rest use the `downed` clip.
 

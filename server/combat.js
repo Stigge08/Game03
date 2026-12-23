@@ -2,7 +2,7 @@
 // A hit is looked for where the others stood on the shooter's screen: every soldier's last half second is kept, and a
 // bullet flies among them as they were that much earlier (at most MAX_BACK ticks).
 import { fly, lost, strike } from '../shared/bullets.js';
-import { AIR, BTN, DT, REACH, TICK_RATE, isDown, toFallen, flinch, knock, perish, revive } from '../shared/sim.js';
+import { AIR, BTN, DT, REACH, TICK_RATE, hipsOf, isDown, toFallen, flinch, knock, perish, revive } from '../shared/sim.js';
 import { GUNS, damageAt } from '../shared/weapons.js';
 import { BLASTS, BOOM, FUSE, caught, fades, toss } from '../shared/blast.js';
 import { CAR, shove, toWorld } from '../shared/car.js';
@@ -80,5 +80,6 @@ export class Combat {
     p.quit = use ? p.quit + 1 : 0; if (p.blood <= 0 || p.quit >= GIVE_UP) { this.die(p); writeFell(this.game.events.push(), p.id, p.id, 4); }
   }
   // the nearest one down within reach
-  fallen(p) { let best = null, d = REACH; for (const q of this.game.players.values()) { if (q === p || !q.alive || q.s.dead || q.s.hp > 0 || (this.game.battle && !friends(p, q))) continue; const l = toFallen(q.s, p.s.x, p.s.z); if (l < d && Math.abs(q.s.y - p.s.y) < 1.5) { d = l; best = q; } } return best; }
+  fallen(p) { let best = null, d = REACH; const s = p.s; if (s.aid) { let l = 0.8; for (const q of this.game.players.values()) { if (q === p || !q.alive || q.s.dead || q.s.hp > 0) continue; const [x, z] = hipsOf(q.s), k = Math.hypot(x - s.ox, z - s.oz); if (k < l) { l = k; best = q; } } return best; }   // (whom he went down beside: sim.js)
+    for (const q of this.game.players.values()) { if (q === p || !q.alive || q.s.dead || q.s.hp > 0 || (this.game.battle && !friends(p, q))) continue; const l = toFallen(q.s, p.s.x, p.s.z); if (l < d && Math.abs(q.s.y - p.s.y) < 1.5) { d = l; best = q; } } return best; }
 }

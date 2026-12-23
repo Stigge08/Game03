@@ -67,7 +67,7 @@ public/     index.html + js/main.js the game · editor.html + js/editor.js the m
   js/controls.js keys, mouse and gamepad turned into the same actions, and the lists the help shows · js/touch.js the buttons for fingers · js/app.js installing, updates, full screen · js/fighthud.js crosshair, hits, health, who fell · js/battlehud.js tickets, flags, marks over our own side, score
   js/net.js      prediction and interpolation (no DOM: tests run it)
   js/mapview.js  the map seen from above, to choose where to drop in
-  js/render/     Three.js only here: world.js land, water, sky · soldier.js the character · ragdoll.js it going limp · light.js sun, haze, baked shade · noise.js · join.js fewer draw calls and triangles · grass.js · spray.js mist and splashes
+  js/render/     Three.js only here: world.js land, water, sky · soldier.js the character · ragdoll.js it going limp · light.js sun, haze, baked shade · rock.js the stone of cliffs · noise.js · join.js fewer draw calls and triangles · grass.js · spray.js mist and splashes
                load.js reading models · trees.js the woods, trees falling · car.js the car · seats.js how riders sit
                sky.js clouds, stars, moon · rain.js rain and snow · tracks.js prints in snow, mud and sand · front.js the war in the distance, lightning · fleet.js its aircraft and tracers · far.js the mountains beyond the map · life.js birds, insects, leaves, breath · sparks.js the puffs and streaks these share · fight.js tracers, flashes, impacts, casings, rockets and grenades in flight · blast.js explosions, fire, scorched ground · wildfire.js grass and trees burning, the ash they leave · flags.js the flags on their poles · icons.js weapon icons drawn from the models
   js/sound.js    every sound, made in code

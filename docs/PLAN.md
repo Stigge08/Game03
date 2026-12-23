@@ -8,7 +8,7 @@ The goal: teams with bots filling empty places, fighting over big believable map
 | 2 | **Terrain editor.** Random land, sculpting, saving, playing | You have made a map you like | Built; waiting for your verdict |
 | 3 | **Animation test.** Every clip on a map | You have approved each clip | Built; waiting for your verdict |
 | 4 | **Combat.** Shooting, health, ragdoll deaths, hit reactions | A fight between two players feels good | Medium weapon, hits, damage, going down, helping up and effects and ragdolls built, waiting for your verdict; light, heavy and grenades left |
-| 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | Grass, flowers, water, light, day and night, weather, prints, sound and a war in the distance built, waiting for your verdict; spruce woods in, with young trees that cars run down; rocks, plants, more kinds of tree and ground textures asked for |
+| 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | Grass, flowers, water, light, day and night, weather, prints, sound and a war in the distance built, waiting for your verdict; spruce woods in, with young trees that cars run down; rock on the cliffs in; loose rocks, plants, more kinds of tree and more ground textures asked for |
 | 6 | **Physics and destruction.** Loose objects, buildings that break and fall | Players see the same collapse | |
 | 7 | **Villages and roads** in the editor, from workbench assets | A village can be placed and fought over | |
 | 8 | **Battle.** Teams, squads, capture points, bots | A full match with bots is fun alone | Built: two sides of 16, five flags, tickets, bots, score; waiting for your verdict |
@@ -57,7 +57,7 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 - The panel on T changes the hour, the weather and the distant war for yourself only.
 - The aircraft and birds are simple shapes made in code, fit only for the distance they fly at. They need models from the workbench if they are ever to come closer.
 - The maps' own mountains have single points that stand up like small pyramids at the foot of steep slopes: the generator's rain leaves them. The generator should smooth them for new maps; `valley` keeps its shape until its owner wants it changed.
-- Rock is drawn from noise until the workbench's textures and rocks arrive. From 40 m on, steep rock stands out up to 7 m further than what you collide with; it sinks back as you come near.
+- Cliffs wear the workbench's rock (`public/js/render/rock.js`) out to 150 m; beyond that mostly the land's own large shapes. Its edge against grass is soft, not stone by stone, the cliff itself is still a smooth surface 2 m between points, and there are no loose rocks yet. It flickers slightly more in the distance than before. From 40 m on, steep rock stands out up to 7 m further than what you collide with; it sinks back as you come near.
 - Every sound is made in code. Wind, rain and thunder hold up; birds and steps need recordings, and so does the distant war, which is silent unless turned up under T.
 - The far war is a backdrop, 1.3 to 4 km off: it never comes closer and nothing in it can be reached.
 - Clouds are repainted over a couple of seconds, so fast changes in them are smoothed out. Lightning lights the land evenly and casts no shadows.

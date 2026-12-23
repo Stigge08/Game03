@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeRenderer, World } from './render/world.js';
 import { loadTrees } from './render/trees.js';
+import { loadRock } from './render/rock.js';
 import { plant } from '/shared/trees.js';
 import { decodeMap, encodeMap, quantize, dab, heightAt, waterAt, DEFAULTS } from '/shared/terrain.js';
 
@@ -15,7 +16,7 @@ const api = async (path, o = {}) => { const r = await fetch(`/api/editor/${path}
 // ---- the map on screen ----
 const woods = () => { map.trees = plant(map); };   // (they follow the land: trees.js)
 function show(m, look) {
-  map = m; woods(); if (!world) { world = new World(m, { shadow: 4096, reach: 330, grass: false }); loadTrees(renderer).then((A) => { woods(); world.addTrees(A); }); } else world.setMap(m); world.thick = 0.00028; world.air.set({ hour: 10, kind: 'fair' }); flag.position.set(m.meta.spawn.x, heightAt(m, m.meta.spawn.x, m.meta.spawn.z), m.meta.spawn.z); world.scene.add(flag, ring);
+  map = m; woods(); if (!world) { world = new World(m, { shadow: 4096, reach: 330, grass: false }); loadRock(renderer); loadTrees(renderer).then((A) => { woods(); world.addTrees(A); }); } else world.setMap(m); world.thick = 0.00028; world.air.set({ hour: 10, kind: 'fair' }); flag.position.set(m.meta.spawn.x, heightAt(m, m.meta.spawn.x, m.meta.spawn.z), m.meta.spawn.z); world.scene.add(flag, ring);
   if (look) { const h = m.half; orbit.target.set(0, 10, 0); camera.position.set(-h * 0.2, h * 0.95, -h * 1.25); }
   const q = m.meta.params; if (q) Object.assign(params, q); fields(); $('#name').value = m.meta.name === 'untitled' ? $('#name').value : m.meta.name;
 }

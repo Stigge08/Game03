@@ -37,7 +37,7 @@ export class Physics {
   }
   // Runs as many fixed steps as dt holds, each in two halves (or a limb caught on the stairs is bent too far); read() then gives places between the last two, so any frame rate looks smooth.
   step(dt) {
-    this.acc = Math.min(this.acc + dt, STEP * 4);
+    this.acc = Math.min(this.acc + dt, STEP * 2 + 1e-6);   // (after a late frame they fall a little slower: catching up would make the next one late too)
     for (; this.acc >= STEP - 1e-9; this.acc -= STEP) { for (const m of this.moving) { m.p = m.body.translation(); m.q = m.body.rotation(); } if (this.moving.size) { this.world.step(); this.world.step(); } }
   }
   read(m) {
@@ -62,11 +62,12 @@ export class Physics {
   // A body gone limp. data: the workbench's ragdoll file. pose: { bone: { p, q } } in the world, for each body's bone.
   // links: { child bone: { q: its parent bone's rotation in the world now, rest: its own local rotation at rest } } (the
   // joint limits count from rest). v: the velocity it falls with; push: an extra kick on the trunk, m/s.
-  ragdoll(data, pose, links, v, push = null) {
+  // fine: solved with more care, for one seen close by (it costs almost twice as much)
+  ragdoll(data, pose, links, v, push = null, fine = true) {
     const parts = {}, at = Object.values(pose)[0].p; this.trunks(at.x, at.z);
     for (const b of data.bodies) {
       const { p, q } = pose[b.bone], c = b.center, e = b.halfExtents, [is, touches] = PART(b.name), u = push && is === G.TRUNK ? push : { x: 0, y: 0, z: 0 };
-      parts[b.name] = this.add(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(q).setLinvel(v.x + u.x, v.y + u.y, v.z + u.z).setLinearDamping(0.1).setAngularDamping(0.8).setAdditionalSolverIterations(6).setSoftCcdPrediction(0.15),
+      parts[b.name] = this.add(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(q).setLinvel(v.x + u.x, v.y + u.y, v.z + u.z).setLinearDamping(0.1).setAngularDamping(0.8).setAdditionalSolverIterations(fine ? 6 : 0).setSoftCcdPrediction(0.15),
         (b.shape === 'box' ? R.ColliderDesc.cuboid(...e) : R.ColliderDesc.capsule(b.halfHeight, b.radius)).setTranslation(...c).setMass(b.mass).setFriction(0.8).setRestitution(0).setCollisionGroups(groups(is, touches)));
     }
     const joints = data.joints.map((j) => {

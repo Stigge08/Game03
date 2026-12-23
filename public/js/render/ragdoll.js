@@ -7,7 +7,7 @@ import { LIE, groundAt } from '/shared/sim.js';
 import { LEAD } from '/shared/physics.js';
 import { clamp, wrapAngle } from '/fieldkit/core/math.js';
 
-const RISE = 0.7, MOST = 8, FAR = 80, STILL = 0.12, LONGEST = 5, FASTEST = 2.6;   // s to ease into the clip; bodies falling at once; m from the camera; m/s that counts as lying still; s until it is made to; m/s it starts with at most
+const RISE = 0.7, MOST = 8, FAR = 80, STILL = 0.12, LONGEST = 5, FASTEST = 2.6, CLOSE = 14;   // s to ease into the clip; bodies falling at once; m from the camera; m/s that counts as lying still; s until it is made to; m/s it starts with at most; m within which it is solved with full care
 const p1 = new THREE.Vector3(), p2 = new THREE.Vector3(), p3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
 const heading = (a, b) => Math.hypot(b.x - a.x, b.z - a.z) > 0.15 ? Math.atan2(b.x - a.x, b.z - a.z) : null;
 
@@ -16,8 +16,8 @@ export function ragdollRig(data, scene) { const rest = {}; for (const b of data.
 
 export class Ragdoll {
   // null if it shouldn't: too far away to matter, or too many already
-  static start(view, s, eye) { const { physics: P, ragdoll: rig } = view.A; return P && rig && P.falling < MOST && view.group.position.distanceTo(eye) < FAR ? new Ragdoll(view, s, P, rig) : null; }
-  constructor(view, s, P, rig) {   // from the pose on the screen
+  static start(view, s, eye) { const { physics: P, ragdoll: rig } = view.A; return P && rig && P.falling < MOST && view.group.position.distanceTo(eye) < FAR ? new Ragdoll(view, s, P, rig, eye) : null; }
+  constructor(view, s, P, rig, eye) {   // from the pose on the screen
     this.view = view; this.P = P; this.t = 0; this.rising = false; this.w = 0; const B = view.bones, pose = {}, links = {}; view.group.updateMatrixWorld(true);
     const at = (o) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(); o.matrixWorld.decompose(p, q, p3); return { p, q }; };
     for (const b of rig.data.bodies) { pose[b.bone] = at(B[b.bone]); links[b.bone] = { q: B[b.bone].parent.getWorldQuaternion(new THREE.Quaternion()), rest: rig.rest[b.bone] }; }
@@ -27,7 +27,7 @@ export class Ragdoll {
     const way = this.way = s.yaw; this.to = { x: s.x + Math.sin(way) * LIE, z: s.z + Math.cos(way) * LIE }; this.calm = 0;
     const speed = Math.hypot(s.vx, s.vz), slow = Math.min(1, FASTEST / (speed || 1));   // (faster than he is led, and his legs would overtake him)
     const b = view.A.blown, near = b && performance.now() - b.at < 500 ? Math.max(0, 1 - Math.hypot(b.x - s.x, b.z - s.z) / b.reach) : 0;   // (a blast lifts him)
-    const { parts } = P.ragdoll(rig.data, pose, links, { x: s.vx * slow + Math.sin(way) * near * 2, y: (s.grounded ? 0 : s.vy) + near * 4.2, z: s.vz * slow + Math.cos(way) * near * 2 }, { x: Math.sin(way) * (1.6 + near * 3), y: 0, z: Math.cos(way) * (1.6 + near * 3) }); this.parts = parts; P.falling++;
+    const { parts } = P.ragdoll(rig.data, pose, links, { x: s.vx * slow + Math.sin(way) * near * 2, y: (s.grounded ? 0 : s.vy) + near * 4.2, z: s.vz * slow + Math.cos(way) * near * 2 }, { x: Math.sin(way) * (1.6 + near * 3), y: 0, z: Math.cos(way) * (1.6 + near * 3) }, view.group.position.distanceTo(eye) < CLOSE); this.parts = parts; P.falling++;
     this.hips = new THREE.Vector3(); this.neck = new THREE.Vector3(); this.neckBone = B.neck_01;
     const by = new Map(this.driven.map((d) => [d.o, d]));
     for (const d of this.driven) { d.m = parts[d.o.name] || null; d.world = new THREE.Quaternion(); d.shownAs = d.from.clone(); if (d.held || d.o === B.pelvis) continue; d.via = []; let q = d.o.parent; for (; between.has(q); q = q.parent) d.via.unshift(by.get(q)); d.up = by.get(q); }   // (the file lists parents before children)

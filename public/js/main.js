@@ -174,7 +174,7 @@ let boardAt = 0; function board(now) {
 // ---- the frame ----
 const sight = new THREE.Frustum(), PV = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 3);
 let planeNow = null; const lean = { x: 0, z: 0, x0: 0, z0: 0, down: false }, was = { x: 0, z: 0, w: 0 }, eye = new THREE.Vector3(), focus = new THREE.Vector3(); let acc = 0, last = performance.now(), aim = 0, frames = 0, fpsAt = last, fps = 0, time = 0; const pace = new Pace(), chip = new ChipClock(renderer.getContext());
-function size() { const p = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt((matchMedia('(pointer: coarse)').matches ? 1.15e6 : 2.3e6) / (innerWidth * innerHeight * p * p))); renderer.setPixelRatio(p * k * pace.scale); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function size() { const p = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt((matchMedia('(pointer: coarse)').matches ? 1.15e6 : 2.3e6) / (innerWidth * innerHeight * p * p))); renderer.setDrawingBufferSize(innerWidth, innerHeight, p * k * pace.scale); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', size); size();
 function look(s, off, dt) {   // over the right shoulder, pulled in before anything solid (firing brings the weapon up without coming closer)
   aim = lerp(aim, s.aim && s.buttons & BTN.AIM ? 1 : 0, 1 - Math.exp(-dt * 13)); shake *= Math.exp(-dt * 9);   // (how high and how far aside is the soldier's own: bullets start on this line)

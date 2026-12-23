@@ -11,7 +11,7 @@ The goal: teams with bots filling empty places, fighting over big believable map
 | 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | Grass, flowers, water, light, day and night, weather, prints, sound and a war in the distance built, waiting for your verdict; spruce woods in, with young trees that cars run down; rock on the cliffs in; loose rocks, plants, more kinds of tree and more ground textures asked for |
 | 6 | **Physics and destruction.** Loose objects, buildings that break and fall | Players see the same collapse | |
 | 7 | **Villages and roads** in the editor, from workbench assets | A village can be placed and fought over | |
-| 8 | **Battle.** Teams, squads, capture points, bots | A full match with bots is fun alone | Built: two sides of 16, five flags, tickets, bots, score; waiting for your verdict |
+| 8 | **Battle.** Teams, squads, capture points, bots | A full match with bots is fun alone | Built: two sides of 16, five flags, tickets, bots, score, jumping from a plane, fire called in with flares; waiting for your verdict |
 | 9 | **Vehicles.** Ground, then air; bots use them | | Started: a patrol car with five seats. Next a tank: it needs its own numbers beside `CAR`, and its weight alone brings down most of the big trees (`toBreak` in `shared/trees.js`) |
 | 10 | **More movement.** Climbing, sliding, prone, swimming | | |
 
@@ -42,6 +42,7 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 
 - Clips: sprint, strafing and walking backwards, ready poses for pistol and launcher, reviving someone, launcher reload, swimming, high vault and mantle, ladder, leg hits. (Sent to the workbench session.)
 - Ground textures, trees, rocks, bushes and ground plants (step 5), with distance versions. (Sent.)
+- For jumping and calling in fire: transport plane with a cabin and ramp, parachute and pack, ground-attack jet, binoculars, flare gun; clips for free fall, diving, hanging and steering, landing, sitting in the plane, running out, raising and looking through binoculars, firing a flare, a kick. (Not sent yet.)
 - Then: the first buildings, made of parts that can break (steps 6 and 7).
 
 ## Known gaps
@@ -65,7 +66,14 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 - Mountains' shadows are worked out once, when the map loads. While you sculpt they stay as they were until you let go of the mouse, and things built on the land will need their own.
 - No shafts of light and no glow around bright things yet.
 - Sculpting moves land, not water: digging beside a lake does not fill the hole.
-- In a battle you drop in at your base or a flag your side holds, and simply appear there: there is no arrival. With `BOTS=0` anywhere, for testing the map.
+- In a battle you drop in at your base or a flag your side holds, and simply appear there, unless you jump from the plane. With `BOTS=0` anywhere, for testing the map.
+- The transport plane, the jet, the parachute, the binoculars and the flare gun are made in code. The plane holds up from a distance; inside, it is bare. All need models from the workbench.
+- Falling, hanging under the parachute, looking through the binoculars, firing the flare and the jumpmaster's kick are poses set in code, not clips. There is no pack on the back, landing is the ordinary landing clip, and someone dead in the air only goes limp by a pose. The jumpmaster looks like any other soldier.
+- The parachute doesn't meet trees, hills or other parachutes, and folds up as one stiff piece. Wind doesn't move a jumper.
+- Nobody can shoot while falling or hanging, or shoot the plane down.
+- Everyone has the binoculars: there is no recon class yet. Shells come from outside the map, not from a tank or gun that stands somewhere. They dig no holes.
+- Through the binoculars, land beyond 70 m has no grass, and far slopes look smooth.
+- Bots call in fire and jump, by a guess of how often (`server/bots.js`). In simulated battles about one in five who jump is shot before landing.
 - The launcher has no reload clip: the empty tube goes on the back and a loaded one comes off it. The pistol's slide doesn't move. Rockets and grenades, like rounds, are only filled up by dropping in again.
 - Explosions, fire and smoke are puffs made in code until the workbench's flipbooks arrive (one texture array, 8 x 8 frames of 192 px). Smoke is black at night, and only the brightest fire near by lights its surroundings. Together they may cover about two screens (`COVER` in `fight.js`): more of it is left out, or the M1 falls under 60 fps.
 - Fire burns grass and spruces only. Soldiers are hurt by it but don't catch fire and have no pain animation for it. Bots go round it and run out of it. Smoke hides nothing from anyone but the eye and doesn't choke. Burnt trees keep their shape and lose needles; a big fire lights its surroundings from one point. Flames are drawn by a shader until the workbench's fire loop arrives.

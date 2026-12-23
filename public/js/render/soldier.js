@@ -13,6 +13,9 @@ import { common, joinPieces, joinSkins, simpler, simplifierReady } from './join.
 import { lit } from './light.js';
 import { json, models } from './load.js';
 import { SHADOW_ONLY } from './world.js';
+import { pose } from './poses.js';
+import { flareGun, glasses } from './tools.js';
+import { RECON } from '/shared/strike.js';
 
 const CHAR = '/assets/characters/rugged_operator/', MOVES = '/assets/animations/male_operator/', WEAPONS = [null, 'rifle_generic', 'pistol_generic', 'launcher_generic', 'grenade_generic'];
 const MOVING = ['magazine'];   // the parts of a weapon that move on their own (add the slide here when it does)
@@ -77,6 +80,7 @@ function stairPlace(map, x, z, yaw) {
 }
 const frac = (v) => v - Math.floor(v), GAITS = new Set([ID.walk, ID.run, ID.stairs_up, ID.stairs_down]);
 const v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+const v4 = new THREE.Vector3(), v5 = new THREE.Vector3(), q3 = new THREE.Quaternion(), q4 = new THREE.Quaternion(), E1 = new THREE.Euler();
 const TURNS = new Set([ID.turn_l_90, ID.turn_r_90]);
 
 const SAND = new THREE.Color(3.3, 2.75, 2);
@@ -151,13 +155,13 @@ export class SoldierView {
     if (this.lastY !== null && s.grounded && !c?.travel) { const d = y - this.lastY; if (Math.abs(d) > 0.02 && Math.abs(d) < 0.45 && !stairAt(map, s.x, s.z)) this.lift += this.lastY - y; } this.lastY = s.y; this.lift = clamp(this.lift * Math.exp(-dt * 14), -0.5, 0.5); y += this.lift;
     const gx = s.x - Math.sin(s.yaw) * k + (off ? off[0] : 0), gz = s.z - Math.cos(s.yaw) * k + (off ? off[2] : 0), v = Math.hypot(s.vx, s.vz);
     // on stairs the body rides the clip's own line, and eases on and off it so the planted foot stays where it is
-    const st = stairPlace(map, gx, gz, s.yaw), stairs = s.grounded && !s.crouch && !(c && !c.upper), on = stairs && st.on && (v > 0.12 || st.on.ramp) ? st.on : null, R = this.rise, mode = on ? 'on' : stairs && st.hold !== null ? 'hold' : '';
+    const st = s.air ? { on: null, hold: null, ahead: null } : stairPlace(map, gx, gz, s.yaw), stairs = s.grounded && !s.crouch && !(c && !c.upper), on = stairs && st.on && (v > 0.12 || st.on.ramp) ? st.on : null, R = this.rise, mode = on ? 'on' : stairs && st.hold !== null ? 'hold' : '';
     // standing still on a flight: shift to the nearest place with a foot on each of two treads (0.06 or 0.56 of the cycle)
     const rest = on && v <= 0.12 ? (Math.round((on.phase - 0.06) * 2) / 2 + 0.06 - on.phase) * CYCLE : 0; this.settle = on ? this.settle + (rest - this.settle) * (1 - Math.exp(-dt * 9)) : 0;
     if (on) { on.phase += this.settle / CYCLE; on.y += on.dir * STAIRS.rise * this.settle / STAIRS.going; }
     if (mode !== R.on) { R.on = mode; R.from = R.now; R.t = 0; } R.t = Math.min(1, R.t + dt / 0.2);
     const e = R.t * R.t * (3 - 2 * R.t), to = on ? on.y - s.y : mode ? st.hold - s.y : 0; R.now = R.from + (to - R.from) * e; y += R.now;
-    this.group.position.set(gx, y + (off ? off[1] : 0), gz + (on ? on.face * this.settle : 0)); this.group.rotation.y = s.yaw;
+    this.group.position.set(gx, y + (off ? off[1] : 0), gz + (on ? on.face * this.settle : 0)); this.group.rotation.set(0, s.yaw, 0, 'XYZ');
     const L = this.lie; if (L.k > 0) { if (!isDown(s)) L.k = Math.max(0, L.k - dt / 0.5); const w = L.k * L.k * (3 - 2 * L.k); this.group.position.x += L.x * w; this.group.position.y += L.y * w; this.group.position.z += L.z * w; this.group.rotation.y += L.yaw * w; }   // (where a limp body came to lie)
     const away = this.group.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; this.setLod(l);   // (a little nearer to go back, so it doesn't flicker between two)
 
@@ -179,7 +183,7 @@ export class SoldierView {
     }
     else low = ID.idle;
     let up = low, uo = { ...lo }; if (on && low === on.id && v <= 0.12) { up = ID.idle; uo = {}; }
-    if (c?.turn && s.aim) { up = AIM[s.weapon]; uo = {}; }
+    if (c?.turn && s.aim && AIM[s.weapon]) { up = AIM[s.weapon]; uo = {}; }
     else if (c?.upper) { up = s.act; uo = c.loop ? {} : { time: t }; }
     else if (!full && AIM[s.weapon] && low !== ID.fall) { up = s.weapon === 1 && !s.aim ? ID.ready_medium : AIM[s.weapon]; uo = {}; }
     if (cut !== null || this.limp || anew) lo.fade = uo.fade = cut ?? 0;   // (from limp, the ragdoll does the easing)
@@ -188,8 +192,35 @@ export class SoldierView {
     this.act = s.act;
 
     for (const p of this.spine) if (p.set) { p.b.quaternion.copy(p.q); p.set = false; }   // (the mixer writes only what changed: take last frame's twist out first)
-    this.limp?.restore(); this.mixer.update(dt); if (this.limp) { this.aimW = 0; if (!this.limp.apply(s, dt, map, s.act === ID.downed)) this.limp = null; }
-    this.carry(s, t); this.point(s, dt); if (!this.limp && this.lod < 3 && this.A.step) this.feet(s, dt, map);
+    this.unbend(); this.limp?.restore(); this.mixer.update(dt); if (this.limp) { this.aimW = 0; if (!this.limp.apply(s, dt, map, s.act === ID.downed)) this.limp = null; }
+    this.carry(s, t); this.point(s, dt); this.recon(s, dt); if (!this.limp && !s.air && this.lod < 3 && this.A.step) this.feet(s, dt, map);
+  }
+  // ---- poses made here (poses.js), over whatever clip plays ----
+  unbend() { if (this.bent) for (const { b, q } of this.bent) b.quaternion.copy(q); this.bent = null; }
+  // want: { pose: how much }; each eases to what is wanted
+  bend(want, frame, dt, quick = 7) { const M = (this.mixed ??= new Map()), k = 1 - Math.exp(-dt * quick); for (const n in want) if (!M.has(n)) M.set(n, 0); for (const [n, w] of M) { const to = want[n] || 0, v = w + (to - w) * k; if (v < 0.004 && !to) M.delete(n); else M.set(n, v); } if (!M.size || this.lod > 2 && !want.flat) return; this.group.updateMatrixWorld(true); pose(this.bones, [...M], frame, 1, (this.bent ??= [])); }
+  // the binoculars and the flare gun: in his hands, wherever they are
+  recon(s, dt) {
+    const on = s.weapon === RECON && !s.dead && s.act !== ID.downed && !this.limp && !s.air, f = on && s.flare > 0; if (!on && !this.glass?.visible && !this.mixed?.size) return; if (!this.glass) { this.glass = glasses(); this.gun = flareGun(); this.group.add(this.glass, this.gun); } this.glass.visible = on; this.gun.visible = !!f; if (s.air) return;
+    q3.setFromEuler(E1.set(-s.aimPitch * (s.aim || f ? 1 : 0.2), s.aim || f ? s.aimYaw : s.yaw, 0, 'YXZ')); this.bend(on ? (f ? { flare: 1 } : s.aim ? { glass: 1 } : { low: 1 }) : {}, q3, dt, 11); if (!on) return; this.group.updateMatrixWorld(true); const B = this.bones, up = this.mixed?.get('glass') || 0;
+    B.middle_01_l.getWorldPosition(v2); B.middle_01_r.getWorldPosition(v3); if (f) { B.spine_03.getWorldPosition(v2); v2.add(v4.set(0, -0.03, 0.2).applyQuaternion(this.group.quaternion)); } else v2.lerp(v3, 0.5); if (up > 0.02) { B.head.getWorldPosition(v4); v4.add(v5.set(0, 0.075, 0.17).applyQuaternion(q3)); v2.lerp(v4, up); }
+    const place = (o, p, q) => { o.position.copy(this.group.worldToLocal(p)); o.quaternion.copy(this.group.quaternion).invert().multiply(q); }; if (f) { B.hand_r.getWorldPosition(v4); v3.sub(v4).multiplyScalar(0.9).add(v4); q4.setFromAxisAngle(v5.set(1, 0, 0), -0.6); place(this.gun, v3, q4.premultiply(q3)); q3.copy(this.group.quaternion); } place(this.glass, v2, q3);
+  }
+  // Not on the ground: in the plane (plane: its PlaneView), falling, or under a parachute, which hangs from this.hang.
+  // kick: how far the jumpmaster's leg is out
+  aloft(s, dt, map, eye, off, plane, kick = 0) {
+    const ride = s.air === 1, q = Object.assign({}, s, { act: 0, actT: 0, dead: false, aim: false, crouch: false, grounded: ride, weapon: 0, next: 0, flare: 0 }); this.update(q, dt, map, eye, off); this.dead = false; const G = this.group; if (this.glass) this.glass.visible = this.gun.visible = false;
+    if (ride) { this.hang = null; this.fly = null; plane?.hold(G, s.ox, s.oz, s.yaw); this.bend(kick ? { kick } : {}, G.quaternion, dt, 30); return; }
+    // how he moves, from where he was: velocities aren't told of the others
+    const F = (this.fly ??= { x: s.x, y: s.y, z: s.z, yaw: s.yaw, vx: s.vx || 0, vz: s.vz || 0, vy: -4, turn: 0, side: 0, on: 0, open: 0, up: s.air === 3 ? 0 : Math.PI / 2 * 0, t: 0 }), k = 1 - Math.exp(-dt * 6); F.t += dt; if (dt > 0) { const lx = (s.x - F.x) / dt, ly = (s.y - F.y) / dt, lz = (s.z - F.z) / dt; if (Math.hypot(lx, ly, lz) < 160) { F.vx += (lx - F.vx) * k; F.vy += (ly - F.vy) * k; F.vz += (lz - F.vz) * k; } F.turn += (wrapAngle(s.yaw - F.yaw) / dt / 1.14 - F.turn) * k; } F.x = s.x; F.y = s.y; F.z = s.z; F.yaw = s.yaw;
+    const sn = Math.sin(s.yaw), cs = Math.cos(s.yaw), side = F.vx * cs - F.vz * sn, ahead = F.vx * sn + F.vz * cs, limp = s.dead ? 1 : 0; this.down = -F.vy;
+    if (s.air === 2) {
+      this.hang = null; F.open = 0; const dive = s.dead ? 0 : clamp((-F.vy - 51) / 20, 0, 1), flop = this.id_ ??= (s.id || 1) * 1.7, t = F.t; F.up += ((s.dead ? 1.9 + Math.sin(t * 1.9 + flop) * 0.5 : 1.34 + dive * 1.1 + Math.sin(t * 2.3 + flop) * 0.035) - F.up) * (1 - Math.exp(-dt * 3.2)); F.side += (clamp(-side * 0.035 - F.turn * 0.3, -0.7, 0.7) + (s.dead ? Math.sin(t * 1.3) : Math.sin(t * 1.7 + flop) * 0.03) - F.side) * k;
+      G.quaternion.setFromEuler(E1.set(F.up, s.yaw, 0, 'YXZ')).multiply(q4.setFromAxisAngle(v4.set(0, 1, 0), F.side)); v4.set(0, 1, 0).applyQuaternion(G.quaternion); G.position.set(s.x + (off?.[0] || 0) - v4.x, s.y + 1 + (off?.[1] || 0) - v4.y, s.z + (off?.[2] || 0) - v4.z); this.bend(limp ? { limp: 1 } : { flat: 1 - dive, dive }, G.quaternion, dt, 5); return;
+    }
+    // under the parachute: he swings out in a turn, and swung hard when it opened
+    F.open += dt; const jolt = Math.exp(-F.open * 1.5) * Math.sin(F.open * 5.5) * 0.5; F.up += (0.02 + ahead * 0.006 - jolt - F.up) * (1 - Math.exp(-dt * 7)); F.side += (clamp(F.turn, -1, 1) * 0.36 - F.side) * (1 - Math.exp(-dt * 3)); G.quaternion.setFromEuler(E1.set(F.up, s.yaw, -F.side, 'YXZ')); v4.set(0, 1.45, 0).applyQuaternion(G.quaternion); const h = (this.hang ??= { at: new THREE.Vector3() }); h.at.set(s.x + (off?.[0] || 0), s.y + 1.45 + (off?.[1] || 0), s.z + (off?.[2] || 0)); G.position.copy(h.at).sub(v4); Object.assign(h, { id: s.id, team: s.team, yaw: s.yaw, turn: F.turn, fast: clamp((ahead - 9) / 5, -1, 1), dead: s.dead });
+    this.bend(limp ? { limp: 1 } : { hang: 1 - Math.min(1, Math.abs(F.turn)) * 0.8, pull: Math.min(1, Math.abs(F.turn)) * 0.8 }, G.quaternion, dt, 5);
   }
   // where each foot comes down: tells the world once a step (a print, a sound)
   feet(s, dt, map) {

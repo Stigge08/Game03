@@ -11,8 +11,10 @@ export const BLASTS = [
   { name: 'rocket', reach: 7.5, core: 1.6, damage: 135, car: 58, push: 95000, wide: 1.25, heat: 6, lights: 0.9 },
   { name: 'grenade', reach: 7, core: 1.8, damage: 115, car: 22, push: 26000, wide: 0.9, heat: 4, lights: 0.4 },
   { name: 'car', reach: 8, core: 2.4, damage: 120, car: 30, push: 60000, wide: 1.9, heat: 8, lights: 1 },
+  { name: 'light shell', reach: 8.5, core: 2, damage: 125, car: 45, push: 70000, wide: 1.3, heat: 3, lights: 0.03 },
+  { name: 'heavy shell', reach: 15, core: 4, damage: 190, car: 110, push: 240000, wide: 2.3, heat: 4, lights: 0.06 },
 ];
-export const BOOM = { rocket: 0, grenade: 1, car: 2 };
+export const BOOM = { rocket: 0, grenade: 1, car: 2, light: 3, heavy: 4 };
 export const FUSE = 3.2, THROW = 16.5;
 const R = 0.045;
 

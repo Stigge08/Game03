@@ -17,9 +17,9 @@ export const GUNS = [null, {
 }, {
   name: 'Launcher', once: true, every: 45, mag: 1, spare: 5, speed: 105, drag: 0, falls: 0.22, life: 6, blast: 0, raise: 16, damage: [0, 0], near: 1, far: 2, head: 1, legs: 1,
   aimed: 0.1, hip: 1.8, moving: 1, heat: 0, kick: [1.7, 0.5],
-}, null];
+}, null, null];
 // each gun's rounds are the soldier's own: s[MAG[slot]] in it, s[SPARE[slot]] carried
-export const MAG = ['', 'mag', 'mag2', 'mag3', ''], SPARE = ['', 'spare', 'spare2', 'spare3', ''], NADES = 3;
+export const MAG = ['', 'mag', 'mag2', 'mag3', '', ''], SPARE = ['', 'spare', 'spare2', 'spare3', '', ''], NADES = 3;
 export const HOT = 100;   // heat goes from 0 to this
 // how far off the line shots may go now, in radians
 export const spreadOf = (g, s, aimed) => ((aimed ? g.aimed : g.hip) + g.moving * Math.min(1, Math.hypot(s.vx, s.vz) / 3.5) * (aimed ? 0.35 : 1) + g.heat * (s.heat / HOT) ** 1.5) * (s.crouch ? 0.7 : 1) * RAD;

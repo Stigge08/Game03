@@ -48,9 +48,9 @@ export const CLIPS = [
 ];
 export const ID = Object.fromEntries(CLIPS.map((c, i) => [c.name, i + 1]));
 export const clipOf = (id) => CLIPS[id - 1] || null;
-// What the hands can hold, by number: 0 nothing, 1 medium (rifle), 2 light (pistol), 3 heavy (launcher), 4 the tool.
+// What the hands can hold, by number: 0 nothing, 1 medium (rifle), 2 light (pistol), 3 heavy (launcher), 4 the tool, 5 the binoculars.
 // A 0 below is a clip that doesn't exist yet: that slot changes hands at once, can't be aimed or isn't reloaded.
-export const DRAW = [0, ID.draw_medium, ID.draw_light, ID.draw_heavy, 0];
-export const STOW = [0, ID.stow_medium, ID.stow_light, ID.stow_heavy, 0];
-export const RELOAD = [0, ID.reload_medium, ID.reload_light, 0, 0];
-export const AIM = [0, ID.aim_medium, ID.aim_light, ID.aim_heavy, 0];
+export const DRAW = [0, ID.draw_medium, ID.draw_light, ID.draw_heavy, 0, 0];
+export const STOW = [0, ID.stow_medium, ID.stow_light, ID.stow_heavy, 0, 0];
+export const RELOAD = [0, ID.reload_medium, ID.reload_light, 0, 0, 0];
+export const AIM = [0, ID.aim_medium, ID.aim_light, ID.aim_heavy, 0, 0];

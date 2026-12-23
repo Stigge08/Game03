@@ -13,6 +13,7 @@ import { makeRenderer, World } from './render/world.js';
 import { loadSoldierAssets, SoldierView } from './render/soldier.js';
 import { loadTrees } from './render/trees.js';
 import { loadRock } from './render/rock.js';
+import { loadFilms } from './render/films.js';
 import { CarView, loadCar } from './render/car.js';
 import { carHit, heading, seatFor, SEATS } from '/shared/car.js';
 import { wrapAngle } from '/fieldkit/core/math.js';
@@ -66,7 +67,7 @@ const client = new Client({
   onStatus: (s) => { if (joined) say(s === 'open' ? '' : 'Connection lost. Reconnecting…'); },
 });
 const input = new Controls(canvas, client.s, (what) => ({ map: () => dropMap($('#drop').hidden), weather: () => weather($('#weather').hidden), help: () => help($('#keys').hidden) })[what]?.());
-Promise.all([loadSoldierAssets(renderer), loadTrees(renderer), loadRock(renderer)]).then(async ([a, trees]) => { a.trees = trees; a.car = await loadCar(renderer, a.lod0); assets = a; if (pendingMap && typeof pendingMap === 'string') pendingMap = useMap(pendingMap); loadPhysics().then(() => { if (world) physics(world.map); }).catch((e) => console.error('no physics: soldiers fall by the clip instead', e)); SLOTS.forEach((q) => { const w = a.weapons[q.slot]; if (w && q.slot < 4) cells.get(q.slot).pic.replaceChildren(weaponIcon(renderer, w.scene)); }); const g = weaponIcon(renderer, a.weapons[4].scene, 40, 40); cells.get('grenade').pic.replaceChildren(g); fingers.all.grenade.replaceChildren(weaponIcon(renderer, a.weapons[4].scene, 40, 40)); $('#msg').textContent = 'Take the flags with your side and hold them.'; $('#go').disabled = $('#goPlane').disabled = false; if (new URLSearchParams(location.search).has('auto')) enter(); },
+Promise.all([loadSoldierAssets(renderer), loadTrees(renderer), loadRock(renderer), loadFilms(renderer)]).then(async ([a, trees]) => { a.trees = trees; a.car = await loadCar(renderer, a.lod0); assets = a; if (pendingMap && typeof pendingMap === 'string') pendingMap = useMap(pendingMap); loadPhysics().then(() => { if (world) physics(world.map); }).catch((e) => console.error('no physics: soldiers fall by the clip instead', e)); SLOTS.forEach((q) => { const w = a.weapons[q.slot]; if (w && q.slot < 4) cells.get(q.slot).pic.replaceChildren(weaponIcon(renderer, w.scene)); }); const g = weaponIcon(renderer, a.weapons[4].scene, 40, 40); cells.get('grenade').pic.replaceChildren(g); fingers.all.grenade.replaceChildren(weaponIcon(renderer, a.weapons[4].scene, 40, 40)); $('#msg').textContent = 'Take the flags with your side and hold them.'; $('#go').disabled = $('#goPlane').disabled = false; if (new URLSearchParams(location.search).has('auto')) enter(); },
   (e) => { console.error(e); $('#msg').textContent = 'The soldier or the woods could not be loaded. Reload the page to try again.'; });
 $('#name').value = localStorage.getItem('game03.name') || '';
 // ---- where to drop in: chosen before entering, and with M while playing ----

@@ -4,6 +4,7 @@
 //   ?grass=0       without grass, to see what it costs
 //   ?at=15,96      the fight somewhere else: there, in the woods
 //   ?trees=0       without trees
+//   ?films=0       explosions and fire made of puffs, as before the films
 //   ?hour=22&weather=storm   at that hour, in that weather (their names: shared/weather.js); otherwise the match's first minutes
 //   ?war=1   how much war there is in the distance, 0 to 1
 //   ?frames=40     the workload only, for CI (no graphics card there): 40 frames spread over the fight, then window.BENCH
@@ -12,6 +13,7 @@ import { makeRenderer, World } from './render/world.js';
 import { loadSoldierAssets, SoldierView } from './render/soldier.js';
 import { loadTrees } from './render/trees.js';
 import { loadRock } from './render/rock.js';
+import { loadFilms } from './render/films.js';
 import { decodeMap, heightAt } from '/shared/terrain.js';
 import { newSoldier, spawnSoldier, step } from '/shared/sim.js';
 import { Fight } from './render/fight.js';
@@ -64,7 +66,7 @@ async function run(seconds) {
 for (const b of document.querySelectorAll('[data-s]')) b.onclick = () => run(Number(b.dataset.s));
 $('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#out').textContent); $('#copy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('#out')); $('#msg').textContent = 'Press Ctrl or Cmd + C to copy the selected result.'; } };
 try {
-  const r = await fetch('/map/current'); if (!r.ok) throw new Error('no map'); map = decodeMap(await r.arrayBuffer()); const at = query.get('at')?.split(',').map(Number); if (at) map.meta.spawn = { x: at[0], z: at[1] }; A = await loadSoldierAssets(renderer); await loadRock(renderer); await loadPhysics(); A.physics = new Physics(map);
+  const r = await fetch('/map/current'); if (!r.ok) throw new Error('no map'); map = decodeMap(await r.arrayBuffer()); const at = query.get('at')?.split(',').map(Number); if (at) map.meta.spawn = { x: at[0], z: at[1] }; A = await loadSoldierAssets(renderer); await loadRock(renderer); if (query.get('films') !== '0') await loadFilms(renderer); await loadPhysics(); A.physics = new Physics(map);
   world = new World(map, { grass: query.get('grass') !== '0' }); if (query.get('trees') !== '0') world.addTrees(await loadTrees(renderer)); if (query.get('cars') !== '0') { const kit = await loadCar(renderer, A.lod0); cars = CARS.map(() => new CarView(kit, world)); } window.FIGHT = fight = new Fight(world); fight.model = A.weapons[4].scene; fight.alone = true; A.step = (...a) => world.step(...a); team = Array.from({ length: SOLDIERS }, () => ({ s: newSoldier(), v: new SoldierView(A, world.scene) }));
   if (query.get('war')) world.front.level = Number(query.get('war'));
   if (query.get('hour') || query.get('weather')) world.air.set({ hour: query.get('hour') ? Number(query.get('hour')) : null, kind: query.get('weather') });

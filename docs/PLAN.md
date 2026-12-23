@@ -41,6 +41,18 @@ What did it: footprints redrawn a few a frame, everything drawn once while loadi
 
 With day, night, weather, the detailed mountains and the war at its fullest: five minutes in snow on 2026-12-23 held 60 fps from the first minute to the last, with no late frames (2020x1138, Chrome 159; graphics chip 11.4 ms, 15.4 in the slowest 1%, of the 16.7 there are; at most 593 draw calls and 1,123,222 triangles). In 8-second runs the chip took 9.9 ms in fair weather, 11.0 in a storm or a rainy night and 11.7 in a blizzard. The war is about 0.1 of that. `/bench.html?hour=9&weather=snow&war=1` tests one of them. The ten-minute run is still to be done.
 
+## Next, in this order
+
+Decided by the owner on 2026-12-23. Each on its own branch.
+
+1. **Squads.** Four to a squad. People who join fill one squad on one side, in bots' places; the next squad of people goes to the other side. The person longest in it leads and picks the flag. Dropping in on a mate who is safe. Mates in green, also through hills, and a small list with health. Bots in a person's squad stay near, take the same flag and help mates up first. With it a small start menu: whoever starts a match picks the bots' difficulty (easy, normal, hard; enemy bots only) and, later, the mode; who joins later takes the match as it is.
+2. **Classes.** Assault: rifle and sticky bomb. Medic: light weapon, heals, helps up faster. Support: heavy weapon, hands out ammunition. Recon: long-range rifle, binoculars, calling in fire. Everyone keeps the launcher and can help up, slower than the medic. To be outlined first.
+3. **Breakthrough,** a second mode: the attackers take the map sector by sector (three), the defenders hold until the attackers' tickets are gone. Two rounds, the sides swap; 10 to 20 minutes in all. The attackers' first wave parachutes from the plane, which then flies along their edge; after that they drop in at their base or the last sector taken. Conquest stays.
+4. **Loose rocks** (`rock.valley`, in the workbench): placed in `shared/`, as they stop soldiers, cars and bullets.
+5. **Attack helicopter,** in three steps: kinds of vehicle, a gunner who shoots and bullets that hurt the car; flight and weapons; missiles, bots and polish.
+
+Later: a launch menu that lists the running games (mode, map, difficulty, people and places), to join one or start a new one. So settings belong to a match, not to the server, and nothing new may assume there is only one match.
+
 ## To decide before it gets expensive
 
 - **Hosting** (step 1): where the server runs.
@@ -86,7 +98,7 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 - Through the binoculars, land beyond 70 m has no grass, and far slopes look smooth.
 - Bots call in fire and jump, by a guess of how often (`server/bots.js`). In simulated battles about one in five who jump is shot before landing.
 - The launcher has no reload clip: the empty tube goes on the back and a loaded one comes off it. The pistol's slide doesn't move. Rockets and grenades, like rounds, are only filled up by dropping in again.
-- Explosions, fire and smoke are puffs made in code until the workbench's flipbooks arrive (one texture array, 8 x 8 frames of 192 px). Smoke is black at night, and only the brightest fire near by lights its surroundings. Together they may cover about two screens (`COVER` in `fight.js`): more of it is left out, or the M1 falls under 60 fps.
+- Explosions, dust, water bursts, fire and smoke are films from the workbench (`films.js`); burning tree crowns, smoke from grass fires and what drifts off afterwards are still puffs made in code. Films are flat cards: seen from straight above they lose depth, and only the brightest fire near by lights its surroundings. A blast costs the graphics chip about 0.4 to 1.3 ms on average (puffs: 1.1 to 3.6); a grass fire 9 m away about 8 ms, as before.
 - Fire burns grass and spruces only. Soldiers are hurt by it but don't catch fire and have no pain animation for it. Bots go round it and run out of it. Smoke hides nothing from anyone but the eye and doesn't choke. Burnt trees keep their shape and lose needles; a big fire lights its surroundings from one point. Flames are drawn by a shader until the workbench's fire loop arrives.
 - A blast scorches the ground and burns the grass away, but digs no hole. The marks are kept by each player's own computer, so someone who joins later doesn't see them.
 - Bots fight on foot with the rifle, grenades and the launcher (against cars). They drive the patrol car to flags and ride along with friends and people, but don't shoot from it. They don't use the pistol or talk, all play equally well, and see nothing of smoke. In simulated battles about one car trip in fifty gets stuck for a while. Their skill is one guess (`skill`, `wide` in `server/bots.js`) until people have played against them.

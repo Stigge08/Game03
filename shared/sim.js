@@ -6,7 +6,7 @@ import { CLIPS, ID, clipOf, DRAW, STOW, RELOAD, AIM } from './clips.js';
 import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { GUNS, HOT } from './weapons.js';
-import { bulletOf } from './bullets.js';
+import { bulletOf, meet } from './bullets.js';
 
 export const TICK_RATE = 60, DT = 1 / TICK_RATE;
 // held buttons. FIRE brings the weapon up, and shoots where weapons.js has a gun for it; USE: for what takes a while (helping someone up)
@@ -131,16 +131,28 @@ function grenade(s) { if (s.weapon) { s.next = THROW + s.weapon; putAway(s); } e
 const rearm = (s) => { if (s.next > THROW && !s.weapon) takeOut(s, s.next - THROW); };
 function reload(s) { const g = GUNS[s.weapon]; if (RELOAD[s.weapon] && (!g || (s.mag < g.mag && s.spare > 0))) begin(s, RELOAD[s.weapon]); }
 // ---- what the server does to a soldier ----
-export function knock(s) { s.hp = 0; s.next = 0; s.crouch = s.aim = false; begin(s, ID.downed); }
-export function perish(s) { if (!isDown(s)) knock(s); else if (s.act !== ID.downed) { begin(s, ID.downed); s.actT = ticksOf(ID.downed); } s.hp = 0; s.dead = true; }   // (from sitting: lies down again)
+// way: which way he falls (null: forward), or the nearest to it with room. He lies along his yaw, hips LIE metres ahead of
+// where he stood and head beyond: that is where bullets meet him, and where the ragdoll is led (physics.js).
+export const LIE = 1;
+export function knock(map, s, way = null) { if (way !== null) s.yaw = Math.fround(roomToFall(map, s, way)); s.hp = 0; s.next = 0; s.crouch = s.aim = false; begin(s, ID.downed); }
+function roomToFall(map, s, way) {
+  for (const d of [0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2, Math.PI]) { const a = wrapAngle(way + d), x = s.x + Math.sin(a) * 1.9, z = s.z + Math.cos(a) * 1.9, g = groundAt(map, x, z, s.y); if (Math.abs(g - s.y) < 0.8 && !meet(map, s.x, s.y + 0.4, s.z, x, g + 0.4, z)) return a; }
+  return wrapAngle(way);
+}
+// From lying to sitting or standing where the hips are, and back again. Sitting, he faces his feet, so he turns round.
+function turnOver(map, s) {
+  const H = map.half - MOVE.margin, [x, z] = collide(map, s, clamp(s.x + Math.sin(s.yaw) * LIE, -H, H), clamp(s.z + Math.cos(s.yaw) * LIE, -H, H), MOVE.low), g = groundAt(map, x, z, s.y), w = waterAt(map, x, z);
+  if (Math.abs(g - s.y) < 0.9 && !(w !== null && w - g > MOVE.wade)) { s.x = x; s.y = g; s.z = z; } s.yaw = wrapAngle(s.yaw + Math.PI); settle(s);
+}
+export function perish(map, s, way = null) { if (!isDown(s)) knock(map, s, way); else if (s.act !== ID.downed) { turnOver(map, s); begin(s, ID.downed); s.actT = ticksOf(ID.downed); } s.hp = 0; s.dead = true; }   // (from sitting: lies down again)
 // how far (x, z) is from someone lying down, head to feet; REACH: near enough to help
 export const REACH = 1.6;
 export function toFallen(q, x, z) { const f = Math.sin(q.yaw), g = Math.cos(q.yaw), k = clamp((x - q.x) * f + (z - q.z) * g, 0, 1.8); return Math.hypot(q.x + f * k - x, q.z + g * k - z); }
-export function revive(s, hp) { s.hp = hp; s.dead = false; begin(s, 0); }
+export function revive(map, s, hp) { if (s.act === ID.downed) turnOver(map, s); s.hp = hp; s.dead = false; begin(s, 0); }
 export function flinch(s, part, arm) { s.hit = part === 'head' ? 1 : arm > 0 ? 3 : arm < 0 ? 4 : 2; s.hitN = (s.hitN + 1) & 255; }
 function jump(s) { if (s.act && !clipOf(s.act).soft) { s.vy = MOVE.jump; s.grounded = false; } else { begin(s, ID.jump_start); s.actT = 12; } }   // (the clip's first 0.2 s, the wind-up, is skipped)
 function command(map, s, cmd) {
-  if (cmd === CMD.USE) { if (isDown(s) && s.hp > 0) begin(s, 0); return; }   // (shot down: only someone else can help)
+  if (cmd === CMD.USE) { if (isDown(s) && s.hp > 0) revive(map, s, s.hp); return; }   // (shot down: only someone else can help)
   if (cmd >= 1 && cmd <= CLIPS.length) return play(map, s, cmd);
   if (isDown(s)) return;
   if (cmd === CMD.DOWN) { s.next = 0; s.crouch = false; return begin(s, ID.downed); }
@@ -190,7 +202,7 @@ export function step(map, s, input, shot) {
       if (t >= 1) finish(map, s, c);
       return settle(s);
     }
-    if (c.hold) { if (s.actT > end + 90 && !s.dead) begin(s, ID.downed_recover); }   // lies there a moment, then sits up and waves for help
+    if (c.hold) { if (s.actT > end + 90 && !s.dead) { turnOver(map, s); begin(s, ID.downed_recover); } }   // lies there a moment, then sits up and waves for help
     else if (s.act === ID.jump_start && s.actT === Math.round(c.marks.takeoff * TICK_RATE)) { s.vy = MOVE.jump; s.grounded = false; }
     if (reloading(s)) { const g = GUNS[s.weapon], at = Math.round(c.marks.mag_in * TICK_RATE); if (g && s.actT === at) { const n = Math.min(g.mag - s.mag, s.spare); s.mag += n; s.spare -= n; } }   // (full once the magazine is in)
     if (s.act && !c.loop && !c.hold && s.actT >= end) finish(map, s, c);

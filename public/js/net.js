@@ -5,6 +5,7 @@ import { InputQueue, absorbError, decayError } from '../../fieldkit/client/predi
 import { Writer } from '../../fieldkit/wire/codec.js';
 import { lerp, lerpAngle } from '../../fieldkit/core/math.js';
 import { newSoldier, step, TICK_RATE } from '../../shared/sim.js';
+import { ID } from '../../shared/clips.js';
 import { VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePlace, readSelf, readPlayers, readEvent } from '../../shared/protocol.js';
 
 class Net extends Connection {
@@ -52,6 +53,7 @@ export class Client {
       const o = { ...p, x: lerp(p.x, q.x, k), y: lerp(p.y, q.y, k), z: lerp(p.z, q.z, k), vx: lerp(p.vx, q.vx, k), vz: lerp(p.vz, q.vz, k), yaw: lerpAngle(p.yaw, q.yaw, k), aimYaw: lerpAngle(p.aimYaw, q.aimYaw, k), aimPitch: lerp(p.aimPitch, q.aimPitch, k) };
       // a clip that turned the soldier hands over in one frame: no sliding between the two headings
       if (p.act !== q.act && (p.act === 17 || p.act === 18)) o.yaw = p.yaw;
+      if (p.act !== q.act && (p.act === ID.downed || q.act === ID.downed)) { o.x = p.x; o.y = p.y; o.z = p.z; o.yaw = p.yaw; }   // (nor when he falls, or turns over to sit)
       if (p.act === q.act && q.actT >= p.actT) o.actT = lerp(p.actT, q.actT, k); else if (p.act) o.actT = p.actT + k * (b.tick - a.tick);
       yield o;
     }

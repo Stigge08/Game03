@@ -7,7 +7,7 @@ The goal: teams with bots filling empty places, fighting over big believable map
 | 1 | **Connection.** fieldkit, the soldier, two players | Works on a hosted server | Works locally; not hosted yet |
 | 2 | **Terrain editor.** Random land, sculpting, saving, playing | You have made a map you like | Built; waiting for your verdict |
 | 3 | **Animation test.** Every clip on a map | You have approved each clip | Built; waiting for your verdict |
-| 4 | **Combat.** Shooting, health, ragdoll deaths, hit reactions | A fight between two players feels good | Medium weapon, hits, damage, going down, helping up and effects built, waiting for your verdict; light, heavy, grenades and ragdolls left |
+| 4 | **Combat.** Shooting, health, ragdoll deaths, hit reactions | A fight between two players feels good | Medium weapon, hits, damage, going down, helping up and effects and ragdolls built, waiting for your verdict; light, heavy and grenades left |
 | 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | Grass, flowers, water, light, day and night, weather, prints, sound and a war in the distance built, waiting for your verdict; trees, rocks, plants and ground textures asked for |
 | 6 | **Physics and destruction.** Loose objects, buildings that break and fall | Players see the same collapse | |
 | 7 | **Villages and roads** in the editor, from workbench assets | A village can be placed and fought over | |
@@ -32,8 +32,11 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 
 ## To decide before it gets expensive
 
-- **Physics engine** (before step 4). Ragdolls and loose objects need one; Rapier is the likely choice. The server decides what matters (what broke, where a vehicle is), and small debris is only for show.
 - **Hosting** (step 1): where the server runs.
+
+## Decided
+
+- **Physics engine: Rapier**, in this repo (`shared/physics.js`). The server decides what matters (what broke, where a vehicle is), and small debris is only for show.
 
 ## Asked of the asset workbench
 
@@ -65,7 +68,7 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 - Players can drop in anywhere, at any time (M), and simply appear there. For testing the map; step 8 decides where and when, and gives it a proper arrival.
 - Only the medium weapon shoots. Grenades are for show and do no damage.
 - Everyone can hit everyone: there are no teams yet. The practice soldiers are not bots: they keep to their posts.
-- There is no firing animation: the weapon and spine are pushed back in code. Getting up after being helped is a quick blend, and the dead lie in the same pose every time until there are ragdolls, then vanish when they drop in again.
+- There is no firing animation: the weapon and spine are pushed back in code. Getting up after being helped is a quick blend, the helper has no animation, and the dead vanish when they drop in again.
 - Hit areas are rounded bars measured from the skeleton for five stances, not the exact pose: an arm held out can be missed, and leaning isn't followed.
 - Flash, dust and tracers are shapes made in code; textures are asked of the workbench. The flash lights the air at night, not the ground or soldiers. Gunshots are made in code and need recordings.
 - Recoil is worked out in the player's browser, so a cheater could remove it. Where shots scatter is the server's.
@@ -76,5 +79,15 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 - E only gets you up so far. Doors, vehicles, ammunition and helping others up come with those features, and need clips.
 - Touch and gamepad were tried in Chrome pretending to be a phone and a pad, not on real ones. Frame rate on phones is unknown; they draw at most 1.15 million pixels.
 - A gamepad doesn't rumble and has no aim help, buttons can't be changed, and with only a gamepad the sound may wait for a click.
-- The ragdoll file from the workbench is copied but not used.
-- Going down ends on the front but getting up starts on the back: the ragdoll in step 4 goes between them.
+- Sitting up wounded, the soldier floats: in the clips `downed_recover` and `downed_wave` the hips are 46 cm up. To be fixed in the workbench.
+- A limp body is for show: each player sees it lie a little differently, about 20 to 40 cm from where the server has it. On a slope the server's body is level, so a shot at the head or feet can miss.
+- Limp bodies ignore water and standing soldiers, and don't jerk when they are shot again. The weapon stays in the hand.
+- At most eight bodies fall at once, and none beyond 80 m: the rest use the `downed` clip.
+
+## The ragdoll: how it works
+
+- `shared/physics.js` holds the Rapier world: the land with the same triangles as `heightAt()`, the course as drawn, and whatever moves. The page loads Rapier in the background (about 1.6 MB compressed); until then soldiers fall by the clip.
+- `public/js/render/ragdoll.js` starts from the pose on the screen when someone goes down or dies. Bodies move the bones; once they lie still they leave the physics and the pose is kept, so lying there costs nothing. Then the bones ease into the clip that sits up.
+- Body shapes, weights and joint limits come from the workbench's ragdoll file. Wrong ones are corrected there.
+- `LEAD` sets how the body is led. The legs keep some tension, or a runner ends folded on his knees. Each physics step runs in two halves, or an arm caught on the stairs bends too far.
+- The `-compat` package needs no build step. Its classes have no limits for ball joints, so we call the joint set under them (`rawSet`): run `test/physics.test.js` after every Rapier update.

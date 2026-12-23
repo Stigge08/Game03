@@ -18,6 +18,15 @@ export class Sound extends AudioCore {
   crickets() { return this.buffer(8, (d, r) => { for (let k = 0; k < 7; k++) { const f = 3300 + k * 230 + rnd(-60, 60), rate = rnd(1.1, 2.3), v = rnd(0.02, 0.075), off = Math.random(); for (let i = 0; i < d.length; i++) { const t = i / r, p = (t * rate + off) % 1; if (p > 0.34) continue; const trill = Math.max(0, Math.sin(p * rate ** -1 * 6.283 * 34)); d[i] += Math.sin(t * f * 6.283) * trill * trill * v * Math.sin(p / 0.34 * 3.1416); } } }); }
   volumeUp(v) { this.vol = v; localStorage.setItem('game03.volume', String(v)); this.setVolume(v); }
 
+  // The engine sends a placed sound to the echo at full strength however far off it is, so a battle 500 m away roared as
+  // loudly as one next door. Here the echo fades with distance too, only slower than the sound itself: what is far off is
+  // mostly echo, but quiet. Thunder (heard to FAR) keeps the engine's way: it is meant to fill the valley.
+  _head(placed, echo) { return (this.head = super._head(placed, echo)); }
+  _chain(pos, gain, maxDist, echo, amb, air) {
+    const c = super._chain(pos, gain, maxDist, echo, amb, air);
+    if (c && pos && maxDist !== FAR) this.head.send.gain.value *= (4 / (4 + 1.1 * Math.max(0, c.d - 4))) ** 0.8;
+    return c;
+  }
   warUp(v) { this.war = v; localStorage.setItem('game03.warsound', String(v)); }
   // The far war. What reaches you from kilometres away has lost everything but its low end, and comes as a soft push that
   // rolls on between the mountains: no crack, only weight. Its own echo is long and dark. Silent unless it is turned up.
@@ -48,8 +57,8 @@ export class Sound extends AudioCore {
   }
   // ---- shooting ----  A report is a crack, a body and a thump, then what the land gives back. Recordings go on top later.
   shot(x, y, z, own, d, gun = 1) {
-    if (gun === 2) { const c = own ? this._chain(null, 0.5, 0, 0.3) : this._chain([x, y, z], 10, 900, 0.35); if (!c) return; const t = c.when, v = rnd(0.94, 1.06); this._noise(c.out, t, 0.022, { type: 'highpass', freq: 2900 * v, q: 0.4, gain: 0.9, attack: 0.0005 }); this._noise(c.out, t, 0.09, { type: 'lowpass', freq: 2700 * v, q: 0.8, gain: 0.9, attack: 0.001, sweepTo: 420 }); this._tone(c.out, t, 0.06, 230 * v, 90, 0.6); if (d < 30) this._noise(c.out, t + 0.04, 0.016, { freq: 3300, q: 4, gain: 0.25 }); this._noise(c.out, t + 0.04, 0.32, { type: 'lowpass', freq: 800, q: 0.3, gain: 0.14, attack: 0.03, sweepTo: 200, buffer: this.brown }); return; }
-    const c = own ? this._chain(null, 0.62, 0, 0.35) : this._chain([x, y, z], 15, 1500, 0.4); if (!c) return; const t = c.when, far = clamp01(d / 350), v = rnd(0.92, 1.08);
+    if (gun === 2) { const c = own ? this._chain(null, 0.5, 0, 0.3) : this._chain([x, y, z], 7, 900, 0.35); if (!c) return; const t = c.when, v = rnd(0.94, 1.06); this._noise(c.out, t, 0.022, { type: 'highpass', freq: 2900 * v, q: 0.4, gain: 0.9, attack: 0.0005 }); this._noise(c.out, t, 0.09, { type: 'lowpass', freq: 2700 * v, q: 0.8, gain: 0.9, attack: 0.001, sweepTo: 420 }); this._tone(c.out, t, 0.06, 230 * v, 90, 0.6); if (d < 30) this._noise(c.out, t + 0.04, 0.016, { freq: 3300, q: 4, gain: 0.25 }); this._noise(c.out, t + 0.04, 0.32, { type: 'lowpass', freq: 800, q: 0.3, gain: 0.14, attack: 0.03, sweepTo: 200, buffer: this.brown }); return; }
+    const c = own ? this._chain(null, 0.62, 0, 0.35) : this._chain([x, y, z], 10, 1500, 0.4); if (!c) return; const t = c.when, far = clamp01(d / 350), v = rnd(0.92, 1.08);
     if (far < 0.8) this._noise(c.out, t, 0.035, { type: 'highpass', freq: 2300 * v, q: 0.4, gain: 0.85 * (1 - far), attack: 0.0006 }); this._noise(c.out, t, 0.13, { type: 'lowpass', freq: 2100 * v * (1 - far * 0.6), q: 0.7, gain: 1, attack: 0.001, sweepTo: 240 }); this._tone(c.out, t, 0.1, 165 * v, 46, 0.8);
     if (d < 30) { this._noise(c.out, t + 0.028, 0.02, { freq: 3900, q: 3, gain: 0.2 }); this._noise(c.out, t + 0.058, 0.018, { freq: 2700, q: 4, gain: 0.16 }); }   // (the bolt)
     this._noise(c.out, t + 0.05, 0.5 + far * 0.5, { type: 'lowpass', freq: 620, q: 0.3, gain: 0.16 + far * 0.2, attack: 0.05, sweepTo: 130, buffer: this.brown });
@@ -63,7 +72,7 @@ export class Sound extends AudioCore {
   }
   // ---- what explodes ----  size: about 1. Close by a crack and a blow in the chest; far off only the roll of it, and late
   boom(x, y, z, size, d) {
-    const c = this._chain([x, y, z], 34 * size, 2600, 0.5, true, 2); if (!c) return; const t = c.when, far = clamp01(d / 500), v = rnd(0.92, 1.08) / Math.sqrt(size);
+    const c = this._chain([x, y, z], 24 * size, 2600, 0.5, true, 2); if (!c) return; const t = c.when, far = clamp01(d / 500), v = rnd(0.92, 1.08) / Math.sqrt(size);
     if (far < 0.9) { this._noise(c.out, t, 0.05, { type: 'highpass', freq: 1500, q: 0.3, gain: 1 - far, attack: 0.0005 }); this._noise(c.out, t, 0.42, { type: 'lowpass', freq: 2600 * (1 - far * 0.8), q: 0.5, gain: 1, attack: 0.001, sweepTo: 110 }); }
     this._tone(c.out, t, 0.75, 88 * v, 24, 1); this._noise(c.out, t + 0.02, 1.5, { type: 'lowpass', freq: 240 * v, q: 0.4, gain: 1, attack: 0.01, sweepTo: 45, buffer: this.brown }); for (let i = 0, at = 0.25; i < 4; i++, at += rnd(0.2, 0.55)) this._noise(c.out, t + at, rnd(0.8, 1.7), { type: 'lowpass', freq: rnd(120, 340), q: 0.4, gain: 0.5 * (1 - i * 0.2) * (0.5 + far * 0.5), attack: rnd(0.04, 0.2), buffer: this.brown });
     if (d < 90) for (let i = 0; i < 16; i++) this._noise(c.out, t + rnd(0.5, 2.1), rnd(0.015, 0.05), { type: 'bandpass', freq: rnd(500, 2600), q: 1.4, gain: rnd(0.02, 0.09) });   // (what it threw up comes down)

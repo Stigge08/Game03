@@ -70,7 +70,7 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 - The aircraft and birds are simple shapes made in code, fit only for the distance they fly at. They need models from the workbench if they are ever to come closer.
 - The maps' own mountains have single points that stand up like small pyramids at the foot of steep slopes: the generator's rain leaves them. The generator should smooth them for new maps; `valley` keeps its shape until its owner wants it changed.
 - Cliffs wear the workbench's rock (`public/js/render/rock.js`) out to 150 m; beyond that mostly the land's own large shapes. Its edge against grass is soft, not stone by stone, the cliff itself is still a smooth surface 2 m between points, and there are no loose rocks yet. It flickers slightly more in the distance than before. From 40 m on, steep rock stands out up to 7 m further than what you collide with; it sinks back as you come near.
-- Every sound is made in code. Wind, rain and thunder hold up; birds and steps need recordings, and so does the distant war, which is silent unless turned up under T.
+- Every sound is made in code. Wind, rain and thunder hold up; birds and steps need recordings, and so does the distant war, which is silent unless turned up under T. How loud each sound is at each distance was measured, not yet judged by ear in a long battle.
 - The far war is a backdrop, 1.3 to 4 km off: it never comes closer and nothing in it can be reached.
 - Clouds are repainted over a couple of seconds, so fast changes in them are smoothed out. Lightning lights the land evenly and casts no shadows.
 - Nights are lit by the moon alone. There are no lamps or torches, and flares light the sky more than the ground.

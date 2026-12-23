@@ -53,8 +53,10 @@ float cloudRaw(vec2 p){ p = (p + cloud.yz) * .00095; return vn(p) * .56 + vn(p *
 float cloudAt(vec2 p){ return smoothstep(cloud.x + .06, cloud.x + .26, cloudRaw(p)); }
 float woodsAt(vec2 p){ return textureLod(woods, (p + woodsSpan.x) * woodsSpan.y, 0.).r; }
 // what the trees leave of it on the ground: less sky under them, and no sun behind them where real shadows end
-vec2 underTrees(vec2 p, vec2 l){ float here = woodsAt(p); vec2 off = abs(p - shadowed.xy); return vec2(l.x * (1. - .8 * max(woodsAt(p + lamp.xz / max(lamp.y, .25) * 5.), here * .8) * smoothstep(shadowed.z - 6., shadowed.z, max(off.x, off.y))), l.y * (1. - .5 * here)); }
-vec2 lightAt(vec2 p){ vec4 s = textureLod(shade, (p + shadeSpan.x) * shadeSpan.y, 0.); return vec2(smoothstep(-.02, .02, lampAt.x - mix(s.r, s.b, lampAt.y)) * (1. - .82 * cloudAt(p + lamp.xz / max(lamp.y, .2) * ${CLOUDS + 150}.)), s.g); }
+vec2 underTrees(vec2 p, vec2 l){ float here = woodsAt(p); vec2 off = abs(p - shadowed.xy); float past = smoothstep(shadowed.z - 6., shadowed.z, max(off.x, off.y)); if (past > 0.) l.x *= 1. - .8 * max(woodsAt(p + lamp.xz / max(lamp.y, .25) * 5.), here * .8) * past; return vec2(l.x, l.y * (1. - .5 * here)); }
+float cloudOver(vec2 p){ return cloudAt(p + lamp.xz / max(lamp.y, .2) * ${CLOUDS + 150}.); }
+vec2 lightUnder(vec2 p, float cloudy){ vec4 s = textureLod(shade, (p + shadeSpan.x) * shadeSpan.y, 0.); return vec2(smoothstep(-.02, .02, lampAt.x - mix(s.r, s.b, lampAt.y)) * (1. - .82 * cloudy), s.g); }
+vec2 lightAt(vec2 p){ return lightUnder(p, cloudOver(p)); }
 #endif`;
 
 // ---- three.js's own materials: haze instead of its fog, before the tones are mapped as with everything else ----
@@ -73,14 +75,16 @@ vec3 CustomToneMapping(vec3 c){
   float g = dot(o, vec3(.2126, .7152, .0722)); o = mix(vec3(g), o, 1.1); o *= mix(vec3(.94, .985, 1.07), vec3(1.025, 1., .965), smoothstep(.04, .6, g)); return clamp(o, 0., 1.);
 }`);
 // Makes a material take the baked shadows, the clouds', the rain and the flashes. The light is looked up per pixel for
-// the land (fine), which has large triangles, and per corner for everything small, which costs far less. rim: a thin
+// the land (fine), which has large triangles, and per corner for everything small, which costs far less. (The clouds' shadows
+// are so soft that the land's corners do for them too.) rim: a thin
 // light along the edges, so a soldier against the sun is not a black shape.
 export function lit(m, { fine = false, rim = false, own: soaked = false, tag = '' } = {}) {
   if (m.userData.lit) return m; m.userData.lit = true; const own = m.onBeforeCompile, key = own.toString();
   m.onBeforeCompile = (s, r) => {
     own.call(m, s, r); Object.assign(s.uniforms, SHADE);
-    if (!fine) s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SHADED}\nvarying vec2 vLight;`).replace('#include <fog_vertex>', '#include <fog_vertex>\nvLight = mix(lightAt(cameraPosition.xz + vRay.xz), vec2(1.), smoothstep(170., 230., cameraPosition.y + vRay.y));');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${fine ? SHADED : `${AIR}\nvarying vec2 vLight;`}`).replace('#include <lights_fragment_begin>', `vec2 lightHere = ${fine ? 'underTrees(cameraPosition.xz + vRay.xz, lightAt(cameraPosition.xz + vRay.xz))' : 'vLight'};\n${SUNLIT}`)
+    if (fine) s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SHADED}\nvarying float vCloudy;`).replace('#include <fog_vertex>', '#include <fog_vertex>\nvCloudy = cloudOver(cameraPosition.xz + vRay.xz);');
+    else s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SHADED}\nvarying vec2 vLight;`).replace('#include <fog_vertex>', '#include <fog_vertex>\nvLight = mix(lightAt(cameraPosition.xz + vRay.xz), vec2(1.), smoothstep(170., 230., cameraPosition.y + vRay.y));');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${fine ? `${SHADED}\nvarying float vCloudy;` : `${AIR}\nvarying vec2 vLight;`}`).replace('#include <lights_fragment_begin>', `vec2 lightHere = ${fine ? 'underTrees(cameraPosition.xz + vRay.xz, lightUnder(cameraPosition.xz + vRay.xz, vCloudy))' : 'vLight'};\n${SUNLIT}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= lightHere.y; reflectedLight.indirectSpecular *= lightHere.y; reflectedLight.indirectDiffuse += diffuseColor.rgb * flash * lightHere.y; if (glowAt.w > .01) reflectedLight.directDiffuse += diffuseColor.rgb * ember(cameraPosition + vRay); if (beamAt.w > .01) reflectedLight.directDiffuse += diffuseColor.rgb * beam(cameraPosition + vRay);
       ${rim ? 'reflectedLight.indirectDiffuse += (diffuseColor.rgb + .03) * glow(-geometryViewDir) * pow(1. - saturate(dot(normal, geometryViewDir)), 2.5) * (.35 + lightHere.x) * 1.1;' : ''}`);
     if (!soaked) s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .5 * wet; diffuseColor.rgb *= 1. - .28 * wet;');

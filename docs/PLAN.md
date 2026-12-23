@@ -109,6 +109,8 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 - A felled tree bends at the stump instead of splintering. The car doesn't push branches aside: it goes through them while the tree comes down. A lying trunk stops neither soldiers nor bullets, and hurts nobody it falls on. Trees stand again after ten minutes, when nobody is within 160 m.
 - Thick woods cost the graphics chip about 3.5 ms a frame standing in them alone.
 - Touch and gamepad were tried in Chrome pretending to be a phone and a pad, not on real ones. Frame rate on phones is unknown; they draw at most 1.15 million pixels.
+- Rocks and plants to come (spruces not counted) may together take 1 ms of graphics time and 100,000 triangles, shadows included: the owner's limit.
+- Baking the ground's noise adds about half a second to loading on the M1 Air; it could be saved as files instead.
 - A gamepad doesn't rumble and has no aim help, buttons can't be changed, and with only a gamepad the sound may wait for a click.
 - Sitting up wounded, the soldier floats: in the clips `downed_recover` and `downed_wave` the hips are 46 cm up. To be fixed in the workbench.
 - A limp body is for show: each player sees it lie a little differently, about 20 to 40 cm from where the server has it. On a slope the server's body is level, so a shot at the head or feet can miss.

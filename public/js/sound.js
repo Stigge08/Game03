@@ -4,16 +4,24 @@
 import { AudioCore } from '/fieldkit/audio/core.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), clamp01 = (v) => Math.min(1, Math.max(0, v)), FAR = 9000;
+// How many sounds may play at once: faint ones stop being let in first, then loud ones, and your own last. (amb: birds, thunder, explosions)
+const ROOM = { faint: 48, loud: 72, own: 96, amb: 30 };
 export class Sound extends AudioCore {
-  constructor() { super({ maxVoices: { placed: 44, flat: 52, amb: 30 } }); this.vol = Number(localStorage.getItem('game03.volume') ?? 0.7); this.beds = null; this.war = Number(localStorage.getItem('game03.warsound') ?? 0); this.next = { bird: 0, look: 0, owl: 0 }; this.falls = []; }
+  constructor() { super({ maxVoices: { placed: Infinity, flat: Infinity, amb: Infinity } }); this.playing = []; this.vol = Number(localStorage.getItem('game03.volume') ?? 0.7); this.beds = null; this.war = Number(localStorage.getItem('game03.warsound') ?? 0); this.next = { bird: 0, look: 0, owl: 0 }; this.falls = []; }
   ready() {
+    // One value that is no number stays in a filter for good, and the browser then plays nothing at all. The engine's muffling
+    // filter lies in the way of every sound and the game never closes it, so it is left out; tend() watches the rest.
+    this.ear = this.ctx.createAnalyser(); this.ear.fftSize = 32; this.master.connect(this.ear); this.master.disconnect(this.muffler); this.master.connect(this.mix); this.clock = null;
+    // filters and places worked out 375 times a second instead of 48,000: it can't be heard, and it is much less work
+    const slow = (o, keys) => { for (const k of keys) if (o[k]) try { o[k].automationRate = 'k-rate'; } catch { /* (not in every browser) */ } return o; }, x = this.ctx, B = x.createBiquadFilter.bind(x), P = x.createPanner.bind(x), where = ['positionX', 'positionY', 'positionZ'];
+    x.createBiquadFilter = () => slow(B(), ['frequency', 'Q', 'gain', 'detune']); x.createPanner = () => slow(P(), where); slow(x.listener, [...where, 'forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ']);
     this.setVolume(this.vol); const c = this.ctx, bed = (buffer, type, freq, q, out = this.master) => { const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = c.createGain(); g.gain.value = 0; f.connect(g).connect(out); this._loop(buffer, f); return { f, g }; };
     this.made = this.made?.rate === c.sampleRate ? this.made : { rate: c.sampleRate, long: this.buffer(7, (d) => { let a = 0, b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; a += (w - a) * 0.02; b += (w - b) * 0.25; d[i] = a * 2.2 + b * 0.35; } }), white: this.buffer(5, (d) => { for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.5; }), crickets: this.crickets(), drips: this.buffer(6, (d, r) => { for (let k = 0; k < 420; k++) { const at = Math.floor(Math.random() * d.length), f = rnd(900, 4200), v = Math.random() ** 3 * 0.5; for (let i = 0; i < r * 0.02; i++) d[(at + i) % d.length] += Math.sin(i / r * f * 6.283) * v * Math.exp(-i / r * 260); } }) };
     const v = this._voiceOut(9), M = this.made; this.beds = { low: bed(M.long, 'lowpass', 260, 0.4), high: bed(M.white, 'bandpass', 900, 0.8), whistle: bed(M.white, 'bandpass', 640, 9), rain: bed(M.white, 'highpass', 1900, 0.3), drum: bed(M.white, 'bandpass', 520, 0.5), drips: bed(M.drips, 'highpass', 500, 0.3), grass: bed(M.white, 'bandpass', 3400, 0.6), crickets: bed(M.crickets, 'highpass', 1500, 0.3), fall: bed(M.white, 'lowpass', 1500, 0.3, v.out), roar: bed(M.long, 'lowpass', 340, 0.3, v.out) }; this.fallAt = v; v.out.gain.value = 1; this.beds.planes = bed(M.long, 'lowpass', 110, 0.5); this.beds.blaze = bed(M.long, 'bandpass', 320, 0.5);
     const n = Math.floor(c.sampleRate * 5), ir = c.createBuffer(2, n, c.sampleRate); for (let k = 0; k < 2; k++) { const q = ir.getChannelData(k); let a = 0, b2 = 0; for (let i = 0; i < n; i++) { const u = i / n; a += ((Math.random() * 2 - 1) - a) * (0.03 * (1 - u) + 0.008); b2 += (a - b2) * 0.08; q[i] = b2 * (1 - u) ** 2.2 * Math.min(1, i / (c.sampleRate * 0.12)) * (1 + 0.5 * Math.sin(u * 40 + k)); } }
-    const far = c.createConvolver(), into = c.createGain(), wet = c.createGain(), dry = c.createGain(); far.buffer = ir; wet.gain.value = 1.5; dry.gain.value = 0.6; into.connect(dry).connect(this.master); into.connect(far).connect(wet).connect(this.master); this.roll = { in: into, busy: 0 };
+    const far = c.createConvolver(), into = c.createGain(), wet = c.createGain(), dry = c.createGain(); far.buffer = ir; wet.gain.value = 1.5; dry.gain.value = 0.6; into.connect(dry).connect(this.master); into.connect(far); wet.connect(this.master); this.roll = { in: into, far, wet, on: false, busy: 0 }; this.rolls();
   }
-  forget() { this.beds = null; this.sky = null; this.engines = null; }
+  forget() { this.playing = []; this.beds = null; this.sky = null; this.engines = null; }
   buffer(secs, fill) { const r = this.ctx.sampleRate, b = this.ctx.createBuffer(1, Math.floor(secs * r), r), d = b.getChannelData(0); fill(d, r); const n = Math.floor(r * 0.05); for (let i = 0; i < n; i++) d[i] = d[i] * (i / n) + d[d.length - n + i] * (1 - i / n); return b; }   // (the seam is blended, so a loop doesn't click)
   crickets() { return this.buffer(8, (d, r) => { for (let k = 0; k < 7; k++) { const f = 3300 + k * 230 + rnd(-60, 60), rate = rnd(1.1, 2.3), v = rnd(0.02, 0.075), off = Math.random(); for (let i = 0; i < d.length; i++) { const t = i / r, p = (t * rate + off) % 1; if (p > 0.34) continue; const trill = Math.max(0, Math.sin(p * rate ** -1 * 6.283 * 34)); d[i] += Math.sin(t * f * 6.283) * trill * trill * v * Math.sin(p / 0.34 * 3.1416); } } }); }
   volumeUp(v) { this.vol = v; localStorage.setItem('game03.volume', String(v)); this.setVolume(v); }
@@ -22,12 +30,38 @@ export class Sound extends AudioCore {
   // loudly as one next door. Here the echo fades with distance too, only slower than the sound itself: what is far off is
   // mostly echo, but quiet. Thunder (heard to FAR) keeps the engine's way: it is meant to fill the valley.
   _head(placed, echo) { return (this.head = super._head(placed, echo)); }
-  _chain(pos, gain, maxDist, echo, amb, air) {
-    const c = super._chain(pos, gain, maxDist, echo, amb, air);
-    if (c && pos && maxDist !== FAR) this.head.send.gain.value *= (4 / (4 + 1.1 * Math.max(0, c.d - 4))) ** 0.8;
+  // The engine counts every sound for 2.5 s, so footsteps and crackling fire filled all places and half of a battle went
+  // unheard. Here a sound holds its place only until its last layer ends (_until), and its nodes are free again soon after.
+  // What plays is never cut short: when it is crowded, what would hardly be heard is left out.
+  _chain(pos, gain, maxDist = 400, echo = 0, amb = false, air = 1) {
+    if (!this._live()) return null; const L = this.listener, now = this.ctx.currentTime, d = pos ? Math.hypot(pos[0] - L.x, pos[1] - L.y, pos[2] - L.z) : 0; if (pos && d > maxDist) return null;
+    const near = 4 / (4 + 1.1 * Math.max(0, d - 4)), kind = amb ? 'amb' : !pos ? 'own' : gain * near > 0.5 ? 'loud' : 'faint'; let n = 0, k = 0; for (const v of this.playing) if (v.end > now) { this.playing[k++] = v; if (v.amb === amb) n++; } this.playing.length = k; if (n >= (this.thin && !amb && pos ? ROOM[kind] / 3 : ROOM[kind])) return null;
+    const c = super._chain(pos, gain, maxDist, echo, amb, air); if (!c) return null; const v = c.out.voice = { amb, end: c.when, head: this.head }; this.playing.push(v); this.head.what = `${gain.toFixed(1)} at ${d.toFixed(0)} of ${maxDist} m`;
+    if (pos && maxDist !== FAR) this.head.send.gain.value *= near ** 0.8;
     return c;
   }
-  warUp(v) { this.war = v; localStorage.setItem('game03.warsound', String(v)); }
+  _until(out, t) { const v = out.voice; if (v && t > v.end) { v.end = t; v.head.free = t + 0.5; } }
+  _noise(dst, when, dur, o) { super._noise(dst, when, dur, o); this._until(dst, when + dur + 0.05); }
+  _tone(dst, when, dur, ...o) { super._tone(dst, when, dur, ...o); this._until(dst, when + dur + 0.05); }
+  // Sound that stops must come back by itself. Once a second: a context the browser has paused is started again; one that
+  // is closed, whose clock stands still, or with a value in it that is no number is made anew. thin: it can't keep up, so
+  // faint sounds are left out until it does. trouble: what happened last, shown in the corner.
+  tend() {
+    const c = this.ctx, now = performance.now(), gap = now - (this.tended || 0); if (!c || this.offline || !this.enabled || gap < 1000) return; this.tended = now; if (gap > 3000) this._clk = this.clock = null;   // (the page was hidden)
+    if (c.state !== 'running' && c.state !== 'closed') { this.clock = null; this.trouble = `sound was ${c.state}`; c.resume().catch(() => {}); return; }
+    const t = c.currentTime, pace = this.clock ? (t - this.clock.t) * 1000 / (now - this.clock.now) : 1; this.clock = { t, now }; this.thin = pace < 0.93; if (this.thin) this.late = (this.late || 0) + 1;
+    this.ear.getFloatTimeDomainData(this.heard ??= new Float32Array(32)); const why = c.state === 'closed' ? 'closed' : !this.heard.every(Number.isFinite) ? 'broken' : this.clockStuck(now) ? 'stuck' : null; if (!why || now < (this.again || 0)) return;
+    this.again = now + 5000; const anew = (by) => { this.trouble = `sound was ${why}${by ? ` by ${by}` : ''}, restarted`; console.warn(this.trouble); if (this.ctx === c) this.rebuild(); }; if (why === 'broken') this.blame(anew); else anew('');
+  }
+  // which part the broken value is in: a filter that has had one keeps it
+  blame(then) {
+    const list = []; for (const k in this.beds) list.push([k, this.beds[k].g]); (this.engines || []).forEach((m, i) => m && list.push([`engine ${i}`, m.o.out], [`engine ${i} tone`, m.f])); if (this.sky) list.push(['plane', this.sky.o.out], ['rush', this.sky.rush.g], ['roar', this.sky.roar.g], ['cloth', this.sky.cloth.g]);
+    for (const h of (this._pools || []).flat()) if (h.lp) list.push([`a sound (${h.what})`, h.lp]); list.push(['echo', this.echoIn], ['reverb', this.revGain]);
+    const ears = list.map(([name, node]) => { const a = this.ctx.createAnalyser(); a.fftSize = 32; node.connect(a); return [name, a]; }), d = new Float32Array(32); setTimeout(() => then(ears.filter(([, a]) => { a.getFloatTimeDomainData(d); return !d.every(Number.isFinite); }).map(([n]) => n).slice(0, 4).join(', ') || 'something gone again'), 150);
+  }
+  // (the long echo of the far war costs as much as a dozen shots at once: only while there is a war to hear)
+  rolls() { const R = this.roll; if (R && R.on !== this.war > 0) { R.on = this.war > 0; if (R.on) R.far.connect(R.wet); else R.far.disconnect(); } }
+  warUp(v) { this.war = v; this.rolls(); localStorage.setItem('game03.warsound', String(v)); }
   // The far war. What reaches you from kilometres away has lost everything but its low end, and comes as a soft push that
   // rolls on between the mountains: no crack, only weight. Its own echo is long and dark. Silent unless it is turned up.
   distant(name, x, z, d, power) {
@@ -138,7 +172,7 @@ export class Sound extends AudioCore {
 
   // ---- what goes on all the time ----  world: the World; speed: how fast you move yourself
   update(world, camera, yaw, time, dt) {
-    if (!this.beds || !this._live()) return; const e = camera.position, w = world.air.w, t = this.ctx.currentTime, B = this.beds, set = (b, v) => b.g.gain.setTargetAtTime(v, t, 0.25); this.setListener(e.x, e.y, e.z, yaw + Math.PI); this.facing = yaw;
+    this.tend(); if (!this.beds || !this._live()) return; const e = camera.position, w = world.air.w, t = this.ctx.currentTime, B = this.beds, set = (b, v) => b.g.gain.setTargetAtTime(v, t, 0.25); this.setListener(e.x, e.y, e.z, yaw + Math.PI); this.facing = yaw;
     const high = clamp01((e.y - 30) / 90), gust = 0.5 + 0.28 * Math.sin(time * 0.31) + 0.22 * Math.sin(time * 0.83 + 2) * Math.sin(time * 0.17), wind = clamp01(w.wind * (0.7 + 0.5 * high) + 0.2 * high), roof = wind * (0.55 + 0.75 * gust), night = clamp01(world.nightNow), dry = 1 - clamp01(w.rain * 3 + w.snow * 2);
     set(B.low, 0.1 + 1.15 * roof ** 1.5); B.low.f.frequency.setTargetAtTime(170 + 420 * roof, t, 0.4); set(B.high, 0.012 + 0.22 * roof ** 2); B.high.f.frequency.setTargetAtTime(500 + 900 * roof, t, 0.4); set(B.whistle, 0.16 * Math.max(0, roof - 0.72)); B.whistle.f.frequency.setTargetAtTime(480 + 460 * roof, t, 0.5); set(B.grass, 0.05 * roof * (1 - w.lying) * (1 - high));
     set(B.rain, 0.17 * w.rain ** 0.8); set(B.drum, 0.2 * w.rain ** 1.3); set(B.drips, 0.55 * w.rain ** 0.6); set(B.crickets, 0.55 * night * dry * clamp01(1.3 - wind * 2) * (1 - w.lying) * (1 - high));

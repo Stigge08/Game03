@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { blankMap, decodeMap, heightAt } from '../shared/terrain.js';
-import { BOX, CAR, EXACT, SEATS, asTold, drive, heading, newCar, outside, parked, speedOf, toWorld, upright } from '../shared/car.js';
+import { BOX, CAR, EXACT, SEATS, asTold, drive, heading, newCar, outside, parked, skids, speedOf, toWorld, upright } from '../shared/car.js';
 import { ID } from '../shared/clips.js';
 import { CMD, BTN, newSoldier, spawnSoldier, step } from '../shared/sim.js';
 import { toBreak, treeAt } from '../shared/trees.js';
@@ -20,8 +20,17 @@ test('the car is the one in the assets', () => {
 });
 test('it stands still, pulls away, turns the way it is steered, stops, and rests again', () => {
   const m = flat(), c = newCar(m, 0, -300, 0); go(m, c, 200, null); near(c.y, CAR.cog, 0.01, 'height at rest'); assert.ok(c.still >= 30); const x = c.x; go(m, c, 60, null); assert.equal(c.x, x);
-  go(m, c, 480, { mx: 0, mz: 1 }); assert.ok(speedOf(c) > 15 && speedOf(c) < CAR.top, `${speedOf(c)} m/s after 8 s`); near(c.x, 0, 0.1, 'goes straight'); const z = c.z, v = speedOf(c); let n = 0; while (speedOf(c) > 0.5 && n++ < 600) drive(m, c, { mx: 0, mz: -1 }); assert.ok(c.z - z < v * v / 10 && c.z - z > v * v / 20, `stops in ${c.z - z} m from ${v}`);
+  go(m, c, 480, { mx: 0, mz: 1 }); assert.ok(speedOf(c) > 15 && speedOf(c) < CAR.top, `${speedOf(c)} m/s after 8 s`); near(c.x, 0, 0.1, 'goes straight'); const z = c.z, v = speedOf(c); let n = 0; while (speedOf(c) > 0.5 && n++ < 600) drive(m, c, { mx: 0, mz: -1 }); assert.ok(c.z - z < v * v / 17 && c.z - z > v * v / 25, `stops in ${c.z - z} m from ${v}`);
   go(m, c, 200, null); assert.equal(speedOf(c), 0); go(m, c, 150, { mx: 0, mz: -1 }); assert.ok(speedOf(c) < -2, 'and backs up'); const a = newCar(m, 0, 0, 0), b = newCar(m, 0, 0, 0); go(m, a, 180, { mx: 1, mz: 0.6 }); go(m, b, 180, { mx: -1, mz: 0.6 }); near(a.x, -b.x, 0.05, 'the same to both sides'); const s = newSoldier(); step(m, s, { ...idle, mx: 1 }); for (let t = 0; t < 30; t++) step(m, s, { ...idle, mx: 1 }); assert.equal(Math.sign(a.x), Math.sign(s.x), 'right is right, walking or driving');
+});
+test('it turns sharply, brakes in a turn without spinning, slides on the handbrake and can be caught again', () => {
+  const m = flat(), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), at = (v) => { const c = newCar(m, 0, 0, 0); c.vz = v; for (let i = 0; i < 4; i++) c[`o${i}`] = v / CAR.r; return c; }, slip = (c) => Math.abs(wrap(Math.atan2(c.vx, c.vz) - heading(c))) * 180 / Math.PI, keep = (c, v, more) => ({ mx: 1, mz: Math.max(-1, Math.min(1, (v - speedOf(c)) * 1.5)), ...more });
+  for (const [v, r] of [[7, 6.5], [14, 22], [20, 45]]) { const c = at(v); let w = 0; for (let t = 0; t < 300; t++) { drive(m, c, keep(c, v)); if (t >= 240) w += Math.abs(c.wy) / 60; } assert.ok(Math.hypot(c.vx, c.vz) / w < r, `turns in ${Math.hypot(c.vx, c.vz) / w} m at ${v} m/s`); assert.ok(skids(c) < 0.3, 'an ordinary turn is no skid'); }
+  for (const v of [14, 20, 28]) { const c = at(v); let most = 0; while (speedOf(c) > 2) { drive(m, c, { mx: 1, mz: -1 }); most = Math.max(most, slip(c)); } assert.ok(most < 35, `spins to ${most} degrees braking from ${v}`); }
+  for (const v of [12, 16, 22]) { const c = at(v), free = at(v); let most = 0; for (let t = 0; t < 30; t++) { drive(m, c, { mx: 1, mz: 1, hand: true }); drive(m, free, { mx: 1, mz: 1 }); } const swung = Math.abs(heading(c)) * 180 / Math.PI; assert.ok(swung > Math.abs(heading(free)) * 180 / Math.PI + 8 && skids(c) > 0.5, `the handbrake swings it ${swung}`); let t = 0; for (; t < 180 && (slip(c) > 5 || Math.abs(c.wy) > 0.3); t++) { drive(m, c, { mx: 0, mz: 1 }); most = Math.max(most, slip(c)); } assert.ok(most < 75 && t < 180, `caught after ${t} ticks, ${most} degrees at most`); }
+});
+test('hard driving on level and sloping ground never puts it on its roof', () => {
+  for (const g of [0, 0.35, 0.5]) { const m = flat(); for (let j = 0; j < m.n; j++) for (let i = 0; i < m.n; i++) m.h[j * m.n + i] = i * m.size / (m.n - 1) * g; for (const v of [10, 18, 28]) for (const P of [9999, 50, 28]) for (const hand of [false, true]) { const c = newCar(m, 0, -200, 0); c.vz = v; for (let t = 0; t < 420; t++) { drive(m, c, { mx: Math.floor(t / P) % 2 ? -1 : 1, mz: 1, hand: hand && t % 90 < 35 }); assert.ok(upright(c), `over at ${v} m/s, slope ${g}, ${P}, ${hand}`); } } }
 });
 test('rough land, woods and the edge: it never falls through, flies off or gets stuck in numbers', () => {
   const T = valley.trees; let over = 0; for (let k = 0; k < 24; k++) { const c = newCar(valley, 0, -40, k * 0.7); for (let i = 0; i < 900; i++) { drive(valley, c, { mx: Math.sin(i / 70 + k) * 0.8, mz: 1, hand: false }); assert.ok(EXACT.every((q) => Number.isFinite(c[q]))); assert.ok(c.y > heightAt(valley, c.x, c.z) - 0.4, 'under the ground'); assert.ok(Math.hypot(c.vx, c.vy, c.vz) < 45); } if (!upright(c)) over++; } valley.trees.down.clear(); assert.ok(over <= 3, `${over} of 24 on the roof`);

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { PadMenu } from '/fieldkit/input/menu.js';
 import { reloadForUpdate } from '/fieldkit/client/pwa.js';
-import { Controls, SLOTS, helpFor, holding } from './controls.js';
+import { Controls, HELP, SLOTS, TESTING, helpFor, holding } from './controls.js';
 import { touchButtons } from './touch.js';
 import { canFill, fill, installButton, stayAwake, worker } from './app.js';
 import { weaponIcon } from './render/icons.js';
@@ -47,7 +47,7 @@ const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = make
 const rides = []; let plane = null, chutes = null, fight = null, world = null, assets = null, mine = null, pendingMap = null, joined = false; const others = new Map(), seen = new Set();
 const sound = new Sound(); const say = (t) => { $('#say').hidden = !t; if (t) $('#say').textContent = t; };
 
-let version = ''; fetch('/api/version').then((r) => r.json()).then((v) => { version = v.version; $('#version').textContent = version; }).catch(() => {});   // which game this is (server/version.js)
+let tests = null, version = ''; fetch('/api/version').then((r) => r.json()).then((v) => { version = v.version; $('#version').textContent = version; if (v.testing) import('./testing.js').then((m) => m.testing(client, input)).then((f) => { if (f) { tests = f; HELP.push(TESTING); device(); } }); }).catch(() => {});   // which game this is (server/version.js)
 
 async function useMap(hash) {
   const r = await fetch(`/map/${hash}`); if (!r.ok) return; const map = decodeMap(await r.arrayBuffer());
@@ -66,7 +66,7 @@ const client = new Client({
   onShot: (b, s) => { if (b.flare) { fight?.strikes.flare(b, client.team, client.battle?.bases[client.team - 1]); return; } if (b.nade) { fight?.nade(b, true, client.id); return; } fight?.shot(b, mine, true, client.id); kick(GUNS[s.weapon]); }, onEvent: happened,
   onStatus: (s) => { if (joined) say(s === 'open' ? '' : 'Connection lost. Reconnecting…'); },
 });
-const input = new Controls(canvas, client.s, (what) => ({ map: () => dropMap($('#drop').hidden), weather: () => weather($('#weather').hidden), help: () => help($('#keys').hidden) })[what]?.());
+const input = new Controls(canvas, client.s, (what) => ({ map: () => dropMap($('#drop').hidden), weather: () => weather($('#weather').hidden), help: () => help($('#keys').hidden), test: () => { if (!sheet() && client.alive) tests?.(); } })[what]?.());
 Promise.all([loadSoldierAssets(renderer), loadTrees(renderer), loadRock(renderer), loadFilms(renderer)]).then(async ([a, trees]) => { a.trees = trees; a.car = await loadCar(renderer, a.lod0); assets = a; if (pendingMap && typeof pendingMap === 'string') pendingMap = useMap(pendingMap); loadPhysics().then(() => { if (world) physics(world.map); }).catch((e) => console.error('no physics: soldiers fall by the clip instead', e)); SLOTS.forEach((q) => { const w = a.weapons[q.slot]; if (w && q.slot < 4) cells.get(q.slot).pic.replaceChildren(weaponIcon(renderer, w.scene)); }); const g = weaponIcon(renderer, a.weapons[4].scene, 40, 40); cells.get('grenade').pic.replaceChildren(g); fingers.all.grenade.replaceChildren(weaponIcon(renderer, a.weapons[4].scene, 40, 40)); $('#msg').textContent = 'Take the flags with your side and hold them.'; $('#go').disabled = $('#goPlane').disabled = false; if (new URLSearchParams(location.search).has('auto')) enter(); },
   (e) => { console.error(e); $('#msg').textContent = 'The soldier or the woods could not be loaded. Reload the page to try again.'; });
 $('#name').value = localStorage.getItem('game03.name') || '';

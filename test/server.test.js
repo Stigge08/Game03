@@ -10,6 +10,8 @@ import { generate, encodeMap, decodeMap } from '../shared/terrain.js';
 import { CMD, BTN, EXACT, landing } from '../shared/sim.js';
 import { ID } from '../shared/clips.js';
 import { Client } from '../public/js/net.js';
+import { MOST_CARS } from '../server/testing.js';
+import { sit, speedOf } from '../shared/car.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f, ms = 6000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error(`timed out: ${f}`); await wait(10); } };
 const H = { 'x-game03-editor': '1' };
 async function setup(dev) {
@@ -58,4 +60,15 @@ test('the editor: saves and lists maps in dev, from our own page only; bad names
     assert.equal((await post('three', t.bytes, {})).status, 404); assert.equal((await post('..%2Fx', t.bytes)).status, 400); assert.equal((await post('bad', new Uint8Array(50))).status, 400);
   } finally { await t.end(); }
   t = await setup(false); try { assert.equal((await post('three', t.bytes)).status, 404); } finally { await t.end(); }
+});
+test('things put down for testing: a real car in front of whoever asks, taken away again; only in dev, only from our own page', async () => {
+  let t = await setup(true); const url = () => `${t.base}/api/test/things`, a = await t.join1('Ada'), g = t.srv.game, m = g.current.map, p = g.players.get(a.id), dry = landing(m, 60, 40), ask = async (what, more) => (await fetch(url(), { method: 'POST', headers: H, body: JSON.stringify({ token: a.net.token, what, yaw: 0.5, pitch: -0.3, ...more }) })).json();
+  try {
+    assert.equal((await fetch(url())).status, 404, 'without the header'); assert.equal((await (await fetch(`${t.base}/api/version`)).json()).testing, true); assert.ok((await (await fetch(url(), { headers: H })).json()).things.some((q) => q.id === 'car'));
+    const n = m.cars.length; await wait(600); a.drop(dry); await until(() => Math.hypot(a.s.x - dry.x, a.s.z - dry.z) < 1); let yaw = 0, r; for (; yaw < 6; yaw += 0.7) if ((r = await ask('car', { yaw })).ok) break; assert.ok(r.ok, r.said); assert.equal(m.cars.length, n + 1); const c = m.cars[n]; assert.ok(Math.hypot(c.x - a.s.x, c.z - a.s.z) < 15); await until(() => a.map.cars.length === n + 1);
+    sit(m, p.s, { car: n + 1, seat: 0 }); await until(() => a.s.ride === n + 1); for (let i = 0; i < 40; i++) { a.input({ mx: 0, mz: 1, yaw: 0, pitch: 0, buttons: 0, cmd: 0 }); await wait(1000 / 60); } assert.ok(Math.abs(speedOf(c)) > 0.5, 'it drives'); assert.ok(a.error < 0.01, `correction ${a.error}`);
+    g.garage.hurt(c, 40); assert.ok((await ask('repair')).ok); assert.equal(c.hp, 100); assert.ok((await ask('undo')).ok); await until(() => m.cars.length === n && a.map.cars.length === n && !a.s.ride); assert.equal((await ask('undo')).ok, false, 'the map’s own cars stay');
+    for (let k = 0; k < 40; k++) await ask('car', { yaw: k * 0.7 }); assert.ok(m.cars.length > n && m.cars.length <= MOST_CARS); await ask('clear'); await until(() => m.cars.length === n); for (const bad of [{ token: '' }, { token: 'x' }, { what: 'constructor' }, { yaw: null }]) assert.equal((await ask('car', bad)).ok, false);
+  } finally { await t.end(a); }
+  t = await setup(false); try { assert.equal((await fetch(url(), { headers: H })).status, 404); assert.equal((await fetch(url(), { method: 'POST', headers: H, body: '{}' })).status, 404); assert.equal('testing' in (await (await fetch(`${t.base}/api/version`)).json()), false); } finally { await t.end(); }
 });

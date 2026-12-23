@@ -44,6 +44,8 @@ In a car:
 | Handbrake, horn | Space, left mouse button | A, none |
 | Change seat | 1–5, or Q for the next | Y |
 
+**Putting things down (testing).** With `npm run dev`, P opens a list: a patrol car in front of you, repair or blow up the car you look at, an explosion or a fire where you look, and taking your cars away again. A number chooses; P twice does the last thing again. It isn't there with `npm start`.
+
 Young trees fall when the car hits them fast enough; big ones stop it.
 
 The rifle fires as long as you hold; the pistol and the launcher once a press. You carry three grenades, which go off 3.2 seconds after leaving the hand, and six rockets. Two rockets destroy a car; under 30% it burns, and soon blows up with everyone in it. Your own blasts hurt you too.

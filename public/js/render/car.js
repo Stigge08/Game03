@@ -3,7 +3,7 @@
 // (its workbench/src/vehicle/rig.ts); nothing here knows how it is driven (shared/car.js).
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { BOX, CAR, SEATS, toWorld } from '/shared/car.js';
+import { BOX, CAR, SEATS, skids, toWorld } from '/shared/car.js';
 import { heightAt, waterAt } from '/shared/terrain.js';
 import { json, models } from './load.js';
 import { SHADE, lit } from './light.js';
@@ -74,12 +74,13 @@ export class CarView {
   }
   // what the wheels throw up and leave behind
   effects(dt, eye) {
-    const c = this.c, W = this.world, F = W.fight, v = Math.hypot(c.vx, c.vz), far = this.group.position.distanceTo(eye); if (v < 0.5 || far > 260 || !F) return; const slide = c.hand && v > 3; this.laid += v * dt; this.next -= dt * v * (slide ? 3 : 1);
-    const mark = this.laid > 0.14, puff = this.next < 0; if (mark) this.laid = 0; if (puff) this.next = 0.8; if (!mark && !puff) return;
+    const c = this.c, W = this.world, F = W.fight, v = Math.hypot(c.vx, c.vz), far = this.group.position.distanceTo(eye); this.skid = v < 0.5 ? 0 : skids(c); const skid = this.skid, slide = skid > 0.15; if (!slide) this.torn = []; if (v < 0.5 || far > 260 || !F) return; this.laid += v * dt; this.next -= dt * v * (1 + skid * 2.2);
+    const mark = this.laid > 0.14, puff = this.next < 0; if (mark) this.laid = 0; if (puff) this.next = 0.8; if (!mark && !puff && !slide) return; const wide = 0.15 / v, side = Math.abs(this.speed) < v * 0.97;   // side: it goes sideways, so the front wheels tear the ground too
     CAR.wheels.forEach((w, i) => {
-      const [x, , z] = toWorld(c, [w[0], 0, w[2]]), y = heightAt(W.map, x, z); if (toWorld(c, [w[0], 0, w[2]])[1] - y > 0.25) return; if (mark && far < 60) W.land.tracks?.add(x, z, 0, 1, 0.8); if (!puff) return; const on = W.under(x, z);
-      if (on === 'water') { const s = waterAt(W.map, x, z); if (v > 2) W.spray.splash(x, s, z, Math.min(1.6, 0.4 + v * 0.08), c.vx * 0.1, c.vz * 0.1); return; } if (v < 3 && !slide) return; const wet = SHADE.wet.value > 0.35, k = { grass: [[0.3, 0.26, 0.18], wet ? 0 : 0.13], sand: [[0.6, 0.52, 0.38], wet ? 0.1 : 0.34], snow: [[0.88, 0.92, 0.97], 0.4], rock: [[0.5, 0.47, 0.42], wet ? 0.05 : 0.26], mud: [[0.2, 0.16, 0.1], 0.1] }[on] || [[0.3, 0.26, 0.18], 0.1], a = k[1] * Math.min(1, v / 12) * (slide ? 1.5 : 1) * (i < 2 ? 0.5 : 1);
-      if (a > 0.01) F.bit({ x: x + rnd(-0.1, 0.1), y: y + 0.12, z: z + rnd(-0.1, 0.1), vx: c.vx * 0.25 + rnd(-0.4, 0.4), vy: rnd(0.4, 1.3), vz: c.vz * 0.25 + rnd(-0.4, 0.4), wind: F.wind(), life: rnd(0.9, 2.2), size: 0.16, grow: rnd(0.7, 1.5) * Math.min(1.4, 0.4 + v * 0.07), c: k[0], a, drag: 1.6 });
+      const [x, , z] = toWorld(c, [w[0], 0, w[2]]), y = heightAt(W.map, x, z); if (toWorld(c, [w[0], 0, w[2]])[1] - y > 0.25) { this.torn[i] = null; return; } if (mark && far < 60) { W.land.tracks?.add(x, z, 0, 1, 0.8 + 0.2 * skid); if (slide) for (const s of [-wide, wide]) W.land.tracks?.add(x - c.vz * s, z + c.vx * s, 0, 1, 1); } const tears = slide && far < 120 && (side || i > 1); if (!tears) this.torn[i] = null; if (!puff && !tears) return;
+      const on = W.under(x, z); if (tears) this.torn[i] = on === 'water' || on === 'snow' ? null : F.skids.lay(W.map, this.torn[i], x, z, c.vx, c.vz, Math.min(1, skid * 1.2) * (on === 'rock' ? 0.45 : 0.95)); if (!puff) return;
+      if (on === 'water') { const s = waterAt(W.map, x, z); if (v > 2) W.spray.splash(x, s, z, Math.min(1.6, 0.4 + v * 0.08), c.vx * 0.1, c.vz * 0.1); return; } if (v < 3 && !slide) return; const wet = SHADE.wet.value > 0.35, k = { grass: [[0.3, 0.26, 0.18], wet ? 0 : 0.13 + skid * 0.12], sand: [[0.6, 0.52, 0.38], wet ? 0.1 : 0.34], snow: [[0.88, 0.92, 0.97], 0.4], rock: [[0.5, 0.47, 0.42], wet ? 0.05 : 0.26], mud: [[0.2, 0.16, 0.1], 0.1] }[on] || [[0.3, 0.26, 0.18], 0.1], a = k[1] * Math.min(1, v / 12 + skid * 0.5) * (1 + skid) * (i < 2 ? 0.5 : 1);
+      if (a > 0.01) F.bit({ x: x + rnd(-0.1, 0.1), y: y + 0.12 + skid * 0.3, z: z + rnd(-0.1, 0.1), vx: c.vx * 0.25 + rnd(-0.4, 0.4), vy: rnd(0.4, 1.3) + skid * 0.5, vz: c.vz * 0.25 + rnd(-0.4, 0.4), wind: F.wind(), life: rnd(0.9, 2.2), size: 0.16 + skid * 0.14, lift: skid * 0.7, grow: rnd(0.7, 1.5 - skid * 0.4) * Math.min(1.4, 0.4 + v * 0.07), c: k[0], a, drag: 1.6 });
       if (far < 50 && (on === 'mud' || wet || slide)) for (let n = 0; n < 2; n++) F.bit({ x, y: y + 0.1, z, vx: -c.vx * 0.1 + rnd(-1, 1), vy: rnd(1, 3.2), vz: -c.vz * 0.1 + rnd(-1, 1), life: rnd(0.4, 0.8), size: rnd(0.01, 0.03), c: [0.1, 0.08, 0.05], a: 1, kind: 2, fall: 9.8, drag: 0.4 });
     });
   }

@@ -3,7 +3,7 @@
 // so a new asset version that changes something fails a test instead of drifting.
 //   dur     seconds                        loop    repeats until something ends it
 //   upper   plays on the upper body: the legs keep walking
-//   soft    moving ends it                 slot    the weapon it needs in hand (1 rifle, 2 pistol, 3 launcher)
+//   soft    moving ends it                 slot    the weapon it needs in hand (1 medium, 2 light, 3 heavy)
 //   travel  metres forward over the clip   turn    degrees added to the heading when it ends
 //   ref     m/s the clip was made for      entry   where it starts, metres before the obstacle (or first step)
 //   add     additive hit reaction          marks   { marker: seconds }
@@ -48,7 +48,9 @@ export const CLIPS = [
 ];
 export const ID = Object.fromEntries(CLIPS.map((c, i) => [c.name, i + 1]));
 export const clipOf = (id) => CLIPS[id - 1] || null;
-export const DRAW = [0, ID.draw_medium, ID.draw_light, ID.draw_heavy];
-export const STOW = [0, ID.stow_medium, ID.stow_light, ID.stow_heavy];
-export const RELOAD = [0, ID.reload_medium, ID.reload_light, 0];
-export const AIM = [0, ID.aim_medium, ID.aim_light, ID.aim_heavy];
+// What the hands can hold, by number: 0 nothing, 1 medium (rifle), 2 light (pistol), 3 heavy (launcher), 4 the tool.
+// A 0 below is a clip that doesn't exist yet: that slot changes hands at once, can't be aimed or isn't reloaded.
+export const DRAW = [0, ID.draw_medium, ID.draw_light, ID.draw_heavy, 0];
+export const STOW = [0, ID.stow_medium, ID.stow_light, ID.stow_heavy, 0];
+export const RELOAD = [0, ID.reload_medium, ID.reload_light, 0, 0];
+export const AIM = [0, ID.aim_medium, ID.aim_light, ID.aim_heavy, 0];

@@ -159,7 +159,7 @@ export class SoldierView {
     let up = low, uo = { ...lo }; if (on && low === on.id && v <= 0.12) { up = ID.idle; uo = {}; }
     if (c?.turn && s.aim) { up = AIM[s.weapon]; uo = {}; }
     else if (c?.upper) { up = s.act; uo = c.loop ? {} : { time: t }; }
-    else if (!full && s.weapon && low !== ID.fall) { up = s.weapon === 1 && !s.aim ? ID.ready_medium : AIM[s.weapon]; uo = {}; }
+    else if (!full && AIM[s.weapon] && low !== ID.fall) { up = s.weapon === 1 && !s.aim ? ID.ready_medium : AIM[s.weapon]; uo = {}; }
     if (cut !== null) lo.fade = uo.fade = cut;
     this.low.play(low, lo); this.up.play(up, uo); this.low.blend(dt); this.up.blend(dt);
     if (this.hitN === null) this.hitN = s.hitN; if (s.hitN !== this.hitN) { this.hitN = s.hitN; const id = hitClip(s.hit); if (id) { const a = this.mixer.clipAction(this.A.clips[id - 1].add, undefined, THREE.AdditiveAnimationBlendMode); a.setLoop(THREE.LoopOnce, 1); a.reset().play(); } }

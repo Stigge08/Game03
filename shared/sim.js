@@ -2,14 +2,16 @@
 // predicts). Same state and inputs, same result; everything a step reads is in the snapshot's own part (protocol.js).
 // The soldier faces +Z at yaw 0 and a growing yaw turns it left, as the asset contract has it.
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
-import { CLIPS, ID, clipOf, DRAW, STOW, RELOAD } from './clips.js';
+import { CLIPS, ID, clipOf, DRAW, STOW, RELOAD, AIM } from './clips.js';
 import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 
 export const TICK_RATE = 60, DT = 1 / TICK_RATE;
-export const BTN = { JUMP: 1, SPRINT: 2, WALK: 4, CROUCH: 8, AIM: 16 };
+// held buttons. FIRE brings the weapon up for now; shots come with combat
+export const BTN = { JUMP: 1, SPRINT: 2, WALK: 4, CROUCH: 8, AIM: 16, FIRE: 32 };
 // what an input can ask for once: 1..CLIPS.length plays that clip (the test panel), or one of these
-export const CMD = { RIFLE: 101, PISTOL: 102, LAUNCHER: 103, RELOAD: 110, GRENADE: 111, DOWN: 112, REVIVE: 113 };
+// HANDS + n: take slot n of clips.js in hand (0: put everything away). USE: whatever there is to do here (get up, for now).
+export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113 };
 export const MOVE = {
   walk: 1.4062, run: 3.4773, sprint: 5.2, crouch: 0.838, stairs: 0.95,   // m/s (sprint: the run clip played faster, until there is a sprint)
   jump: 3.9, gravity: 11.5, step: 0.4, radius: 0.3, tall: 1.86, low: 1.3, slope: 1.05, wade: 1.3, margin: 12,
@@ -99,23 +101,37 @@ const DOWN = new Set([ID.downed, ID.downed_recover, ID.downed_wave]);
 export const isDown = (s) => DOWN.has(s.act);
 const busy = (s) => { const c = clipOf(s.act); return !!c && !c.soft && !c.loop; };   // something that has to finish
 
-function select(s, k) {
-  const c = clipOf(s.act); if (busy(s) || (c && !c.soft && !c.upper)) return;
-  if (s.weapon === k) { s.next = 0; begin(s, STOW[k]); } else if (s.weapon) { s.next = k; begin(s, STOW[s.weapon]); } else begin(s, DRAW[k]);
-}
+// Changing hands: the weapon goes away, then `next` comes out. Both clips are played QUICK times as fast as they were
+// made, because a swap has to answer at once. While one weapon is going away the choice can still change, and a swap
+// breaks off a reload.
 // A throw needs both hands: put the weapon away, throw, take it out again. `next` holds the weapon to come back to, + THROW.
-const THROW = 4;
-function grenade(s) { if (s.weapon) { s.next = THROW + s.weapon; begin(s, STOW[s.weapon]); } else begin(s, ID.grenade_throw); }
-const rearm = (s) => { if (s.next > THROW && !s.weapon) { begin(s, DRAW[s.next - THROW]); s.next = 0; } };
+const THROW = 4, QUICK = 2;
+const swaps = (id) => !!id && (DRAW.includes(id) || STOW.includes(id)), stowing = (s) => !!s.act && STOW.includes(s.act), reloading = (s) => !!s.act && RELOAD.includes(s.act);
+export function canTake(s, k) {   // would asking for slot k do something now?
+  if (isDown(s) || !s.grounded) return false;
+  if (s.next > THROW) return k > 0 && s.next !== THROW + k;
+  if (stowing(s)) return s.next !== k;
+  const c = clipOf(s.act); if ((busy(s) && !reloading(s)) || (c && !c.soft && !c.upper)) return false;
+  return s.weapon !== k;
+}
+function take(s, k) {
+  if (!canTake(s, k)) return;
+  if (s.next > THROW) s.next = THROW + k; else if (stowing(s)) s.next = k; else if (s.weapon) { s.next = k; putAway(s); } else takeOut(s, k);
+}
+function takeOut(s, k) { s.next = 0; if (DRAW[k]) begin(s, DRAW[k]); else s.weapon = k; }
+function putAway(s) { if (STOW[s.weapon]) begin(s, STOW[s.weapon]); else { begin(s, 0); emptied(s); } }
+function emptied(s) { s.weapon = 0; if (s.next > THROW) begin(s, ID.grenade_throw); else if (s.next) takeOut(s, s.next); }
+function grenade(s) { if (s.weapon) { s.next = THROW + s.weapon; putAway(s); } else begin(s, ID.grenade_throw); }
+const rearm = (s) => { if (s.next > THROW && !s.weapon) takeOut(s, s.next - THROW); };
 function jump(s) { if (s.act && !clipOf(s.act).soft) { s.vy = MOVE.jump; s.grounded = false; } else { begin(s, ID.jump_start); s.actT = 12; } }   // (the clip's first 0.2 s, the wind-up, is skipped)
 function command(map, s, cmd) {
-  if (cmd === CMD.REVIVE) { if (isDown(s)) begin(s, 0); return; }
+  if (cmd === CMD.USE) { if (isDown(s)) begin(s, 0); return; }
   if (cmd >= 1 && cmd <= CLIPS.length) return play(map, s, cmd);
   if (isDown(s)) return;
   if (cmd === CMD.DOWN) { s.next = 0; s.crouch = false; return begin(s, ID.downed); }
-  if (!s.grounded || busy(s)) return;
-  if (cmd >= CMD.RIFLE && cmd <= CMD.LAUNCHER) select(s, cmd - 100);
-  else if (cmd === CMD.RELOAD && RELOAD[s.weapon]) begin(s, RELOAD[s.weapon]);
+  if (cmd >= CMD.HANDS && cmd <= CMD.TOOL) return take(s, cmd - CMD.HANDS);
+  if (!s.grounded || (busy(s) && !(cmd === CMD.GRENADE && reloading(s)))) return;
+  if (cmd === CMD.RELOAD && RELOAD[s.weapon]) begin(s, RELOAD[s.weapon]);
   else if (cmd === CMD.GRENADE) grenade(s);
 }
 function play(map, s, id) {   // the test panel: any clip, with whatever it needs put in place first
@@ -131,7 +147,7 @@ function finish(map, s, c) {
   if (c.turn) s.yaw = wrapAngle(s.yaw + c.turn * Math.PI / 180);
   else if (c.travel) { s.vy = 0; s.y = groundAt(map, s.x, s.z, s.y + 0.3); rearm(s); }
   else if (DRAW.includes(id)) s.weapon = c.slot;
-  else if (STOW.includes(id)) { s.weapon = 0; if (s.next > THROW) begin(s, ID.grenade_throw); else if (s.next) { begin(s, DRAW[s.next]); s.next = 0; } }
+  else if (STOW.includes(id)) emptied(s);
   else if (id === ID.grenade_throw) rearm(s);
   else if (id === ID.downed_recover) begin(s, ID.downed_wave);
 }
@@ -148,7 +164,7 @@ export function step(map, s, input) {
   const sy = Math.sin(input.yaw), cy = Math.cos(input.yaw), dx = sy * mz - cy * mx, dz = cy * mz + sy * mx;
 
   if (c) {
-    s.actT = s.actT >= 65000 ? 600 : s.actT + 1;
+    s.actT = s.actT >= 65000 ? 600 : s.actT + (swaps(s.act) ? QUICK : 1);
     const end = ticksOf(s.act);
     if (c.travel) {
       const t = Math.min(1, s.actT / end), k = Math.max(0, 1 - s.actT / 18), fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
@@ -162,7 +178,7 @@ export function step(map, s, input) {
     c = clipOf(s.act);
   }
   const locked = !!c && !c.upper && !c.soft && s.act !== ID.jump_start;
-  s.aim = !!(input.buttons & BTN.AIM) && s.weapon > 0 && s.grounded && !locked && !busy(s);
+  s.aim = !!(input.buttons & (BTN.AIM | BTN.FIRE)) && AIM[s.weapon] > 0 && s.grounded && !locked && !busy(s);
   if (c?.loop && c.upper && s.aim) { begin(s, 0); c = null; }
 
   // crouching and standing up

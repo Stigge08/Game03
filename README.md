@@ -19,6 +19,26 @@ npm test
 
 Open the editor, press **Randomize** until you like the land, and tick what to keep (land, mountains or water) while you randomize the rest. Sculpt by hand, name it, and press **Save and play**: everyone in the game moves to the new map.
 
+## Controls
+
+| | Keyboard and mouse | Gamepad | Phone |
+| --- | --- | --- | --- |
+| Move, look | WASD, mouse | Left stick, right stick | Left thumb, drag on the right |
+| Fire, aim | Left, right mouse button | RT, LT | Buttons; drag on Fire to look too |
+| Medium, light, heavy weapon | 1, 2, 3 or the wheel | D-pad left, up, right, or Y | The bar at the bottom |
+| Tool, grenade | 4, G | RB, LB | The bar, a button |
+| Last weapon, put away | Q, X | D-pad down puts away | |
+| Reload, use | R, E | X for both | Buttons |
+| Sprint | Shift | Click the left stick | Push the stick far up |
+| Jump (hold to vault), crouch | Space, C | A, B | Buttons |
+| Map, menu | M, Esc | View, Menu | Top right |
+
+Firing only raises the weapon so far: there are no shots or damage yet.
+
+## On a phone
+
+Run `npm start` and open the address it prints on a phone on the same network. To install the game as an app, with its own icon and full screen, it has to be served over **https** (behind a reverse proxy, with `TRUST_PROXY=1`): then the menu offers it, or on an iPhone press Share, then Add to Home Screen.
+
 ## Test the animations
 
 Choose where to drop in on the start screen, or press **M** in the game to drop in somewhere else.

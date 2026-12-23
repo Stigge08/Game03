@@ -7,7 +7,7 @@ export function place(i) { const a = i * 2.39996, r = i ? 3 + 42 * (i / SOLDIERS
 export function orders(i, tick) {
   const t = (tick + i * 97) % LOOP, turn = i * 0.7 + t / LOOP * Math.PI * 2, leg = Math.floor(t / 150), at = t % 150;
   const o = { mx: 0, mz: 1, yaw: turn, pitch: Math.sin(t / 60) * 0.2, buttons: 0, cmd: 0 };
-  if (t === 1) o.cmd = CMD.RIFLE + i % 3;                                  // draw a weapon (or put it away again)
+  if (t === 1) o.cmd = CMD.MEDIUM + i % 3;                                 // take a weapon out
   if (leg === 1) o.buttons = BTN.SPRINT;
   if (leg === 2) { o.buttons = BTN.AIM; o.mx = at < 75 ? 1 : -1; o.mz = 0; }   // strafe, aiming
   if (leg === 3) { o.mz = 0; o.buttons = BTN.CROUCH; }

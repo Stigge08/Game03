@@ -18,11 +18,15 @@ export class MapView {
   constructor(parent, onPick) {
     this.onPick = onPick; this.map = null; this.dots = []; const b = (this.box = document.createElement('div')); b.className = 'map'; b.tabIndex = 0; b.setAttribute('role', 'application'); b.setAttribute('aria-label', 'Map. Click where to land, or move the marker with the arrow keys and press Enter.'); this.canvas = document.createElement('canvas'); b.append(this.canvas); parent.append(b); this.spawn = this.dot('spawn'); this.mark = this.dot('pick'); this.me = this.dot('me');
     b.addEventListener('click', (e) => { if (!this.map) return; const r = b.getBoundingClientRect(), s = this.map.size; this.pick(this.map.half - (e.clientX - r.left) / r.width * s, this.map.half - (e.clientY - r.top) / r.height * s); });
-    b.addEventListener('keydown', (e) => { const m = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [1, 0], ArrowRight: [-1, 0] }[e.code]; if (!this.map || (!m && e.code !== 'Enter')) return; e.preventDefault(); const c = this.cursor || this.map.meta.spawn, H = this.map.half - 14; if (!m) return this.pick(c.x, c.z); this.cursor = { x: Math.max(-H, Math.min(H, c.x + m[0] * 12)), z: Math.max(-H, Math.min(H, c.z + m[1] * 12)) }; this.put(this.mark, this.cursor); });
+    b.addEventListener('keydown', (e) => { const m = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [1, 0], ArrowRight: [-1, 0] }[e.code]; if (!this.map || (!m && e.code !== 'Enter')) return; e.preventDefault(); const c = this.cursor || this.from, H = this.map.half - 14; if (!m) return this.pick(c.x, c.z); this.cursor = { x: Math.max(-H, Math.min(H, c.x + m[0] * 12)), z: Math.max(-H, Math.min(H, c.z + m[1] * 12)) }; this.put(this.mark, this.cursor); });
   }
   dot(kind) { const i = document.createElement('i'); i.className = kind; i.hidden = true; this.box.append(i); return i; }
   put(i, p) { i.hidden = !p; if (p) { i.style.left = `${(this.map.half - p.x) / this.map.size * 100}%`; i.style.top = `${(this.map.half - p.z) / this.map.size * 100}%`; } }
-  show(map) { if (map !== this.map) { this.map = map; paint(this.canvas, map); this.put(this.spawn, map.meta.spawn); } this.cursor = null; this.put(this.mark, null); }
+  show(map, from = map.meta.spawn) {   // from: where the marker starts when it is moved by keys or a stick
+    this.from = { x: from.x, z: from.z }; if (map !== this.map) { this.map = map; paint(this.canvas, map); this.put(this.spawn, map.meta.spawn); } this.cursor = null; this.put(this.mark, null); }
   pick(x, z) { const p = landing(this.map, x, z); this.cursor = p; this.put(this.mark, p); this.onPick(p, Math.hypot(p.x - x, p.z - z) > 1.5); }
+  // by gamepad: a stick moves the marker (metres right and down the page), then take() picks the place
+  nudge(right, down) { if (!this.map || (!right && !down)) return; const c = this.cursor || this.from, H = this.map.half - 14; this.cursor = { x: Math.max(-H, Math.min(H, c.x - right)), z: Math.max(-H, Math.min(H, c.z - down)) }; this.put(this.mark, this.cursor); }
+  take() { const c = this.cursor || this.from; if (c) this.pick(c.x, c.z); }
   people(me, others) { this.put(this.me, me); while (this.dots.length < others.length) this.dots.push(this.dot('other')); this.dots.forEach((d, i) => this.put(d, others[i])); }
 }

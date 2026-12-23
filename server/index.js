@@ -22,7 +22,10 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
   const dirs = (list, base) => list.map((d) => [`/${base ? base + '/' : ''}${d}/`, join(ROOT, base || '', d)]);
   const statics = createStaticHost({
     mounts: [...dirs(['core', 'wire', 'client', 'input', 'quality', 'gfx', 'audio', 'devtools'], 'fieldkit'), ...dirs(['shared', 'assets', 'vendor']), ['/', join(ROOT, 'public')]],
-    dev, log, cacheDir: join(ROOT, '.static-cache'), headers: { 'X-Content-Type-Options': 'nosniff' },
+    dev, log, cacheDir: join(ROOT, '.static-cache'),
+    // the worker that makes it an app (public/js/app.js); in dev there is none, so files are always fresh
+    sw: dev ? null : { name: 'game03', lazy: ['/assets/'], bypass: ['/ws', '/api', '/healthz', '/map/', '/editor.html', '/bench.html'] },
+    headers: { 'X-Content-Type-Options': 'nosniff' },
   });
   // The editor's calls: only in dev, only from this machine, and only from our own page (another site can't send the header)
   const editor = (req) => dev && fromLoopback(req) && req.headers['x-game03-editor'] === '1';

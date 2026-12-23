@@ -2,7 +2,7 @@
 import { clamp } from '../fieldkit/core/math.js';
 import { EXACT } from './sim.js';
 
-export const VERSION = 3, SNAPSHOT_EVERY = 3;
+export const VERSION = 4, SNAPSHOT_EVERY = 3;
 export const C = { HELLO: 1, INPUT: 2, ACK: 3, PING: 4, READY: 5, DROP: 6 };
 export const S = { WELCOME: 10, SNAPSHOT: 11, DELTA: 12, EVENTS: 13, PONG: 14, KICK: 15, MAP: 16 };
 

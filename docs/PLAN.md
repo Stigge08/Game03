@@ -63,6 +63,11 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 - No shafts of light and no glow around bright things yet.
 - Sculpting moves land, not water: digging beside a lake does not fill the hole.
 - Players can drop in anywhere, at any time (M), and simply appear there. For testing the map; step 8 decides where and when, and gives it a proper arrival.
-- Grenades and hits are for show; nothing does damage yet.
+- Grenades and hits are for show; nothing does damage yet. Fire raises the weapon and nothing more.
+- The tool is an empty hand: it has no model, no clips and nothing to do yet. The launcher can't be reloaded, because it has no reload clip. Both are asked of the workbench.
+- Weapons change with the draw and stow clips played twice as fast as made (0.65 to 1 s each way). Clips made for that speed would look better.
+- E only gets you up so far. Doors, vehicles, ammunition and helping others up come with those features, and need clips.
+- Touch and gamepad were tried in Chrome pretending to be a phone and a pad, not on real ones. Frame rate on phones is unknown; they draw at most 1.15 million pixels.
+- A gamepad doesn't rumble and has no aim help, buttons can't be changed, and with only a gamepad the sound may wait for a click.
 - The ragdoll file from the workbench is copied but not used.
 - Going down ends on the front but getting up starts on the back: the ragdoll in step 4 goes between them.

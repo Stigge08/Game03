@@ -23,7 +23,7 @@ const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t
 // h: the height of its middle, u: how fast that moves, o: how fast it turns; still: ticks it has stood; hand: handbrake
 export const EXACT = ['x', 'y', 'z', 'qx', 'qy', 'qz', 'qw', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz', 'steer', 'h0', 'h1', 'h2', 'h3', 'u0', 'u1', 'u2', 'u3', 'o0', 'o1', 'o2', 'o3', 'still'];
 const settle = (c) => { for (const k of EXACT) c[k] = Math.fround(c[k]); return c; };
-export function newCar(map, x, z, yaw) { const c = { seats: [0, 0, 0, 0, 0], home: { x, z, yaw }, hand: false, horn: false, hit: 0, load: [1, 1, 1, 1] }; return stand(map, c, x, z, yaw); }
+export function newCar(map, x, z, yaw) { const c = { seats: [0, 0, 0, 0, 0], home: { x, z, yaw }, hand: false, horn: false, hp: 100, hit: 0, load: [1, 1, 1, 1] }; return stand(map, c, x, z, yaw); }
 export function stand(map, c, x, z, yaw) {   // on its wheels, as the ground lies
   const s = Math.sin(yaw), k = Math.cos(yaw), p = CAR.wheels.map(([a, , b]) => { const X = x + k * a + s * b, Z = z - s * a + k * b; return [X, contact(map, X, Z, s, k, 1e4) - CAR.r, Z]; });
   const L = unit([0, 1, 2].map((i) => p[0][i] + p[2][i] - p[1][i] - p[3][i])), A = unit([0, 1, 2].map((i) => p[0][i] + p[1][i] - p[2][i] - p[3][i])), U = unit(cross(A, L)), F = unit(cross(L, U)), q = quat(L, U, F), y = (p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4;
@@ -56,7 +56,7 @@ function contact(map, x, z, s, k, y) { let best = -1e9; for (let i = -3; i <= 3;
 // ---- one tick ----
 // i: { mx, mz } as walking (left and right steer, ahead and back drive), hand: the handbrake; null: nobody drives
 export function drive(map, c, i) {
-  axes(c); const v = c.vx * R[6] + c.vy * R[7] + c.vz * R[8], mz = i ? i.mz : 0, wet = waterAt(map, c.x, c.z), deep = wet === null ? 0 : wet - (c.y - CAR.cog), dead = deep > 1.15; let throttle = 0, brake = 0;
+  axes(c); const v = c.vx * R[6] + c.vy * R[7] + c.vz * R[8], mz = i ? i.mz : 0, wet = waterAt(map, c.x, c.z), deep = wet === null ? 0 : wet - (c.y - CAR.cog), dead = deep > 1.15 || c.hp <= 0; let throttle = 0, brake = 0;
   if (Math.abs(mz) > 0.05) { if (v > 0.8 && mz < 0) brake = -mz; else if (v < -0.8 && mz > 0) brake = mz; else throttle = dead ? 0 : mz > 0 ? mz : mz * 0.7; } if (!i) brake = 0.35;
   const hand = c.hand = !!i?.hand, steer = i ? -i.mx : 0; c.hit = 0;
   // stood for a moment with nothing asked of it: it rests, and costs nothing
@@ -155,7 +155,7 @@ export const REACH_CAR = 1.5;
 // the car within reach and the seat he would get, or null: { car, seat } (car counts from 1)
 export function seatFor(map, s) {
   let best = null, least = REACH_CAR; (map.cars || []).forEach((c, i) => {
-    if (Math.hypot(c.vx, c.vz) > 4) return; const b = c.box, dx = s.x - b.x, dz = s.z - b.z, a = dx * b.cos - dz * b.sin, d = dx * b.sin + dz * b.cos, off = Math.hypot(Math.max(0, Math.abs(a) - BOX.side), Math.max(0, d - BOX.front, BOX.back - d)); if (off >= least || Math.abs(s.y + CAR.cog - b.y) > 1.8) return;
+    if (Math.hypot(c.vx, c.vz) > 4 || c.hp <= 0 || (s.team && c.seats.some((id) => id && id !== s.id && map.teamOf?.(id) !== s.team))) return; const b = c.box, dx = s.x - b.x, dz = s.z - b.z, a = dx * b.cos - dz * b.sin, d = dx * b.sin + dz * b.cos, off = Math.hypot(Math.max(0, Math.abs(a) - BOX.side), Math.max(0, d - BOX.front, BOX.back - d)); if (off >= least || Math.abs(s.y + CAR.cog - b.y) > 1.8) return;
     let seat = -1, l = 1e9; SEATS.forEach((q, k) => { const w = k ? Math.hypot(a - q.door[0], d - q.door[1]) : 0; if (!c.seats[k] && w < l) { l = w; seat = k; } }); if (seat >= 0) { best = { car: i + 1, seat }; least = off; }   // (an empty wheel is always taken first)
   }); return best;
 }
@@ -171,6 +171,10 @@ export function leave(map, s, always = false) {
   c.seats[s.seat] = 0; s.ride = 0; s.seat = 0; [s.x, s.y, s.z] = out; s.vx = c.vx * 0.5; s.vz = c.vz * 0.5; s.vy = 0; s.grounded = true; s.yaw = h; return true;
 }
 
+// thrown by a blast at (x, y, z): away and up, turning as it goes. push: kg m/s
+export function shove(c, x, y, z, push) {
+  const dx = c.x - x, dy = c.y + 0.8 - y, dz = c.z - z, l = Math.hypot(dx, dy, dz) || 1, v = push / CAR.mass; c.still = 0; c.vx += dx / l * v; c.vy += Math.max(0.35, dy / l) * v; c.vz += dz / l * v; c.wx += dz / l * v * 0.35; c.wz -= dx / l * v * 0.35;
+}
 // ---- where they stand when the match begins ----
 export function parked(map) {
   const { x, z } = map.meta.spawn, out = [], level = (a, b) => { const y = heightAt(map, a, b); if (treeAt(map, a, b, 4) || Math.max(Math.abs(a), Math.abs(b)) > map.half - 30) return false; for (const [p, q] of [[0, 3], [0, -3], [3, 0], [-3, 0], [0, 0]]) { const w = waterAt(map, a + p, b + q); if ((w !== null && w > y - 0.3) || Math.abs(heightAt(map, a + p, b + q) - y) > 0.8) return false; } return !out.some((c) => Math.hypot(c.x - a, c.z - b) < 7); };

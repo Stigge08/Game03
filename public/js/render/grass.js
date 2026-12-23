@@ -12,6 +12,7 @@ import { PRESSED, TRACKS } from './tracks.js';
 
 // what the land is like at a place. Shared by the land's material, the grass's and the water's mirror: they must agree.
 export const NATURE = `
+uniform sampler2D ash; uniform vec2 ashSpan; vec2 ashAt(vec2 p){ return textureLod(ash, (p + ashSpan.x) * ashSpan.y, 0.).rg; }
 vec3 meadow(float big, float mid){ vec3 c = mix(vec3(.075, .118, .032), vec3(.165, .185, .062), big * .7 + mid * .45 - .1); return mix(c, vec3(.25, .215, .105), smoothstep(.55, .8, big + mid * .25 - .08) * .6); }
 float grows(float y, float slope, float wet, float big, float mid){ float alt = y + (big - .5) * 46. + (mid - .5) * 14.; return (1. - smoothstep(56., 84., alt)) * (1. - smoothstep(.12, .2, slope + (mid - .5) * .12)) * smoothstep(.55, 1.2, wet + (mid - .5) * .9); }`;
 
@@ -41,6 +42,8 @@ const PLACE = `
   float turn = s2 * 6.2832; vec2 lean = vec2(sin(turn), cos(turn)) * (.2 + .55 * s3), side = vec2(lean.y, -lean.x) / length(lean), see = normalize(cameraPosition.xz - g.xz + 1e-4); see = vec2(-see.y, see.x); side = normalize(mix(side, see * (dot(side, see) < 0. ? -1. : 1.), .45));
   float gust = vn(g.xz * .075 - blown * .16) * .7 + vn(g.xz * .31 - blown * .42) * .3; vec2 blow = vec2(.83, .55) * (.04 + gale * .3 + gust * gust * (.45 + gale * 1.9)) + side * sin(time * (2.6 + s1 * 2.4) + s2 * 25.) * (.035 + .1 * gale) * (.4 + gust);
   for (int i = 0; i < ${BENT}; i++) { vec2 v = g.xz - bent[i].xz; float l = length(v), p = (1. - smoothstep(.12, .55, l)) * (1. - smoothstep(.3, .8, abs(g.y - bent[i].y))); blow += v / max(l, .05) * p * 1.3; tall *= 1. - .6 * p; }
+  for (int i = 0; i < 6; i++) tall *= smoothstep(.38, .78, distance(g.xz, burnt[i].xy) / burnt[i].z + .12 * sin(g.x * 9. + g.z * 7.));   // (burnt away)
+  vec2 burn = ashAt(g.xz); float gone = smoothstep(.3, .62, burn.r + (mid - .5) * .5 + (s3 - .5) * .3); gone *= smoothstep(.02, .2, burn.r); tall *= 1. - (.72 + .28 * step(.3, s1)) * gone;
   for (int i = 0; i < 2; i++) { vec2 v = g.xz - under[i].xy, p = abs(vec2(v.x * under[i].w - v.y * under[i].z, v.x * under[i].z + v.y * under[i].w)); tall *= 1. - .78 * smoothstep(.3, -.1, max(p.x - 1., p.y - 2.6)); }   // (cars stand on it)
   float snowy = smoothstep(.15, .9, lying * (.6 + .7 * vn(g.xz * .7))); tall *= mix(1., step(.62, s3) * .85, snowy); if (max(abs(g.x - soft.x), abs(g.z - soft.y)) < 30.) tall *= 1. - .62 * smoothstep(.15, .8, pressed(g.xz).x); lean += blow; float far = length(lean); lean *= min(1., 1.25 / max(far, .01)); far = min(far, 1.25);
   float wide = max(.0065 * (.75 + .5 * s2) * pow(${LEVELS[0].blades}. / n, .62), d * .00055) * mix(1., .62, t) * step(.001, tall);
@@ -51,7 +54,7 @@ const PLACE = `
   vec3 objectNormal = normalize(up + vec3(side.x, 0., side.y) * position.x * .35 + vec3(lean.x, 0., lean.y) * .3 * t);
   float fine = fb(g.xz * 1.7), flat_ = smoothstep(18., ${(END * 0.75).toFixed(1)}, d); vec3 col = meadow(big, mid) * (.78 + .45 * fine); col = mix(col, vec3(.27, .235, .11), step(.9, s1) * .55); col *= mix(vec3(1.12, 1., .8), vec3(.88, 1.02, 1.1), s2);
   if (bloom > .5 && t > .4) col = (kin < .38 ? vec3(.5, .49, .44) : kin < .66 ? vec3(.5, .37, .05) : kin < .86 ? vec3(.23, .15, .36) : vec3(.42, .075, .05)) * (.8 + .4 * s1);
-  vCol = mix(col * mix(mix(.3, 1.5, t), 1.02, flat_ * .8), vec3(.78, .82, .88), snowy * (.18 + .62 * step(.45, s2)) * smoothstep(-.1, .8, t + flat_ * .5)); vCol *= 1. - .22 * wet; vUp = t * (1. - snowy * .7);`;
+  vCol = mix(col * mix(mix(.3, 1.5, t), 1.02, flat_ * .8), vec3(.78, .82, .88), snowy * (.18 + .62 * step(.45, s2)) * smoothstep(-.1, .8, t + flat_ * .5)); vCol *= 1. - .22 * wet; vCol = mix(vCol, vec3(.018, .015, .012), smoothstep(.12, .5, burn.r + (mid - .5) * .4) * smoothstep(.02, .2, burn.r)); vUp = t * (1. - snowy * .7);`;
 const LIGHT = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', `
   float dotNL = saturate(dot(geometryNormal, directLight.direction)); dotNL += pow(saturate(dot(-geometryViewDir, directLight.direction)), 3.) * .7 * vUp + pow(saturate(dot(geometryNormal, normalize(directLight.direction + geometryViewDir))), 24.) * .35 * vUp;`);   // (sun through the blades, and a sheen on them)
 
@@ -59,7 +62,7 @@ function grassMaterial(uniforms) {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform sampler2D land; uniform float time, reach; uniform vec4 pad; uniform vec3 bent[${BENT}]; uniform vec4 under[2]; attribute vec2 cell; varying vec3 vCol; varying float vUp;${NOISE}${NATURE}${PRESSED}`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform sampler2D land; uniform float time, reach; uniform vec4 pad; uniform vec3 bent[${BENT}]; uniform vec4 under[2]; uniform vec3 burnt[6]; attribute vec2 cell; varying vec3 vCol; varying float vUp;${NOISE}${NATURE}${PRESSED}`)
       .replace('#include <beginnormal_vertex>', PLACE).replace('#include <begin_vertex>', 'vec3 transformed = placed;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCol; varying float vUp;').replace('#include <color_fragment>', 'diffuseColor.rgb = vCol;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;').replace('#include <lights_lambert_pars_fragment>', LIGHT);
@@ -70,7 +73,7 @@ function grassMaterial(uniforms) {
 const box = new THREE.Box3(), frustum = new THREE.Frustum(), M = new THREE.Matrix4();
 export class Grass {
   constructor() {
-    this.group = new THREE.Group(); this.uniforms = { ...RANDOM, ...TRACKS, land: { value: null }, time: { value: 0 }, reach: { value: 0 }, pad: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) }, under: { value: [new THREE.Vector4(1e6, 0, 0, 1), new THREE.Vector4(1e6, 0, 0, 1)] }, bent: { value: Array.from({ length: BENT }, () => new THREE.Vector3(0, -1e4, 0)) } }; const mat = grassMaterial(this.uniforms);
+    this.group = new THREE.Group(); this.uniforms = { ...RANDOM, ...TRACKS, land: { value: null }, time: { value: 0 }, reach: { value: 0 }, pad: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) }, burnt: { value: Array.from({ length: 6 }, () => new THREE.Vector3(1e6, 0, 1)) }, under: { value: [new THREE.Vector4(1e6, 0, 0, 1), new THREE.Vector4(1e6, 0, 0, 1)] }, bent: { value: Array.from({ length: BENT }, () => new THREE.Vector3(0, -1e4, 0)) } }; const mat = grassMaterial(this.uniforms);
     this.levels = LEVELS.map((l) => { const g = patch(l), size = Math.ceil(Math.PI * (l.to / CELL + 2) ** 2), cell = new THREE.InstancedBufferAttribute(new Float32Array(size * 2), 2).setUsage(THREE.DynamicDrawUsage); g.setAttribute('cell', cell); g.instanceCount = 0; const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = -3; this.group.add(mesh); return { to: l.to, size, cell, mesh, count: 0 }; });
   }
   // land: the Land with this map's normals and wetness

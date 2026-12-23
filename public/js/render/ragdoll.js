@@ -26,7 +26,8 @@ export class Ragdoll {
     this.driven = [...own, ...between].map((o) => ({ o, held: between.has(o), from: o.quaternion.clone(), clip: new THREE.Quaternion(), kept: false })); this.pelvis = B.pelvis; this.pelvisClip = new THREE.Vector3(); this.pelvisFrom = new THREE.Vector3();
     const way = this.way = s.yaw; this.to = { x: s.x + Math.sin(way) * LIE, z: s.z + Math.cos(way) * LIE }; this.calm = 0;
     const speed = Math.hypot(s.vx, s.vz), slow = Math.min(1, FASTEST / (speed || 1));   // (faster than he is led, and his legs would overtake him)
-    const { parts } = P.ragdoll(rig.data, pose, links, { x: s.vx * slow, y: s.grounded ? 0 : s.vy, z: s.vz * slow }, { x: Math.sin(way) * 1.6, y: 0, z: Math.cos(way) * 1.6 }); this.parts = parts; P.falling++;
+    const b = view.A.blown, near = b && performance.now() - b.at < 500 ? Math.max(0, 1 - Math.hypot(b.x - s.x, b.z - s.z) / b.reach) : 0;   // (a blast lifts him)
+    const { parts } = P.ragdoll(rig.data, pose, links, { x: s.vx * slow + Math.sin(way) * near * 2, y: (s.grounded ? 0 : s.vy) + near * 4.2, z: s.vz * slow + Math.cos(way) * near * 2 }, { x: Math.sin(way) * (1.6 + near * 3), y: 0, z: Math.cos(way) * (1.6 + near * 3) }); this.parts = parts; P.falling++;
     this.hips = new THREE.Vector3(); this.neck = new THREE.Vector3(); this.neckBone = B.neck_01;
     const by = new Map(this.driven.map((d) => [d.o, d]));
     for (const d of this.driven) { d.m = parts[d.o.name] || null; d.world = new THREE.Quaternion(); d.shownAs = d.from.clone(); if (d.held || d.o === B.pelvis) continue; d.via = []; let q = d.o.parent; for (; between.has(q); q = q.parent) d.via.unshift(by.get(q)); d.up = by.get(q); }   // (the file lists parents before children)

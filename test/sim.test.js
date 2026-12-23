@@ -20,7 +20,7 @@ test('the 1.35 m bar needs a crouch, and you stay down under it', () => {
 });
 test('weapons: draw, swap, reload, stow; downed, asks for help, revived', () => {
   const m = flat(), s = at(7.5, 0); run(m, s, 100, { cmd: CMD.MEDIUM }); assert.equal(s.weapon, 1); run(m, s, 200, { cmd: CMD.LIGHT }); assert.equal(s.weapon, 2);
-  run(m, s, 5, { cmd: CMD.RELOAD }); assert.equal(s.act, ID.reload_light); run(m, s, 140); assert.equal(s.act, 0); run(m, s, 100, { cmd: CMD.LIGHT }); assert.equal(s.weapon, 2, 'asking for what is in hand keeps it'); run(m, s, 100, { cmd: CMD.HANDS }); assert.equal(s.weapon, 0);
+  run(m, s, 5, { cmd: CMD.RELOAD }); assert.equal(s.act, 0, 'it is full'); s.mag2 = 3; run(m, s, 5, { cmd: CMD.RELOAD }); assert.equal(s.act, ID.reload_light); run(m, s, 140); assert.equal(s.act, 0); run(m, s, 100, { cmd: CMD.LIGHT }); assert.equal(s.weapon, 2, 'asking for what is in hand keeps it'); run(m, s, 100, { cmd: CMD.HANDS }); assert.equal(s.weapon, 0);
   run(m, s, 60, { cmd: CMD.DOWN, mz: 1 }); assert.ok(isDown(s)); const z = s.z; run(m, s, 400, { mz: 1 }); assert.equal(s.act, ID.downed_wave); assert.ok(Math.abs(s.z - z - LIE) < 1e-6, 'sat up where the hips lay, and stays there'); run(m, s, 60, { cmd: CMD.USE, mz: 1 }); assert.ok(s.z > z + LIE);
 });
 test('changing weapon: quick, the last choice counts, and it breaks off a reload; the tool works without clips', () => {

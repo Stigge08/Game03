@@ -2,7 +2,8 @@
 //   npm run dev     on this computer only, files fresh from disk, the map editor on (http://localhost:8080/editor.html)
 //   npm start       for others to join; no editor
 //   PORT (8080), HOST, MAP (a name in maps/, default valley), TRUST_PROXY=1 behind a reverse proxy, MAX_CONN_PER_IP (8),
-//   PRACTICE (8): soldiers to shoot at in front of the spawn, 0 to 8
+//   BOTS (32): soldiers in the battle, people and bots together; 0: no sides, no flags, and you may drop in anywhere
+//   PRACTICE (8 without a battle): soldiers to shoot at in front of the spawn, 0 to 8
 import http from 'node:http';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,9 +18,9 @@ import { MapStore, prepare } from './maps.js';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_MAP = 1.5 * 1024 * 1024;
 
-export async function createServer({ port = 8080, host, dev = false, map = 'valley', mapsDir = join(ROOT, 'maps'), trustProxy = false, maxPerIp = 8, practice = 0, harmless = false, log = () => {} } = {}) {
+export async function createServer({ port = 8080, host, dev = false, map = 'valley', mapsDir = join(ROOT, 'maps'), trustProxy = false, maxPerIp = 8, practice = 0, harmless = false, battle = 0, log = () => {} } = {}) {
   const store = new MapStore(mapsDir); let current = prepare(store.read(map));
-  const game = new Game(current, { log, practice, harmless });
+  const game = new Game(current, { log, practice, harmless, battle });
   const dirs = (list, base) => list.map((d) => [`/${base ? base + '/' : ''}${d}/`, join(ROOT, base || '', d)]);
   const statics = createStaticHost({
     mounts: [...dirs(['core', 'wire', 'client', 'input', 'quality', 'gfx', 'audio', 'devtools'], 'fieldkit'), ...dirs(['shared', 'assets', 'vendor']), ['/', join(ROOT, 'public')]],
@@ -35,7 +36,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
     const path = requestPath(req); if (path === null) { res.writeHead(400); return res.end(); }
     try {
       if (path === '/healthz') return sendJson(res, 200, { ok: true });
-      if (path === '/api/stats') return sendJson(res, 200, { tick: game.tick, players: game.players.size, map: current.map.meta.name, loop: loop.live() });
+      if (path === '/api/stats') return sendJson(res, 200, { tick: game.tick, players: game.players.size, map: current.map.meta.name, battle: !!game.battle, loop: loop.live() });
       if (path === '/map/current') { res.writeHead(302, { Location: `/map/${current.hash}`, 'Cache-Control': 'no-store' }); return res.end(); }   // (the benchmark page)
       if (path === `/map/${current.hash}`) { const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || ''); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'public, max-age=31536000, immutable', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) }); return res.end(gz ? current.gz : current.bytes); }
       if (path.startsWith('/api/editor/')) {
@@ -58,7 +59,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const dev = process.argv.includes('--dev'), E = process.env;
-  const srv = await createServer({ port: Number(E.PORT) || 8080, host: E.HOST || (dev ? '127.0.0.1' : undefined), dev, map: E.MAP || 'valley', trustProxy: E.TRUST_PROXY === '1', maxPerIp: Number(E.MAX_CONN_PER_IP) || 8, practice: Number(E.PRACTICE ?? 8), log: console.log });
+  const srv = await createServer({ port: Number(E.PORT) || 8080, host: E.HOST || (dev ? '127.0.0.1' : undefined), dev, map: E.MAP || 'valley', trustProxy: E.TRUST_PROXY === '1', maxPerIp: Number(E.MAX_CONN_PER_IP) || 8, battle: Math.min(64, Number(E.BOTS ?? 32) || 0), practice: Number(E.PRACTICE ?? (Number(E.BOTS ?? 32) ? 0 : 8)), log: console.log });
   console.log(`Game03: http://localhost:${srv.port}${dev ? `\nMap editor: http://localhost:${srv.port}/editor.html\nFrame rate test: http://localhost:${srv.port}/bench.html` : ''}`);
   if (!dev) for (const a of lanAddresses(srv.port)) console.log(`On your network: ${a.url}`);
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => srv.close().then(() => process.exit(0)));

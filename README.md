@@ -1,6 +1,6 @@
 # Game03
 
-A browser multiplayer combined-arms game. So far: a map editor for terrain, and maps you can walk with others while trying every soldier animation.
+A browser multiplayer combined-arms game. So far: battles over five flags with bots in every empty place, weapons, explosions, fire, a car, weather, and a map editor.
 
 ## Run it
 
@@ -13,7 +13,7 @@ npm start       # for others to join: prints the addresses on your network; no e
 npm test
 ```
 
-`MAP=<name>` picks the map, `PORT` the port. The first `npm start` takes longer: it compresses the files once.
+`MAP=<name>` picks the map, `PORT` the port, and `BOTS` how many soldiers fight in all, people and bots together (32; `BOTS=0` turns the battle off). The first `npm start` takes longer: it compresses the files once.
 
 ## Make a map
 
@@ -32,6 +32,7 @@ Open the editor, press **Randomize** until you like the land, and tick what to k
 | Sprint | Shift | Click the left stick | Push the stick far up |
 | Jump (hold to vault), crouch | Space, C | A, B | Buttons |
 | Map, menu | M, Esc | View, Menu | Top right |
+| Score | Hold Tab | In the menu | In the menu |
 
 In a car:
 
@@ -44,11 +45,23 @@ In a car:
 
 Young trees fall when the car hits them fast enough; big ones stop it.
 
-Only the medium weapon shoots so far; the others just come up.
+The rifle fires as long as you hold; the pistol and the launcher once a press. You carry three grenades, which go off 3.2 seconds after leaving the hand, and six rockets. Two rockets destroy a car; under 30% it burns, and soon blows up with everyone in it. Your own blasts hurt you too.
+
+On dry ground, rockets, burning wrecks and some grenades set the grass and trees alight. The fire runs with the wind, hurts whoever stands in it (about 10 a second) and cars too, burns through thin trees, and dies in rain or snow. The grass is back after five minutes.
+
+## The battle
+
+Two sides of 16 fight over five flags, A to E. You join the side with fewer people, and a bot makes room for you. Your side is always blue on the screen, the enemy red.
+
+- **Take a flag** by standing within 14 m of it. More of you makes it faster; an enemy there holds it up.
+- **Tickets:** each side starts with 250. Every death costs one, and the side with fewer flags keeps losing them. At zero the battle is lost, and a new one starts after 15 seconds, with the sides at each other's base.
+- **Drop in** at your base or at a flag your side holds: pick it on the map.
+- **Ammunition** comes back at flags your side holds.
+- You can't shoot your own side, but your own grenade still hurts you, and fire hurts everyone.
 
 ## Fighting
 
-Eight practice soldiers stand in front of the spawn: some still, some moving, and one that shoots back when you come within 60 m. `PRACTICE=0 npm run dev` leaves them out.
+With `BOTS=0` there are no sides: you drop in anywhere, and eight practice soldiers stand in front of the spawn, one of which shoots back within 60 m. `PRACTICE=0` leaves them out.
 
 At zero health you go down and bleed for 25 seconds. Someone else can hold **E** beside you to help you up; hold **E** yourself to give up. A last shot in the head kills at once. Health comes back after five seconds without being hit.
 
@@ -60,7 +73,7 @@ Run `npm start` and open the address it prints on a phone on the same network. T
 
 Choose where to drop in on the start screen, or press **M** in the game to drop in somewhere else.
 
-Press **Tab** in the game for a list of all 37. Most also come from playing: walk the course in front of you. Hold **Space** towards a wall to vault it.
+Open the menu and choose **All animations** for a list of all 37. Most also come from playing: walk the course in front of you. Hold **Space** towards a wall to vault it.
 
 ## Time and weather
 

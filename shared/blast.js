@@ -1,0 +1,44 @@
+// What explodes: grenades on their way, and what a blast does to those near it. The server decides; browsers fly the
+// same grenade to draw it, and are told where it goes off.
+import { clamp } from '../fieldkit/core/math.js';
+import { MOVE, isDown } from './sim.js';
+import { GRAVITY, meet } from './bullets.js';
+
+// by number, as they are sent. reach: metres it hurts within; core: full damage this close; damage: of 100; car: of a
+// car's 100, right beside it; push: what it does to trunks and cars there (kg m/s, trees.js toBreak); wide: how big it looks;
+// heat, lights: how far a fire it starts can go, and how often it starts one on dry ground (fire.js)
+export const BLASTS = [
+  { name: 'rocket', reach: 7.5, core: 1.6, damage: 135, car: 58, push: 95000, wide: 1.25, heat: 6, lights: 0.9 },
+  { name: 'grenade', reach: 7, core: 1.8, damage: 115, car: 22, push: 26000, wide: 0.9, heat: 4, lights: 0.4 },
+  { name: 'car', reach: 8, core: 2.4, damage: 120, car: 30, push: 60000, wide: 1.9, heat: 8, lights: 1 },
+];
+export const BOOM = { rocket: 0, grenade: 1, car: 2 };
+export const FUSE = 3.2, THROW = 16.5;
+const R = 0.045;
+
+// a grenade leaving soldier s's hand, the way he looks and a little up, with some of his own speed
+export function grenadeOf(map, s) {
+  const p = clamp(s.aimPitch + 0.16, -1.2, 1.35), c = Math.cos(p), fx = Math.sin(s.aimYaw), fz = Math.cos(s.aimYaw), y = s.y + (s.crouch ? 1.15 : 1.62), g = { nade: true, x: s.x + fx * 0.4 - fz * 0.15, y, z: s.z + fz * 0.4 + fx * 0.15, vx: fx * c * THROW + s.vx * 0.6, vy: Math.sin(p) * THROW, vz: fz * c * THROW + s.vz * 0.6, t: 0, still: false, rang: 0 };
+  if (meet(map, s.x, y, s.z, g.x, y, g.z)) { g.x = s.x; g.z = s.z; } return g;   // (not through the wall he stands at)
+}
+// one step of it: flies, bounces, rolls to rest. g.rang: how hard it struck something in this step (m/s), g.on: what
+export function toss(map, g, dt) {
+  g.t += dt; g.rang = 0; if (g.still) return;
+  g.vy -= GRAVITY * dt; let left = 1;
+  for (let n = 0; n < 3 && left > 0.01; n++) {
+    const x = g.x + g.vx * dt * left, y = g.y + g.vy * dt * left, z = g.z + g.vz * dt * left, m = g.wet ? null : meet(map, g.x, g.y - R, g.z, x, y - R, z); if (!m) { g.x = x; g.y = y; g.z = z; break; }
+    if (m.what === 'water') { g.wet = true; g.on = 'water'; g.rang = 9; g.vx *= 0.25; g.vy *= 0.25; g.vz *= 0.25; g.x = m.x; g.y = m.y + R; g.z = m.z; break; }
+    const into = g.vx * m.nx + g.vy * m.ny + g.vz * m.nz, b = m.what === 'land' ? 0.34 : 0.48, rub = m.what === 'land' ? 0.66 : 0.8; g.rang = Math.max(g.rang, -into); g.on = m.what;
+    g.vx = (g.vx - into * m.nx) * rub - into * b * m.nx; g.vy = (g.vy - into * m.ny) * rub - into * b * m.ny; g.vz = (g.vz - into * m.nz) * rub - into * b * m.nz; g.x = m.x + m.nx * 0.004; g.y = m.y + R + m.ny * 0.004; g.z = m.z + m.nz * 0.004; left *= 1 - m.t;
+    if (m.ny > 0.8 && Math.hypot(g.vx, g.vy, g.vz) < 0.7) { g.still = true; g.vx = g.vy = g.vz = 0; break; }
+  }
+  if (g.wet) { g.vx *= 0.9; g.vz *= 0.9; g.vy = Math.max(-1.2, g.vy); if (meet(map, g.x, g.y + 0.3, g.z, g.x, g.y - 0.05, g.z)?.what === 'land') g.still = true; }
+}
+// how strong a blast still is, d metres off: 1 at its core, 0 at its reach
+export const fades = (B, d) => (d <= B.core ? 1 : d >= B.reach ? 0 : (1 - (d - B.core) / (B.reach - B.core)) ** 1.6);
+// what it does to soldier s, 0 to 1. Behind something solid most of it goes by; flat on the ground, half
+const middle = (s) => (isDown(s) ? 0.3 : s.crouch ? 0.65 : 1);
+export function caught(map, B, x, y, z, s) {
+  const h = middle(s), k = fades(B, Math.hypot(s.x - x, s.y + h - y, s.z - z)); if (!k) return 0; let open = 0;
+  for (const u of [h, s.crouch || isDown(s) ? h : MOVE.tall - 0.15]) if (!meet(map, x, y, z, s.x, s.y + u, s.z)) open = 1; return k * (open ? 1 : 0.12) * (isDown(s) ? 0.5 : 1);
+}

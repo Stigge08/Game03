@@ -24,7 +24,7 @@ export async function loadCar(renderer, soldier) {
 }
 export class CarView {
   constructor(A, world) {
-    this.A = A; this.world = world; this.def = A.m.vehicle; const g = (this.group = clone(A.lods[0])), bones = {}; g.traverse((o) => { bones[o.name] ??= o; }); this.bones = bones; this.levels = [[], [], []]; this.shade = [];
+    this.A = A; this.world = world; this.def = A.m.vehicle; const g = (this.group = clone(A.lods[0])), bones = {}; g.traverse((o) => { bones[o.name] ??= o; }); this.bones = bones; this.levels = [[], [], []]; this.shade = []; this.burnt = false;
     g.traverse((o) => { if (o.isMesh) this.levels[0].push(o); }); const add = (l, from, material) => { const o = new THREE.SkinnedMesh(from.geometry, material || from.material); o.position.copy(from.position); o.quaternion.copy(from.quaternion); o.scale.copy(from.scale); (this.levels[0][0].parent).add(o); o.bind(new THREE.Skeleton(from.skeleton.bones.map((b) => bones[b.name]), from.skeleton.boneInverses), from.bindMatrix); l.push(o); return o; };
     for (const l of [1, 2]) A.lods[l].traverse((o) => { if (o.isSkinnedMesh) add(this.levels[l], o); }); for (const o of this.levels[2].slice()) if (!/glass/.test(o.material.name)) add(this.shade, o, SHADOW_ONLY).castShadow = true;
     for (const l of this.levels) for (const o of l) { o.receiveShadow = !/glass/.test(o.material.name); if (!o.receiveShadow) o.renderOrder = /_in$/.test(o.material.name) ? 3 : 4; } g.updateMatrixWorld(true); for (const o of [...this.levels.flat(), ...this.shade]) { o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 3.4).applyMatrix4(o.matrixWorld.clone().invert()); o.frustumCulled = true; }
@@ -62,6 +62,15 @@ export class CarView {
     }
     const sum = new Map(); for (const s of this.swings) s.rests.forEach((r, i) => { const a = sum.get(r) || [0, 0], k = s.def.weights?.[i] ?? 1; a[0] += s.pitch * k; a[1] += s.roll * k; sum.set(r, a); }); for (const [r, [p, o]] of sum) r.bone.quaternion.setFromEuler(E.set(p, 0, o)).multiply(r.quat);
   }
+  // burnt out: black, without glass (and new again)
+  char(on) {
+    if (on === this.burnt) return; this.burnt = on; const A = this.A; A.charred ??= new Map(); for (const o of this.levels.flat()) { o.userData.own ??= o.material; const m = o.userData.own; if (/glass/.test(m.name)) { o.material = on ? HIDDEN : m; continue; }
+      if (on && !A.charred.has(m)) { const q = m.clone(); q.userData = {}; q.color.multiplyScalar(0.1); q.roughness = 1; q.metalness = 0; if (q.emissive) q.emissive.setScalar(0); lit(q, { rim: true, tag: 'car' }); A.charred.set(m, q); } o.material = on ? A.charred.get(m) : m; }
+  }
+  // where it burns or smokes, by how much of it is left; null: nowhere
+  fire(dt) {
+    const c = this.c, hp = c.hp ?? 100; this.char(hp <= 0); this.since = hp <= 0 ? (this.since || 0) + dt : 0; if (hp >= 55) return (this.hot = null); const [x, y, z] = toWorld(c, hp <= 0 ? [0, 1.1, 0.2] : [0.1, 1.25, 1.7]), f = (this.hot ??= { t: 0 }); f.x = x; f.y = y; f.z = z; f.t += dt; f.size = hp <= 0 ? 1.25 * Math.max(0.25, 1 - this.since / 45) : hp < 30 ? 0.6 : 0; return f;
+  }
   // what the wheels throw up and leave behind
   effects(dt, eye) {
     const c = this.c, W = this.world, F = W.fight, v = Math.hypot(c.vx, c.vz), far = this.group.position.distanceTo(eye); if (v < 0.5 || far > 260 || !F) return; const slide = c.hand && v > 3; this.laid += v * dt; this.next -= dt * v * (slide ? 3 : 1);
@@ -77,4 +86,4 @@ export class CarView {
   glare(S, eye) { this.lit = this.c.seats[0] ? SHADE.night.value : 0; if (this.lit < 0.15) return; const d = v2.set(0, 0, 1).applyQuaternion(this.group.quaternion); for (const b of this.lamps) { b.getWorldPosition(v1); const ex = eye.x - v1.x, ey = eye.y - v1.y, ez = eye.z - v1.z, l = Math.hypot(ex, ey, ez) || 1, k = Math.max(0, (ex * d.x + ey * d.y + ez * d.z) / l) ** 3 * this.lit; if (k < 0.02) continue; S.puff(v1.x + d.x * 0.06, v1.y, v1.z + d.z * 0.06, 0.09, 6 * k, 5.4 * k, 4.4 * k); S.puff(v1.x + d.x * 0.1, v1.y, v1.z + d.z * 0.1, 0.35 + l * 0.012, 0.7 * k, 0.62 * k, 0.5 * k, 0, 0, 1); } }
   dispose() { this.world.scene.remove(this.group); }
 }
-const E = new THREE.Euler();
+const E = new THREE.Euler(), HIDDEN = new THREE.MeshBasicMaterial({ visible: false });

@@ -4,9 +4,12 @@
 import * as THREE from 'three';
 import { fly, lost, strike } from '/shared/bullets.js';
 import { heightAt } from '/shared/terrain.js';
+import { FUSE, toss } from '/shared/blast.js';
+import { GUNS } from '/shared/weapons.js';
 import { SHADE, lit } from './light.js';
+import { Blasts } from './blast.js';
 
-const rnd = (a, b) => a + Math.random() * (b - a), BITS = 520, HOLES = 160, CASES = 40, v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m1 = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1), Z = new THREE.Vector3(0, 0, 1), NONE = new THREE.Matrix4().makeScale(0, 0, 0);
+const rnd = (a, b) => a + Math.random() * (b - a), BITS = 1100, COVER = 2.2, HOLES = 160, CASES = 40, v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m1 = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1), Z = new THREE.Vector3(0, 0, 1), NONE = new THREE.Matrix4().makeScale(0, 0, 0);
 // dust: colour of the cloud, clod: of the bits that fly, n: how many of each; hole: how wide a mark it leaves (m)
 const ON = {
   grass: { dust: [0.3, 0.25, 0.17], clod: [0.12, 0.1, 0.06], n: [4, 14], hole: 0.05 }, mud: { dust: [0.16, 0.12, 0.08], clod: [0.09, 0.07, 0.045], n: [2, 12], hole: 0.06 }, sand: { dust: [0.62, 0.53, 0.38], clod: [0.5, 0.42, 0.3], n: [5, 7], hole: 0.06 },
@@ -20,13 +23,28 @@ export class Fight {
       vertexShader: 'varying vec2 at; varying float near; varying float seed; void main(){ at = position.xy * 2.; seed = fract(instanceMatrix[3].x * 7.13 + instanceMatrix[3].z * 3.71) * 6.28; vec4 v = modelViewMatrix * instanceMatrix * vec4(position, 1.); near = 1. - smoothstep(25., 55., -v.z); gl_Position = projectionMatrix * v; }',
       fragmentShader: 'varying vec2 at; varying float near; varying float seed; void main(){ float a = atan(at.y, at.x), r = length(at) * (1. + .16 * sin(a * 3. + seed) + .1 * sin(a * 7. - seed * 2.)); if (r > 1.) discard; float dark = smoothstep(.42, .22, r) * .88 + smoothstep(1., .3, r) * .34; gl_FragColor = vec4(vec3(1. - min(.93, dark) * near), 1.); }' });
     this.holes = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), hole, HOLES); this.holes.frustumCulled = false; this.holes.count = 0; this.holes.renderOrder = 1; this.holes.visible = false;
+    const steel = new THREE.MeshStandardMaterial({ color: 0x4a5138, roughness: 0.6, metalness: 0.3 }), warhead = new THREE.LatheGeometry([[0, -0.3], [0.025, -0.3], [0.03, 0.02], [0.042, 0.06], [0.042, 0.2], [0.014, 0.34], [0, 0.36]].map(([r, y]) => new THREE.Vector2(r, y)), 10).rotateX(Math.PI / 2); lit(steel); this.shell = [warhead, steel];
     const brass = new THREE.MeshStandardMaterial({ color: 0xb08d3c, metalness: 0.85, roughness: 0.35 }); lit(brass); this.brass = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0055, 0.006, 0.042, 7), brass, CASES); this.brass.frustumCulled = false; this.brass.visible = false; for (let i = 0; i < CASES; i++) this.brass.setMatrixAt(i, NONE); this.group.add(this.holes, this.brass);
-    world.scene.add(this.group); world.fight = this;
+    this.nades = []; this.model = null; this.alone = false; this.blasts = new Blasts(this, world, sound); world.scene.add(this.group); world.fight = this;   // model: a grenade to copy; alone: no server to say where things go off (the benchmark)
   }
-  clear() { this.shots.length = this.bits.length = this.flashes.length = this.cases.length = 0; this.holes.count = this.nextHole = 0; this.holes.visible = this.brass.visible = false; }
+  clear() { for (const g of this.nades || []) this.group.remove(g.o); this.nades = []; for (const q of this.shots) if (q.o) this.group.remove(q.o); this.blasts.clear(); this.shots.length = this.bits.length = this.flashes.length = this.cases.length = 0; this.holes.count = this.nextHole = 0; this.holes.visible = this.brass.visible = false; }
+  // a grenade in the air: g as shared/blast.js makes it
+  nade(g, own, id) { if (!this.model) return; const o = this.model.clone(true); o.position.set(g.x, g.y, g.z); this.group.add(o); this.nades.push({ g, o, id, own, w: new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), spin: rnd(7, 13) }); if (own) this.sound?.pin(); }
+  // the server says something went off: what was on its way to it is gone
+  boom(kind, x, y, z, by, eye) {
+    if (kind === 1) { let k = -1, d = 12; this.nades.forEach((q, i) => { const l = Math.hypot(q.g.x - x, q.g.y - y, q.g.z - z) + (q.id === by ? 0 : 6); if (l < d) { d = l; k = i; } }); if (k >= 0) this.group.remove(this.nades.splice(k, 1)[0].o); }
+    if (kind === 0) { const k = this.shots.findIndex((q) => q.o && q.id === by); if (k >= 0) this.group.remove(this.shots.splice(k, 1)[0].o); } this.blasts.boom(kind, x, y, z, eye || this.eye || { x, y, z });
+  }
+  chip(x, z) { for (let i = this.holes.count - 1; i >= 0; i--) { this.holes.getMatrixAt(i, m1); if (Math.hypot(m1.elements[12] - x, m1.elements[14] - z) < 2) this.holes.setMatrixAt(i, NONE); } this.holes.instanceMatrix.needsUpdate = true; }   // (bullet marks go with the ground they were in)
+  rocket(b, view, own, id, at, far) {
+    this.sound?.launch(b.x, b.y, b.z, own); if (b.met) { if (this.alone) this.boom(0, b.met.x, b.met.y, b.met.z, id); return; } const l = Math.hypot(b.vx, b.vy, b.vz), d = [b.vx / l, b.vy / l, b.vz / l], o = new THREE.Mesh(this.shell[0], this.shell[1]); o.position.set(b.x, b.y, b.z); this.group.add(o);
+    this.shots.push({ b, id, own, o, off: at ? [at.x - b.x, at.y - b.y, at.z - b.z] : [0, 0, 0], d, passed: own, laid: 0 }); if (!at || far > 260) return; this.flashes.push({ view, t: 0, seed: Math.random() * 9, d });
+    const wind = this.wind(); for (const [s, n] of [[1, 5], [-1, 13]]) for (let i = 0; i < n; i++) { const v = rnd(3, 13) * s, g = rnd(0.5, 0.72), a = s < 0 ? 1.05 : 0; this.bit({ x: at.x - d[0] * a, y: at.y - d[1] * a, z: at.z - d[2] * a, vx: d[0] * v + rnd(-1.4, 1.4), vy: d[1] * v + rnd(-0.8, 1.2), vz: d[2] * v + rnd(-1.4, 1.4), wind, life: rnd(0.8, 2), size: 0.09, grow: rnd(0.6, 1.25), c: [g, g, g], a: 0.42, drag: 4 }); }
+    for (let i = 0; i < 5; i++) this.bit({ x: at.x - d[0] * 1.05, y: at.y - d[1] * 1.05, z: at.z - d[2] * 1.05, vx: -d[0] * rnd(6, 14), vy: -d[1] * 9 + rnd(-1, 1), vz: -d[2] * rnd(6, 14), life: rnd(0.08, 0.18), size: 0.1, grow: 0.2, fire: 0.8, drag: 5 });   // (and out of the back)
+  }
   // b: the bullet (bulletOf); view: who fired it (SoldierView); own: the player's
   shot(b, view, own, id) {
-    const eye = this.eye || v2.set(0, 0, 0), far = Math.hypot(b.x - eye.x, b.z - eye.z), at = view?.muzzle(v1) ? v1 : null; view?.recoil(); this.sound?.shot(b.x, b.y, b.z, own, far); if (b.met) { this.land(b.met, b, own); return; }
+    const eye = this.eye || v2.set(0, 0, 0), far = Math.hypot(b.x - eye.x, b.z - eye.z), at = view?.muzzle(v1) ? v1 : null; view?.recoil(); if (GUNS[b.gun].blast !== undefined) return this.rocket(b, view, own, id, at, far); this.sound?.shot(b.x, b.y, b.z, own, far, b.gun); if (b.met) { this.land(b.met, b, own); return; }
     const l = Math.hypot(b.vx, b.vy, b.vz); this.shots.push({ b, id, own, bright: Math.random() < 0.4, off: at ? [at.x - b.x, at.y - b.y, at.z - b.z] : [0, 0, 0], d: [b.vx / l, b.vy / l, b.vz / l], passed: own });
     if (!at || far > 260) return; this.flashes.push({ view, t: 0, seed: Math.random() * 9, d: [b.vx / l, b.vy / l, b.vz / l] });
     if (far < 70) { const w = this.wind(); this.bit({ x: at.x + b.vx / l * 0.12, y: at.y, z: at.z + b.vz / l * 0.12, vx: b.vx / l * 1.6 + w[0], vy: 0.35, vz: b.vz / l * 1.6 + w[1], life: rnd(0.35, 0.7), size: 0.05, grow: 0.34, c: [0.62, 0.62, 0.62], a: 0.15, drag: 3 }); }
@@ -51,21 +69,33 @@ export class Fight {
     this.eye = eye; const steps = Math.max(1, Math.ceil(dt * 60 - 0.01)), h = dt / steps;
     this.shots = this.shots.filter((q) => { const b = q.b; for (let i = 0; i < steps; i++) {
       const ax = b.x, ay = b.y, az = b.z, met = fly(map, b, h), ex = met ? met.x : b.x, ey = met ? met.y : b.y, ez = met ? met.z : b.z; let hit = null; for (const s of bodies) { if (s.id === q.id || s.dead) continue; const k = strike(s, ax, ay, az, ex, ey, ez); if (k && (!hit || k.t < hit.t)) hit = k; }
+      if (q.o) { this.trail(q, ax, ay, az, ex, ey, ez); if (!hit && !met && !lost(map, b)) continue; this.group.remove(q.o); if (this.alone && (hit || met)) { const t = hit ? hit.t : 0.97; q.o = null; this.blasts.boom(0, ax + (ex - ax) * t, ay + (ey - ay) * t, az + (ez - az) * t, eye); } return false; }
       if (!q.passed) { const dx = ex - ax, dy = ey - ay, dz = ez - az, t = Math.min(1, Math.max(0, ((eye.x - ax) * dx + (eye.y - ay) * dy + (eye.z - az) * dz) / (dx * dx + dy * dy + dz * dz || 1))), px = ax + dx * t, py = ay + dy * t, pz = az + dz * t, d = Math.hypot(px - eye.x, py - eye.y, pz - eye.z); if (t > 0 && t < 1) { q.passed = true; if (d < 9 && b.gone > 12) this.sound?.crack(px, py, pz, d); } }
       if (hit) { this.flesh(ax + (ex - ax) * hit.t, ay + (ey - ay) * hit.t, az + (ez - az) * hit.t, q.d); return false; } if (met) { this.land(met, b, q.own); return false; } if (lost(map, b)) return false;
     } return true; });
-    for (const f of this.flashes) f.t += dt; this.flashes = this.flashes.filter((f) => f.t < 0.05);
-    let live = 0; for (const o of this.bits) { o.t += dt; if (o.t >= o.life) continue; const k = Math.exp(-(o.drag || 0) * dt), w = o.wind; o.vx = (w ? w[0] : 0) + (o.vx - (w ? w[0] : 0)) * k; o.vz = (w ? w[1] : 0) + (o.vz - (w ? w[1] : 0)) * k; o.vy = o.vy * k - (o.fall || 0) * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; this.bits[live++] = o; } this.bits.length = live;
+    this.nades = this.nades.filter((q) => { const { g, o } = q; for (let i = 0; i < steps; i++) { toss(map, g, h); if (g.rang > 0.8) { if (g.on === 'water') this.world.spray.splash(g.x, g.y, g.z, 0.8); else this.sound?.clink(g.x, g.y, g.z, g.on, Math.min(1, g.rang / 9)); q.spin *= 0.6; } } o.position.set(g.x, g.y - 0.01, g.z); if (!g.still) o.quaternion.premultiply(q2.setFromAxisAngle(q.w, q.spin * dt)); if (g.t < FUSE + (this.alone ? 0 : 0.8)) return true; this.group.remove(o); if (this.alone) this.blasts.boom(1, g.x, g.y, g.z, eye); return false; });
+    this.blasts.update(dt, eye); for (const f of this.flashes) f.t += dt; this.flashes = this.flashes.filter((f) => f.t < 0.05);
+    let live = 0; for (const o of this.bits) { o.t += dt; if (o.t >= o.life) continue; if (o.lift) o.vy += o.lift * dt; const k = Math.exp(-(o.drag || 0) * dt), w = o.wind; o.vx = (w ? w[0] : 0) + (o.vx - (w ? w[0] : 0)) * k; o.vz = (w ? w[1] : 0) + (o.vz - (w ? w[1] : 0)) * k; o.vy = o.vy * k - (o.fall || 0) * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; this.bits[live++] = o; } this.bits.length = live;
     if (this.cases.length) {
       this.cases = this.cases.filter((c) => { c.t += dt; if (c.t > 6 || this.cases.length > CASES && c.t > 1) { this.brass.setMatrixAt(c.i, NONE); return false; } if (!c.still) { c.vy -= 9.8 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; const y = heightAt(map, c.x, c.z) + 0.007; if (c.y < y) { c.y = y; if (c.vy < -1.4) { if (!c.rang) { c.rang = true; if (c.own) this.sound?.casing(c.x, c.y, c.z, this.world.under(c.x, c.z)); } c.vy *= -0.3; c.vx *= 0.5; c.vz *= 0.5; c.spin *= 0.6; } else c.still = true; } if (c.still) c.q.setFromAxisAngle(v1.set(Math.cos(c.spin), 0, Math.sin(c.spin)), Math.PI / 2); else c.q.premultiply(q2.setFromAxisAngle(c.w, c.spin * dt)); } this.brass.setMatrixAt(c.i, m1.compose(v1.set(c.x, c.y, c.z), c.q, ONE)); return true; });
       this.brass.visible = this.cases.length > 0; this.brass.instanceMatrix.needsUpdate = true;
     }
   }
+  trail(q, ax, ay, az, x, y, z) {   // a rocket's: smoke that hangs in the air, and the glow at its tail
+    const b = q.b, k = Math.exp(-b.gone / 18), X = x + q.off[0] * k, Y = y + q.off[1] * k, Z0 = z + q.off[2] * k; q.o.position.set(X, Y, Z0); q.o.lookAt(X + b.vx, Y + b.vy, Z0 + b.vz); q.laid += Math.hypot(x - ax, y - ay, z - az); const wind = this.wind();
+    while (q.laid > 1.15) { q.laid -= 1.15; const t = q.laid / 1.75, g = rnd(0.55, 0.75); this.bit({ x: X - (x - ax) * t + rnd(-0.05, 0.05), y: Y - (y - ay) * t + rnd(-0.05, 0.05), z: Z0 - (z - az) * t + rnd(-0.05, 0.05), vx: rnd(-0.3, 0.3), vy: rnd(0, 0.4), vz: rnd(-0.3, 0.3), wind, life: rnd(0.9, 2.1), size: 0.07, grow: rnd(0.3, 0.6), c: [g, g, g], a: 0.34, drag: 1 }); }
+  }
   draw(S) {   // into the world's sparks (sparks.js), once a frame
     const L = SHADE.bright.value, night = SHADE.night.value;
-    for (const o of this.bits) { const t = o.t / o.life; if (o.kind === 3) { S.streak(o.x, o.y, o.z, o.x + o.vx * 0.016, o.y + o.vy * 0.016, o.z + o.vz * 0.016, 0.003, 0.003, o.c[0] * (1 - t), o.c[1] * (1 - t), o.c[2] * (1 - t)); continue; }
-      const kind = o.kind ?? 1, a = kind === 2 ? 1 - t ** 4 : o.a * Math.min(1, t * 14) * (1 - t) ** 1.5; S.puff(o.x, o.y, o.z, o.size + (o.grow || 0) * Math.sqrt(t), o.c[0] * L.x, o.c[1] * L.y, o.c[2] * L.z, Math.max(0.004, a), kind, o.seed, o.spin + t * (o.seed - 0.5)); }
-    for (const { b, off, d, bright, own } of this.shots) {   // from the barrel onto the bullet's own line within 30 m
+    // Smoke over smoke over smoke is what costs the graphics chip most: past COVER screens' worth of it, some are left out
+    // (always the same ones, so nothing flickers), and more come back as it thins
+    const e = this.eye, cover = (o, t) => Math.min(1, 1.74 * (o.size + (o.grow || 0) * Math.sqrt(t)) ** 2 / Math.max(0.6, (o.x - e.x) ** 2 + (o.y - e.y) ** 2 + (o.z - e.z) ** 2)); let sum = 0; if (e) for (const o of this.bits) if (o.fire || (o.kind ?? 1) === 1) sum += cover(o, o.t / o.life); const keep = Math.min(1, COVER / (sum || 1)); this.keep = keep < (this.keep ?? 1) ? keep : Math.min(keep, (this.keep ?? 1) + 0.01);
+    for (const o of this.bits) { const t = o.t / o.life; if (this.keep < 1 && (o.fire || (o.kind ?? 1) === 1) && o.seed > this.keep && cover(o, t) > 0.004) continue; if (o.tongue) { S.puff(o.x, o.y, o.z, o.size, o.lean[0], 0, o.lean[1], 1, 4 + 0.99 * Math.min(1, t * 5, (1 - t) * 2.2) * o.fire, o.seed, o.tongue); continue; } if (o.fire) { S.puff(o.x, o.y, o.z, o.size + (o.grow || 0) * Math.sqrt(t), 1, 1, 1, 1, 3 + 0.99 * o.fire * (1 - t * t), o.seed, o.spin + t * (o.seed - 0.5) * 2); continue; } if (o.kind === 'flash') { const p = (1 - t) ** 2; S.puff(o.x, o.y, o.z, o.size + o.grow * t, o.c[0] * p, o.c[1] * p, o.c[2] * p); continue; }
+      if (o.kind === 3) { S.streak(o.x, o.y, o.z, o.x + o.vx * 0.016, o.y + o.vy * 0.016, o.z + o.vz * 0.016, 0.003, 0.003, o.c[0] * (1 - t), o.c[1] * (1 - t), o.c[2] * (1 - t)); continue; }
+      const kind = o.kind ?? 1, a = kind === 2 ? 1 - t ** 4 : o.a * Math.min(1, t * 14) * (1 - t) ** (o.thick ? 0.8 : 1.5); S.puff(o.x, o.y, o.z, o.size + (o.grow || 0) * Math.sqrt(t), o.c[0] * L.x, o.c[1] * L.y, o.c[2] * L.z, Math.max(0.004, a), kind, o.seed, o.spin + t * (o.seed - 0.5)); }
+    for (const q of this.shots) if (q.o) { const { x, y, z } = q.o.position, d = q.d; S.puff(x - d[0] * 0.3, y - d[1] * 0.3, z - d[2] * 0.3, 0.16, 9, 5.5, 2.4); S.puff(x - d[0] * 0.4, y - d[1] * 0.4, z - d[2] * 0.4, 0.9, 0.9, 0.42, 0.12, 0, 0, 1); }
+    for (const { b, off, d, bright, own, o } of this.shots) {
+      if (o) continue;   // from the barrel onto the bullet's own line within 30 m
       const k = Math.exp(-b.gone / 14), len = Math.min(b.gone * 0.8, bright ? 16 : 9), kb = Math.exp(-(b.gone - len) / 14), p = bright ? 1 : 0.35, w = 0.011; if (b.gone < 3) continue;
       S.streak(b.x + off[0] * kb - d[0] * len, b.y + off[1] * kb - d[1] * len, b.z + off[2] * kb - d[2] * len, b.x + off[0] * k, b.y + off[1] * k, b.z + off[2] * k, w * 0.5, w, 3.6 * p, 2.1 * p, 0.8 * p, 0, 1); }
     for (const f of this.flashes) { if (!f.view.muzzle(v1)) continue; const { x, y, z } = v1, [dx, dy, dz] = f.d, p = 1 - f.t / 0.05, s = 0.8 + (f.seed % 1) * 0.5; S.puff(x + dx * 0.06, y + dy * 0.06, z + dz * 0.06, 0.05 * s, 5 * p, 3.6 * p, 1.6 * p); S.puff(x + dx * 0.12, y + dy * 0.12, z + dz * 0.12, 0.17 * s, 0.9 * p, 0.42 * p, 0.12 * p, 0, 0, 1); if (night > 0.2) S.puff(x + dx * 0.5, y - 0.2, z + dz * 0.5, 2.6, 0.32 * p * night, 0.17 * p * night, 0.06 * p * night, 0, 0, 1);

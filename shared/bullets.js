@@ -21,10 +21,10 @@ export function bulletOf(map, s, n, aimed) {
 // One step of flight. Moves b and returns what it met first, or null: { t (0..1 of the step), x, y, z, nx, ny, nz, what }
 export function fly(map, b, dt) {
   const v = Math.hypot(b.vx, b.vy, b.vz), k = Math.exp(-GUNS[b.gun].drag * v * dt), ox = b.x, oy = b.y, oz = b.z;
-  b.vx *= k; b.vz *= k; b.vy = b.vy * k - GRAVITY * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.t += dt;
+  b.vx *= k; b.vz *= k; b.vy = b.vy * k - GRAVITY * (GUNS[b.gun].falls ?? 1) * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.t += dt;
   const met = meet(map, ox, oy, oz, b.x, b.y, b.z); b.gone += Math.hypot(b.x - ox, b.y - oy, b.z - oz) * (met ? met.t : 1); return met;
 }
-export const lost = (map, b) => b.t > LIFE || Math.abs(b.x) > map.half || Math.abs(b.z) > map.half;
+export const lost = (map, b) => b.t > (GUNS[b.gun].life || LIFE) || Math.abs(b.x) > map.half || Math.abs(b.z) > map.half;
 
 // the first thing between two points
 export function meet(map, ax, ay, az, bx, by, bz) {

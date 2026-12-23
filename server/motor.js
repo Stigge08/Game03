@@ -1,0 +1,64 @@
+// Bots and cars: who gets in with whom, driving to a flag, getting out again. Like the rest of a bot it is only made-up
+// input. A bot joins a friend who waits at the wheel (the horn calls them from further off), or takes a car nobody
+// wants for a long way, waits a moment for the others, and stops short of the flag.
+import { BTN, CMD, TICK_RATE } from '../shared/sim.js';
+import { SEATS, heading, seatFor, speedOf, toWorld, upright } from '../shared/car.js';
+import { clamp, wrapAngle } from '../fieldkit/core/math.js';
+import { Nav } from './nav.js';
+
+const NEAR = 24, CALLED = 48, EMPTY = 34, FAR = 95, LEAST = 45;   // metres to a friend's car, to one that sounds its horn, to an empty one; how far off a flag is worth driving to; a car more broken than LEAST is left alone
+const STOP = 24, PACE = 14, BURNING = 30;                          // where it stops before a flag; m/s; under BURNING everyone gets out
+export class Motor {
+  constructor(game, battle, luck) { this.game = game; this.battle = battle; this.luck = luck; }
+  // the way to each flag for something as wide as a car, worked out once like the soldiers' (nav.js)
+  open() {
+    const map = this.game.current.map; this.map = map; this.ways = null; if (!map.cars?.length) return;
+    this.nav = new Nav(map, true); this.ways = this.battle.places.map((f) => { let at = null, least = Infinity; for (let b = -28; b <= 28; b += 4) for (let a = -28; a <= 28; a += 4) { const d = Math.hypot(a, b); if (d < least && this.nav.open(f.x + a, f.z + b)) { least = d; at = [f.x + a, f.z + b]; } } return at && this.nav.field(...at); });
+  }
+  // metres left to drive; a car may have a wheel in a square with no way through it, so the ones round it count too
+  left(flag, x, z) { const w = this.ways?.[flag]; if (!w) return Infinity; let best = w[this.nav.at(x, z)] ?? Infinity; if (best < Infinity) return best; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) best = Math.min(best, w[this.nav.at(x + a * 4, z + b * 4)] ?? Infinity); return best; }
+  // a place to steer for: as far along the way as there is open ground straight towards it, so corners aren't cut
+  ahead(way, x, z, steps) {
+    let best = null; for (let n = 1; n <= steps; n++) { const w = this.nav.next(way, x, z, n); if (!w) break; const l = Math.hypot(w[0] - x, w[1] - z); let free = true; if (n > 1) for (let d = 3; d < l && free; d += 2) free = this.nav.open(x + (w[0] - x) * d / l, z + (w[1] - z) * d / l); if (!free) break; best = w; } return best;
+  }
+  driver(c) { return this.game.players.get(c.seats[0]) || null; }
+  // how many bots are on their way to it
+  coming(i, but = null) { let n = 0; for (const p of this.game.players.values()) if (p !== but && p.bot?.trip?.car === i && !p.s.ride && p.alive && !p.s.dead) n++; return n; }
+  // the car this bot should get into now, or null: { car, flag, till }
+  wants(p, flag, now) {
+    const { map, players } = { map: this.game.current.map, players: this.game.players }, b = p.bot, s = p.s; if (!map.cars?.length || now < (b.noCar || 0) || s.air) return null; let best = null, least = Infinity;
+    map.cars.forEach((c, i) => {
+      const d = Math.hypot(c.x - s.x, c.z - s.z); if (d > CALLED || c.hp < LEAST || !upright(c) || Math.abs(speedOf(c)) > 3.5 || Math.abs(c.y - s.y) > 7) return;
+      const aboard = c.seats.map((id) => players.get(id)).filter(Boolean); if (aboard.some((q) => q.team !== p.team)) return; const free = SEATS.length - aboard.length - this.coming(i, p); if (free <= 0) return;
+      if (aboard.length) { const person = aboard.some((q) => !q.bot); if (d < (person && now < (c.calls || 0) ? CALLED : NEAR) && d - (person ? 30 : 0) < least) { least = d - (person ? 30 : 0); best = i; } return; }
+      if (d > EMPTY || b.foe || this.coming(i, p) || !(this.left(flag, c.x, c.z) < 1e5) || this.left(flag, c.x, c.z) < FAR) return;
+      for (const q of players.values()) if (!q.bot && q.team === p.team && q.alive && !q.s.dead && !q.s.ride && Math.hypot(q.s.x - c.x, q.s.z - c.z) < 30) return;   // (people first)
+      if (d < least) { least = d; best = i; }
+    }); return best === null ? null : { car: best, flag, till: now + 14 * TICK_RATE };
+  }
+  // on foot, on the way to it: [x, z] to go, or true when he gets in
+  approach(p, now) {
+    const map = this.game.current.map, b = p.bot, s = p.s, c = map.cars[b.trip.car], at = seatFor(map, s); if (now > b.trip.till || !c || c.hp < LEAST || Math.abs(speedOf(c)) > 6) { b.trip = null; b.noCar = now + 6 * TICK_RATE; return null; }
+    if (at?.car === b.trip.car + 1 && s.grounded) return true; let best = null, least = Infinity; SEATS.forEach((q, k) => { if (c.seats[k]) return; const w = toWorld(c, [q.door[0] * 1.35, 0, q.door[1]]), l = Math.hypot(w[0] - s.x, w[2] - s.z); if (l < least) { least = l; best = [w[0] - s.x, w[2] - s.z]; } }); return best;
+  }
+  // in the car: his input
+  aboard(p, now) {
+    const { game } = this, map = game.current.map, b = p.bot, s = p.s, c = map.cars[s.ride - 1], v = speedOf(c), i = { seq: 0, mx: 0, mz: 0, yaw: heading(c), pitch: 0, buttons: 0, cmd: 0 };
+    b.yaw = i.yaw; b.pitch = 0; b.foe = null; b.cover = b.run = b.aid = b.way = b.spot = null; b.stuck = 0; if (!b.in) b.in = { since: now, still: 0, flag: b.trip?.flag ?? this.battle.bots.goal(p), tries: 0, back: 0 }; const I = b.in, driver = this.driver(c); b.trip = null; I.still = Math.abs(v) < 1 ? I.still + 1 : 0;
+    const out = () => { if (!s.act && Math.abs(v) < 7) i.cmd = CMD.USE; i.mz = s.seat || Math.abs(v) < 0.5 ? 0 : -Math.sign(v); if (!s.seat) i.buttons |= BTN.JUMP; b.noCar = now + 25 * TICK_RATE; return i; };
+    if (c.hp < BURNING || (now - p.hurtAt < 40 && Math.abs(v) < 3)) return out();
+    if (s.seat) {   // goes along: until it stops where there is something to do, or nobody drives any more
+      if (!driver) return I.alone = (I.alone || 0) + 1, I.alone > 2 * TICK_RATE ? out() : i; I.alone = 0; if (driver.bot) return driver.bot.in?.done ? out() : i;
+      return I.still > 2.5 * TICK_RATE && now - I.since > 5 * TICK_RATE && this.battle.flags.some((f) => (f.owner !== p.team || Math.abs(f.hold) < 100) && Math.hypot(f.x - c.x, f.z - c.z) < 45) ? out() : i;
+    }
+    // ---- at the wheel ----
+    const left = this.left(I.flag, c.x, c.z); if (I.done || !(left < 1e5) || now - I.since > 100 * TICK_RATE || I.tries > 3) { I.done = true; return out(); }
+    if (left < STOP && Math.abs(v) < 9) { I.done = true; return out(); }
+    if (now - I.since < 2.5 * TICK_RATE || (this.coming(s.ride - 1) && now - I.since < 7 * TICK_RATE)) { i.buttons |= BTN.JUMP; return i; }   // (waits for those on their way)
+    const w = this.ahead(this.ways[I.flag], c.x, c.z, Math.abs(v) > 8 ? 5 : 3); if (!w) { I.done = true; return out(); }
+    const off = wrapAngle(Math.atan2(w[0] - c.x, w[1] - c.z) - i.yaw);
+    if (now < I.back) { i.mz = -1; i.mx = clamp(off * 3, -1, 1); return i; }   // (backwards, with the wheel the other way)
+    I.slow = Math.abs(v) < 0.8 && now - I.since > 3.5 * TICK_RATE ? (I.slow || 0) + 1 : 0; if (I.slow > 80 || (Math.abs(off) > 1.9 && Math.abs(v) < 4 && now > (I.turned || 0))) { if (I.slow > 80) I.tries++; I.slow = 0; I.back = now + (1.3 + this.luck() * 0.7) * TICK_RATE; I.turned = I.back + 2 * TICK_RATE; }
+    const pace = Math.max(4.5, PACE * (1 - Math.min(1, Math.abs(off) * 1.1)) * (left < 55 ? 0.6 : 1)); i.mx = clamp(-off * 2.2, -1, 1); i.mz = clamp((pace - v) * 0.5, -1, 1); return i;
+  }
+}

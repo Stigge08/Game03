@@ -4,6 +4,7 @@ import { OVER, SIDES, TICKETS, drops, friends, inZone, nearest, other } from '..
 import { TICK_RATE, landing } from '../shared/sim.js';
 import { writeFlag } from '../shared/protocol.js';
 import { GUNS, NADES, SPARE } from '../shared/weapons.js';
+import { stand } from '../shared/car.js';
 import { Nav, lay } from './nav.js';
 import { Bots } from './bots.js';
 
@@ -12,7 +13,7 @@ export class Battle {
   // size: soldiers in all; bots take the places nobody has
   constructor(game, size, luck = Math.random) { this.game = game; this.size = size; this.luck = luck; this.bots = new Bots(game, this, luck); }
   open() {
-    const { map } = this.game.current; this.nav = new Nav(map); const at = lay(map, this.nav); if (!at) throw new Error(`no room for a battle on ${map.meta.name}`); this.bases = at.bases; this.places = at.flags; this.ways = at.flags.map((f) => this.nav.field(f.x, f.z)); this.fresh();
+    const { map } = this.game.current; this.nav = new Nav(map); const at = lay(map, this.nav); if (!at) throw new Error(`no room for a battle on ${map.meta.name}`); this.bases = at.bases; this.places = at.flags; this.ways = at.flags.map((f) => this.nav.field(f.x, f.z)); this.bots.open(); this.park(); this.fresh();
   }
   fresh() { this.flags = this.places.map((f) => ({ ...f, owner: 0, hold: 0 })); this.tickets = [0, TICKETS, TICKETS]; this.winner = 0; this.left = 0; this.bled = 0; this.bots.fresh(); for (const p of this.game.players.values()) this.clean(p); }
   clean(p) { p.kills = p.falls = p.score = 0; }
@@ -46,8 +47,13 @@ export class Battle {
       if (now % (LOOK * 12) === 0) for (const p of who) if (p.team === f.owner && !here[other(p.team)] && p.s.hp > 0) for (const k of [1, 2, 3]) { const g = GUNS[k], n = g.spare; if (p.s[SPARE[k]] < n && (k < 3 || now % (LOOK * 48) === 0)) p.s[SPARE[k]] = Math.min(n, p.s[SPARE[k]] + g.mag); if (k === 3 && p.s.nades < NADES && now % (LOOK * 96) === 0) p.s.nades++; }
     });
   }
+  // two of the cars stand at the bases, one for each side, where they can be driven away from
+  park() {
+    const { map } = this.game.current, nav = this.bots.motor.nav; if (!nav || !(map.cars?.length > 3)) return;
+    this.bases.forEach((q, i) => { let at = null, least = Infinity; for (let b = -44; b <= 44; b += 4) for (let a = -44; a <= 44; a += 4) { const x = q.x + a, z = q.z + b, d = Math.abs(Math.hypot(a, b) - 26); if (d >= least || !nav.open(x, z) || Math.min(...this.bots.motor.ways.map((w) => w?.[nav.at(x, z)] ?? Infinity)) > 1e5) continue; least = d; at = [x, z]; } if (!at) return; const c = map.cars[2 + i], yaw = Math.atan2(-q.x, -q.z); c.home = { x: at[0], z: at[1], yaw }; stand(map, c, at[0], at[1], yaw); });
+  }
   // the sides change ends: one base is always a little better than the other
-  again() { this.bases = [this.bases[1], this.bases[0]]; this.fresh(); const { game } = this; game.combat.bullets = []; game.combat.nades = []; game.strikes.clear(); game.garage.open(); game.fire.open(); for (const p of game.players.values()) { p.s.ride = 0; if (p.alive) game.spawn(p, null); } }
+  again() { this.bases = [this.bases[1], this.bases[0]]; this.fresh(); const { game } = this; game.combat.bullets = []; game.combat.nades = []; game.strikes.clear(); game.garage.open(); this.park(); game.fire.open(); for (const p of game.players.values()) { p.s.ride = 0; if (p.alive) game.spawn(p, null); } }
   // as many bots as there are empty places, evenly
   fill() {
     const side = Math.floor(this.size / 2); for (const t of [1, 2]) { const want = Math.max(0, side - this.count(t, false)); let have = this.count(t, true); while (have < want && this.game.players.size < 250) { this.bots.add(t); have++; } if (have > want) this.bots.drop(t); }

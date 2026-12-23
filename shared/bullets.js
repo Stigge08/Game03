@@ -1,0 +1,82 @@
+// Where bullets start, how they fly and what they meet: the land, water, the course's fixtures and soldiers. The server
+// decides hits with this; the browser draws the same flight without waiting for it.
+import { clamp } from '../fieldkit/core/math.js';
+import { SOLID, topAt } from './course.js';
+import { heightAt, waterAt } from './terrain.js';
+import { CLIPS, ID } from './clips.js';
+import { GUNS, scatter, spreadOf } from './weapons.js';
+
+export const GRAVITY = 9.81, LIFE = 2.5;
+
+// The view's line passes over the right shoulder, and a bullet starts on it: it goes exactly where the crosshair points,
+// at any distance. (Drawn from the barrel: render/fight.js.)
+export const shoulder = (s) => [s.x - Math.cos(s.aimYaw) * s.side, s.y + s.eye, s.z + Math.sin(s.aimYaw) * s.side];
+export function bulletOf(map, s, n, aimed) {
+  const g = GUNS[s.weapon], [a, b] = scatter(n, spreadOf(g, s, aimed)), yaw = s.aimYaw + a / Math.max(0.2, Math.cos(s.aimPitch)), p = s.aimPitch + b, [x, y, z] = shoulder(s), c = Math.cos(p);
+  const o = { x, y, z, vx: Math.sin(yaw) * c * g.speed, vy: Math.sin(p) * g.speed, vz: Math.cos(yaw) * c * g.speed, t: 0, gone: 0, gun: s.weapon, met: null };
+  o.met = meet(map, s.x, y, s.z, x, y, z); return o;   // (with the shoulder inside a wall it goes no further)
+}
+// One step of flight. Moves b and returns what it met first, or null: { t (0..1 of the step), x, y, z, nx, ny, nz, what }
+export function fly(map, b, dt) {
+  const v = Math.hypot(b.vx, b.vy, b.vz), k = Math.exp(-GUNS[b.gun].drag * v * dt), ox = b.x, oy = b.y, oz = b.z;
+  b.vx *= k; b.vz *= k; b.vy = b.vy * k - GRAVITY * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.t += dt;
+  const met = meet(map, ox, oy, oz, b.x, b.y, b.z); b.gone += Math.hypot(b.x - ox, b.y - oy, b.z - oz) * (met ? met.t : 1); return met;
+}
+export const lost = (map, b) => b.t > LIFE || Math.abs(b.x) > map.half || Math.abs(b.z) > map.half;
+
+// the first thing between two points
+export function meet(map, ax, ay, az, bx, by, bz) {
+  const dx = bx - ax, dy = by - ay, dz = bz - az, len = Math.hypot(dx, dy, dz); let best = fixture(map, ax, ay, az, dx, dy, dz, len);
+  const n = Math.max(1, Math.ceil(len / 1.5)); let t0 = 0;
+  for (let i = 1; i <= n; i++) {
+    const t = i / n; if (best && t0 > best.t) break; const x = ax + dx * t, z = az + dz * t, y = ay + dy * t, w = waterAt(map, x, z), h = heightAt(map, x, z), wet = w !== null && w > h && y < w;
+    if (y < h || wet) {
+      let lo = t0, hi = t; for (let k = 0; k < 9; k++) { const m = (lo + hi) / 2, px = ax + dx * m, pz = az + dz * m, py = ay + dy * m, pw = waterAt(map, px, pz), ph = heightAt(map, px, pz); if (py < ph || (pw !== null && pw > ph && py < pw)) hi = m; else lo = m; }
+      if (!best || hi < best.t) { const px = ax + dx * hi, pz = az + dz * hi, py = ay + dy * hi, ph = heightAt(map, px, pz), water = py > ph + 0.04, e = 0.5, gx = (heightAt(map, px + e, pz) - heightAt(map, px - e, pz)) / (2 * e), gz = (heightAt(map, px, pz + e) - heightAt(map, px, pz - e)) / (2 * e), l = Math.hypot(gx, 1, gz); best = { t: hi, x: px, y: py, z: pz, nx: water ? 0 : -gx / l, ny: water ? 1 : 1 / l, nz: water ? 0 : -gz / l, what: water ? 'water' : 'land' }; }
+      break;
+    }
+    t0 = t;
+  }
+  return best;
+}
+function fixture(map, ax, ay, az, dx, dy, dz, len) {
+  const c = map.meta.course; if (!c) return null; const x = ax - c.x, y = ay - c.y, z = az - c.z; if (Math.max(x, x + dx) < -12 || Math.min(x, x + dx) > 12 || Math.max(z, z + dz) < -2 || Math.min(z, z + dz) > 20) return null; let best = null;
+  for (const f of SOLID) {
+    let t0 = 0, t1 = 1, axis = 1, sign = 1, out = false;
+    for (const [o, d, lo, hi, a] of [[x, dx, f.x0, f.x1, 0], [y, dy, f.y0, Math.max(f.h0, f.h1), 1], [z, dz, f.z0, f.z1, 2]]) {
+      if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { out = true; break; } continue; }
+      let p = (lo - o) / d, q = (hi - o) / d; if (p > q) [p, q] = [q, p]; if (p > t0) { t0 = p; axis = a; sign = -Math.sign(d); } if (q < t1) t1 = q; if (t0 > t1) { out = true; break; }
+    }
+    if (out || (best && t0 >= best.t)) continue;
+    if (f.h0 !== f.h1) { let ok = false; for (const e = 0.04 / Math.max(len, 0.04); t0 <= t1; t0 += e) if (y + dy * t0 <= topAt(f, clamp(z + dz * t0, f.z0, f.z1))) { ok = true; break; } if (!ok || (best && t0 >= best.t)) continue; axis = 1; sign = 1; }
+    best = { t: t0, x: ax + dx * t0, y: ay + dy * t0, z: az + dz * t0, nx: axis === 0 ? sign : 0, ny: axis === 1 ? sign : 0, nz: axis === 2 ? sign : 0, what: 'solid' };
+  }
+  return best;
+}
+
+// ---- soldiers ----
+// What of a body can be hit, by stance: rounded bars from one point to another (metres ahead, up, left of the feet), as
+// measured on the drawn skeleton. [part, ahead, up, left, ahead, up, left, thickness]
+const BODY = {
+  stand: [['head', 0.17, 1.76, -0.17, 0.15, 1.68, -0.16, 0.13], ['body', 0.05, 1.4, -0.12, 0, 0.98, -0.05, 0.23], ['legs', 0.03, 0.85, -0.02, 0.05, 0.12, 0.02, 0.21]],
+  run: [['head', 0.31, 1.61, -0.04, 0.27, 1.53, -0.04, 0.13], ['body', 0.12, 1.28, 0, 0, 0.88, 0, 0.23], ['legs', 0.1, 0.75, 0, 0, 0.14, 0, 0.22]],
+  crouch: [['head', 0.2, 1.29, -0.05, 0.18, 1.21, -0.05, 0.13], ['body', 0.03, 0.97, 0, -0.1, 0.58, 0, 0.23], ['legs', 0.22, 0.48, 0, 0, 0.14, 0, 0.27]],
+  down: [['head', 1.84, 0.3, 0, 1.75, 0.31, 0, 0.13], ['body', 1.46, 0.26, 0, 1.03, 0.2, 0, 0.21], ['legs', 0.95, 0.2, 0, 0.12, 0.2, 0, 0.2]],
+  sit: [['head', -0.42, 1.12, -0.02, -0.4, 1.04, -0.02, 0.13], ['body', -0.3, 0.78, 0, -0.02, 0.46, 0, 0.23], ['legs', 0.05, 0.4, 0, 0.62, 0.17, 0, 0.22]],
+};
+const FALLEN = Math.round(CLIPS[ID.downed - 1].marks.downed_ground * 45);   // (lying from about here on, in ticks)
+const stance = (s) => (s.act === ID.downed ? (s.actT > FALLEN ? 'down' : 'stand') : s.act === ID.downed_recover || s.act === ID.downed_wave ? 'sit' : s.crouch ? 'crouch' : Math.hypot(s.vx, s.vz) > 2.5 ? 'run' : 'stand');
+// Where the way from a to b enters soldier s: { t, part, arm (-1 right, 1 left, 0) } or null
+export function strike(s, ax, ay, az, bx, by, bz) {
+  const dx = bx - ax, dy = by - ay, dz = bz - az, l2 = dx * dx + dy * dy + dz * dz || 1e-9, m = clamp(((s.x - ax) * dx + (s.y + 0.9 - ay) * dy + (s.z - az) * dz) / l2, 0, 1);
+  if ((ax + dx * m - s.x) ** 2 + (ay + dy * m - s.y - 0.9) ** 2 + (az + dz * m - s.z) ** 2 > 5) return null;
+  const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw), len = Math.sqrt(l2); let best = null;
+  for (const [part, f0, u0, l0, f1, u1, l1, r] of BODY[stance(s)]) {
+    const px = s.x + sy * f0 + cy * l0, py = s.y + u0, pz = s.z + cy * f0 - sy * l0, ex = sy * (f1 - f0) + cy * (l1 - l0), ey = u1 - u0, ez = cy * (f1 - f0) - sy * (l1 - l0), rx = ax - px, ry = ay - py, rz = az - pz;
+    // the nearest points of the two lines
+    const e = ex * ex + ey * ey + ez * ez, b = dx * ex + dy * ey + dz * ez, c = dx * rx + dy * ry + dz * rz, f = ex * rx + ey * ry + ez * rz, den = l2 * e - b * b; let t = den > 1e-9 ? clamp((b * f - c * e) / den, 0, 1) : 0, u = (b * t + f) / e; if (u < 0) { u = 0; t = clamp(-c / l2, 0, 1); } else if (u > 1) { u = 1; t = clamp((b - c) / l2, 0, 1); }
+    const qx = ax + dx * t - px - ex * u, qy = ay + dy * t - py - ey * u, qz = az + dz * t - pz - ez * u, d2 = qx * qx + qy * qy + qz * qz; if (d2 > r * r) continue;
+    const at = Math.max(0, t - Math.sqrt(r * r - d2) / len); if (!best || at < best.t) { const side = qx * cy - qz * sy; best = { t: at, part, arm: part === 'body' && Math.abs(side) > 0.15 ? Math.sign(side) : 0 }; }
+  }
+  return best;
+}

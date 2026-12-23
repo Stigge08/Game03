@@ -21,7 +21,7 @@ test('two players: prediction lands exactly on the server, and each sees what th
   const t = await setup(true), a = await t.join1('Ada'), b = await t.join1('Bo');
   try {
     const seen = new Set();
-    for (let i = 0; i < 260; i++) { a.input({ mx: Math.sin(i / 30) * 0.6, mz: 1, yaw: i / 60, pitch: 0.1, buttons: i > 200 ? BTN.AIM : i > 120 ? BTN.SPRINT : 0, cmd: i === 20 ? CMD.RIFLE : 0 }); for (const o of b.others()) if (o.name === 'Ada') seen.add(o.act); await wait(1000 / 60); }
+    for (let i = 0; i < 260; i++) { a.input({ mx: Math.sin(i / 30) * 0.6, mz: 1, yaw: i / 60, pitch: 0.1, buttons: i > 200 ? BTN.AIM : i > 120 ? BTN.SPRINT : 0, cmd: i === 20 ? CMD.MEDIUM : 0 }); for (const o of b.others()) if (o.name === 'Ada') seen.add(o.act); await wait(1000 / 60); }
     await until(() => a.pending.length === 0); const p = t.srv.game.players.get(a.id).s; for (const k of EXACT) assert.equal(a.s[k], p[k], k); assert.equal(p.weapon, 1);
     assert.ok(seen.has(ID.draw_medium), 'the other player saw the rifle drawn'); const o = [...b.others()].find((q) => q.name === 'Ada'); await wait(200); assert.ok(o);
     assert.ok(a.error < 0.01, `correction ${a.error}`);
@@ -34,6 +34,13 @@ test('dropping in: where asked, or the nearest place to stand; and again while p
     assert.ok(deep); const shore = landing(m, deep.x, deep.z); assert.ok(Math.hypot(shore.x - deep.x, shore.z - deep.z) > 1); await wait(600); a.drop(deep); await until(() => near(shore.x, shore.z)); await wait(600); a.drop({ x: 511, z: 511 }); await until(() => a.s.x > 200 && a.s.z > 200);
     for (let i = 0; i < 40; i++) { a.input({ mx: 0, mz: 1, yaw: 3.9, pitch: 0, buttons: 0, cmd: 0 }); await wait(1000 / 60); } await until(() => a.pending.length === 0); assert.ok(a.error < 0.01, `correction ${a.error}`);
   } finally { await t.end(a); }
+});
+test('for others to join the game is an app: manifest, icons and a worker; in dev there is no worker', async () => {
+  let t = await setup(true); try { assert.equal((await fetch(`${t.base}/sw.js`)).status, 404); } finally { await t.end(); }
+  t = await setup(false); try {
+    const m = await (await fetch(`${t.base}/manifest.webmanifest`)).json(); for (const i of m.icons) { const r = await fetch(t.base + i.src); assert.equal(r.status, 200, i.src); assert.equal(r.headers.get('content-type'), 'image/png'); }
+    const sw = await (await fetch(`${t.base}/sw.js`)).text(); for (const u of ['/index.html', '/js/controls.js', '/fieldkit/client/pwa.js']) assert.ok(sw.includes(`"${u}"`), u); assert.ok(/"bypass":\["\/ws","\/api","\/healthz","\/map\/"/.test(sw));
+  } finally { await t.end(); }
 });
 test('changing the map moves everyone to it', async () => {
   const t = await setup(true), a = await t.join1('Ada');

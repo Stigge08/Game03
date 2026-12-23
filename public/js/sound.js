@@ -46,6 +46,23 @@ export class Sound extends AudioCore {
     else if (on === 'sand') { N({ dur: 0.13, freq: 1500, q: 0.5, gain: 0.6, attack: 0.02 }); N({ dur: 0.1, type: 'lowpass', freq: 260, gain: 0.8 }); }
     else { N({ dur: 0.15, freq: 2900, q: 0.5, gain: 0.42, attack: 0.03 }); N({ dur: 0.09, type: 'lowpass', freq: 230, gain: 0.9 }); N({ at: 0.07, dur: 0.08, freq: 4200, q: 0.8, gain: 0.2, attack: 0.02 }); }
   }
+  // ---- shooting ----  A report is a crack, a body and a thump, then what the land gives back. Recordings go on top later.
+  shot(x, y, z, own, d) {
+    const c = own ? this._chain(null, 0.62, 0, 0.35) : this._chain([x, y, z], 15, 1500, 0.4); if (!c) return; const t = c.when, far = clamp01(d / 350), v = rnd(0.92, 1.08);
+    if (far < 0.8) this._noise(c.out, t, 0.035, { type: 'highpass', freq: 2300 * v, q: 0.4, gain: 0.85 * (1 - far), attack: 0.0006 }); this._noise(c.out, t, 0.13, { type: 'lowpass', freq: 2100 * v * (1 - far * 0.6), q: 0.7, gain: 1, attack: 0.001, sweepTo: 240 }); this._tone(c.out, t, 0.1, 165 * v, 46, 0.8);
+    if (d < 30) { this._noise(c.out, t + 0.028, 0.02, { freq: 3900, q: 3, gain: 0.2 }); this._noise(c.out, t + 0.058, 0.018, { freq: 2700, q: 4, gain: 0.16 }); }   // (the bolt)
+    this._noise(c.out, t + 0.05, 0.5 + far * 0.5, { type: 'lowpass', freq: 620, q: 0.3, gain: 0.16 + far * 0.2, attack: 0.05, sweepTo: 130, buffer: this.brown });
+  }
+  crack(x, y, z, d) { const c = this._chain([x, y, z], 1.5 * clamp01(1.2 - d / 9), 40, 0.1); if (!c) return; this._noise(c.out, c.when, 0.018, { type: 'highpass', freq: 3200, q: 0.5, gain: 1, attack: 0.0004 }); this._noise(c.out, c.when + 0.012, 0.13, { freq: 2600, q: 2.2, gain: 0.3, attack: 0.004, sweepTo: 900 }); }
+  impact(x, y, z, on, d) {
+    if (d > 130) return; const c = this._chain([x, y, z], 1.7, 130, 0.05); if (!c) return; const t = c.when, N = (o) => this._noise(c.out, t + (o.at || 0), o.dur, { q: 0.8, attack: 0.001, ...o });
+    if (on === 'body') { N({ dur: 0.07, type: 'lowpass', freq: 750, gain: 1, sweepTo: 200 }); N({ dur: 0.03, freq: 1700, gain: 0.35 }); } else if (on === 'rock' || on === 'solid') { N({ dur: 0.03, freq: 3400, gain: 0.9 }); N({ dur: 0.08, type: 'lowpass', freq: 800, gain: 0.7 }); if (Math.random() < 0.3) this._tone(c.out, t + 0.01, 0.38, rnd(2300, 3600), rnd(900, 1500), 0.1); }   // (now and then one glances off)
+    else if (on === 'water') { N({ dur: 0.16, freq: 1200, gain: 0.8, attack: 0.005, sweepTo: 420 }); } else { N({ dur: 0.09, type: 'lowpass', freq: 640, gain: 1, sweepTo: 170 }); N({ at: 0.03, dur: 0.16, freq: 2600, q: 0.5, gain: 0.16, attack: 0.02 }); }
+  }
+  casing(x, y, z, on) { const hard = on === 'rock', c = this._chain([x, y, z], hard ? 0.5 : 0.16, 14); if (c) for (const k of [0, 0.09]) this._tone(c.out, c.when + k, 0.07, rnd(4300, 5600), 4200, hard ? 0.3 : 0.14); }
+  marked(flags) { const c = this._chain(null, 0.3, 0); if (!c) return; this._noise(c.out, c.when, 0.025, { freq: flags & 1 ? 4600 : 3100, q: 3, gain: 0.9 }); if (flags & 6) { this._tone(c.out, c.when + 0.03, 0.12, 880, 860, 0.3); this._tone(c.out, c.when + 0.1, 0.16, 1175, 1160, 0.3); } else if (flags & 1) this._tone(c.out, c.when, 0.09, 2100, 2050, 0.35); }
+  struck() { const c = this._chain(null, 0.6, 0); if (c) { this._noise(c.out, c.when, 0.09, { type: 'lowpass', freq: 520, gain: 1, sweepTo: 140 }); this._tone(c.out, c.when, 0.12, 110, 55, 0.6); } }
+  click(what) { const c = this._chain(null, 0.3, 0); if (!c) return; const t = c.when, N = (at, freq, gain, dur = 0.03) => this._noise(c.out, t + at, dur, { freq, q: 2.5, gain }); if (what === 'dry') N(0, 3000, 0.7, 0.015); else if (what === 'out') { N(0, 1900, 0.8); N(0.04, 900, 0.5, 0.05); } else { N(0, 1300, 1, 0.05); N(0.05, 2700, 0.7); N(0.34, 2100, 0.8); N(0.42, 3100, 0.7); } }
   song() {   // a bird somewhere round you
     const a = rnd(0, 6.28), d = rnd(14, 60), c = this._chain([this.listener.x + Math.sin(a) * d, this.listener.y + rnd(0, 7), this.listener.z + Math.cos(a) * d], rnd(0.5, 1.1), 90, 0, true, 2); if (!c) return; let t = c.when; const kind = Math.floor(Math.random() * 4), f = rnd(2300, 4300);
     if (kind === 0) for (let i = 0; i < 3 + Math.random() * 5; i++) { this._tone(c.out, t, 0.09, f * 1.25, f * 0.85, 0.3); t += 0.14; } else if (kind === 1) for (let i = 0; i < 2; i++) { this._tone(c.out, t, 0.2, f, f * 1.3, 0.24); this._tone(c.out, t + 0.22, 0.26, f * 0.9, f * 0.8, 0.24); t += 0.75; }

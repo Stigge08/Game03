@@ -52,16 +52,18 @@ A new asset needs a line under `assets.packages` in `sources.json`.
 shared/     runs in both server and browser: no DOM, no Three.js, no Node
   terrain.js   the map: generator, brushes, heights, water, file format
   sim.js       a soldier's movement and actions
+  weapons.js   the guns: pace, speed, damage, spread, recoil · bullets.js how bullets fly, what they meet, and the shape of a body
   clips.js     the animation table (numbers are ids on the wire)
   course.js    the animation test course
   protocol.js  messages
   weather.js   the hour, sun, moon and weather, worked out from the match's clock (look and sound only, so never sent)
-server/     game.js the match · maps.js map files · index.js HTTP, sockets, start-up
+server/     game.js the match · combat.js hits, damage, going down, helping up · practice.js soldiers to shoot at, until there are bots · maps.js map files · index.js HTTP, sockets, start-up
 public/     index.html + js/main.js the game · editor.html + js/editor.js the map editor
+  js/controls.js keys, mouse and gamepad turned into the same actions, and the lists the help shows · js/touch.js the buttons for fingers · js/app.js installing, updates, full screen · js/fighthud.js crosshair, hits, health, who fell
   js/net.js      prediction and interpolation (no DOM: tests run it)
   js/mapview.js  the map seen from above, to choose where to drop in
   js/render/     Three.js only here: world.js land, water, sky · soldier.js the character · light.js sun, haze, baked shade · noise.js · join.js fewer draw calls and triangles · grass.js · spray.js mist and splashes
-               sky.js clouds, stars, moon · rain.js rain and snow · tracks.js prints in snow, mud and sand · front.js the war in the distance, lightning · fleet.js its aircraft and tracers · far.js the mountains beyond the map · life.js birds, insects, leaves, breath · sparks.js the puffs and streaks these share
+               sky.js clouds, stars, moon · rain.js rain and snow · tracks.js prints in snow, mud and sand · front.js the war in the distance, lightning · fleet.js its aircraft and tracers · far.js the mountains beyond the map · life.js birds, insects, leaves, breath · sparks.js the puffs and streaks these share · fight.js tracers, flashes, impacts, casings · icons.js weapon icons drawn from the models
   js/sound.js    every sound, made in code
 maps/       finished maps (<name>.g3map)
 tools/      command-line helpers, bench/ the 32-player benchmark      test/  node:test
@@ -74,6 +76,9 @@ fieldkit/ assets/   from other repos  vendor/  Three.js, made by npm install, no
 - **Same code, same answer.** What moves a predicted soldier lives in `shared/sim.js` and reads only what the snapshot's own part carries. New state there also goes in `writeSelf` / `readSelf`.
 - **Bump `VERSION`** in `shared/protocol.js` when messages, `sim.js` or the order of `clips.js` change.
 - **Weather and the far war follow the match's clock**, with `hash` in `shared/weather.js` in place of `Math.random`, so everyone sees the same storm and the same flash. They change nothing in the rules; if one ever should (wind on bullets, slow mud), it moves into the server and `sim.js`.
+- **One list of controls.** A new action goes in `public/js/controls.js` for keyboard, gamepad and touch together; E (X on a gamepad, a button on a phone) is for using whatever is at hand. What the hands can hold is numbered in `shared/clips.js`.
+- **The view's line is the bullet's line.** A bullet starts on the line through the crosshair (`shoulder` in `shared/bullets.js`), so the camera must stay on it: move the camera's height or side only through `eye` and `side` in `sim.js`.
+- **A new character or stance** needs the body shapes in `shared/bullets.js` measured again from its bones.
 - **Maps are data.** Never regenerate one from its seed to share it: browsers round differently and would build different land. Save the file.
 - **Positions reach 512 m from the middle** (fieldkit's `pos`), so maps are at most 1024 m across.
 - **Performance target: 60 fps on a MacBook Air M1.** It has no fan, so judge after ten minutes. Draw calls and animated soldiers cost most. `npm run bench` checks the limits in `tools/bench/budgets.json`, as every pull request does. Never loosen a limit without the owner's yes; when a new feature costs something per player, add it to the scripted fight in `public/js/bench-script.js`.

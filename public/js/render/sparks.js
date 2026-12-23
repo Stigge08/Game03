@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { HAZE, SHADE } from './light.js';
 import { NOISE } from './noise.js';
 
-const PUFFS = 1200, STREAKS = 420;
+const PUFFS = 1700, STREAKS = 620;
 // (light is dimmed before the picture's tones are made, a thing's own colour after)
 const OUT = `
   gl_FragColor = vec4(vCol.a > 0. ? vCol.rgb * shade : vCol.rgb * a, 1.);

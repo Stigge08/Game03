@@ -10,15 +10,16 @@ import { makeRenderer, World } from './render/world.js';
 import { loadSoldierAssets, SoldierView } from './render/soldier.js';
 import { decodeMap, heightAt } from '/shared/terrain.js';
 import { newSoldier, spawnSoldier, step } from '/shared/sim.js';
+import { Fight } from './render/fight.js';
 import { SOLDIERS, LOOP, place, orders } from './bench-script.js';
 
 const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000), query = new URLSearchParams(location.search), only = Number(query.get('frames')) || 0;
-let map, world, team, tick;
+let map, world, team, tick, fight;
 function size() { const p = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt(2.3e6 / (innerWidth * innerHeight * p * p))); renderer.setPixelRatio(p * k); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }   // (as the game, at its full resolution)
 addEventListener('resize', size); size();
 function reset() { tick = 0; team.forEach((p, i) => { spawnSoldier(p.s, map, place(i)); p.v.lastY = null; }); }
-function advance() { for (let i = 0; i < SOLDIERS; i++) step(map, team[i].s, { seq: 0, ...orders(i, tick) }); tick++; }
-function pose() { for (const p of team) p.v.update(p.s, 1 / 60, map, camera.position); }
+function advance() { for (let i = 0; i < SOLDIERS; i++) step(map, team[i].s, { seq: 0, ...orders(i, tick) }, (b) => fight.shot(b, team[i].v, false, i)); tick++; }
+function pose() { for (const p of team) p.v.update(p.s, 1 / 60, map, camera.position); fight.update(1 / 60, map, team.map((p, i) => Object.assign(p.s, { id: i })), camera.position); }
 function look() {   // from behind the middle of it, turning slowly: the crowd comes and goes
   const c = map.meta.spawn, a = 0.5 + Math.sin(tick / LOOP * Math.PI * 2) * 0.9, x = c.x - Math.sin(a) * 6, z = c.z - Math.cos(a) * 6, y = heightAt(map, x, z) + 2.1; camera.position.set(x, y, z); camera.lookAt(x + Math.sin(a) * 10, y - 0.6, z + Math.cos(a) * 10);
 }
@@ -55,7 +56,7 @@ for (const b of document.querySelectorAll('[data-s]')) b.onclick = () => run(Num
 $('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#out').textContent); $('#copy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('#out')); $('#msg').textContent = 'Press Ctrl or Cmd + C to copy the selected result.'; } };
 try {
   const r = await fetch('/map/current'); if (!r.ok) throw new Error('no map'); map = decodeMap(await r.arrayBuffer()); const A = await loadSoldierAssets(renderer);
-  world = new World(map, { grass: query.get('grass') !== '0' }); A.step = (...a) => world.step(...a); team = Array.from({ length: SOLDIERS }, () => ({ s: newSoldier(), v: new SoldierView(A, world.scene) }));
+  world = new World(map, { grass: query.get('grass') !== '0' }); window.FIGHT = fight = new Fight(world); A.step = (...a) => world.step(...a); team = Array.from({ length: SOLDIERS }, () => ({ s: newSoldier(), v: new SoldierView(A, world.scene) }));
   if (query.get('war')) world.front.level = Number(query.get('war'));
   if (query.get('hour') || query.get('weather')) world.air.set({ hour: query.get('hour') ? Number(query.get('hour')) : null, kind: query.get('weather') });
   window.WORLD = world;   // (to switch parts off by hand and see what they cost)

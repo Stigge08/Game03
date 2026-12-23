@@ -28,12 +28,18 @@ Open the editor, press **Randomize** until you like the land, and tick what to k
 | Medium, light, heavy weapon | 1, 2, 3 or the wheel | D-pad left, up, right, or Y | The bar at the bottom |
 | Tool, grenade | 4, G | RB, LB | The bar, a button |
 | Last weapon, put away | Q, X | D-pad down puts away | |
-| Reload, use | R, E | X for both | Buttons |
+| Reload, use (hold to help someone up) | R, E | X for both | Buttons |
 | Sprint | Shift | Click the left stick | Push the stick far up |
 | Jump (hold to vault), crouch | Space, C | A, B | Buttons |
 | Map, menu | M, Esc | View, Menu | Top right |
 
-Firing only raises the weapon so far: there are no shots or damage yet.
+Only the medium weapon shoots so far; the others just come up.
+
+## Fighting
+
+Eight practice soldiers stand in front of the spawn: some still, some moving, and one that shoots back when you come within 60 m. `PRACTICE=0 npm run dev` leaves them out.
+
+At zero health you go down and bleed for 25 seconds. Someone else can hold **E** beside you to help you up; hold **E** yourself to give up. A last shot in the head kills at once. Health comes back after five seconds without being hit.
 
 ## On a phone
 

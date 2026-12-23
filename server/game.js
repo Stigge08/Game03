@@ -3,6 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { EventQueue, SnapshotSession, createNetStats } from '../fieldkit/server/session.js';
 import { landing, newSoldier, spawnSoldier, step, TICK_RATE } from '../shared/sim.js';
+import { CALM, Combat, WAIT, ticksBack } from './combat.js';
+import { Practice } from './practice.js';
 import { VERSION, SNAPSHOT_EVERY, C, S, readInput, readPlace, writeSelf, writePlayer } from '../shared/protocol.js';
 
 const TYPES = { events: S.EVENTS, snapshot: S.SNAPSHOT, delta: S.DELTA };
@@ -10,15 +12,17 @@ export const MAX_PLAYERS = 32;
 
 export class Game {
   // map: { hash, map } (server/maps.js)
-  constructor(current, { log = () => {} } = {}) { this.current = current; this.log = log; this.tick = 0; this.players = new Map(); this.events = new EventQueue(256); this.stats = createNetStats(); this.quiet = new Uint8Array(0); }
+  // practice: how many practice soldiers; harmless: see combat.js
+  constructor(current, { log = () => {}, practice = 0, harmless = false } = {}) { this.current = current; this.log = log; this.tick = 0; this.players = new Map(); this.events = new EventQueue(256); this.stats = createNetStats(); this.quiet = new Uint8Array(0); this.combat = new Combat(this, { harmless }); this.practice = new Practice(this, practice); }
   setMap(current) {   // everyone loads it and starts again at its spawn
     this.current = current; this.log(`[game] map ${current.map.meta.name} (${current.hash})`);
-    for (const p of this.players.values()) { p.alive = false; p.conn.send(this.mapMessage()); }
+    for (const p of this.players.values()) { p.alive = false; p.conn?.send(this.mapMessage()); }
+    this.combat.bullets = [];
   }
   mapMessage() { return new Writer(64).u8(S.MAP).str(this.current.hash).str(this.current.map.meta.name).bytes(); }
   // place: where the player asked to drop in; null: at the map's spawn, a little apart from the others
   spawn(p, place) {
-    p.dropAt = this.tick; if (place) { spawnSoldier(p.s, this.current.map, [0, 0], landing(this.current.map, place.x, place.z)); p.alive = true; return; }
+    p.dropAt = this.tick; this.combat.fresh(p); if (place) { spawnSoldier(p.s, this.current.map, [0, 0], landing(this.current.map, place.x, place.z)); p.alive = true; return; }
     const a = p.id * 2.4, r = p.id === 1 ? 0 : 1.2 + (p.id % 5) * 0.35; spawnSoldier(p.s, this.current.map, [Math.sin(a) * r, Math.cos(a) * r * 0.6]); p.alive = true;
   }
   add(name, conn) {
@@ -27,7 +31,7 @@ export class Game {
     this.players.set(id, p); return p;
   }
   update() {
-    this.tick++;
+    this.tick++; this.practice.update(); this.combat.update();
     for (const p of this.players.values()) p.budget = Math.min(TICK_RATE, p.budget + 1.05);   // (inputs carry a tick each: no more than time allows)
     if (this.tick % SNAPSHOT_EVERY) return;
     const common = new Writer(1024).u8(this.players.size); for (const p of this.players.values()) writePlayer(common, p);
@@ -38,11 +42,11 @@ export class Game {
   message(p, data) {
     const r = new Reader(data), type = r.u8();
     if (type === C.INPUT) {
-      for (let n = r.u8(); n > 0; n--) { const i = readInput(r); if (i.seq <= p.lastSeq || p.budget < 1) continue; p.budget--; p.lastSeq = i.seq; if (p.alive) step(this.current.map, p.s, i); }
+      for (let n = r.u8(); n > 0; n--) { const i = readInput(r); if (i.seq <= p.lastSeq || p.budget < 1) continue; p.budget--; p.lastSeq = i.seq; if (p.alive) step(this.current.map, p.s, i, (b) => this.combat.shoot(p, b, ticksBack(this.tick, i.see))); }
     } else if (type === C.ACK) p.session.ack(r.u32());
     else if (type === C.PING) p.conn.send(new Writer(17).u8(S.PONG).f64(r.f64()).f64(this.tick).bytes());
     else if (type === C.READY && r.str() === this.current.hash && !p.alive) this.spawn(p, readPlace(r));
-    else if (type === C.DROP && p.alive && this.tick - p.dropAt >= TICK_RATE / 2) this.spawn(p, readPlace(r));   // (free for now: when there is combat, only between lives)
+    else if (type === C.DROP && p.alive && this.tick - p.dropAt >= TICK_RATE / 2 && (p.s.dead ? this.tick - p.deadAt >= WAIT : p.s.hp > 0 && this.tick - p.hurtAt > CALM)) this.spawn(p, readPlace(r));   // (alive too, for trying the map, but not to get out of a fight)
   }
   connect(conn) {
     let p = null;
@@ -57,7 +61,7 @@ export class Game {
         const token = r.str(), name = r.str().replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 16) || 'Soldier';
         p = (token && [...this.players.values()].find((q) => q.token === token)) || null;
         if (p) { const old = p.conn; p.conn = conn; p.session = new SnapshotSession(conn, { types: TYPES, stats: this.stats }); p.alive = false; if (old && old !== conn) old.close(4003, 'resumed elsewhere'); }
-        else if (this.players.size >= MAX_PLAYERS) { conn.send(new Writer(32).u8(S.KICK).str('server full').bytes()); return conn.close(4004, 'full'); }
+        else if (this.players.size - this.practice.list.length >= MAX_PLAYERS) { conn.send(new Writer(32).u8(S.KICK).str('server full').bytes()); return conn.close(4004, 'full'); }
         else { p = this.add(name, conn); this.log(`[game] ${name} joined (${this.players.size})`); }
         p.lastSeq = 0; clearTimeout(hello);
         conn.send(new Writer(64).u8(S.WELCOME).u8(p.id).u32(this.tick).str(p.token).bytes()); conn.send(this.mapMessage());

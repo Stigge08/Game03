@@ -7,7 +7,7 @@ The goal: teams with bots filling empty places, fighting over big believable map
 | 1 | **Connection.** fieldkit, the soldier, two players | Works on a hosted server | Works locally; not hosted yet |
 | 2 | **Terrain editor.** Random land, sculpting, saving, playing | You have made a map you like | Built; waiting for your verdict |
 | 3 | **Animation test.** Every clip on a map | You have approved each clip | Built; waiting for your verdict |
-| 4 | **Combat.** Shooting, health, ragdoll deaths, hit reactions | A fight between two players feels good | |
+| 4 | **Combat.** Shooting, health, ragdoll deaths, hit reactions | A fight between two players feels good | Medium weapon, hits, damage, going down, helping up and effects built, waiting for your verdict; light, heavy, grenades and ragdolls left |
 | 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | Grass, flowers, water, light, day and night, weather, prints, sound and a war in the distance built, waiting for your verdict; trees, rocks, plants and ground textures asked for |
 | 6 | **Physics and destruction.** Loose objects, buildings that break and fall | Players see the same collapse | |
 | 7 | **Villages and roads** in the editor, from workbench assets | A village can be placed and fought over | |
@@ -63,7 +63,14 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 - No shafts of light and no glow around bright things yet.
 - Sculpting moves land, not water: digging beside a lake does not fill the hole.
 - Players can drop in anywhere, at any time (M), and simply appear there. For testing the map; step 8 decides where and when, and gives it a proper arrival.
-- Grenades and hits are for show; nothing does damage yet. Fire raises the weapon and nothing more.
+- Only the medium weapon shoots. Grenades are for show and do no damage.
+- Everyone can hit everyone: there are no teams yet. The practice soldiers are not bots: they keep to their posts.
+- There is no firing animation: the weapon and spine are pushed back in code. Getting up after being helped is a quick blend, and the dead lie in the same pose every time until there are ragdolls, then vanish when they drop in again.
+- Hit areas are rounded bars measured from the skeleton for five stances, not the exact pose: an arm held out can be missed, and leaning isn't followed.
+- Flash, dust and tracers are shapes made in code; textures are asked of the workbench. The flash lights the air at night, not the ground or soldiers. Gunshots are made in code and need recordings.
+- Recoil is worked out in the player's browser, so a cheater could remove it. Where shots scatter is the server's.
+- Bullets stop at the first thing they meet: nothing is shot through, and they don't ricochet. Rounds are only filled up by dropping in again.
+- Not tried: a real fight over the internet between two people. Late hits are tested with made-up delays only.
 - The tool is an empty hand: it has no model, no clips and nothing to do yet. The launcher can't be reloaded, because it has no reload clip. Both are asked of the workbench.
 - Weapons change with the draw and stow clips played twice as fast as made (0.65 to 1 s each way). Clips made for that speed would look better.
 - E only gets you up so far. Doors, vehicles, ammunition and helping others up come with those features, and need clips.

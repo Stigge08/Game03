@@ -5,7 +5,7 @@ import { InputQueue, absorbError, decayError } from '../../fieldkit/client/predi
 import { Writer } from '../../fieldkit/wire/codec.js';
 import { lerp, lerpAngle } from '../../fieldkit/core/math.js';
 import { newSoldier, step, TICK_RATE } from '../../shared/sim.js';
-import { VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePlace, readSelf, readPlayers } from '../../shared/protocol.js';
+import { VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePlace, readSelf, readPlayers, readEvent } from '../../shared/protocol.js';
 
 class Net extends Connection {
   constructor(h, o) { super(h, { types: { welcome: S.WELCOME, snapshot: S.SNAPSHOT, delta: S.DELTA, pong: S.PONG }, tickMs: 1000 / TICK_RATE, snapshotEvery: SNAPSHOT_EVERY, tokenKey: 'game03.token', ...o }); }
@@ -13,16 +13,18 @@ class Net extends Connection {
   readWelcome(r) { return { id: r.u8(), tick: r.u32(), token: r.str() }; }
   ackMessage(t) { return new Writer(5).u8(C.ACK).u32(t).bytes(); }
   pingMessage() { return new Writer(9).u8(C.PING).f64(performance.now()).bytes(); }
-  message(type, r) { if (type === S.MAP) this.h.map(r.str(), r.str()); else if (type === S.KICK) { this.h.kicked?.(r.str()); this.fail(); } }
+  message(type, r) { if (type === S.MAP) this.h.map(r.str(), r.str()); else if (type === S.EVENTS) { r.u32(); for (let n = r.u16(); n > 0; n--) this.h.event(readEvent(r)); } else if (type === S.KICK) { this.h.kicked?.(r.str()); this.fail(); } }
 }
 export class Client {
   // onMap(hash, name): load that map, then call ready(hash, map)
-  constructor({ url = null, onMap, onKick, onStatus } = {}) {
+  // onShot(bullet, soldier): the own soldier fires (predicted); onEvent(e): protocol.js EV
+  constructor({ url = null, onMap, onKick, onStatus, onShot, onEvent } = {}) {
+    this.blood = 0; this.helped = 0; this.onShot = onShot;
     this.s = newSoldier(); this.map = null; this.alive = false; this.id = 0; this.seq = 0; this.offset = [0, 0, 0]; this.pending = new InputQueue(180); this.last = null; this.hash = null; this.place = null;   // place: where to drop in when the map is ready (null: at its spawn)
     this.net = new Net({
       welcome: (w) => { this.id = w.id; this.seq = 0; this.alive = false; this.pending.clear(); },
       map: (hash, name) => { this.alive = false; this.pending.clear(); if (this.hash === hash && this.map) this.ready(hash, this.map); else { this.map = null; onMap(hash, name); } },
-      snapshot: (r) => this.snapshot(r), kicked: onKick, status: onStatus, disconnected: () => { this.alive = false; this.pending.clear(); },
+      snapshot: (r) => this.snapshot(r), event: (e) => onEvent?.(e), kicked: onKick, status: onStatus, disconnected: () => { this.alive = false; this.pending.clear(); },
     }, url ? { url } : {});
   }
   connect(name) { this.net.connect(name); }
@@ -31,19 +33,20 @@ export class Client {
   drop(place) { if (this.alive) this.net.send(writePlace(new Writer(8).u8(C.DROP), place).bytes()); }
   input(raw) {   // once a tick
     if (!this.alive || !this.map || this.net.state !== 'open') return false;
-    const i = quantizeInput({ ...raw, seq: ++this.seq }); step(this.map, this.s, i); this.pending.push(i);
+    const i = quantizeInput({ ...raw, seq: ++this.seq, see: Math.round(this.seen() * 4) }); step(this.map, this.s, i, this.onShot); this.pending.push(i);
     const l = this.pending.list.slice(-3), w = new Writer(40).u8(C.INPUT).u8(l.length); for (const q of l) writeInput(w, q); this.net.send(w.bytes()); return true;
   }
+  seen() { return Math.max(0, this.net.serverTick() - this.net.interpDelay()); }   // the tick the others are drawn at
   snapshot(r) {
     const tick = r.u32(), me = readSelf(r), players = readPlayers(r); this.last = { tick, players }; this.net.pushSnapshot(this.last);
     if (!this.map) return;
     const was = this.alive, { x, y, z } = this.s; this.alive = me.alive; if (!me.alive) { this.pending.clear(); return; }
-    this.pending.ack(me.lastSeq); Object.assign(this.s, me.s); this.pending.replay((i) => step(this.map, this.s, i));
+    this.pending.ack(me.lastSeq); this.blood = me.blood; this.helped = me.helped; Object.assign(this.s, me.s); this.pending.replay((i) => step(this.map, this.s, i));
     if (was) { absorbError(this.offset, x - this.s.x, y - this.s.y, z - this.s.z, 3); this.error = Math.hypot(x - this.s.x, y - this.s.y, z - this.s.z); } else this.offset.fill(0);
   }
   frame(dt) { decayError(this.offset, Math.exp(-dt * 12)); }
   *others() {   // everyone else as they were a moment ago
-    const t = this.net.serverTick() - this.net.interpDelay(), pair = this.net.sample(t); if (!pair) return; const [a, b, k] = pair;
+    const t = this.seen(), pair = this.net.sample(t); if (!pair) return; const [a, b, k] = pair;
     for (const [id, q] of b.players) {
       if (id === this.id || !q.alive) continue; const p = a.players.get(id); if (!p || !p.alive || Math.hypot(p.x - q.x, p.z - q.z) > 5) { yield q; continue; }
       const o = { ...p, x: lerp(p.x, q.x, k), y: lerp(p.y, q.y, k), z: lerp(p.z, q.z, k), vx: lerp(p.vx, q.vx, k), vz: lerp(p.vz, q.vz, k), yaw: lerpAngle(p.yaw, q.yaw, k), aimYaw: lerpAngle(p.aimYaw, q.aimYaw, k), aimPitch: lerp(p.aimPitch, q.aimPitch, k) };

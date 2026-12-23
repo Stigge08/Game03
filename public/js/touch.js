@@ -10,7 +10,7 @@ const ICONS = {
   reload: svg('M19.5 9A8 8 0 1 0 20 13.5M20 4v5.5h-5.5'),
   menu: svg('M4 7h16M4 12h16M4 17h16'), map: svg('M3 6l6-2.5 6 2.5 6-2.5v14.5l-6 2.5-6-2.5-6 2.5zM9 3.5V18M15 6v14.5'),
 };
-const HOLD = ['fire', 'jump'];
+const HOLD = ['fire', 'jump', 'use'];
 
 export function touchButtons(root, input, { menu }) {
   const act = {
@@ -20,12 +20,12 @@ export function touchButtons(root, input, { menu }) {
   const names = { fire: 'Fire', aim: 'Aim', jump: 'Jump, hold to vault', crouch: 'Crouch', reload: 'Reload', grenade: 'Throw a grenade', menu: 'Menu', map: 'Map', use: 'Use' }, all = {};
   for (const k in names) {
     const b = (all[k] = document.createElement('button')); b.type = 'button'; b.className = `t ${k}`; b.setAttribute('aria-label', names[k]); b.innerHTML = ICONS[k] || ''; root.append(b); if (k === 'use') b.hidden = true;
-    b.addEventListener('touchstart', (e) => { e.preventDefault(); b.classList.add('down'); if (HOLD.includes(k)) input.finger[k] = true; else if (k !== 'menu' && k !== 'map') act[k](); if (k === 'fire') input.startTouchLook({ changedTouches: e.targetTouches }); }, { passive: false });
+    b.addEventListener('touchstart', (e) => { e.preventDefault(); b.classList.add('down'); if (HOLD.includes(k)) input.finger[k] = true; else if (k !== 'menu' && k !== 'map') act[k](); if (k === 'use') act.use(); if (k === 'fire') input.startTouchLook({ changedTouches: e.targetTouches }); }, { passive: false });
     const up = (e) => { b.classList.remove('down'); if (HOLD.includes(k)) input.finger[k] = false; else if (e.type === 'touchend' && (k === 'menu' || k === 'map')) act[k](); };   // (a menu opens as the finger leaves: it shouldn't land on something in it)
     b.addEventListener('touchend', (e) => { e.preventDefault(); up(e); }); b.addEventListener('touchcancel', up); b.addEventListener('contextmenu', (e) => e.preventDefault());
   }
   all.grenade.onclick = act.grenade;
   input.setupTouch(root); input.canvas.addEventListener('touchend', (e) => e.preventDefault());   // (no made-up mouse click after a tap)
   const was = {};
-  return { all, show(state) { for (const k in state) if (was[k] !== state[k]) { was[k] = state[k]; if (k === 'use') { all.use.hidden = !state.use; all.use.textContent = state.use || ''; } else all[k].classList.toggle('on', state[k]); } }, let: () => { Object.assign(input.finger, { jump: false, fire: false, aim: false }); } };
+  return { all, show(state) { for (const k in state) if (was[k] !== state[k]) { was[k] = state[k]; if (k === 'use') { all.use.hidden = !state.use; all.use.textContent = state.use || ''; } else all[k].classList.toggle('on', state[k]); } }, let: () => { Object.assign(input.finger, { jump: false, fire: false, aim: false, use: false }); } };
 }

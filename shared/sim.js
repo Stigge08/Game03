@@ -5,28 +5,34 @@ import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { CLIPS, ID, clipOf, DRAW, STOW, RELOAD, AIM } from './clips.js';
 import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
+import { GUNS, HOT } from './weapons.js';
+import { bulletOf } from './bullets.js';
 
 export const TICK_RATE = 60, DT = 1 / TICK_RATE;
-// held buttons. FIRE brings the weapon up for now; shots come with combat
-export const BTN = { JUMP: 1, SPRINT: 2, WALK: 4, CROUCH: 8, AIM: 16, FIRE: 32 };
+// held buttons. FIRE brings the weapon up, and shoots where weapons.js has a gun for it; USE: for what takes a while (helping someone up)
+export const BTN = { JUMP: 1, SPRINT: 2, WALK: 4, CROUCH: 8, AIM: 16, FIRE: 32, USE: 64 };
 // what an input can ask for once: 1..CLIPS.length plays that clip (the test panel), or one of these
 // HANDS + n: take slot n of clips.js in hand (0: put everything away). USE: whatever there is to do here (get up, for now).
 export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113 };
 export const MOVE = {
-  walk: 1.4062, run: 3.4773, sprint: 5.2, crouch: 0.838, stairs: 0.95,   // m/s (sprint: the run clip played faster, until there is a sprint)
+  walk: 1.4062, hip: 2.3, run: 3.4773, sprint: 5.2, crouch: 0.838, stairs: 0.95,   // m/s (sprint: the run clip played faster, until there is a sprint)
   jump: 3.9, gravity: 11.5, step: 0.4, radius: 0.3, tall: 1.86, low: 1.3, slope: 1.05, wade: 1.3, margin: 12,
 };
 const HITS = [ID.hit_head, ID.hit_torso, ID.hit_arm_l, ID.hit_arm_r];
 export const hitClip = (n) => HITS[n - 1] || 0;
 export const ticksOf = (id) => Math.round(CLIPS[id - 1].dur * TICK_RATE);
 
+// The view's line: how high over the feet and how far to the right. up: ticks the weapon has been up; ready: ticks it
+// stays up after the last shot; cool: ticks to the next one; shots: counted, so others see each one
+const EYE = { stand: 1.58, crouch: 1.12, down: 0.7, hip: 0.42, aim: 0.66 }, RAISE = 4, READY = 45, COOLING = 2, WARMS = 17;
 export function newSoldier() {
   return { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aimYaw: 0, aimPitch: 0, grounded: true, crouch: false, aim: false, buttons: 0,
-    weapon: 0, next: 0, act: 0, actT: 0, hit: 0, hitN: 0, ex: 0, ey: 0, ez: 0, ox: 0, oz: 0 };
+    weapon: 0, next: 0, act: 0, actT: 0, hit: 0, hitN: 0, ex: 0, ey: 0, ez: 0, ox: 0, oz: 0,
+    eye: EYE.stand, side: EYE.hip, hp: 100, dead: false, mag: GUNS[1].mag, spare: GUNS[1].spare, cool: 0, heat: 0, up: 0, ready: 0, shots: 0 };
 }
 export function spawnSoldier(s, map, offset = [0, 0], from = map.meta.spawn) {
   const x = from.x + offset[0], z = from.z + offset[1];
-  Object.assign(s, newSoldier(), { x: Math.fround(x), z: Math.fround(z), hitN: s.hitN }); s.y = Math.fround(groundAt(map, x, z, 1e4));
+  Object.assign(s, newSoldier(), { x: Math.fround(x), z: Math.fround(z), hitN: s.hitN, shots: s.shots }); s.y = Math.fround(groundAt(map, x, z, 1e4));
 }
 
 // Where a soldier dropped at (x, z) lands: there, or the nearest place to stand (not a cliff, deep water, the test
@@ -123,15 +129,24 @@ function putAway(s) { if (STOW[s.weapon]) begin(s, STOW[s.weapon]); else { begin
 function emptied(s) { s.weapon = 0; if (s.next > THROW) begin(s, ID.grenade_throw); else if (s.next) takeOut(s, s.next); }
 function grenade(s) { if (s.weapon) { s.next = THROW + s.weapon; putAway(s); } else begin(s, ID.grenade_throw); }
 const rearm = (s) => { if (s.next > THROW && !s.weapon) takeOut(s, s.next - THROW); };
+function reload(s) { const g = GUNS[s.weapon]; if (RELOAD[s.weapon] && (!g || (s.mag < g.mag && s.spare > 0))) begin(s, RELOAD[s.weapon]); }
+// ---- what the server does to a soldier ----
+export function knock(s) { s.hp = 0; s.next = 0; s.crouch = s.aim = false; begin(s, ID.downed); }
+export function perish(s) { if (!isDown(s)) knock(s); else if (s.act !== ID.downed) { begin(s, ID.downed); s.actT = ticksOf(ID.downed); } s.hp = 0; s.dead = true; }   // (from sitting: lies down again)
+// how far (x, z) is from someone lying down, head to feet; REACH: near enough to help
+export const REACH = 1.6;
+export function toFallen(q, x, z) { const f = Math.sin(q.yaw), g = Math.cos(q.yaw), k = clamp((x - q.x) * f + (z - q.z) * g, 0, 1.8); return Math.hypot(q.x + f * k - x, q.z + g * k - z); }
+export function revive(s, hp) { s.hp = hp; s.dead = false; begin(s, 0); }
+export function flinch(s, part, arm) { s.hit = part === 'head' ? 1 : arm > 0 ? 3 : arm < 0 ? 4 : 2; s.hitN = (s.hitN + 1) & 255; }
 function jump(s) { if (s.act && !clipOf(s.act).soft) { s.vy = MOVE.jump; s.grounded = false; } else { begin(s, ID.jump_start); s.actT = 12; } }   // (the clip's first 0.2 s, the wind-up, is skipped)
 function command(map, s, cmd) {
-  if (cmd === CMD.USE) { if (isDown(s)) begin(s, 0); return; }
+  if (cmd === CMD.USE) { if (isDown(s) && s.hp > 0) begin(s, 0); return; }   // (shot down: only someone else can help)
   if (cmd >= 1 && cmd <= CLIPS.length) return play(map, s, cmd);
   if (isDown(s)) return;
   if (cmd === CMD.DOWN) { s.next = 0; s.crouch = false; return begin(s, ID.downed); }
   if (cmd >= CMD.HANDS && cmd <= CMD.TOOL) return take(s, cmd - CMD.HANDS);
   if (!s.grounded || (busy(s) && !(cmd === CMD.GRENADE && reloading(s)))) return;
-  if (cmd === CMD.RELOAD && RELOAD[s.weapon]) begin(s, RELOAD[s.weapon]);
+  if (cmd === CMD.RELOAD) reload(s);
   else if (cmd === CMD.GRENADE) grenade(s);
 }
 function play(map, s, id) {   // the test panel: any clip, with whatever it needs put in place first
@@ -153,9 +168,12 @@ function finish(map, s, c) {
 }
 
 // ---- a tick ----
-export function step(map, s, input) {
+// shot(bullet, soldier): called when this tick fires one
+export function step(map, s, input, shot) {
   const pressed = input.buttons & ~s.buttons; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch;
   if (input.cmd) command(map, s, input.cmd);
+  if (s.cool) s.cool--; s.heat = Math.max(0, s.heat - COOLING); const trigger = !!(input.buttons & BTN.FIRE), sights = !!(input.buttons & BTN.AIM); s.ready = trigger ? READY : input.buttons & BTN.SPRINT ? 0 : Math.max(0, s.ready - 1);
+  s.eye += ((isDown(s) ? EYE.down : s.crouch ? EYE.crouch : EYE.stand) - s.eye) * 0.14; s.side += ((s.aim && sights ? EYE.aim : EYE.hip) - s.side) * 0.17;
   let mx = input.mx, mz = input.mz; const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
   const wants = len > 0.1;
   let c = clipOf(s.act);
@@ -168,17 +186,19 @@ export function step(map, s, input) {
     const end = ticksOf(s.act);
     if (c.travel) {
       const t = Math.min(1, s.actT / end), k = Math.max(0, 1 - s.actT / 18), fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
-      s.x = s.ex + fx * c.travel * t + s.ox * k; s.z = s.ez + fz * c.travel * t + s.oz * k; s.y = s.ey + s.vy * t; s.grounded = true; s.aim = false;
+      s.x = s.ex + fx * c.travel * t + s.ox * k; s.z = s.ez + fz * c.travel * t + s.oz * k; s.y = s.ey + s.vy * t; s.grounded = true; s.aim = false; s.up = 0;
       if (t >= 1) finish(map, s, c);
       return settle(s);
     }
-    if (c.hold) { if (s.actT > end + 90) begin(s, ID.downed_recover); }   // lies there a moment, then sits up and waves for help
+    if (c.hold) { if (s.actT > end + 90 && !s.dead) begin(s, ID.downed_recover); }   // lies there a moment, then sits up and waves for help
     else if (s.act === ID.jump_start && s.actT === Math.round(c.marks.takeoff * TICK_RATE)) { s.vy = MOVE.jump; s.grounded = false; }
+    if (reloading(s)) { const g = GUNS[s.weapon], at = Math.round(c.marks.mag_in * TICK_RATE); if (g && s.actT === at) { const n = Math.min(g.mag - s.mag, s.spare); s.mag += n; s.spare -= n; } }   // (full once the magazine is in)
     if (s.act && !c.loop && !c.hold && s.actT >= end) finish(map, s, c);
     c = clipOf(s.act);
   }
   const locked = !!c && !c.upper && !c.soft && s.act !== ID.jump_start;
-  s.aim = !!(input.buttons & (BTN.AIM | BTN.FIRE)) && AIM[s.weapon] > 0 && s.grounded && !locked && !busy(s);
+  s.aim = (sights || s.ready > 0) && AIM[s.weapon] > 0 && s.grounded && !locked && !busy(s);
+  s.up = s.aim ? Math.min(60, s.up + 1) : 0;
   if (c?.loop && c.upper && s.aim) { begin(s, 0); c = null; }
 
   // crouching and standing up
@@ -193,7 +213,7 @@ export function step(map, s, input) {
 
   // walking
   const water = waterAt(map, s.x, s.z), depth = water === null ? 0 : water - s.y;
-  let speed = s.crouch ? MOVE.crouch : s.aim || (input.buttons & BTN.WALK) ? MOVE.walk : input.buttons & BTN.SPRINT ? MOVE.sprint : MOVE.run;
+  let speed = s.crouch ? MOVE.crouch : (s.aim && sights) || (input.buttons & BTN.WALK) ? MOVE.walk : s.aim ? MOVE.hip : input.buttons & BTN.SPRINT ? MOVE.sprint : MOVE.run;
   if (s.grounded && slowedByStairs(map, s.x, s.z, dx, dz)) speed = Math.min(speed, MOVE.stairs);
   if (depth > 0.25) speed *= 1 - 0.6 * clamp((depth - 0.25) / 0.9, 0, 1);
   if (locked) speed = 0;
@@ -227,7 +247,11 @@ export function step(map, s, input) {
     else if (s.aim && s.crouch) s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(s.aimYaw - s.yaw), -0.06, 0.06));
   }
   settle(s);
+  // shooting, from where this tick has brought him
+  const gun = GUNS[s.weapon]; if (!gun || !trigger || !s.aim || s.up < RAISE || s.cool) return;
+  if (!s.mag) { if (!s.act) reload(s); return; }
+  s.mag--; s.cool = gun.every; s.shots = (s.shots + 1) & 65535; const b = shot && bulletOf(map, s, s.shots, sights); s.heat = Math.min(HOT, s.heat + WARMS); if (b) shot(b, s);
 }
-const F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'ex', 'ey', 'ez', 'ox', 'oz'];
+const F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'ex', 'ey', 'ez', 'ox', 'oz', 'eye', 'side'];
 function settle(s) { for (const k of F) s[k] = Math.fround(s[k]); }   // as the snapshot carries them
 export const EXACT = F;

@@ -14,7 +14,7 @@ const KEYS = {
 export const HELP = [
   ['Move', ['W', 'A', 'S', 'D'], ['Left stick']], ['Look', ['Mouse'], ['Right stick']], ['Fire', ['Left mouse'], [7]], ['Aim', ['Right mouse'], [6]],
   ['Change weapon', ['Wheel'], [3]], ['Medium, light, heavy', ['1', '2', '3'], [14, 12, 15]], ['Tool', ['4'], [5]], ['Last weapon', ['Q'], null], ['Put away', ['X'], [13]],
-  ['Reload', ['R'], [2]], ['Throw a grenade', ['G'], [4]], ['Use, get up', ['E'], [2]],
+  ['Reload', ['R'], [2]], ['Throw a grenade', ['G'], [4]], ['Use, hold to help someone up', ['E'], [2]],
   ['Sprint', ['Shift'], [10]], ['Jump, hold to vault', ['Space'], [0]], ['Crouch', ['C'], [1]], ['Walk', ['Alt'], ['Left stick, a little']],
   ['Drop in elsewhere', ['M'], [8]], ['Menu', ['Esc'], [9]], ['Time and weather', ['T'], null], ['All animations', ['Tab'], null], ['Go down (test)', ['K'], null], ['Show or hide this', ['H'], null],
 ];
@@ -42,14 +42,14 @@ export class Orders {
   take(k) { this.want = k; }
   turn(d) { const now = SLOTS.findIndex((q) => q.slot === (this.want ?? holding(this.s))), n = SLOTS.length; this.take(SLOTS[now < 0 ? (d > 0 ? 0 : n - 1) : (now + d + n) % n].slot); }
   last() { this.take(this.prev); }   // (one that was in the hands, not one the wheel passed)
-  // h: { mx, mz, jump, sprint, walk, aim, fire } held now, from any device
+  // h: { mx, mz, jump, sprint, walk, aim, fire, use } held now, from any device
   input(h) {
     if (h.sprint && h.mz > 0.3) this.crouch = false;   // sprinting and jumping stand you up
     if (h.jump && !this.jumped && this.crouch) { this.crouch = false; this.spent = true; } this.jumped = h.jump; if (!h.jump) this.spent = false;
     const has = this.s.weapon; if (has && has !== this.held) { if (this.held) this.prev = this.held; this.held = has; }
     let cmd = this.cmd;   // a choice of weapon waits until the hands are free, and the latest choice counts
     if (!cmd && this.want !== null) { if (canTake(this.s, this.want)) cmd = CMD.HANDS + this.want; else if (isDown(this.s) || this.s.weapon === this.want) this.want = null; }
-    return { mx: h.mx, mz: h.mz, cmd, buttons: (h.jump && !this.spent ? BTN.JUMP : 0) | (h.sprint ? BTN.SPRINT : 0) | (h.walk ? BTN.WALK : 0) | (this.crouch ? BTN.CROUCH : 0) | (h.aim ? BTN.AIM : 0) | (h.fire ? BTN.FIRE : 0) };
+    return { mx: h.mx, mz: h.mz, cmd, buttons: (h.jump && !this.spent ? BTN.JUMP : 0) | (h.sprint ? BTN.SPRINT : 0) | (h.walk ? BTN.WALK : 0) | (this.crouch ? BTN.CROUCH : 0) | (h.aim ? BTN.AIM : 0) | (h.fire ? BTN.FIRE : 0) | (h.use ? BTN.USE : 0) };
   }
   sent() { this.cmd = 0; }
 }
@@ -60,7 +60,8 @@ export class Controls extends InputDevices {
     super(canvas, { sensKey: 'game03.sens', invertKey: 'game03.invert', preventKeys: ['Tab', 'Space', 'AltLeft', 'ArrowUp', 'ArrowDown'], pitchLimit: 1.35, adsLook: { mouse: 0.45, pad: 0.55, touch: 0.45 } });
     this.orders = new Orders(s); this.on = on; this.wheelSteps = new WheelSteps(); this.free = false;   // free: mouse buttons count without a captured mouse (tests)
     this.still = true;   // nothing moves: a menu or the map is up
-    this.pad = { jump: false, fire: false, aim: false, sprint: false }; this.finger = { jump: false, fire: false, aim: false };
+    this.pad = { jump: false, fire: false, aim: false, use: false, sprint: false }; this.finger = { jump: false, fire: false, aim: false, use: false };
+    this.near = false;   // there is something here to use (a gamepad's X reloads otherwise)
     this.isTouch = matchMedia('(pointer: coarse)').matches;   // (a laptop with a touch screen still has a mouse: whichever was used last counts)
     addEventListener('pointerdown', (e) => { const t = e.pointerType === 'touch'; if (t === this.isTouch && !(t && this.device === 'pad')) return; if (e.pointerType === 'pen') return; this.isTouch = t; this.device = 'kbm'; this.onDevice?.(this.device); }, true);
   }
@@ -72,13 +73,13 @@ export class Controls extends InputDevices {
   keyDown(e) { if (this.enabled && !e.repeat && !e.metaKey && !e.ctrlKey && KEYS[e.code]) this.do(...KEYS[e.code]); }
   wheel(dy) { const d = this.wheelSteps.turn(dy, performance.now()); if (d) this.do('turn', d); }
   padGame(g, b, edge) {
-    const p = this.pad, down = isDown(this.orders.s); if (!this.enabled) return;
-    for (const [k, i] of [['jump', 0], ['fire', 7], ['aim', 6]]) p[k] = b(i) && (p[k] || edge(i));   // (a button still down from a menu doesn't count)
+    const p = this.pad, use = this.near || isDown(this.orders.s); if (!this.enabled) return;
+    for (const [k, i] of [['jump', 0], ['fire', 7], ['aim', 6], ['use', 2]]) p[k] = b(i) && (p[k] || edge(i));   // (a button still down from a menu doesn't count)
     if (edge(10)) p.sprint = !p.sprint; if (Math.hypot(this.gp.mx, this.gp.mz) < 0.4 || p.aim || p.fire) p.sprint = false;
-    if (edge(1)) this.do('crouch'); if (edge(2)) this.do('cmd', down ? CMD.USE : CMD.RELOAD); if (edge(3)) this.do('turn', 1); if (edge(4)) this.do('cmd', CMD.GRENADE); if (edge(13)) this.do('take', 0); if (edge(8)) this.do('map');
+    if (edge(1)) this.do('crouch'); if (edge(2)) this.do('cmd', use ? CMD.USE : CMD.RELOAD); if (edge(3)) this.do('turn', 1); if (edge(4)) this.do('cmd', CMD.GRENADE); if (edge(13)) this.do('take', 0); if (edge(8)) this.do('map');
     for (const q of SLOTS) if (edge(q.pad)) this.do('take', q.slot);
   }
-  padGone() { Object.assign(this.pad, { jump: false, fire: false, aim: false, sprint: false }); }
+  padGone() { Object.assign(this.pad, { jump: false, fire: false, aim: false, use: false, sprint: false }); }
   // either stick, for moving a marker over a map
   sticks() { const g = [...(navigator.getGamepads?.() || [])].find((p) => p?.connected), z = (v) => (Math.abs(v) < 0.18 ? 0 : v); return g ? [z(g.axes[0] || 0) || z(g.axes[2] || 0), z(g.axes[1] || 0) || z(g.axes[3] || 0), z(g.axes[2] || 0), z(g.axes[3] || 0)] : [0, 0, 0, 0]; }
   // what to send this tick (yaw and pitch included)
@@ -86,6 +87,6 @@ export class Controls extends InputDevices {
     const o = this.orders, k = this.keys, d = (a, b) => (k.has(a) ? 1 : 0) - (k.has(b) ? 1 : 0), p = this.pad, f = this.finger, t = this.touch, mouse = this.locked || this.free, has = (c) => k.has(c);
     if (this.still) return { ...o.input({ mx: 0, mz: 0 }), yaw: this.yaw, pitch: this.pitch };
     let mx = d('KeyD', 'KeyA') || d('ArrowRight', 'ArrowLeft'), mz = d('KeyW', 'KeyS') || d('ArrowUp', 'ArrowDown'); if (t.move) { mx = t.mx; mz = t.mz; } else if (this.gp.mx || this.gp.mz) { mx = this.gp.mx; mz = this.gp.mz; }
-    return { ...o.input({ mx, mz, jump: has('Space') || p.jump || f.jump, sprint: has('ShiftLeft') || has('ShiftRight') || p.sprint || t.sprint, walk: has('AltLeft'), aim: (this.mouse.r && mouse) || p.aim || f.aim, fire: (this.mouse.l && mouse) || p.fire || f.fire }), yaw: this.yaw, pitch: this.pitch };
+    return { ...o.input({ mx, mz, jump: has('Space') || p.jump || f.jump, sprint: has('ShiftLeft') || has('ShiftRight') || p.sprint || t.sprint, walk: has('AltLeft'), aim: (this.mouse.r && mouse) || p.aim || f.aim, fire: (this.mouse.l && mouse) || p.fire || f.fire, use: has('KeyE') || p.use || f.use }), yaw: this.yaw, pitch: this.pitch };
   }
 }

@@ -3,17 +3,18 @@ import { clamp } from '../fieldkit/core/math.js';
 import { EXACT } from './sim.js';
 import { EXACT as CAR_EXACT, fromTold, travels } from './car.js';
 
-export const VERSION = 7, SNAPSHOT_EVERY = 3;
+export const VERSION = 8, SNAPSHOT_EVERY = 3;
 export const C = { HELLO: 1, INPUT: 2, ACK: 3, PING: 4, READY: 5, DROP: 6 };
 export const S = { WELCOME: 10, SNAPSHOT: 11, DELTA: 12, EVENTS: 13, PONG: 14, KICK: 15, MAP: 16 };
 
 // READY: hash, then where to drop in; DROP: where. A place is a flag (0: at the map's own spawn), x and z.
 export const writePlace = (w, p) => { w.u8(p ? 1 : 0); if (p) w.pos(p.x).pos(p.z); return w; }, readPlace = (r) => (r.u8() ? { x: r.pos(), z: r.pos() } : null);
 
-// what is told once (S.EVENTS). HIT: a shot of yours hit; HURT: you were hit, from there; FELL: someone went down or died
-export const EV = { HIT: 1, HURT: 2, FELL: 3 };
-export const writeHit = (w, id, flags) => w.u8(EV.HIT).u8(id).u8(flags), writeHurt = (w, x, z, n) => w.u8(EV.HURT).pos(x).pos(z).u8(n), writeFell = (w, by, id, flags) => w.u8(EV.FELL).u8(by).u8(id).u8(flags);   // flags: 1 head, 2 down, 4 dead
-export function readEvent(r) { const type = r.u8(); if (type === EV.HIT) return { type, id: r.u8(), flags: r.u8() }; if (type === EV.HURT) return { type, x: r.pos(), z: r.pos(), amount: r.u8() }; if (type === EV.FELL) return { type, by: r.u8(), id: r.u8(), flags: r.u8() }; throw new Error(`event ${type}`); }
+// what is told once (S.EVENTS). HIT: a shot of yours hit; HURT: you were hit, from there; FELL: someone went down or died; THROWN: a grenade; BLAST: something went off (blast.js)
+export const EV = { HIT: 1, HURT: 2, FELL: 3, THROWN: 4, BLAST: 5 };
+export const writeHit = (w, id, flags) => w.u8(EV.HIT).u8(id).u8(flags), writeHurt = (w, x, z, n) => w.u8(EV.HURT).pos(x).pos(z).u8(n), writeFell = (w, by, id, flags) => w.u8(EV.FELL).u8(by).u8(id).u8(flags);   // flags: 1 head, 2 down, 4 dead, 8 run over, 16 a blast, 32 fire
+export const writeThrown = (w, id, g) => w.u8(EV.THROWN).u8(id).pos(g.x).pos(g.y).pos(g.z).i16(g.vx * 500).i16(g.vy * 500).i16(g.vz * 500), writeBlast = (w, kind, by, x, y, z) => w.u8(EV.BLAST).u8(kind).u8(by).pos(x).pos(y).pos(z);
+export function readEvent(r) { const type = r.u8(); if (type === EV.HIT) return { type, id: r.u8(), flags: r.u8() }; if (type === EV.HURT) return { type, x: r.pos(), z: r.pos(), amount: r.u8() }; if (type === EV.FELL) return { type, by: r.u8(), id: r.u8(), flags: r.u8() }; if (type === EV.THROWN) return { type, id: r.u8(), x: r.pos(), y: r.pos(), z: r.pos(), vx: r.i16() / 500, vy: r.i16() / 500, vz: r.i16() / 500 }; if (type === EV.BLAST) return { type, kind: r.u8(), by: r.u8(), x: r.pos(), y: r.pos(), z: r.pos() }; throw new Error(`event ${type}`); }
 
 const PITCH = 20000;   // (steps of 0.003 degrees: 5 mm at 100 m)
 const TAU = Math.PI * 2, ang = (a) => Math.round((((a % TAU) + TAU) % TAU) / TAU * 65536) & 65535, unang = (v) => { const a = v / 65536 * TAU; return a > Math.PI ? a - TAU : a; };
@@ -28,23 +29,25 @@ const unflag = (s, f) => { s.grounded = !!(f & 1); s.crouch = !!(f & 2); s.aim =
 export function writeSelf(w, p) {
   const s = p.s; w.u32(p.lastSeq).u8(p.id).u8(p.alive ? 1 : 0); for (const k of EXACT) w.f32(s[k]);
   w.u8(flags(s)).u8(s.buttons).u8(s.weapon).u8(s.next).u8(s.act).u16(s.actT).u8(s.hit).u8(s.hitN)
-    .u8(s.hp).u8(s.mag).u8(s.spare).u8(s.cool).u8(s.heat).u8(s.up).u8(s.ready).u16(s.shots).u8(p.blood || 0).u8(p.helped || 0).u8(s.ride | s.seat << 4);   // blood: what is left while down; helped: how far getting up has come, of 100
+    .u8(s.hp).u8(s.mag).u8(s.spare).u8(s.cool).u8(s.heat).u8(s.up).u8(s.ready).u16(s.shots).u8(p.blood || 0).u8(p.helped || 0).u8(s.ride | s.seat << 4).u8(s.mag2).u8(s.spare2).u8(s.mag3).u8(s.spare3).u8(s.nades).u8(s.pull);   // blood: what is left while down; helped: how far getting up has come, of 100
   if (s.ride && !s.seat) for (const k of CAR_EXACT) w.f32(p.car[k]);   // (at the wheel: all of the car)
 }
 export function readSelf(r) {
   const s = {}, o = { lastSeq: r.u32(), id: r.u8(), alive: !!r.u8(), s }; for (const k of EXACT) s[k] = r.f32();
   unflag(s, r.u8()); s.buttons = r.u8(); s.weapon = r.u8(); s.next = r.u8(); s.act = r.u8(); s.actT = r.u16(); s.hit = r.u8(); s.hitN = r.u8();
-  s.hp = r.u8(); s.mag = r.u8(); s.spare = r.u8(); s.cool = r.u8(); s.heat = r.u8(); s.up = r.u8(); s.ready = r.u8(); s.shots = r.u16(); o.blood = r.u8(); o.helped = r.u8(); const at = r.u8(); s.ride = at & 15; s.seat = at >> 4; if (s.ride && !s.seat) { o.car = {}; for (const k of CAR_EXACT) o.car[k] = r.f32(); } return o;
+  s.hp = r.u8(); s.mag = r.u8(); s.spare = r.u8(); s.cool = r.u8(); s.heat = r.u8(); s.up = r.u8(); s.ready = r.u8(); s.shots = r.u16(); o.blood = r.u8(); o.helped = r.u8(); const at = r.u8(); s.ride = at & 15; s.seat = at >> 4; s.mag2 = r.u8(); s.spare2 = r.u8(); s.mag3 = r.u8(); s.spare3 = r.u8(); s.nades = r.u8(); s.pull = r.u8(); if (s.ride && !s.seat) { o.car = {}; for (const k of CAR_EXACT) o.car[k] = r.f32(); } return o;
 }
 // the cars, for drawing and to walk into; the driver's own is in writeSelf besides
 export function writeCars(w, cars = []) {
-  w.u8(cars.length); for (const c of cars) { w.pos(c.x).pos(c.y).pos(c.z).i16(c.qx * 32767).i16(c.qy * 32767).i16(c.qz * 32767).i16(c.qw * 32767).i16(c.vx * 200).i16(c.vy * 200).i16(c.vz * 200).i8(c.steer * 180).u8((c.hand ? 1 : 0) | (c.horn ? 2 : 0)); for (const t of travels(c)) w.i8(t * 800); for (const id of c.seats) w.u8(id); } return w;
+  w.u8(cars.length); for (const c of cars) { w.pos(c.x).pos(c.y).pos(c.z).i16(c.qx * 32767).i16(c.qy * 32767).i16(c.qz * 32767).i16(c.qw * 32767).i16(c.vx * 200).i16(c.vy * 200).i16(c.vz * 200).i8(c.steer * 180).u8((c.hand ? 1 : 0) | (c.horn ? 2 : 0)).u8(c.hp); for (const t of travels(c)) w.i8(t * 800); for (const id of c.seats) w.u8(id); } return w;
 }
 // the trees that lie (shared/trees.js): the whole list each time, which costs next to nothing while it stays the same
 export function writeDown(w, trees) { const d = trees?.down; w.u8(d?.size || 0); if (d) for (const [k, b] of d) w.u16(k).u8(b); return w; }
+export function writeFire(w, fire) { w.u8(fire?.size || 0); if (fire) for (const [c, t] of fire) w.u16(c).u16(t); return w; }   // (fire.js: which squares burn, and since when)
+export function readFire(r) { const f = new Map(); for (let n = r.u8(); n > 0; n--) { const c = r.u16(); f.set(c, r.u16()); } return f; }
 export function readDown(r) { const d = new Map(); for (let n = r.u8(); n > 0; n--) { const k = r.u16(); d.set(k, r.u8()); } return d; }
 export function readCars(r) {
-  const out = []; for (let n = r.u8(); n > 0; n--) { const c = { x: r.pos(), y: r.pos(), z: r.pos(), qx: r.i16() / 32767, qy: r.i16() / 32767, qz: r.i16() / 32767, qw: r.i16() / 32767, vx: r.i16() / 200, vy: r.i16() / 200, vz: r.i16() / 200, steer: r.i8() / 180 }, f = r.u8(); c.hand = !!(f & 1); c.horn = !!(f & 2); c.travel = [r.i8() / 800, r.i8() / 800, r.i8() / 800, r.i8() / 800]; c.seats = [r.u8(), r.u8(), r.u8(), r.u8(), r.u8()]; out.push(fromTold(c)); } return out;
+  const out = []; for (let n = r.u8(); n > 0; n--) { const c = { x: r.pos(), y: r.pos(), z: r.pos(), qx: r.i16() / 32767, qy: r.i16() / 32767, qz: r.i16() / 32767, qw: r.i16() / 32767, vx: r.i16() / 200, vy: r.i16() / 200, vz: r.i16() / 200, steer: r.i8() / 180 }, f = r.u8(); c.hand = !!(f & 1); c.horn = !!(f & 2); c.hp = r.u8(); c.travel = [r.i8() / 800, r.i8() / 800, r.i8() / 800, r.i8() / 800]; c.seats = [r.u8(), r.u8(), r.u8(), r.u8(), r.u8()]; out.push(fromTold(c)); } return out;
 }
 // everyone, for drawing
 export function writePlayer(w, p) {

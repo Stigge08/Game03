@@ -44,7 +44,9 @@ In a car:
 
 Young trees fall when the car hits them fast enough; big ones stop it.
 
-Only the medium weapon shoots so far; the others just come up.
+The rifle fires as long as you hold; the pistol and the launcher once a press. You carry three grenades, which go off 3.2 seconds after leaving the hand, and six rockets. Two rockets destroy a car; under 30% it burns, and soon blows up with everyone in it. Your own blasts hurt you too.
+
+On dry ground, rockets, burning wrecks and some grenades set the grass and trees alight. The fire runs with the wind, hurts whoever stands in it (about 10 a second) and cars too, burns through thin trees, and dies in rain or snow. The grass is back after five minutes.
 
 ## Fighting
 

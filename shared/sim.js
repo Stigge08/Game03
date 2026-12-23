@@ -5,7 +5,8 @@ import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { CLIPS, ID, clipOf, DRAW, STOW, RELOAD, AIM } from './clips.js';
 import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
-import { GUNS, HOT } from './weapons.js';
+import { GUNS, HOT, MAG, NADES, SPARE } from './weapons.js';
+import { grenadeOf } from './blast.js';
 import { bulletOf, meet } from './bullets.js';
 import { around, treeAt } from './trees.js';
 import { besides, carHit, change, drive, leave, ride, seatFor, sit, speedOf } from './car.js';
@@ -31,7 +32,7 @@ const EYE = { stand: 1.58, crouch: 1.12, down: 0.7, hip: 0.42, aim: 0.66 }, RAIS
 export function newSoldier() {
   return { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aimYaw: 0, aimPitch: 0, grounded: true, crouch: false, aim: false, buttons: 0,
     weapon: 0, next: 0, act: 0, actT: 0, hit: 0, hitN: 0, ex: 0, ey: 0, ez: 0, ox: 0, oz: 0,
-    eye: EYE.stand, side: EYE.hip, hp: 100, dead: false, mag: GUNS[1].mag, spare: GUNS[1].spare, cool: 0, heat: 0, up: 0, ready: 0, shots: 0, ride: 0, seat: 0 };   // ride: which car he sits in, counted from 1
+    eye: EYE.stand, side: EYE.hip, hp: 100, dead: false, mag: GUNS[1].mag, spare: GUNS[1].spare, mag2: GUNS[2].mag, spare2: GUNS[2].spare, mag3: GUNS[3].mag, spare3: GUNS[3].spare, nades: NADES, pull: 0, cool: 0, heat: 0, up: 0, ready: 0, shots: 0, ride: 0, seat: 0 };   // ride: which car he sits in, counted from 1
 }
 export function spawnSoldier(s, map, offset = [0, 0], from = map.meta.spawn) {
   const x = from.x + offset[0], z = from.z + offset[1];
@@ -103,6 +104,7 @@ function vaultAhead(map, s, dir) {
 function begin(s, id) { s.act = id; s.actT = 0; }
 function beginTravel(map, s, id, x, z, yaw) {   // over the clip the soldier moves from the clip's start to its end; (ox, oz): how far off that start it stood
   const T = CLIPS[id - 1].travel, fx = Math.sin(yaw), fz = Math.cos(yaw);
+  if (s.act && DRAW.includes(s.act)) s.next = THROW + clipOf(s.act).slot;   // (half out: comes out again afterwards)
   if (s.weapon) s.next = 0;   // (still in hand: putting it away is called off)
   begin(s, id); s.yaw = yaw; s.ex = x; s.ez = z; s.ey = s.y; s.ox = s.x - x; s.oz = s.z - z; s.crouch = false;
   s.vx = fx * CLIPS[id - 1].ref; s.vz = fz * CLIPS[id - 1].ref; s.vy = groundAt(map, x + fx * T, z + fz * T, s.y) - s.y;   // (vy: the climb over the whole clip)
@@ -131,9 +133,11 @@ function take(s, k) {
 function takeOut(s, k) { s.next = 0; if (DRAW[k]) begin(s, DRAW[k]); else s.weapon = k; }
 function putAway(s) { if (STOW[s.weapon]) begin(s, STOW[s.weapon]); else { begin(s, 0); emptied(s); } }
 function emptied(s) { s.weapon = 0; if (s.next > THROW) begin(s, ID.grenade_throw); else if (s.next) takeOut(s, s.next); }
-function grenade(s) { if (s.weapon) { s.next = THROW + s.weapon; putAway(s); } else begin(s, ID.grenade_throw); }
+function grenade(s) { if (stowing(s)) { if (s.next <= THROW) s.next = THROW + (s.next || s.weapon); } else if (s.weapon) { s.next = THROW + s.weapon; putAway(s); } else begin(s, ID.grenade_throw); }
 const rearm = (s) => { if (s.next > THROW && !s.weapon) takeOut(s, s.next - THROW); };
-function reload(s) { const g = GUNS[s.weapon]; if (RELOAD[s.weapon] && (!g || (s.mag < g.mag && s.spare > 0))) begin(s, RELOAD[s.weapon]); }
+// (the launcher has no clip for it: the empty tube goes on the back and a loaded one comes off it)
+function reload(s) { const w = s.weapon, g = GUNS[w]; if (g && !(s[MAG[w]] < g.mag && s[SPARE[w]] > 0)) return; if (RELOAD[w]) begin(s, RELOAD[w]); else if (g) { s.next = w; putAway(s); } }
+function fill(s, w) { const n = Math.min(GUNS[w].mag - s[MAG[w]], s[SPARE[w]]); s[MAG[w]] += n; s[SPARE[w]] -= n; }
 // ---- what the server does to a soldier ----
 // way: which way he falls (null: forward), or the nearest to it with room. He lies along his yaw, hips LIE metres ahead of
 // where he stood and head beyond: that is where bullets meet him, and where the ragdoll is led (physics.js).
@@ -164,9 +168,9 @@ function command(map, s, cmd) {
   if (isDown(s)) return;
   if (cmd === CMD.DOWN) { s.next = 0; s.crouch = false; return begin(s, ID.downed); }
   if (cmd >= CMD.HANDS && cmd <= CMD.TOOL) return take(s, cmd - CMD.HANDS);
-  if (!s.grounded || (busy(s) && !(cmd === CMD.GRENADE && reloading(s)))) return;
+  if (!s.grounded || (busy(s) && !(cmd === CMD.GRENADE && (reloading(s) || stowing(s))))) return;
   if (cmd === CMD.RELOAD) reload(s);
-  else if (cmd === CMD.GRENADE) grenade(s);
+  else if (cmd === CMD.GRENADE && s.nades > 0) grenade(s);
 }
 function play(map, s, id) {   // the test panel: any clip, with whatever it needs put in place first
   const c = CLIPS[id - 1];
@@ -180,7 +184,7 @@ function finish(map, s, c) {
   const id = s.act; begin(s, 0);
   if (c.turn) s.yaw = wrapAngle(s.yaw + c.turn * Math.PI / 180);
   else if (c.travel) { s.vy = 0; s.y = groundAt(map, s.x, s.z, s.y + 0.3); rearm(s); }
-  else if (DRAW.includes(id)) s.weapon = c.slot;
+  else if (DRAW.includes(id)) { s.weapon = c.slot; if (c.slot === 3) fill(s, 3); }
   else if (STOW.includes(id)) emptied(s);
   else if (id === ID.grenade_throw) rearm(s);
   else if (id === ID.downed_recover) begin(s, ID.downed_wave);
@@ -200,7 +204,7 @@ export function step(map, s, input, shot) {
   if (s.ride) { if (map.cars?.[s.ride - 1]) return riding(map, s, input); s.ride = 0; }
   const pressed = input.buttons & ~s.buttons; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch;
   if (input.cmd) command(map, s, input.cmd);
-  if (s.cool) s.cool--; s.heat = Math.max(0, s.heat - COOLING); const trigger = !!(input.buttons & BTN.FIRE), sights = !!(input.buttons & BTN.AIM); s.ready = trigger ? READY : input.buttons & BTN.SPRINT ? 0 : Math.max(0, s.ready - 1);
+  if (s.cool) s.cool--; s.heat = Math.max(0, s.heat - COOLING); s.pull = pressed & BTN.FIRE ? 20 : s.pull && s.pull - 1; const trigger = !!(input.buttons & BTN.FIRE), sights = !!(input.buttons & BTN.AIM); s.ready = trigger ? READY : input.buttons & BTN.SPRINT ? 0 : Math.max(0, s.ready - 1);
   s.eye += ((isDown(s) ? EYE.down : s.crouch ? EYE.crouch : EYE.stand) - s.eye) * 0.14; let side = s.aim && sights ? EYE.aim : EYE.hip; if (map.cars?.length) { const w = side + 0.3, h = carHit(map, s.x, s.y + s.eye, s.z, -Math.cos(s.aimYaw) * w, 0, Math.sin(s.aimYaw) * w); if (h) side = Math.max(0, h.t * w - 0.3); } s.side += (side - s.side) * 0.17;   // (the view keeps out of a car beside him)
   let mx = input.mx, mz = input.mz; const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
   const wants = len > 0.1;
@@ -210,7 +214,7 @@ export function step(map, s, input, shot) {
   const sy = Math.sin(input.yaw), cy = Math.cos(input.yaw), dx = sy * mz - cy * mx, dz = cy * mz + sy * mx;
 
   if (c) {
-    s.actT = s.actT >= 65000 ? 600 : s.actT + (swaps(s.act) ? QUICK : 1);
+    s.actT = s.actT >= 65000 ? 600 : s.actT + (swaps(s.act) || s.act === ID.grenade_throw ? QUICK : 1);
     const end = ticksOf(s.act);
     if (c.travel) {
       const t = Math.min(1, s.actT / end), k = Math.max(0, 1 - s.actT / 18), fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
@@ -220,7 +224,7 @@ export function step(map, s, input, shot) {
     }
     if (c.hold) { if (s.actT > end + 90 && !s.dead) { turnOver(map, s); begin(s, ID.downed_recover); } }   // lies there a moment, then sits up and waves for help
     else if (s.act === ID.jump_start && s.actT === Math.round(c.marks.takeoff * TICK_RATE)) { s.vy = MOVE.jump; s.grounded = false; }
-    if (reloading(s)) { const g = GUNS[s.weapon], at = Math.round(c.marks.mag_in * TICK_RATE); if (g && s.actT === at) { const n = Math.min(g.mag - s.mag, s.spare); s.mag += n; s.spare -= n; } }   // (full once the magazine is in)
+    if (reloading(s) && GUNS[s.weapon] && s.actT === Math.round(c.marks.mag_in * TICK_RATE)) fill(s, s.weapon); if (s.act === ID.grenade_throw && s.nades > 0) { const at = Math.round(c.marks.grenade_release * TICK_RATE); if (s.actT >= at && s.actT < at + QUICK) { s.nades--; shot?.(grenadeOf(map, s), s); } }   // (full once the magazine is in)
     if (s.act && !c.loop && !c.hold && s.actT >= end) finish(map, s, c);
     c = clipOf(s.act);
   }
@@ -272,13 +276,15 @@ export function step(map, s, input, shot) {
       let to = Math.atan2(s.vx, s.vz); if (s.aim && Math.abs(wrapAngle(to - s.aimYaw)) > 1.75) to += Math.PI;
       s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(to - s.yaw), -0.16, 0.16));
     } else if (s.aim && !s.act && !s.crouch) { const off = wrapAngle(s.aimYaw - s.yaw); if (Math.abs(off) > 1.2) begin(s, off > 0 ? ID.turn_l_90 : ID.turn_r_90); }
+    else if (s.act === ID.grenade_throw) s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(s.aimYaw - s.yaw), -0.14, 0.14));
     else if (s.aim && s.crouch) s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(s.aimYaw - s.yaw), -0.06, 0.06));
   }
   settle(s);
   // shooting, from where this tick has brought him
-  const gun = GUNS[s.weapon]; if (!gun || !trigger || !s.aim || s.up < RAISE || s.cool) return;
-  if (!s.mag) { if (!s.act) reload(s); return; }
-  s.mag--; s.cool = gun.every; s.shots = (s.shots + 1) & 65535; const b = shot && bulletOf(map, s, s.shots, sights); s.heat = Math.min(HOT, s.heat + WARMS); if (b) shot(b, s);
+  const gun = GUNS[s.weapon], M = MAG[s.weapon]; if (gun?.blast !== undefined && !s[M] && !s.cool && !s.act && s.grounded) return reload(s);   // (one shot and it is empty)
+  if (!gun || !(gun.once ? s.pull : trigger) || !s.aim || s.up < (gun.raise || RAISE) || s.cool) return;
+  if (!s[M]) { if (!s.act) reload(s); return; }
+  s[M]--; s.pull = 0; s.cool = gun.every; s.shots = (s.shots + 1) & 65535; const b = shot && bulletOf(map, s, s.shots, sights); s.heat = Math.min(HOT, s.heat + WARMS); if (b) shot(b, s);
 }
 const F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'ex', 'ey', 'ez', 'ox', 'oz', 'eye', 'side'];
 function settle(s) { for (const k of F) s[k] = Math.fround(s[k]); }   // as the snapshot carries them

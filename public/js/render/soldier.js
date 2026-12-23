@@ -6,7 +6,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { CLIPS, ID, clipOf, AIM, DRAW, STOW } from '/shared/clips.js';
 import { hitClip, isDown, stairAt } from '/shared/sim.js';
 import { SOLID, STAIRS } from '/shared/course.js';
-import { heightAt, waterAt } from '/shared/terrain.js';
+import { heightAt } from '/shared/terrain.js';
 import { clamp, wrapAngle } from '/fieldkit/core/math.js';
 import { Ragdoll, ragdollRig } from './ragdoll.js';
 import { common, joinPieces, joinSkins, simpler, simplifierReady } from './join.js';
@@ -93,12 +93,12 @@ export class SoldierView {
     this.mixer = new THREE.AnimationMixer(this.root); this.low = new Layer(this.mixer, A.clips, 'low'); this.up = new Layer(this.mixer, A.clips, 'up');
     this.spine = ['spine_01', 'spine_02', 'spine_03'].map((n) => ({ b: bones[n], q: new THREE.Quaternion(), set: false }));
     this.items = A.weapons.map((w, i) => { if (!w) return null; const o = w.scene.clone(true), mag = o.getObjectByName('magazine') || null, it = { o, pair: w.pair, at: '', mag, home: mag?.parent, local: mag ? { p: mag.position.clone(), q: mag.quaternion.clone(), s: mag.scale.clone() } : null, magOut: false, muzzle: o.getObjectByName('muzzle') }; this.put(it, 'stow'); if (i === 4) { const b = w.scene.clone(true); bones[w.pair.stowSockets[1]]?.add(b); } return it; });
-    this.gear = []; this.root.traverse((o) => { const lods = A.gear.get(o.geometry); if (lods) this.gear.push({ o, lods }); }); this.lod = -1; this.setLod(0); this.act = 0; this.limp = null; this.dead = false; this.lie = { x: 0, y: 0, z: 0, yaw: 0, k: 0 }; this.hitN = null; this.thrown = []; this.lift = 0; this.lastY = null; this.aimW = 0; this.half = 0; this.settle = 0; this.rise = { on: '', now: 0, from: 0, t: 1 };
+    this.gear = []; this.root.traverse((o) => { const lods = A.gear.get(o.geometry); if (lods) this.gear.push({ o, lods }); }); this.lod = -1; this.setLod(0); this.act = 0; this.limp = null; this.dead = false; this.lie = { x: 0, y: 0, z: 0, yaw: 0, k: 0 }; this.hitN = null; this.lift = 0; this.lastY = null; this.aimW = 0; this.half = 0; this.settle = 0; this.rise = { on: '', now: 0, from: 0, t: 1 };
   }
   // the end of the barrel in the world, or null with nothing to shoot in hand; and where the hand holds the weapon
   muzzle(v) { const it = this.items[this.held]; return it?.muzzle && it.at === 'hand' ? it.muzzle.getWorldPosition(v) : null; }
   grip(v) { return this.items[this.held].o.getWorldPosition(v); }
-  recoil() { this.push = Math.min(1.6, (this.push || 0) + 1); }
+  recoil() { this.push = Math.min(2.4, (this.push || 0) + (this.held === 3 ? 2.2 : this.held === 2 ? 1.3 : 1)); }
   setLod(l) {
     if (l === this.lod) return; this.lod = l; for (const o of this.near) o.visible = l === 0; this.far.forEach((o, i) => { o.visible = l > 0; if (l) o.geometry = this.A.far[i].lods[l]; });
     this.shade.geometry = this.A.shade[l]; for (const g of this.gear) g.o.geometry = g.lods[l];
@@ -118,14 +118,8 @@ export class SoldierView {
       const out = !!it.mag && c?.slot === k && M.mag_out !== undefined && t >= M.mag_out && t < M.mag_in;
       if (out !== it.magOut) { it.magOut = out; if (out) { this.group.updateMatrixWorld(true); this.bones.socket_hand_l.attach(it.mag); } else { it.home.add(it.mag); it.mag.position.copy(it.local.p); it.mag.quaternion.copy(it.local.q); it.mag.scale.copy(it.local.s); } }
     }
-    const g = this.items[4], th = s.act === ID.grenade_throw; if (th && t >= M.grenade_release && !this.threw) { this.threw = true; if (t < M.grenade_release + 0.25) this.throwOne(s); } if (!th) this.threw = false;
-    g.o.visible = !(th && t >= M.grenade_release); this.put(g, th && t >= M.grenade_spawn && t < M.grenade_release ? 'hand' : 'stow');
+    const g = this.items[4], th = s.act === ID.grenade_throw;  g.o.visible = !(th && t >= M.grenade_release); this.put(g, th && t >= M.grenade_spawn && t < M.grenade_release ? 'hand' : 'stow');
   }
-  throwOne(s) {
-    const o = this.A.weapons[4].scene.clone(true); this.bones.socket_hand_r.getWorldPosition(o.position); this.scene.add(o); const p = s.aimPitch + 0.35, v = new THREE.Vector3(Math.sin(s.yaw) * Math.cos(p), Math.sin(p), Math.cos(s.yaw) * Math.cos(p)).multiplyScalar(15), P = this.A.physics;
-    this.thrown.push({ o, t: 0, v, P, m: P?.thrown(o.position, o.quaternion, v, { x: 9 * Math.cos(s.yaw), y: 2, z: -9 * Math.sin(s.yaw) }) });
-  }
-  lose(i) { const g = this.thrown[i]; this.scene.remove(g.o); if (g.m && g.P.world) g.P.remove(g.m); this.thrown.splice(i, 1); }
 
   // In a car (car.js, a CarView): the seat's own pose, carried along with it
   sit(s, car, eye) {
@@ -189,7 +183,7 @@ export class SoldierView {
 
     for (const p of this.spine) if (p.set) { p.b.quaternion.copy(p.q); p.set = false; }   // (the mixer writes only what changed: take last frame's twist out first)
     this.limp?.restore(); this.mixer.update(dt); if (this.limp) { this.aimW = 0; if (!this.limp.apply(s, dt, map, s.act === ID.downed)) this.limp = null; }
-    this.carry(s, t); this.point(s, dt); this.fly(dt, map); if (!this.limp && this.lod < 3 && this.A.step) this.feet(s, dt, map);
+    this.carry(s, t); this.point(s, dt); if (!this.limp && this.lod < 3 && this.A.step) this.feet(s, dt, map);
   }
   // where each foot comes down: tells the world once a step (a print, a sound)
   feet(s, dt, map) {
@@ -211,12 +205,5 @@ export class SoldierView {
   twist(axis, a) {   // about a world axis, a third in each of the spine's joints
     q2.setFromAxisAngle(axis, a / 3); for (const { b } of this.spine) { b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(q1); b.quaternion.premultiply(q1.clone().invert().multiply(q2).multiply(q1)); b.updateMatrixWorld(true); }
   }
-  fly(dt, map) {   // thrown grenades: for show until there is damage
-    for (let i = this.thrown.length - 1; i >= 0; i--) {
-      const g = this.thrown[i]; g.t += dt; if (g.t > 5 || (g.m && !g.P.world)) { this.lose(i); continue; }
-      if (g.m) { const at = g.P.read(g.m), u = g.m.body.linvel(); g.o.position.copy(at.p); g.o.quaternion.copy(at.q); g.v.set(u.x, u.y, u.z); } else { g.v.y -= 9.81 * dt; g.o.position.addScaledVector(g.v, dt); }
-      const w = waterAt(map, g.o.position.x, g.o.position.z), wet = w !== null && g.o.position.y < w; if (wet && !g.wet) { this.A.splash?.(g.o.position.x, w, g.o.position.z, 0.9, g.v.x * 0.15, g.v.z * 0.15); g.v.multiplyScalar(0.25); } g.wet = wet; if (wet) g.v.multiplyScalar(Math.exp(-dt * 3)); if (g.m) { if (wet) g.m.body.setLinvel({ x: g.v.x, y: g.v.y, z: g.v.z }, false); continue; }
-      g.o.rotation.x += g.v.length() * dt * 0.8; const y = heightAt(map, g.o.position.x, g.o.position.z) + 0.04; if (g.o.position.y < y) { g.o.position.y = y; g.v.y = Math.abs(g.v.y) * 0.32; g.v.x *= 0.62; g.v.z *= 0.62; } }
-  }
-  dispose() { this.scene.remove(this.group); this.limp?.free(); while (this.thrown.length) this.lose(0); this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.root); }
+  dispose() { this.scene.remove(this.group); this.limp?.free(); this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.root); }
 }

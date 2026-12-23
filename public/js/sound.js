@@ -9,7 +9,7 @@ export class Sound extends AudioCore {
   ready() {
     this.setVolume(this.vol); const c = this.ctx, bed = (buffer, type, freq, q, out = this.master) => { const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = c.createGain(); g.gain.value = 0; f.connect(g).connect(out); this._loop(buffer, f); return { f, g }; };
     this.made = this.made?.rate === c.sampleRate ? this.made : { rate: c.sampleRate, long: this.buffer(7, (d) => { let a = 0, b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; a += (w - a) * 0.02; b += (w - b) * 0.25; d[i] = a * 2.2 + b * 0.35; } }), white: this.buffer(5, (d) => { for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.5; }), crickets: this.crickets(), drips: this.buffer(6, (d, r) => { for (let k = 0; k < 420; k++) { const at = Math.floor(Math.random() * d.length), f = rnd(900, 4200), v = Math.random() ** 3 * 0.5; for (let i = 0; i < r * 0.02; i++) d[(at + i) % d.length] += Math.sin(i / r * f * 6.283) * v * Math.exp(-i / r * 260); } }) };
-    const v = this._voiceOut(9), M = this.made; this.beds = { low: bed(M.long, 'lowpass', 260, 0.4), high: bed(M.white, 'bandpass', 900, 0.8), whistle: bed(M.white, 'bandpass', 640, 9), rain: bed(M.white, 'highpass', 1900, 0.3), drum: bed(M.white, 'bandpass', 520, 0.5), drips: bed(M.drips, 'highpass', 500, 0.3), grass: bed(M.white, 'bandpass', 3400, 0.6), crickets: bed(M.crickets, 'highpass', 1500, 0.3), fall: bed(M.white, 'lowpass', 1500, 0.3, v.out), roar: bed(M.long, 'lowpass', 340, 0.3, v.out) }; this.fallAt = v; v.out.gain.value = 1; this.beds.planes = bed(M.long, 'lowpass', 110, 0.5);
+    const v = this._voiceOut(9), M = this.made; this.beds = { low: bed(M.long, 'lowpass', 260, 0.4), high: bed(M.white, 'bandpass', 900, 0.8), whistle: bed(M.white, 'bandpass', 640, 9), rain: bed(M.white, 'highpass', 1900, 0.3), drum: bed(M.white, 'bandpass', 520, 0.5), drips: bed(M.drips, 'highpass', 500, 0.3), grass: bed(M.white, 'bandpass', 3400, 0.6), crickets: bed(M.crickets, 'highpass', 1500, 0.3), fall: bed(M.white, 'lowpass', 1500, 0.3, v.out), roar: bed(M.long, 'lowpass', 340, 0.3, v.out) }; this.fallAt = v; v.out.gain.value = 1; this.beds.planes = bed(M.long, 'lowpass', 110, 0.5); this.beds.blaze = bed(M.long, 'bandpass', 320, 0.5);
     const n = Math.floor(c.sampleRate * 5), ir = c.createBuffer(2, n, c.sampleRate); for (let k = 0; k < 2; k++) { const q = ir.getChannelData(k); let a = 0, b2 = 0; for (let i = 0; i < n; i++) { const u = i / n; a += ((Math.random() * 2 - 1) - a) * (0.03 * (1 - u) + 0.008); b2 += (a - b2) * 0.08; q[i] = b2 * (1 - u) ** 2.2 * Math.min(1, i / (c.sampleRate * 0.12)) * (1 + 0.5 * Math.sin(u * 40 + k)); } }
     const far = c.createConvolver(), into = c.createGain(), wet = c.createGain(), dry = c.createGain(); far.buffer = ir; wet.gain.value = 1.5; dry.gain.value = 0.6; into.connect(dry).connect(this.master); into.connect(far).connect(wet).connect(this.master); this.roll = { in: into, busy: 0 };
   }
@@ -47,7 +47,8 @@ export class Sound extends AudioCore {
     else { N({ dur: 0.15, freq: 2900, q: 0.5, gain: 0.42, attack: 0.03 }); N({ dur: 0.09, type: 'lowpass', freq: 230, gain: 0.9 }); N({ at: 0.07, dur: 0.08, freq: 4200, q: 0.8, gain: 0.2, attack: 0.02 }); }
   }
   // ---- shooting ----  A report is a crack, a body and a thump, then what the land gives back. Recordings go on top later.
-  shot(x, y, z, own, d) {
+  shot(x, y, z, own, d, gun = 1) {
+    if (gun === 2) { const c = own ? this._chain(null, 0.5, 0, 0.3) : this._chain([x, y, z], 10, 900, 0.35); if (!c) return; const t = c.when, v = rnd(0.94, 1.06); this._noise(c.out, t, 0.022, { type: 'highpass', freq: 2900 * v, q: 0.4, gain: 0.9, attack: 0.0005 }); this._noise(c.out, t, 0.09, { type: 'lowpass', freq: 2700 * v, q: 0.8, gain: 0.9, attack: 0.001, sweepTo: 420 }); this._tone(c.out, t, 0.06, 230 * v, 90, 0.6); if (d < 30) this._noise(c.out, t + 0.04, 0.016, { freq: 3300, q: 4, gain: 0.25 }); this._noise(c.out, t + 0.04, 0.32, { type: 'lowpass', freq: 800, q: 0.3, gain: 0.14, attack: 0.03, sweepTo: 200, buffer: this.brown }); return; }
     const c = own ? this._chain(null, 0.62, 0, 0.35) : this._chain([x, y, z], 15, 1500, 0.4); if (!c) return; const t = c.when, far = clamp01(d / 350), v = rnd(0.92, 1.08);
     if (far < 0.8) this._noise(c.out, t, 0.035, { type: 'highpass', freq: 2300 * v, q: 0.4, gain: 0.85 * (1 - far), attack: 0.0006 }); this._noise(c.out, t, 0.13, { type: 'lowpass', freq: 2100 * v * (1 - far * 0.6), q: 0.7, gain: 1, attack: 0.001, sweepTo: 240 }); this._tone(c.out, t, 0.1, 165 * v, 46, 0.8);
     if (d < 30) { this._noise(c.out, t + 0.028, 0.02, { freq: 3900, q: 3, gain: 0.2 }); this._noise(c.out, t + 0.058, 0.018, { freq: 2700, q: 4, gain: 0.16 }); }   // (the bolt)
@@ -60,9 +61,21 @@ export class Sound extends AudioCore {
     else if (on === 'wood') { N({ dur: 0.05, type: 'lowpass', freq: 1500, gain: 1, sweepTo: 420 }); N({ dur: 0.03, freq: 2300, gain: 0.45 }); this._tone(c.out, t, 0.07, rnd(260, 340), 170, 0.45); }
     else if (on === 'water') { N({ dur: 0.16, freq: 1200, gain: 0.8, attack: 0.005, sweepTo: 420 }); } else { N({ dur: 0.09, type: 'lowpass', freq: 640, gain: 1, sweepTo: 170 }); N({ at: 0.03, dur: 0.16, freq: 2600, q: 0.5, gain: 0.16, attack: 0.02 }); }
   }
+  // ---- what explodes ----  size: about 1. Close by a crack and a blow in the chest; far off only the roll of it, and late
+  boom(x, y, z, size, d) {
+    const c = this._chain([x, y, z], 34 * size, 2600, 0.5, true, 2); if (!c) return; const t = c.when, far = clamp01(d / 500), v = rnd(0.92, 1.08) / Math.sqrt(size);
+    if (far < 0.9) { this._noise(c.out, t, 0.05, { type: 'highpass', freq: 1500, q: 0.3, gain: 1 - far, attack: 0.0005 }); this._noise(c.out, t, 0.42, { type: 'lowpass', freq: 2600 * (1 - far * 0.8), q: 0.5, gain: 1, attack: 0.001, sweepTo: 110 }); }
+    this._tone(c.out, t, 0.75, 88 * v, 24, 1); this._noise(c.out, t + 0.02, 1.5, { type: 'lowpass', freq: 240 * v, q: 0.4, gain: 1, attack: 0.01, sweepTo: 45, buffer: this.brown }); for (let i = 0, at = 0.25; i < 4; i++, at += rnd(0.2, 0.55)) this._noise(c.out, t + at, rnd(0.8, 1.7), { type: 'lowpass', freq: rnd(120, 340), q: 0.4, gain: 0.5 * (1 - i * 0.2) * (0.5 + far * 0.5), attack: rnd(0.04, 0.2), buffer: this.brown });
+    if (d < 90) for (let i = 0; i < 16; i++) this._noise(c.out, t + rnd(0.5, 2.1), rnd(0.015, 0.05), { type: 'bandpass', freq: rnd(500, 2600), q: 1.4, gain: rnd(0.02, 0.09) });   // (what it threw up comes down)
+  }
+  // the ears ring for a moment, and the rest is dull
+  ring(k) { const c = this._chain(null, 0.09 * k, 0); if (c) { this._tone(c.out, c.when, 2.6 * k + 0.4, 3900, 3850, 0.6); this._tone(c.out, c.when, 2 * k + 0.4, 5230, 5190, 0.3); } }
+  launch(x, y, z, own) { const c = own ? this._chain(null, 0.75, 0, 0.4) : this._chain([x, y, z], 20, 1300, 0.4); if (!c) return; const t = c.when; this._noise(c.out, t, 0.06, { type: 'highpass', freq: 1300, q: 0.4, gain: 0.8, attack: 0.001 }); this._tone(c.out, t, 0.22, 130, 40, 0.9); this._noise(c.out, t, 0.3, { type: 'lowpass', freq: 1900, q: 0.5, gain: 1, attack: 0.002, sweepTo: 200 }); this._noise(c.out, t + 0.05, 1.3, { type: 'bandpass', freq: 1700, q: 0.5, gain: 0.5, attack: 0.03, sweepTo: 420 }); }
+  pin() { const c = this._chain(null, 0.22, 0); if (c) { this._noise(c.out, c.when, 0.02, { freq: 4200, q: 6, gain: 0.6 }); this._tone(c.out, c.when, 0.08, 3100, 2800, 0.15); this._noise(c.out, c.when, 0.2, { type: 'bandpass', freq: 900, q: 0.6, gain: 0.3, attack: 0.05 }); } }
+  clink(x, y, z, on, k) { const c = this._chain([x, y, z], 1.4 * k, 60, 0.05); if (!c) return; const t = c.when; if (on === 'land') { this._noise(c.out, t, 0.07, { type: 'lowpass', freq: 520, gain: 1, sweepTo: 150 }); this._tone(c.out, t, 0.04, 1500, 1300, 0.12); } else { this._tone(c.out, t, 0.12, rnd(1900, 2300), 1700, 0.35); this._noise(c.out, t, 0.025, { freq: 3200, q: 2, gain: 0.8 }); } }
   // ---- cars ----  An engine is a few tones at the pace the pistons fire, roughened, with the road and the wind over it.
   motors(cars, own, dt) {
-    if (!this.beds || !this._live()) return; const c = this.ctx, t = c.currentTime; this.engines ??= [];
+    if (!this.beds || !this._live()) return; const c = this.ctx, t = c.currentTime; this.engines ??= []; cars.forEach((v) => { if (v.hot?.size && Math.random() < dt * 14) { const p = v.group.position, q = this._chain([p.x, p.y + 1, p.z], 1.6, 60, 0.05); if (q) this._noise(q.out, q.when, rnd(0.01, 0.12), { freq: rnd(500, 3200), q: 1.2, gain: rnd(0.2, 0.8) }); } });
     cars.forEach((v, i) => {
       if (!v.c) return; const on = !!v.c.seats[0], p = v.group.position, far = Math.hypot(p.x - this.listener.x, p.y - this.listener.y, p.z - this.listener.z), speed = Math.abs(v.speed); let m = this.engines[i]; if (!m) { if (!on || far > 260) return;
         const o = this._voiceOut(7), mix = c.createGain(), f = c.createBiquadFilter(), shape = c.createWaveShaper(), curve = new Float32Array(257); for (let k = 0; k < 257; k++) curve[k] = Math.tanh((k / 128 - 1) * 2.6); shape.curve = curve; f.type = 'lowpass'; f.Q.value = 0.8; mix.connect(shape).connect(f).connect(o.out);
@@ -74,10 +87,15 @@ export class Sound extends AudioCore {
       m.o.out.gain.setTargetAtTime(far > 300 ? 0 : i === own ? 0.5 : 0.9, t, 0.1); const P = m.o.pan; P.positionX.setTargetAtTime(p.x, t, 0.03); P.positionY.setTargetAtTime(p.y + 0.8, t, 0.03); P.positionZ.setTargetAtTime(p.z, t, 0.03); const doors = v.doors.some((d) => d > 0.05); if (m.doors && !doors) this.door(p.x, p.y + 1, p.z); m.doors = doors;
     });
   }
+  // a fire near by: a low roar and crackling. f: the nearest burning square (wildfire.js) or null
+  blaze(f, dt) {
+    if (!this.beds || !this._live()) return; const near = f ? clamp01(1.15 - f.far / 55) * Math.min(1, f.power + 0.3) : 0; this.beds.blaze.g.gain.setTargetAtTime(0.55 * near * near, this.ctx.currentTime, 0.4);
+    if (f && f.far < 70 && Math.random() < dt * (f.wood ? 26 : 15)) { const q = this._chain([f.x + rnd(-3, 3), f.y + 0.5, f.z + rnd(-3, 3)], f.wood ? 2.2 : 1.3, 70, 0.05); if (q) this._noise(q.out, q.when, Math.random() < 0.15 ? rnd(0.08, 0.2) : rnd(0.006, 0.03), { freq: rnd(700, 4600), q: 1.3, gain: rnd(0.15, 0.9), attack: 0.0006 }); }
+  }
   door(x, y, z) { const c = this._chain([x, y, z], 2.4, 60, 0.1); if (!c) return; this._noise(c.out, c.when, 0.09, { type: 'lowpass', freq: 420, gain: 1, attack: 0.001, sweepTo: 110 }); this._noise(c.out, c.when, 0.025, { freq: 1900, q: 1.5, gain: 0.4 }); this._tone(c.out, c.when, 0.11, 105, 62, 0.6); }
   crash(x, y, z, hard) { const c = this._chain([x, y, z], Math.min(9, 1.5 + hard), 300, 0.2); if (!c) return; const t = c.when, k = clamp01(hard / 9); this._noise(c.out, t, 0.22 + 0.2 * k, { type: 'lowpass', freq: 900, gain: 1, attack: 0.001, sweepTo: 90 }); this._tone(c.out, t, 0.2, 92, 38, 0.9); for (let i = 0; i < 3 + 6 * k; i++) this._noise(c.out, t + 0.03 + rnd(0, 0.35), rnd(0.03, 0.09), { freq: rnd(1500, 4600), q: 5, gain: rnd(0.1, 0.5) * (0.4 + k) }); }
   // ---- a tree goes down: the trunk splits, the crown rushes through the air, and it lands ----
-  crack(x, y, z, r) {
+  snap(x, y, z, r) {
     const c = this._chain([x, y, z], 7 + r * 20, 380, 0.3); if (!c) return; const t = c.when; for (let i = 0; i < 7; i++) { const a = t + (i ? rnd(0.02, 0.5) : 0), g = i ? rnd(0.15, 0.5) : 1; this._noise(c.out, a, rnd(0.02, 0.07), { freq: rnd(900, 2600), q: 1.3, gain: g, attack: 0.001 }); this._tone(c.out, a, 0.07, rnd(170, 300), 80, g * 0.5); }
     this._noise(c.out, t + 0.25, 1.5, { type: 'bandpass', freq: 1100, q: 0.4, gain: 0.3, attack: 0.9, sweepTo: 2600 });
   }

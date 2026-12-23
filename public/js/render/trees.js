@@ -28,7 +28,10 @@ const SWAY = `
 // a dot of the picture belongs to one of the two levels that a melting tree is drawn in
 const MELT = `{ float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (dots >= vMelt.y || dots < vMelt.x) discard; }`;
 const EDGE = 'diffuseColor.a = clamp((diffuseColor.a - .5) / clamp(fwidth(diffuseColor.a), .001, .15) + .5, 0., 1.); if (diffuseColor.a < .05) discard;';
-const TINT = 'diffuseColor.rgb *= mix(vec3(.8, .92, .88), vec3(1.2, 1.08, .8), vTree.x) * (.86 + .28 * vTree.y);';
+const TINT = 'diffuseColor.rgb *= mix(vec3(.8, .92, .88), vec3(1.2, 1.08, .8), max(vTree.x, 0.)) * (.86 + .28 * vTree.y);';
+// burnt (look.z under 0: how much): black, and most needles gone
+const BURNT = 'if (vTree.x < 0.) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.011, .01, .0095), -vTree.x);';
+const BARE = (uv, n, out) => `if (vTree.x < 0.) { vec2 q = floor(${uv} * ${n}); if (fract(sin(dot(q, vec2(12.99, 78.23)) + vTree.y * 9.) * 4375.5) < -vTree.x * ${out}) discard; }`;
 const SNOW = 'float white = smoothstep(-.1, .75, dot(normal, viewMatrix[1].xyz)) * smoothstep(.05, .6, lying) * (.6 + .4 * fract(vTree.y * 5.)) * smoothstep(.004, .05, diffuseColor.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .41, .56), white * .8);\n#include <lights_lambert_fragment>';
 const THROUGH = 'float through = pow(clamp(dot(geometryViewDir, -directionalLights[0].direction) * .5 + .5, 0., 1.), 5.); reflectedLight.directDiffuse += directionalLights[0].color * lightHere.x * diffuseColor.rgb * vec3(.9, 1.05, .6) * through * .1;';
 
@@ -37,8 +40,9 @@ function dress(m, uniforms, span, leaves) {
     Object.assign(s.uniforms, RANDOM, uniforms, { span: { value: span } });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 _wind;${NOISE}\n${COMMON}`).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = tipped(turned(normal), smoothstep(.1, .7, position.y));').replace('#include <begin_vertex>', `${PLACE} melt();${SWAY}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMelt; varying vec3 vTree; uniform vec3 eye;')
-      .replace('#include <alphatest_fragment>', leaves ? `${MELT}\n${EDGE} if (vViewPosition.z < 4.2) { float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (dots > smoothstep(3.3, 4.2, vViewPosition.z)) discard; }` : MELT);   // (needles right before the camera give way)
-    if (leaves) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${TINT}`).replace('#include <opaque_fragment>', 'gl_FragColor = vec4(outgoingLight, diffuseColor.a);\n#ifdef USE_FOG\n gl_FragColor.rgb = haze(gl_FragColor.rgb, vRay, fogDensity);\n#endif')
+      .replace('#include <alphatest_fragment>', leaves ? `${MELT}\n${EDGE} if (vViewPosition.z < 4.2) { float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (dots > smoothstep(3.3, 4.2, vViewPosition.z)) discard; } ${BARE('vMapUv', 'vec2(110., 34.)', '.72')}` : MELT);   // (needles right before the camera give way)
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${leaves ? TINT : ''} ${BURNT}`);
+    if (leaves) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'gl_FragColor = vec4(outgoingLight, diffuseColor.a);\n#ifdef USE_FOG\n gl_FragColor.rgb = haze(gl_FragColor.rgb, vRay, fogDensity);\n#endif')
       .replace('#include <normal_fragment_begin>', m.normalMap ? 'float faceDirection = 1.; vec3 normal = normalize(vNormal); mat3 tbn = getTangentFrame(-vViewPosition, normal, vNormalMapUv); vec3 nonPerturbedNormal = normal;' : 'float faceDirection = 1.; vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;')   // (the crown's normals point outwards on both sides of a card)
       .replace('#include <lights_lambert_fragment>', SNOW)
       // beyond the real shadows a crown keeps part of the sun off itself, as the cards do
@@ -53,7 +57,7 @@ function dressCard(m, uniforms, span) {
       .replace('#include <uv_vertex>', `#include <uv_vertex>\nmelt(); vec2 to = normalize(cameraPosition.xz - tree.xz + 1e-4); vec2 own = vec2(to.x * look.y - to.y * look.x, to.x * look.x + to.y * look.y); float face = mod(floor(atan(own.x, own.y) / .78539816 + .5), 8.) / 8.; vMapUv.x += face; vNormalMapUv.x += face; vAoMapUv.x += face;`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(to.x, 0., to.y);').replace('#include <begin_vertex>', `vec3 transformed = vec3(position.x * to.y, position.y, -position.x * to.x) * tree.w * step(.001, 1. - vMelt.x) + tree.xyz; { float k = position.y / 18.; transformed.xz += vec2(.83, .55) * k * k * gale * (.35 + .2 * sin(clock * 1.2 + look.w * 40.)); }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMelt; varying vec3 vTree;')
-      .replace('#include <alphatest_fragment>', `${MELT}\n${EDGE}\nfloat crown = texture2D(aoMap, vAoMapUv).r; diffuseColor.rgb *= crown;`).replace('#include <color_fragment>', `#include <color_fragment>\n${TINT}`).replace('#include <lights_lambert_fragment>', SNOW)
+      .replace('#include <alphatest_fragment>', `${MELT}\n${EDGE}\nfloat crown = texture2D(aoMap, vAoMapUv).r; diffuseColor.rgb *= crown; ${BARE('vec2(vMapUv.x * 8., vMapUv.y)', 'vec2(80., 150.)', 'mix(.45, 1.02, abs(fract(vMapUv.x * 8.) - .5) * 2.4)')}`).replace('#include <color_fragment>', `#include <color_fragment>\n${TINT} ${BURNT}`).replace('#include <lights_lambert_fragment>', SNOW)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.directDiffuse *= mix(.25, .85, crown); reflectedLight.indirectDiffuse *= vec3(3.2, 3.05, 2.05);\n${THROUGH}`)
       .replace('#include <opaque_fragment>', 'gl_FragColor = vec4(outgoingLight, diffuseColor.a);\n#ifdef USE_FOG\n gl_FragColor.rgb = haze(gl_FragColor.rgb, vRay, fogDensity);\n#endif');
   };
@@ -83,7 +87,7 @@ export class Trees {
     const c = A.kinds[0].card.material, card = new THREE.MeshLambertMaterial({ map: c.map, normalMap: c.normalMap, normalScale: c.normalScale, aoMap: c.aoMap, alphaToCoverage: true }); dressCard(card, U, new THREE.Vector4(FAR[2], BAND[2], 1e6, 1)); this.cards = this.kinds.map((k) => { const o = new THREE.Mesh(new THREE.BufferGeometry(), card); o.frustumCulled = false; o.renderOrder = -5; this.group.add(o); return o; });
   }
   setMap(map) {
-    const T = (this.T = map.trees || { n: 0, x: [], y: [], z: [], scale: [], turn: [], kind: [] }), H = map.half, far = KINDS.map(() => ({ tree: [], look: [] })); this.map = map; this.falls = new Map(); this.slot = []; this.sin = T.turn.map((t) => Math.sin(t * Math.PI * 2)); this.cos = T.turn.map((t) => Math.cos(t * Math.PI * 2));
+    const T = (this.T = map.trees || { n: 0, x: [], y: [], z: [], scale: [], turn: [], kind: [] }), H = map.half, far = KINDS.map(() => ({ tree: [], look: [] })); this.map = map; this.falls = new Map(); this.burnt = new Map(); this.slot = []; this.sin = T.turn.map((t) => Math.sin(t * Math.PI * 2)); this.cos = T.turn.map((t) => Math.cos(t * Math.PI * 2));
     const add = (k, x, y, z) => { const f = far[T.kind[k]]; f.tree.push(x, y, z, T.scale[k]); f.look.push(this.sin[k], this.cos[k], T.turn[k] * 7.13 % 1, T.turn[k] * 31.7 % 1); };
     // the land goes on past the edge, mirrored (world.js, farLand): so do the woods
     const S = 16, E = H * 2.6, high = (i, j) => { const x = i * S - E, z = j * S - E, out = Math.max(Math.abs(x), Math.abs(z)) - H; return heightAt(map, fold(x, H), fold(z, H)) * (1 + Math.max(0, out) / H * 0.25); };
@@ -109,7 +113,10 @@ export class Trees {
       if (f.v < 0.25) f.still = true; else f.v *= -0.22;
     }
   }
-  put(l, k) { if (l.n >= l.room) return; const T = this.T, o = l.n++ * 4, a = l.tree.array, b = l.look.array; a[o] = T.x[k]; a[o + 1] = T.y[k]; a[o + 2] = T.z[k]; a[o + 3] = T.scale[k]; b[o] = this.sin[k]; b[o + 1] = this.cos[k]; b[o + 2] = T.turn[k] * 7.13 % 1; b[o + 3] = T.turn[k] * 31.7 % 1; const f = this.falls.size ? this.falls.get(k) : null, c = l.fall.array; if (f) { c[o] = f.sin; c[o + 1] = f.cos; c[o + 2] = f.a; c[o + 3] = f.slope; } else if (c[o + 2]) c[o + 2] = 0; }
+  // burned so much (0..1)
+  char(k, c) { c = c < 0.02 ? 0 : Math.round(c * 50) / 50; if ((this.burnt.get(k) || 0) === c) return; if (c) this.burnt.set(k, c); else this.burnt.delete(k); const a = this.cards[this.T.kind[k]].geometry.attributes.look, at = this.slot[k] - 1; a.array[at] = this.hue(k); a.addUpdateRange(at, 1); a.needsUpdate = true; }
+  hue(k) { return this.burnt.size && this.burnt.has(k) ? -this.burnt.get(k) : this.T.turn[k] * 7.13 % 1; }
+  put(l, k) { if (l.n >= l.room) return; const T = this.T, o = l.n++ * 4, a = l.tree.array, b = l.look.array; a[o] = T.x[k]; a[o + 1] = T.y[k]; a[o + 2] = T.z[k]; a[o + 3] = T.scale[k]; b[o] = this.sin[k]; b[o + 1] = this.cos[k]; b[o + 2] = this.hue(k); b[o + 3] = T.turn[k] * 31.7 % 1; const f = this.falls.size ? this.falls.get(k) : null, c = l.fall.array; if (f) { c[o] = f.sin; c[o + 1] = f.cos; c[o + 2] = f.a; c[o + 3] = f.slope; } else if (c[o + 2]) c[o + 2] = 0; }
   // focus, reach: where the real shadows fall, and how far; lamp: towards the light
   update(camera, focus, reach, lamp) {
     const { T, map, S, w } = this, e = camera.position, zoom = Math.tan(camera.fov * Math.PI / 360) / Math.tan(31 * Math.PI / 180), R = FAR[2] / zoom + 8; this.uniforms.eye.value.copy(e); this.uniforms.zoom.value = zoom;

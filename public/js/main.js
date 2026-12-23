@@ -19,12 +19,13 @@ import { decodeMap, heightAt, waterAt } from '/shared/terrain.js';
 import { treeAt } from '/shared/trees.js';
 import { FightHud } from './fighthud.js';
 import { Fight } from './render/fight.js';
-import { GUNS, spreadOf } from '/shared/weapons.js';
+import { BLASTS } from '/shared/blast.js';
+import { GUNS, MAG, SPARE, spreadOf } from '/shared/weapons.js';
 import { bulletOf } from '/shared/bullets.js';
 import { EV } from '/shared/protocol.js';
 import { Physics, loadPhysics, physicsReady } from '/shared/physics.js';
 import { BTN, LIE, REACH, TICK_RATE, toFallen, isDown, stairAt } from '/shared/sim.js';
-import { CLIPS, ID } from '/shared/clips.js';
+import { CLIPS, ID, RELOAD } from '/shared/clips.js';
 import { MapView } from './mapview.js';
 import { Sound } from './sound.js';
 import { KINDS } from '/shared/weather.js';
@@ -35,14 +36,14 @@ const sound = new Sound(); const say = (t) => { $('#say').hidden = !t; if (t) $(
 
 async function useMap(hash) {
   const r = await fetch(`/map/${hash}`); if (!r.ok) return; const map = decodeMap(await r.arrayBuffer());
-  if (!world) { world = new World(map); world.addTrees(assets.trees); world.front.level = warLevel(); fight = new Fight(world, sound); world.sound = sound; assets.splash = (...a) => world.spray.splash(...a); assets.step = (...a) => world.step(...a); world.front.on = world.life.on = (...a) => sound.happen(...a); world.onStep = (x, z, speed, on) => sound.step(x, z, speed, on, heightAt(world.map, x, z)); renderer.compile(world.scene, camera); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); }
+  if (!world) { world = new World(map); world.addTrees(assets.trees); world.front.level = warLevel(); fight = new Fight(world, sound); fight.model = assets.weapons[4].scene; world.sound = sound; assets.splash = (...a) => world.spray.splash(...a); assets.step = (...a) => world.step(...a); world.front.on = world.life.on = (...a) => sound.happen(...a); world.onStep = (x, z, speed, on) => sound.step(x, z, speed, on, heightAt(world.map, x, z)); renderer.compile(world.scene, camera); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); }
   physics(map); mine ??= new SoldierView(assets, world.scene); mine.lastY = null; input.orders.reset(); client.ready(hash, map); input.yaw = 0; input.pitch = 0;
 }
 function physics(map) { assets.physics?.free(); assets.physics = physicsReady() ? new Physics(map) : null; }
 const client = new Client({
   onMap: (hash) => { pendingMap = assets ? useMap(hash) : hash; },
   onKick: (why) => { joined = false; input.enabled = false; $('#start').hidden = false; playing(false); if (why === 'out of date' && reloadForUpdate({ key: 'game03.update' })) { $('#msg').textContent = 'The game was updated. Loading the new version…'; return; } $('#msg').textContent = why === 'out of date' ? 'The game was updated, but the new version isn’t here yet. Trying again in a moment.' : why === 'server full' ? 'The server is full. Try again in a while.' : why; },
-  onShot: (b, s) => { fight?.shot(b, mine, true, client.id); kick(GUNS[s.weapon]); }, onEvent: happened,
+  onShot: (b, s) => { if (b.nade) { fight?.nade(b, true, client.id); return; } fight?.shot(b, mine, true, client.id); kick(GUNS[s.weapon]); }, onEvent: happened,
   onStatus: (s) => { if (joined) say(s === 'open' ? '' : 'Connection lost. Reconnecting…'); },
 });
 const input = new Controls(canvas, client.s, (what) => ({ map: () => dropMap($('#drop').hidden), weather: () => weather($('#weather').hidden), clips: () => panel($('#clips').hidden), help: () => help($('#keys').hidden) })[what]?.());
@@ -57,7 +58,7 @@ const again = new MapView($('#drop'), (p) => {
   client.drop(p); fresh = true; input.orders.reset(); dropMap(false);
 });
 function happened(e) {   // told by the server
-  if (e.type === EV.HIT) { hudFight.hit(e.flags); sound.marked(e.flags); } else if (e.type === EV.HURT) { hurtAt = performance.now(); hudFight.hurt(e); sound.struck(); shake = Math.min(1, shake + 0.6); } else if (e.type === EV.FELL) hudFight.fell(nameOf(e.by), nameOf(e.id), e.flags, e.by === client.id || e.id === client.id);
+  if (e.type === EV.HIT) { hudFight.hit(e.flags); sound.marked(e.flags); } else if (e.type === EV.HURT) { hurtAt = performance.now(); hudFight.hurt(e); sound.struck(); shake = Math.min(1, shake + 0.6); } else if (e.type === EV.THROWN) { if (e.id !== client.id) fight?.nade({ nade: true, x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, t: 0, still: false, rang: 0 }, false, e.id); } else if (e.type === EV.BLAST) { const B = BLASTS[e.kind], d = Math.hypot(e.x - eye.x, e.y - eye.y, e.z - eye.z); fight?.boom(e.kind, e.x, e.y, e.z, e.by, camera.position); if (assets) assets.blown = { x: e.x, z: e.z, reach: B.reach, at: performance.now() }; shake = Math.min(2.6, shake + 3 * B.wide / (1 + (d / 9) ** 1.6)); if (d < 9) sound.ring(1 - d / 9); } else if (e.type === EV.FELL) hudFight.fell(nameOf(e.by), nameOf(e.id), e.flags, e.by === client.id || e.id === client.id);
 }
 // ---- recoil: each shot throws the view up and a little aside; when it stops, what the player didn't pull down himself comes back ----
 const thrown = { up: 0, side: 0, owed: 0, at: 0, was: 0 }; let shake = 0;
@@ -137,7 +138,7 @@ const mark = (id) => { if (id && !seen.has(id)) { seen.add(id); buttons.get(id)?
 const shown = {}; const once = (k, v, f) => { if (shown[k] !== v) { shown[k] = v; f(v); } };
 function hud(s) {
   const down = isDown(s), help = !down && !s.dead && client.nearDown, use = s.dead ? '' : s.hp === 0 ? 'Give up (hold)' : down ? 'Get up' : help ? 'Help up (hold)' : s.ride ? 'Get out' : seatFor(world.map, s) ? 'Get in' : ''; input.helping = !!help; input.near = !!use; once('slot', input.orders.want ?? holding(s), (k) => { for (const [id, c] of cells) c.b.classList.toggle('on', id === k); }); once('throw', s.act === ID.grenade_throw, (on) => cells.get('grenade').b.classList.toggle('on', on));
-  once('use', use + input.mode + input.padStyle, () => { $('#use').hidden = !use || input.mode === 'touch' || s.hp === 0; $('#use').lastChild.textContent = use; }); once('dot', down || s.ride > 0 || !!GUNS[s.weapon], (d) => $('#dot').classList.toggle('off', d));
+  once('nades', s.nades, (n) => { const c = cells.get('grenade'); c.b.lastChild.textContent = `Grenade ${n}`; c.b.style.opacity = n ? 1 : 0.45; }); once('use', use + input.mode + input.padStyle, () => { $('#use').hidden = !use || input.mode === 'touch' || s.hp === 0; $('#use').lastChild.textContent = use; }); once('dot', down || s.ride > 0 || !!GUNS[s.weapon], (d) => $('#dot').classList.toggle('off', d));
   const car = s.ride ? client.map?.cars?.[s.ride - 1] : null; once('ride', !!car, (on) => { document.body.classList.toggle('riding', on); $('#ride').hidden = !on; }); if (car) { once('speed', Math.round(Math.abs(rides[s.ride - 1]?.speed || 0) * 3.6), (v) => { $('#ride b').textContent = v; }); once('seats', car.seats.join() + s.seat, () => { $('#ride .seats').replaceChildren(...SEATS.map((q, i) => { const e = document.createElement('i'); e.className = i === s.seat ? 'me' : car.seats[i] ? 'full' : ''; e.textContent = i + 1; e.title = q.name; return e; })); }); }
   once('click', joined && client.alive && input.mode === 'kbm' && !input.locked && !input.free && !sheet(), (on) => { $('#click').hidden = !on; });
   fingers.show({ aim: input.finger.aim, crouch: input.orders.crouch, use });
@@ -181,14 +182,14 @@ function frame(now) {
   const here = new Set(), bodies = client.alive ? [s] : []; s.id = client.id; client.nearDown = false; for (const o of client.others()) { here.add(o.id); let v = others.get(o.id); if (!v) others.set(o.id, (v = new SoldierView(assets, world.scene))); if (o.ride && rides[o.ride - 1]?.c) v.sit(o, rides[o.ride - 1], camera.position); else v.update(o, dt, world.map, camera.position); bodies.push(o);
     const n = v.shots === undefined ? 0 : (o.shots - v.shots) & 255; v.shots = o.shots; if (n && n < 4 && GUNS[o.weapon]) fight.shot(bulletOf(world.map, Object.assign({}, o, { side: 0.6, eye: o.crouch ? 1.12 : 1.58, heat: 30 }), o.shots, true), v, false, o.id);
     if (isDown(o) && !o.dead && toFallen(o, s.x, s.z) < REACH) client.nearDown = true; }
-  fight.update(dt, world.map, bodies, camera.position);
+  world.burn(world.map.fire, client.net.serverTick() / TICK_RATE, dt, camera.position); fight.update(dt, world.map, bodies, camera.position);
   for (const [id, v] of others) if (!here.has(id)) { v.dispose(); others.delete(id); }
   if (!$('#drop').hidden) again.people(s, bodies.filter((b) => b !== s));
-  world.update(camera, s, time, bodies.filter((b) => !b.ride), client.net.serverTick() / TICK_RATE); world.render(renderer, camera); sound.update(world, camera, input.yaw, time, dt); sound.motors(rides, s.ride - 1, dt);
+  world.update(camera, s, time, bodies.filter((b) => !b.ride), client.net.serverTick() / TICK_RATE); world.render(renderer, camera); sound.update(world, camera, input.yaw, time, dt); sound.motors(rides, s.ride - 1, dt); sound.blaze(world.wild.near, dt);
   if (!$('#weather').hidden) { const h = world.air.w.hour; $('#time').textContent = clock(h); if (fixed.hour === null) $('#hour').value = h; }
   for (const [id, b] of buttons) b.classList.toggle('now', id === s.act);
   input.adsAmount = aim; hud(s); const gun = GUNS[s.weapon]; hudFight.update(s, { gun, gap: gun ? Math.tan(spreadOf(gun, s, !!(s.aim && s.buttons & BTN.AIM))) * innerHeight / 2 / Math.tan(camera.fov * Math.PI / 360) + 5 : 0, yaw: input.yaw, blood: client.blood, helped: client.helped, helping: s.hp > 0, dead: s.dead, hold: input.mode === 'touch' ? 'the button' : input.mode === 'pad' ? input.padLabel(2) : 'E', dt });
-  once('reload', s.act === ID.reload_medium ? (s.actT > 123 ? 2 : s.actT > 30 ? 1 : 0) : -1, (v) => { if (v > 0) sound.click(v === 1 ? 'out' : 'in'); }); once('dry', !!gun && !s.mag && !s.spare && !!(s.buttons & BTN.FIRE), (v) => { if (v) sound.click('dry'); });
+  const M = RELOAD.includes(s.act) && s.act ? CLIPS[s.act - 1].marks : null; once('reload', M ? (s.actT > M.mag_in * 60 ? 2 : s.actT > M.mag_out * 60 ? 1 : 0) : -1, (v) => { if (v > 0) sound.click(v === 1 ? 'out' : 'in'); }); once('dry', !!gun && !s[MAG[s.weapon]] && !s[SPARE[s.weapon]] && !!(s.buttons & BTN.FIRE), (v) => { if (v) sound.click('dry'); });
   // too slow for a while: fewer pixels; comfortable again: more
   slow = document.hidden || raw > 200 ? slow : lerp(slow, raw > 19 ? 1 : 0, 0.02); if (slow > 0.6 && scale > 0.6) { scale -= 0.1; slow = 0.2; size(); }
   frames++; if (now - fpsAt > 500) { fps = Math.round(frames * 1000 / (now - fpsAt)); frames = 0; fpsAt = now; const c = CLIPS[(s.act || mine.low.id) - 1]; $('#hud').textContent = `${fps} fps   ${Math.round(client.net.rtt)} ms   ${client.last?.players.size || 1} here\n${world.map.meta.name}   ${c ? c.name.replaceAll('_', ' ') : ''}`; }

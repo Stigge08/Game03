@@ -66,7 +66,10 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 - No shafts of light and no glow around bright things yet.
 - Sculpting moves land, not water: digging beside a lake does not fill the hole.
 - Players can drop in anywhere, at any time (M), and simply appear there. For testing the map; step 8 decides where and when, and gives it a proper arrival.
-- Only the medium weapon shoots. Grenades are for show and do no damage.
+- The launcher has no reload clip: the empty tube goes on the back and a loaded one comes off it. The pistol's slide doesn't move. Rockets and grenades, like rounds, are only filled up by dropping in again.
+- Explosions, fire and smoke are puffs made in code until the workbench's flipbooks arrive (one texture array, 8 x 8 frames of 192 px). Smoke is black at night, and only the brightest fire near by lights its surroundings. Together they may cover about two screens (`COVER` in `fight.js`): more of it is left out, or the M1 falls under 60 fps.
+- Fire burns grass and spruces only. Soldiers and practice targets are hurt by it but don't catch fire, have no pain animation for it, and practice soldiers don't step out of it. Smoke hides nothing from anyone but the eye and doesn't choke. Burnt trees keep their shape and lose needles; a big fire lights its surroundings from one point. Flames are drawn by a shader until the workbench's fire loop arrives.
+- A blast scorches the ground and burns the grass away, but digs no hole. The marks are kept by each player's own computer, so someone who joins later doesn't see them.
 - Everyone can hit everyone: there are no teams yet. The practice soldiers are not bots: they keep to their posts.
 - There is no firing animation: the weapon and spine are pushed back in code. Getting up after being helped is a quick blend, the helper has no animation, and the dead vanish when they drop in again.
 - Hit areas are rounded bars measured from the skeleton for five stances, not the exact pose: an arm held out can be missed, and leaning isn't followed.
@@ -74,12 +77,12 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 - Recoil is worked out in the player's browser, so a cheater could remove it. Where shots scatter is the server's.
 - Bullets stop at the first thing they meet: nothing is shot through, and they don't ricochet. Rounds are only filled up by dropping in again.
 - Not tried: a real fight over the internet between two people. Late hits are tested with made-up delays only.
-- The tool is an empty hand: it has no model, no clips and nothing to do yet. The launcher can't be reloaded, because it has no reload clip. Both are asked of the workbench.
+- The tool is an empty hand: it has no model, no clips and nothing to do yet. It is asked of the workbench, and so is a reload clip for the launcher.
 - Weapons change with the draw and stow clips played twice as fast as made (0.65 to 1 s each way). Clips made for that speed would look better.
 - E gets you up and in and out of cars. Doors and ammunition come with those features, and need clips.
 - Getting in and out of the car is instant: there are no clips for it. Those inside sit in a fixed pose, and the driver's hands don't follow the wheel.
-- The car has no health and can't be shot to pieces, nobody shoots from it, and the ring on its roof has no gun. Ground is the same grip everywhere: mud, snow and rain don't slow it yet.
-- One kind of tree, spruce, planted by rule: trees can't be placed by hand in the editor, and bullets don't fell them.
+- The car takes damage from blasts only, not from bullets or crashes, can't be repaired, and its wreck is the same shape painted black: no doors or wheels come off. Nobody shoots from it, and the ring on its roof has no gun. Ground is the same grip everywhere: mud, snow and rain don't slow it yet.
+- One kind of tree, spruce, planted by rule: trees can't be placed by hand in the editor, and bullets don't fell them (blasts do).
 - A felled tree bends at the stump instead of splintering. The car doesn't push branches aside: it goes through them while the tree comes down. A lying trunk stops neither soldiers nor bullets, and hurts nobody it falls on. Trees stand again after ten minutes, when nobody is within 160 m.
 - Thick woods cost the graphics chip about 3.5 ms a frame standing in them alone.
 - Touch and gamepad were tried in Chrome pretending to be a phone and a pad, not on real ones. Frame rate on phones is unknown; they draw at most 1.15 million pixels.

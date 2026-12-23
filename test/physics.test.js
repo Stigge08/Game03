@@ -47,3 +47,15 @@ test('time per step with a dozen bodies falling', () => {
 test('a falling body is led to where the match has it lying, and off its knees', () => {
   for (const vz of [0, 2.6]) { const P = new Physics(course()), doll = drop(P, 0, 0.02, 0, { x: 0, y: 0, z: vz }); for (let i = 0; i < 240; i++) { if (i < LEAD.time * 60) P.lead(doll, { x: 0, z: LIE }, 0, 1 / 60); P.step(1 / 60); } const h = doll.parts.pelvis.body.translation(), n = doll.parts.neck_01.body.translation(); assert.ok(Math.hypot(h.x, h.z - LIE) < 0.4 && n.z - h.z > 0.3, `hips ${h.x}, ${h.z}, neck ${n.z}`); assert.ok(h.y < 0.38, `hips up at ${h.y}`); P.free(); }
 });
+
+test('a wheel and a door torn off fly, land on the ground and come to rest', async () => {
+  const read = (n) => JSON.parse(readFileSync(new URL(`../assets/vehicles/${n}/manifest.json`, import.meta.url))), m = read('patrol_generic_wreck'), car = read('patrol_generic');
+  assert.equal(m.wreck.of, car.id); assert.equal(m.vehicle.wheelbase, car.vehicle.wheelbase); for (const n of ['engine', 'cab', 'tyre_front_left', 'tyre_rear_right']) assert.ok(m.wreck.effects.some((e) => e.name === n), n);
+  await loadPhysics(); const map = blankMap(256); map.meta.course = null; const P = new Physics(map), I = { x: 0, y: 0, z: 0, w: 1 }, g = P.ground(0, 0);
+  for (const d of m.wreck.loose.filter((q) => /door_fl|wheel_rl/.test(q.bone))) {
+    const b = P.loose({ x: 0, y: g + 1, z: 0 }, I, { x: 5, y: 6, z: 0 }, { x: 2, y: 1, z: 3 }, { centre: d.box.centre, size: d.box.size, yaw: d.box.yawDeg * Math.PI / 180, mass: d.massKg, round: d.bone.startsWith('wheel') }); assert.ok(Math.abs(b.body.mass() - d.massKg) < 0.1); let top = 0;
+    for (let i = 0; i < 60 * 14; i++) { if (i > 60 * 9) { b.body.setAngularDamping(5); b.body.setLinearDamping(2.5); } P.step(1 / 60); top = Math.max(top, P.read(b).p.y - g); } const { p } = P.read(b), v = b.body.linvel();
+    assert.ok(top > 2, `${d.bone} went up ${top} m`); assert.ok(p.y > g - 0.7 && p.y < g + 1.3, `${d.bone} lies at ${p.y - g} m`); assert.ok(Math.hypot(v.x, v.y, v.z) < 0.1, `${d.bone} still moves`); assert.ok(p.x > 2, 'it went the way it was thrown'); P.remove(b);
+  }
+  P.free();
+});

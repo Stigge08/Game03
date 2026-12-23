@@ -1,0 +1,54 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { blankMap, decodeMap, heightAt } from '../shared/terrain.js';
+import { BOX, CAR, EXACT, SEATS, asTold, drive, heading, newCar, parked, speedOf, toWorld, upright } from '../shared/car.js';
+import { CMD, BTN, newSoldier, spawnSoldier, step } from '../shared/sim.js';
+import { toBreak, treeAt } from '../shared/trees.js';
+import { meet } from '../shared/bullets.js';
+import { readCars, readDown, readSelf, writeCars, writeDown, writeSelf } from '../shared/protocol.js';
+import { Game } from '../server/game.js';
+import { Reader, Writer } from '../fieldkit/wire/codec.js';
+
+const flat = () => { const m = blankMap(1024); m.meta.course = null; m.meta.spawn = { x: 0, z: 0 }; return m; }, valley = decodeMap(readFileSync(new URL('../maps/valley.g3map', import.meta.url)));
+const idle = { seq: 0, mx: 0, mz: 0, yaw: 0, pitch: 0, buttons: 0, cmd: 0 }, near = (a, b, e, what) => assert.ok(Math.abs(a - b) <= e, `${what}: ${a}, not ${b}`), go = (m, c, n, i) => { for (let t = 0; t < n; t++) drive(m, c, typeof i === 'function' ? i(t) : i); };
+test('the car is the one in the assets', () => {
+  const m = JSON.parse(readFileSync(new URL('../assets/vehicles/patrol_generic/manifest.json', import.meta.url))), v = m.vehicle, all = JSON.stringify(m);
+  assert.equal(CAR.wheelbase, v.wheelbase); v.wheels.forEach((w, i) => { assert.deepEqual(CAR.wheels[i], w.centre); assert.equal(CAR.r, w.radius); }); assert.equal(CAR.bump, v.suspension.bump); assert.equal(CAR.droop, v.suspension.droop); near(CAR.steerMax * 180 / Math.PI, v.suspension.steerMaxDeg, 1e-6, 'steering');
+  assert.ok(Math.abs(BOX.front - v.bounds.fwd[1]) < 0.02 && Math.abs(BOX.back - v.bounds.fwd[0]) < 0.02); assert.ok(all.includes(`${CAR.mass}`), 'its mass'); assert.equal(SEATS.length, 5);
+});
+test('it stands still, pulls away, turns the way it is steered, stops, and rests again', () => {
+  const m = flat(), c = newCar(m, 0, -300, 0); go(m, c, 200, null); near(c.y, CAR.cog, 0.01, 'height at rest'); assert.ok(c.still >= 30); const x = c.x; go(m, c, 60, null); assert.equal(c.x, x);
+  go(m, c, 480, { mx: 0, mz: 1 }); assert.ok(speedOf(c) > 15 && speedOf(c) < CAR.top, `${speedOf(c)} m/s after 8 s`); near(c.x, 0, 0.1, 'goes straight'); const z = c.z, v = speedOf(c); let n = 0; while (speedOf(c) > 0.5 && n++ < 600) drive(m, c, { mx: 0, mz: -1 }); assert.ok(c.z - z < v * v / 10 && c.z - z > v * v / 20, `stops in ${c.z - z} m from ${v}`);
+  go(m, c, 200, null); assert.equal(speedOf(c), 0); go(m, c, 150, { mx: 0, mz: -1 }); assert.ok(speedOf(c) < -2, 'and backs up'); const a = newCar(m, 0, 0, 0), b = newCar(m, 0, 0, 0); go(m, a, 180, { mx: 1, mz: 0.6 }); go(m, b, 180, { mx: -1, mz: 0.6 }); near(a.x, -b.x, 0.05, 'the same to both sides'); const s = newSoldier(); step(m, s, { ...idle, mx: 1 }); for (let t = 0; t < 30; t++) step(m, s, { ...idle, mx: 1 }); assert.equal(Math.sign(a.x), Math.sign(s.x), 'right is right, walking or driving');
+});
+test('rough land, woods and the edge: it never falls through, flies off or gets stuck in numbers', () => {
+  const T = valley.trees; let over = 0; for (let k = 0; k < 24; k++) { const c = newCar(valley, 0, -40, k * 0.7); for (let i = 0; i < 900; i++) { drive(valley, c, { mx: Math.sin(i / 70 + k) * 0.8, mz: 1, hand: false }); assert.ok(EXACT.every((q) => Number.isFinite(c[q]))); assert.ok(c.y > heightAt(valley, c.x, c.z) - 0.4, 'under the ground'); assert.ok(Math.hypot(c.vx, c.vy, c.vz) < 45); } if (!upright(c)) over++; } valley.trees.down.clear(); assert.ok(over <= 3, `${over} of 24 on the roof`);
+  let k = 0; while (Math.abs(heightAt(valley, T.x[k], T.z[k] - 15) - T.y[k]) > 1.5 || T.r[k] < 0.27) k++; const c = newCar(valley, T.x[k], T.z[k] - 14, 0); let hit = 0; for (let i = 0; i < 300; i++) { drive(valley, c, { mx: 0, mz: 1 }); hit = Math.max(hit, c.hit); } assert.ok(hit > 3, `met the tree at ${hit} m/s`); assert.ok(Math.hypot(c.x - T.x[k], c.z - T.z[k]) > 1, 'a tree inside the car');
+  const edge = newCar(flat(), 480, 0, Math.PI / 2), m = flat(); go(m, edge, 900, { mx: 0, mz: 1 }); assert.ok(edge.x < 512);
+});
+test('a car takes a young tree with it and rolls on over the trunk; slowly, or at a big one, it stops; fifty tonnes would not', () => {
+  const m = flat(), T = (m.trees = { n: 1, x: [0.4], y: [0], z: [0], scale: [0.75], turn: [0], kind: [0], r: [0.16], down: new Map(), w: 128, cells: new Map([[64 * 128 + 64, [0]], [63 * 128 + 64, [0]]]) }), at = (v, r) => { T.down.clear(); T.r[0] = r; const c = newCar(m, 0, -6, 0); c.vz = v; let up = 0, hit = 0; for (let t = 0; t < 150; t++) { drive(m, c, { mx: 0, mz: v < 3 ? 0.05 : 0.4 }); up = Math.max(up, Math.abs(c.y - CAR.cog)); hit = Math.max(hit, c.hit); } return { c, up, hit }; };
+  const young = at(12, 0.16); assert.equal(T.down.size, 1); assert.ok(speedOf(young.c) > 6 && young.c.z > 8, `rolls on: ${speedOf(young.c)} m/s at ${young.c.z}`); assert.ok(young.up > 0.03, `feels the trunk: ${young.up}`); assert.ok(young.hit > 1); assert.ok(Math.sin(T.down.get(0) / 128 * Math.PI) > 0 && Math.cos(T.down.get(0) / 128 * Math.PI) > 0, 'falls ahead, to the side it was hit on');
+  at(3, 0.16); assert.equal(T.down.size, 0); const big = at(12, 0.27); assert.equal(T.down.size, 0); assert.ok(big.c.z < -2, 'stopped'); assert.ok(50000 * 4 > toBreak(T, 0) * 0.99 || T.r[0] > 0.3); assert.ok([...valley.trees.r].filter((r) => 50000 * 3.5 > 6.6e6 * r ** 3).length / valley.trees.n > 0.95, 'a tank takes most of them');
+  const w = new Writer(64); T.down.set(0, 200); writeDown(w, T); assert.deepEqual(readDown(new Reader(w.bytes())), new Map([[0, 200]])); assert.equal(treeAt(m, 0.4, 0, 0.3), false); T.down.clear(); assert.equal(treeAt(m, 0.4, 0, 0.3), true);
+});
+test('where they are parked is dry, level and free of trees', () => { const all = parked(valley); assert.equal(all.length, 4); for (const c of all) { assert.ok(upright(c)); go(valley, c, 300, null); assert.ok(Math.hypot(c.x - c.home.x, c.z - c.home.z) < 0.5, 'rolls away'); } });
+function match(x = 10, z = 0) { const g = new Game({ hash: 'x', map: flat() }), m = g.current.map; m.cars.splice(0, 9, Object.assign(newCar(m, x, z, 0), { idle: 0, alone: 0 })); const add = (n, x, z) => { const p = g.add(n, null); g.spawn(p, { x, z }); p.s.x = x; p.s.z = z; p.safeTill = 0; return p; }, tick = (n, f = () => ({})) => { for (let t = 0; t < n; t++) { for (const p of g.players.values()) { if (p.s.ride && !p.s.seat) m.cars[0].idle = 0; step(m, p.s, { ...idle, ...f(p, t) }); } g.update(); } }; m.cars[0].box = asTold(m.cars[0]); return { g, m, c: m.cars[0], add, tick }; }
+test('getting in, changing seats, driving off with company, getting out; not while it is going fast', () => {
+  const { c, add, tick } = match(), a = add('A', 11.7, 0.3), b = add('B', 8.2, 0.3); const use = (who) => tick(1, (p) => (p === who ? { cmd: CMD.USE } : {}));
+  use(a); assert.equal(a.s.ride, 1); assert.equal(a.s.seat, 0); assert.equal(c.seats[0], a.id); use(b); assert.equal(b.s.seat, 1); tick(1, (p) => (p === b ? { cmd: CMD.SEAT } : {})); assert.equal(b.s.seat, 1, 'the wheel is taken'); tick(1, (p) => (p === b ? { cmd: CMD.SEAT + 4 } : {})); assert.equal(b.s.seat, 4); assert.equal(c.seats[1], 0);
+  tick(240, (p) => (p === a ? { mz: 1 } : { mz: -1 })); assert.ok(speedOf(c) > 9); assert.ok(Math.hypot(b.s.x - c.x, b.s.z - c.z) < 1.5, 'left behind'); use(b); assert.equal(b.s.ride, 1, 'jumped off at speed'); let n = 0; while (speedOf(c) > 1 && n++ < 400) tick(1, (p) => (p === a ? { mz: -1 } : {}));
+  use(b); assert.equal(b.s.ride, 0); assert.equal(c.seats[4], 0); assert.ok(Math.hypot(b.s.x - c.x, b.s.z - c.z) > 1.4); use(a); assert.equal(a.s.ride, 0); tick(30); assert.ok(Math.abs(a.s.y) < 0.05);
+});
+test('the browser foresees the car exactly, from the numbers it is sent', () => {
+  const { m, c, add, tick } = match(), a = add('A', 11.7, 0.3); tick(1, () => ({ cmd: CMD.USE })); tick(100, () => ({ mz: 1, mx: 0.4 }));
+  a.car = c; const w = new Writer(600); writeSelf(w, a); const o = readSelf(new Reader(w.bytes())), n = flat(); const w2 = new Writer(600); writeCars(w2, m.cars); n.cars = readCars(new Reader(w2.bytes())); near(n.cars[0].x, c.x, 0.02, 'as told'); near(heading(n.cars[0]), heading(c), 0.001, 'heading'); assert.deepEqual(n.cars[0].seats, c.seats);
+  Object.assign(n.cars[0], o.car); const s = Object.assign(newSoldier(), o.s, { id: a.id }), press = (t) => ({ ...idle, mz: 1, mx: Math.sin(t / 9), buttons: t > 40 ? BTN.JUMP : 0 }); for (let t = 0; t < 60; t++) { m.cars[0].idle = 0; step(m, a.s, press(t)); step(n, s, press(t)); } for (const k of EXACT) near(n.cars[0][k], c[k], 1e-3, k); near(s.x, a.s.x, 1e-3, 'the driver');
+});
+test('it stops bullets and shoulders, and running someone over hurts', () => {
+  const { m, c, add, tick } = match(0, 0), h = meet(m, -6, 0.9, 0.8, 6, 0.9, 0.8); assert.equal(h.what, 'metal'); near(h.x, -BOX.side, 0.12, 'at its side'); assert.equal(meet(m, -6, 4, 0, 6, 4, 0), null);
+  const s = newSoldier(); spawnSoldier(s, m, [0, 0], { x: -5, z: 0.4 }); for (let t = 0; t < 200; t++) step(m, s, { ...idle, yaw: Math.PI / 2, mz: 1 }); assert.ok(s.x < -BOX.side - 0.2 || Math.abs(s.z) > 2.6, `walked in: ${s.x} ${s.z}`);
+  const a = add('A', 1.75, 0.3), b = add('B', 0, 22); tick(1, (p) => (p === a ? { cmd: CMD.USE } : {})); assert.equal(a.s.ride, 1); tick(260, (p) => (p === a ? { mz: 1 } : {})); assert.ok(b.s.hp < 100 || !b.alive, 'untouched'); assert.ok(c.z > 25);
+  const [x, , z] = toWorld(c, SEATS[0].at); near(a.s.x, x, 0.05, 'the driver'); near(a.s.z, z, 0.6, 'the driver');
+});

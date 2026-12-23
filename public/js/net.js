@@ -6,7 +6,8 @@ import { Writer } from '../../fieldkit/wire/codec.js';
 import { lerp, lerpAngle } from '../../fieldkit/core/math.js';
 import { newSoldier, step, TICK_RATE } from '../../shared/sim.js';
 import { ID } from '../../shared/clips.js';
-import { VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePlace, readSelf, readPlayers, readEvent } from '../../shared/protocol.js';
+import { travels } from '../../shared/car.js';
+import { VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePlace, readSelf, readPlayers, readCars, readDown, readEvent } from '../../shared/protocol.js';
 
 class Net extends Connection {
   constructor(h, o) { super(h, { types: { welcome: S.WELCOME, snapshot: S.SNAPSHOT, delta: S.DELTA, pong: S.PONG }, tickMs: 1000 / TICK_RATE, snapshotEvery: SNAPSHOT_EVERY, tokenKey: 'game03.token', ...o }); }
@@ -23,7 +24,7 @@ export class Client {
     this.blood = 0; this.helped = 0; this.onShot = onShot;
     this.s = newSoldier(); this.map = null; this.alive = false; this.id = 0; this.seq = 0; this.offset = [0, 0, 0]; this.pending = new InputQueue(180); this.last = null; this.hash = null; this.place = null;   // place: where to drop in when the map is ready (null: at its spawn)
     this.net = new Net({
-      welcome: (w) => { this.id = w.id; this.seq = 0; this.alive = false; this.pending.clear(); },
+      welcome: (w) => { this.id = this.s.id = w.id; this.seq = 0; this.alive = false; this.pending.clear(); },
       map: (hash, name) => { this.alive = false; this.pending.clear(); if (this.hash === hash && this.map) this.ready(hash, this.map); else { this.map = null; onMap(hash, name); } },
       snapshot: (r) => this.snapshot(r), event: (e) => onEvent?.(e), kicked: onKick, status: onStatus, disconnected: () => { this.alive = false; this.pending.clear(); },
     }, url ? { url } : {});
@@ -39,13 +40,25 @@ export class Client {
   }
   seen() { return Math.max(0, this.net.serverTick() - this.net.interpDelay()); }   // the tick the others are drawn at
   snapshot(r) {
-    const tick = r.u32(), me = readSelf(r), players = readPlayers(r); this.last = { tick, players }; this.net.pushSnapshot(this.last);
-    if (!this.map) return;
+    const tick = r.u32(), me = readSelf(r), players = readPlayers(r), cars = readCars(r), down = readDown(r); this.last = { tick, players, cars, down }; this.net.pushSnapshot(this.last);
+    if (!this.map) return; this.map.cars = cars.map((c) => ({ ...c, seats: [...c.seats], load: [...c.load] })); if (this.map.trees) this.map.trees.down = new Map(down);   // (to walk into, and to drive on from here)
     const was = this.alive, { x, y, z } = this.s; this.alive = me.alive; if (!me.alive) { this.pending.clear(); return; }
-    this.pending.ack(me.lastSeq); this.blood = me.blood; this.helped = me.helped; Object.assign(this.s, me.s); this.pending.replay((i) => step(this.map, this.s, i));
+    this.pending.ack(me.lastSeq); this.blood = me.blood; this.helped = me.helped; Object.assign(this.s, me.s); if (me.car) Object.assign(this.map.cars[me.s.ride - 1], me.car); this.pending.replay((i) => step(this.map, this.s, i));
     if (was) { absorbError(this.offset, x - this.s.x, y - this.s.y, z - this.s.z, 3); this.error = Math.hypot(x - this.s.x, y - this.s.y, z - this.s.z); } else this.offset.fill(0);
   }
   frame(dt) { decayError(this.offset, Math.exp(-dt * 12)); }
+  // the cars as they are drawn: the one we drive as predicted, the rest as the others are, a moment ago
+  cars() {
+    const pair = this.net.sample(this.seen()); if (!pair || !this.map?.cars) return []; const [a, b, k] = pair, own = this.alive && this.s.ride && !this.s.seat ? this.s.ride - 1 : -1;
+    return b.cars.map((q, i) => {
+      if (i === own && this.map.cars[i]) { const c = this.map.cars[i]; c.travel = travels(c); return c; } const p = a.cars[i]; if (!p || Math.hypot(p.x - q.x, p.z - q.z) > 6) return q; const s = p.qx * q.qx + p.qy * q.qy + p.qz * q.qz + p.qw * q.qw < 0 ? -k : k, j = 1 - k, o = { ...q };
+      for (const f of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'steer']) o[f] = lerp(p[f], q[f], k); for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] = p[f] * j + q[f] * s; const l = Math.hypot(o.qx, o.qy, o.qz, o.qw) || 1; for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] /= l; o.travel = q.travel.map((t, w) => lerp(p.travel[w], t, k)); return o;
+    });
+  }
+  // the trees that lie, as they are drawn: those we run down fall at once, the others' with their cars
+  felled() {
+    const T = this.map?.trees, pair = T && this.net.sample(this.seen()); if (!pair) return null; const own = this.alive && this.s.ride && !this.s.seat, out = new Map(pair[0].down); for (const [k, b] of T.down) if (own || this.lay?.has(k)) out.set(k, b); return (this.lay = out);
+  }
   *others() {   // everyone else as they were a moment ago
     const t = this.seen(), pair = this.net.sample(t); if (!pair) return; const [a, b, k] = pair;
     for (const [id, q] of b.players) {

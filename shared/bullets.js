@@ -1,9 +1,11 @@
-// Where bullets start, how they fly and what they meet: the land, water, the course's fixtures and soldiers. The server
+// Where bullets start, how they fly and what they meet: the land, water, trunks, cars, the course's fixtures and soldiers. The server
 // decides hits with this; the browser draws the same flight without waiting for it.
 import { clamp } from '../fieldkit/core/math.js';
 import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { CLIPS, ID } from './clips.js';
+import { trunkHit } from './trees.js';
+import { carHit } from './car.js';
 import { GUNS, scatter, spreadOf } from './weapons.js';
 
 export const GRAVITY = 9.81, LIFE = 2.5;
@@ -26,7 +28,7 @@ export const lost = (map, b) => b.t > LIFE || Math.abs(b.x) > map.half || Math.a
 
 // the first thing between two points
 export function meet(map, ax, ay, az, bx, by, bz) {
-  const dx = bx - ax, dy = by - ay, dz = bz - az, len = Math.hypot(dx, dy, dz); let best = fixture(map, ax, ay, az, dx, dy, dz, len);
+  const dx = bx - ax, dy = by - ay, dz = bz - az, len = Math.hypot(dx, dy, dz); let best = fixture(map, ax, ay, az, dx, dy, dz, len); const trunk = trunkHit(map, ax, ay, az, dx, dy, dz); if (trunk && (!best || trunk.t < best.t)) best = trunk; if (map.cars) { const car = carHit(map, ax, ay, az, dx, dy, dz); if (car && (!best || car.t < best.t)) best = car; }
   const n = Math.max(1, Math.ceil(len / 1.5)); let t0 = 0;
   for (let i = 1; i <= n; i++) {
     const t = i / n; if (best && t0 > best.t) break; const x = ax + dx * t, z = az + dz * t, y = ay + dy * t, w = waterAt(map, x, z), h = heightAt(map, x, z), wet = w !== null && w > h && y < w;
@@ -63,9 +65,10 @@ const BODY = {
   crouch: [['head', 0.2, 1.29, -0.05, 0.18, 1.21, -0.05, 0.13], ['body', 0.03, 0.97, 0, -0.1, 0.58, 0, 0.23], ['legs', 0.22, 0.48, 0, 0, 0.14, 0, 0.27]],
   down: [['head', 1.84, 0.3, 0, 1.75, 0.31, 0, 0.13], ['body', 1.46, 0.26, 0, 1.03, 0.2, 0, 0.21], ['legs', 0.95, 0.2, 0, 0.12, 0.2, 0, 0.2]],
   sit: [['head', -0.42, 1.12, -0.02, -0.4, 1.04, -0.02, 0.13], ['body', -0.3, 0.78, 0, -0.02, 0.46, 0, 0.23], ['legs', 0.05, 0.4, 0, 0.62, 0.17, 0, 0.22]],
+  ride: [['head', 0.02, 1.3, 0, 0, 1.2, 0, 0.13], ['body', -0.03, 0.95, 0, 0.02, 0.6, 0, 0.21], ['legs', 0.05, 0.5, 0, 0.5, 0.42, 0, 0.19]],
 };
 const FALLEN = Math.round(CLIPS[ID.downed - 1].marks.downed_ground * 45);   // (lying from about here on, in ticks)
-const stance = (s) => (s.act === ID.downed ? (s.actT > FALLEN ? 'down' : 'stand') : s.act === ID.downed_recover || s.act === ID.downed_wave ? 'sit' : s.crouch ? 'crouch' : Math.hypot(s.vx, s.vz) > 2.5 ? 'run' : 'stand');
+const stance = (s) => (s.ride ? 'ride' : s.act === ID.downed ? (s.actT > FALLEN ? 'down' : 'stand') : s.act === ID.downed_recover || s.act === ID.downed_wave ? 'sit' : s.crouch ? 'crouch' : Math.hypot(s.vx, s.vz) > 2.5 ? 'run' : 'stand');
 // Where the way from a to b enters soldier s: { t, part, arm (-1 right, 1 left, 0) } or null
 export function strike(s, ax, ay, az, bx, by, bz) {
   const dx = bx - ax, dy = by - ay, dz = bz - az, l2 = dx * dx + dy * dy + dz * dz || 1e-9, m = clamp(((s.x - ax) * dx + (s.y + 0.9 - ay) * dy + (s.z - az) * dz) / l2, 0, 1);

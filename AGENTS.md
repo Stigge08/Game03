@@ -56,14 +56,16 @@ shared/     runs in both server and browser: no DOM, no Three.js, no Node
   physics.js   the physics world (Rapier): land and course as solid ground, ragdolls, thrown things
   clips.js     the animation table (numbers are ids on the wire)
   course.js    the animation test course
+  trees.js     where the woods stand, trunks, felling · car.js the car: driving, seats, what it runs into
   protocol.js  messages
   weather.js   the hour, sun, moon and weather, worked out from the match's clock (look and sound only, so never sent)
-server/     game.js the match · combat.js hits, damage, going down, helping up · practice.js soldiers to shoot at, until there are bots · maps.js map files · index.js HTTP, sockets, start-up
+server/     game.js the match · combat.js hits, damage, going down, helping up · practice.js soldiers to shoot at, until there are bots · garage.js the match's cars, trees standing up again · maps.js map files · index.js HTTP, sockets, start-up
 public/     index.html + js/main.js the game · editor.html + js/editor.js the map editor
   js/controls.js keys, mouse and gamepad turned into the same actions, and the lists the help shows · js/touch.js the buttons for fingers · js/app.js installing, updates, full screen · js/fighthud.js crosshair, hits, health, who fell
   js/net.js      prediction and interpolation (no DOM: tests run it)
   js/mapview.js  the map seen from above, to choose where to drop in
   js/render/     Three.js only here: world.js land, water, sky · soldier.js the character · ragdoll.js it going limp · light.js sun, haze, baked shade · noise.js · join.js fewer draw calls and triangles · grass.js · spray.js mist and splashes
+               load.js reading models · trees.js the woods, trees falling · car.js the car · seats.js how riders sit
                sky.js clouds, stars, moon · rain.js rain and snow · tracks.js prints in snow, mud and sand · front.js the war in the distance, lightning · fleet.js its aircraft and tracers · far.js the mountains beyond the map · life.js birds, insects, leaves, breath · sparks.js the puffs and streaks these share · fight.js tracers, flashes, impacts, casings · icons.js weapon icons drawn from the models
   js/sound.js    every sound, made in code
 maps/       finished maps (<name>.g3map)
@@ -81,6 +83,7 @@ fieldkit/ assets/   from other repos  vendor/  Three.js and Rapier, made by npm 
 - **The view's line is the bullet's line.** A bullet starts on the line through the crosshair (`shoulder` in `shared/bullets.js`), so the camera must stay on it: move the camera's height or side only through `eye` and `side` in `sim.js`.
 - **Rapier is for show so far.** Only browsers run it, so two players see a body fall differently. Nothing that matters to the match may read a result from it: that has to run on the server. The match decides which way someone falls and where the hips end (`knock`, `LIE` in `sim.js`), and the ragdoll is led there (`Physics.lead`), so bullets and helping hands meet the body where it is seen. Rapier is pinned to an exact version; `test/physics.test.js` checks what we rely on.
 - **A new character or stance** needs the body shapes in `shared/bullets.js` measured again from its bones.
+- **Woods are planted, not sent.** `plant` in `shared/trees.js` works them out from the map with sums every engine rounds alike (no `sin`, `cos` or `hypot`). A change there moves everyone's trees: bump `VERSION`. Only which trees lie, and which way, is sent. What fells one is weight times speed against thickness (`toBreak`), so a heavier vehicle needs no rule of its own.
 - **Maps are data.** Never regenerate one from its seed to share it: browsers round differently and would build different land. Save the file.
 - **Positions reach 512 m from the middle** (fieldkit's `pos`), so maps are at most 1024 m across.
 - **Performance target: 60 fps on a MacBook Air M1.** It has no fan, so judge after ten minutes. Draw calls and animated soldiers cost most. `npm run bench` checks the limits in `tools/bench/budgets.json`, as every pull request does. Never loosen a limit without the owner's yes; when a new feature costs something per player, add it to the scripted fight in `public/js/bench-script.js`.

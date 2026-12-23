@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeRenderer, World } from './render/world.js';
+import { loadTrees } from './render/trees.js';
+import { plant } from '/shared/trees.js';
 import { decodeMap, encodeMap, quantize, dab, heightAt, waterAt, DEFAULTS } from '/shared/terrain.js';
 
 const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas), camera = new THREE.PerspectiveCamera(50, 1, 1, 8000), orbit = new OrbitControls(camera, canvas);
@@ -11,8 +13,9 @@ const status = (t, bad) => { $('#status').textContent = t; $('#status').classLis
 const api = async (path, o = {}) => { const r = await fetch(`/api/editor/${path}`, { ...o, headers: H }); if (!r.ok) throw new Error(r.status === 404 ? 'The editor only works with "npm run dev", opened on this computer.' : (await r.json()).error); return r; };
 
 // ---- the map on screen ----
+const woods = () => { map.trees = plant(map); };   // (they follow the land: trees.js)
 function show(m, look) {
-  map = m; if (!world) world = new World(m, { shadow: 4096, reach: 330, grass: false }); else world.setMap(m); world.thick = 0.00028; world.air.set({ hour: 10, kind: 'fair' }); flag.position.set(m.meta.spawn.x, heightAt(m, m.meta.spawn.x, m.meta.spawn.z), m.meta.spawn.z); world.scene.add(flag, ring);
+  map = m; woods(); if (!world) { world = new World(m, { shadow: 4096, reach: 330, grass: false }); loadTrees(renderer).then((A) => { woods(); world.addTrees(A); }); } else world.setMap(m); world.thick = 0.00028; world.air.set({ hour: 10, kind: 'fair' }); flag.position.set(m.meta.spawn.x, heightAt(m, m.meta.spawn.x, m.meta.spawn.z), m.meta.spawn.z); world.scene.add(flag, ring);
   if (look) { const h = m.half; orbit.target.set(0, 10, 0); camera.position.set(-h * 0.2, h * 0.95, -h * 1.25); }
   const q = m.meta.params; if (q) Object.assign(params, q); fields(); $('#name').value = m.meta.name === 'untitled' ? $('#name').value : m.meta.name;
 }
@@ -50,7 +53,7 @@ canvas.addEventListener('pointerdown', (e) => {
   drag = { target: hit.y };
 }, { capture: true });
 canvas.addEventListener('pointermove', (e) => { over = !!tool && !!map && ground(e); if (over) circle(); ring.visible = over && tool !== 'spawn'; if (drag) e.stopImmediatePropagation(); }, { capture: true });
-addEventListener('pointerup', () => { if (!drag) return; drag = null; quantize(map); world.water.setMap(map); dirty = true; status('Not saved yet.'); });
+addEventListener('pointerup', () => { if (!drag) return; drag = null; quantize(map); world.water.setMap(map); woods(); world.trees?.setMap(map); dirty = true; status('Not saved yet.'); });
 
 // ---- files ----
 async function list() { const { maps, playing } = await (await api('maps')).json(); $('#maps').replaceChildren(...maps.map((m) => new Option(m === playing ? `${m} (playing)` : m, m))); return playing; }

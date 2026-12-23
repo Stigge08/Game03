@@ -8,11 +8,11 @@ The goal: teams with bots filling empty places, fighting over big believable map
 | 2 | **Terrain editor.** Random land, sculpting, saving, playing | You have made a map you like | Built; waiting for your verdict |
 | 3 | **Animation test.** Every clip on a map | You have approved each clip | Built; waiting for your verdict |
 | 4 | **Combat.** Shooting, health, ragdoll deaths, hit reactions | A fight between two players feels good | Medium weapon, hits, damage, going down, helping up and effects and ragdolls built, waiting for your verdict; light, heavy and grenades left |
-| 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | Grass, flowers, water, light, day and night, weather, prints, sound and a war in the distance built, waiting for your verdict; trees, rocks, plants and ground textures asked for |
+| 5 | **Nature.** Trees, grass, rocks, better water and shores | It holds up beside a current AAA game, at 60 fps on the M1 Air | Grass, flowers, water, light, day and night, weather, prints, sound and a war in the distance built, waiting for your verdict; spruce woods in, with young trees that cars run down; rocks, plants, more kinds of tree and ground textures asked for |
 | 6 | **Physics and destruction.** Loose objects, buildings that break and fall | Players see the same collapse | |
 | 7 | **Villages and roads** in the editor, from workbench assets | A village can be placed and fought over | |
 | 8 | **Battle.** Teams, squads, capture points, bots | A full match with bots is fun alone | |
-| 9 | **Vehicles.** Ground, then air; bots use them | | |
+| 9 | **Vehicles.** Ground, then air; bots use them | | Started: a patrol car with five seats. Next a tank: it needs its own numbers beside `CAR`, and its weight alone brings down most of the big trees (`toBreak` in `shared/trees.js`) |
 | 10 | **More movement.** Climbing, sliding, prone, swimming | | |
 
 Every step ends with a ten-minute run of `/bench.html` (32 soldiers) on the M1 Air. Draw calls stay under 1000 a frame with 32 soldiers: about 820 on average since the weapons' pieces are joined when they load (they were about 2,350 of 2,858).
@@ -76,7 +76,12 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 - Not tried: a real fight over the internet between two people. Late hits are tested with made-up delays only.
 - The tool is an empty hand: it has no model, no clips and nothing to do yet. The launcher can't be reloaded, because it has no reload clip. Both are asked of the workbench.
 - Weapons change with the draw and stow clips played twice as fast as made (0.65 to 1 s each way). Clips made for that speed would look better.
-- E only gets you up so far. Doors, vehicles, ammunition and helping others up come with those features, and need clips.
+- E gets you up and in and out of cars. Doors and ammunition come with those features, and need clips.
+- Getting in and out of the car is instant: there are no clips for it. Those inside sit in a fixed pose, and the driver's hands don't follow the wheel.
+- The car has no health and can't be shot to pieces, nobody shoots from it, and the ring on its roof has no gun. Ground is the same grip everywhere: mud, snow and rain don't slow it yet.
+- One kind of tree, spruce, planted by rule: trees can't be placed by hand in the editor, and bullets don't fell them.
+- A felled tree bends at the stump instead of splintering. The car doesn't push branches aside: it goes through them while the tree comes down. A lying trunk stops neither soldiers nor bullets, and hurts nobody it falls on. Trees stand again after ten minutes, when nobody is within 160 m.
+- Thick woods cost the graphics chip about 3.5 ms a frame standing in them alone.
 - Touch and gamepad were tried in Chrome pretending to be a phone and a pad, not on real ones. Frame rate on phones is unknown; they draw at most 1.15 million pixels.
 - A gamepad doesn't rumble and has no aim help, buttons can't be changed, and with only a gamepad the sound may wait for a click.
 - Sitting up wounded, the soldier floats: in the clips `downed_recover` and `downed_wave` the hips are 46 cm up. To be fixed in the workbench.

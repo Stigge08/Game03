@@ -2,9 +2,6 @@
 // doing and for how long), so a player who has just joined sees the same as everyone else.
 // Follows the Game Asset Workbench's integration guide (sockets, markers, additive hits, travel, LOD).
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { CLIPS, ID, clipOf, AIM, DRAW, STOW } from '/shared/clips.js';
 import { hitClip, isDown, stairAt } from '/shared/sim.js';
@@ -14,18 +11,18 @@ import { clamp, wrapAngle } from '/fieldkit/core/math.js';
 import { Ragdoll, ragdollRig } from './ragdoll.js';
 import { common, joinPieces, joinSkins, simpler, simplifierReady } from './join.js';
 import { lit } from './light.js';
+import { json, models } from './load.js';
 import { SHADOW_ONLY } from './world.js';
 
-const CHAR = '/assets/characters/rugged_operator/', WEAPONS = [null, 'rifle_generic', 'pistol_generic', 'launcher_generic', 'grenade_generic'];
+const CHAR = '/assets/characters/rugged_operator/', MOVES = '/assets/animations/male_operator/', WEAPONS = [null, 'rifle_generic', 'pistol_generic', 'launcher_generic', 'grenade_generic'];
 const MOVING = ['magazine'];   // the parts of a weapon that move on their own (add the slide here when it does)
-const json = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json(); };
 
 // levels of detail: 0 the near model, 1 the far one, 2 and 3 made from it; NEXT: metres to where each following one takes over
 const NEXT = [11, 24, 48];
 export async function loadSoldierAssets(renderer) {
   await simplifierReady;
-  const ktx = new KTX2Loader().setTranscoderPath('/vendor/three/jsm/libs/basis/').detectSupport(renderer), L = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder), m = await json(CHAR + 'manifest.json');
-  const [doll, lod0, lod1, anims, ...weapons] = await Promise.all([json(CHAR + m.files.ragdoll), ...m.files.lods.map((l) => L.loadAsync(CHAR + l.file)), L.loadAsync(CHAR + m.files.animations), ...WEAPONS.slice(1).map(async (w) => { const wm = await json(`/assets/weapons/${w}/manifest.json`), g = await L.loadAsync(`/assets/weapons/${w}/${wm.files.model}`); return { id: wm.id, scene: joinPieces(g.scene, MOVING) }; })]);
+  const L = models(renderer), [m, moves] = await Promise.all([json(CHAR + 'manifest.json'), json(MOVES + 'manifest.json')]);
+  const [doll, lod0, lod1, anims, ...weapons] = await Promise.all([json(CHAR + m.files.ragdoll), ...m.files.lods.map((l) => L.loadAsync(CHAR + l.file)), L.loadAsync(MOVES + moves.files.animations), ...WEAPONS.slice(1).map(async (w) => { const wm = await json(`/assets/weapons/${w}/manifest.json`), g = await L.loadAsync(`/assets/weapons/${w}/${wm.files.model}`); return { id: wm.id, scene: joinPieces(g.scene, MOVING) }; })]);
   // each clip whole, and split at the waist: the legs can walk while the arms reload
   const upper = new Set(); lod0.scene.getObjectByName('spine_01').traverse((o) => upper.add(o.name));
   const part = (c, up) => new THREE.AnimationClip(`${c.name}|${up ? 'up' : 'low'}`, c.duration, c.tracks.filter((t) => upper.has(t.name.slice(0, t.name.lastIndexOf('.'))) === up));
@@ -130,8 +127,19 @@ export class SoldierView {
   }
   lose(i) { const g = this.thrown[i]; this.scene.remove(g.o); if (g.m && g.P.world) g.P.remove(g.m); this.thrown.splice(i, 1); }
 
+  // In a car (car.js, a CarView): the seat's own pose, carried along with it
+  sit(s, car, eye) {
+    this.limp?.restore(); this.limp?.free(); this.limp = null; const G = this.group, P = car.A.poses[s.seat]; G.position.copy(car.group.position); G.quaternion.copy(car.group.quaternion); this.lastY = null; this.lift = 0; this.lie.k = 0; this.dead = s.dead; this.aimW = 0; this.held = 0; this.act = 0;
+    const away = G.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; this.setLod(l); if (this.sat === s.seat) return; this.sat = s.seat;
+    this.mixer.stopAllAction(); for (const q of [this.low, this.up]) { q.on.clear(); q.id = 0; } for (const p of this.spine) p.set = false; for (const [n, q] of P.bones) this.bones[n]?.quaternion.copy(q); this.pelvis ??= this.bones.pelvis.position.clone(); this.bones.pelvis.position.copy(P.pelvis);
+    this.items.forEach((it, i) => { if (it) { this.put(it, 'stow'); it.o.visible = i === 2 || i === 4; } });   // (long weapons would stick through the seat and the roof)
+  }
+  // out again: as he stands
+  rise_() { this.sat = undefined; this.group.quaternion.identity(); this.bones.pelvis.position.copy(this.pelvis); for (const it of this.items) if (it) it.o.visible = true; }
+
   // s: a soldier's state (its own or a snapshot's); off: the visual correction; map: the ground
   update(s, dt, map, eye, off = null) {
+    if (this.sat !== undefined) this.rise_();
     const c = clipOf(s.act), t = s.actT / 60, prev = clipOf(this.act), started = s.act !== this.act, B = this.bones;
     if (started && c && !c.loop && s.act && this.low.id === s.act) this.low.id = this.up.id = 0;   // the same one-shot again
     // dropped in again: nothing left of how he lay. Going down, or dying as he sat: limp, from the pose on the screen (not

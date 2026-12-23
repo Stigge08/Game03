@@ -3,9 +3,10 @@ import { randomBytes } from 'node:crypto';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { EventQueue, SnapshotSession, createNetStats } from '../fieldkit/server/session.js';
 import { landing, newSoldier, spawnSoldier, step, TICK_RATE } from '../shared/sim.js';
+import { Garage } from './garage.js';
 import { CALM, Combat, WAIT, ticksBack } from './combat.js';
 import { Practice } from './practice.js';
-import { VERSION, SNAPSHOT_EVERY, C, S, readInput, readPlace, writeSelf, writePlayer } from '../shared/protocol.js';
+import { VERSION, SNAPSHOT_EVERY, C, S, readInput, readPlace, writeSelf, writePlayer, writeCars, writeDown } from '../shared/protocol.js';
 
 const TYPES = { events: S.EVENTS, snapshot: S.SNAPSHOT, delta: S.DELTA };
 export const MAX_PLAYERS = 32;
@@ -13,11 +14,11 @@ export const MAX_PLAYERS = 32;
 export class Game {
   // map: { hash, map } (server/maps.js)
   // practice: how many practice soldiers; harmless: see combat.js
-  constructor(current, { log = () => {}, practice = 0, harmless = false } = {}) { this.current = current; this.log = log; this.tick = 0; this.players = new Map(); this.events = new EventQueue(256); this.stats = createNetStats(); this.quiet = new Uint8Array(0); this.combat = new Combat(this, { harmless }); this.practice = new Practice(this, practice); }
+  constructor(current, { log = () => {}, practice = 0, harmless = false, cars = true } = {}) { this.current = current; this.log = log; this.tick = 0; this.players = new Map(); this.events = new EventQueue(256); this.stats = createNetStats(); this.quiet = new Uint8Array(0); this.combat = new Combat(this, { harmless }); this.garage = new Garage(this, cars); this.practice = new Practice(this, practice); }
   setMap(current) {   // everyone loads it and starts again at its spawn
     this.current = current; this.log(`[game] map ${current.map.meta.name} (${current.hash})`);
     for (const p of this.players.values()) { p.alive = false; p.conn?.send(this.mapMessage()); }
-    this.combat.bullets = [];
+    this.combat.bullets = []; for (const p of this.players.values()) p.s.ride = 0; this.garage.open();
   }
   mapMessage() { return new Writer(64).u8(S.MAP).str(this.current.hash).str(this.current.map.meta.name).bytes(); }
   // place: where the player asked to drop in; null: at the map's spawn, a little apart from the others
@@ -27,16 +28,16 @@ export class Game {
   }
   add(name, conn) {
     let id = 1; while (this.players.has(id)) id++;
-    const p = { id, name, conn, s: newSoldier(), alive: false, lastSeq: 0, budget: TICK_RATE, token: randomBytes(12).toString('hex'), events: new EventQueue(32), session: new SnapshotSession(conn, { types: TYPES, stats: this.stats }) };
+    const p = { id, name, conn, s: newSoldier(), alive: false, lastSeq: 0, budget: TICK_RATE, token: randomBytes(12).toString('hex'), events: new EventQueue(32), session: new SnapshotSession(conn, { types: TYPES, stats: this.stats }) }; p.s.id = id;
     this.players.set(id, p); return p;
   }
   update() {
-    this.tick++; this.practice.update(); this.combat.update();
+    this.tick++; this.garage.update(); this.practice.update(); this.combat.update();
     for (const p of this.players.values()) p.budget = Math.min(TICK_RATE, p.budget + 1.05);   // (inputs carry a tick each: no more than time allows)
     if (this.tick % SNAPSHOT_EVERY) return;
-    const common = new Writer(1024).u8(this.players.size); for (const p of this.players.values()) writePlayer(common, p);
+    const common = new Writer(1024).u8(this.players.size); for (const p of this.players.values()) writePlayer(common, p); this.garage.told(); writeCars(common, this.current.map.cars); writeDown(common, this.current.map.trees);
     const body = common.bytes();
-    for (const p of this.players.values()) if (p.conn) p.session.flush(this.tick, this.events, p.events, (w) => writeSelf(w, p), body);
+    for (const p of this.players.values()) if (p.conn) p.session.flush(this.tick, this.events, p.events, (w) => { p.car = this.current.map.cars[p.s.ride - 1]; writeSelf(w, p); }, body);
     this.events.reset();
   }
   message(p, data) {
@@ -69,7 +70,7 @@ export class Game {
     });
     conn.on('close', () => {   // ten seconds to come back
       clearTimeout(hello); if (!p || p.conn !== conn) return; const gone = p;
-      setTimeout(() => { if (gone.conn === conn) { this.players.delete(gone.id); this.log(`[game] ${gone.name} left (${this.players.size})`); } }, 10000).unref?.();
+      setTimeout(() => { if (gone.conn === conn) { this.garage.out(gone); this.players.delete(gone.id); this.log(`[game] ${gone.name} left (${this.players.size})`); } }, 10000).unref?.();
     });
   }
 }

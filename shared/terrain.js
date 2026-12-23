@@ -4,6 +4,7 @@
 // can give different land in two browsers: never regenerate a map to share it.)
 import { clamp, mulberry32 } from '../fieldkit/core/math.js';
 import { PAD } from './course.js';
+import { plant } from './trees.js';
 
 export const CELL = 2, Q = 50, DRY = -32768;   // metres between points; heights are stored in 1/50 m; no water here
 export const SIZES = [512, 1024];              // the wire's positions reach 512 m from the middle
@@ -256,5 +257,5 @@ export function decodeMap(buf) {   // throws on anything that isn't a sound map 
   for (let a = 0, o = 8 + len; a < 2; a++) { const dst = a ? m.w : m.h; for (let i = 0; i < N; i++, o += 2) { const v = dv.getInt16(o, true); dst[i] = a && v === DRY ? DRY : v / Q; } }
   const point = (p, y) => { if (!p || ![p.x, p.z, ...(y ? [p.y] : [])].every(Number.isFinite) || Math.max(Math.abs(p.x), Math.abs(p.z)) > m.half - 20) throw new Error('bad point in map'); return y ? { x: p.x, y: p.y, z: p.z } : { x: p.x, z: p.z }; };
   m.meta = { name: String(head.name || 'untitled').slice(0, 40), params: head.params ? cleanParams(head.params) : null, spawn: point(head.spawn), course: head.course ? point(head.course, true) : null };
-  return m;
+  m.trees = plant(m); return m;
 }

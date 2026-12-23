@@ -10,7 +10,7 @@ const rnd = (a, b) => a + Math.random() * (b - a), BITS = 520, HOLES = 160, CASE
 // dust: colour of the cloud, clod: of the bits that fly, n: how many of each; hole: how wide a mark it leaves (m)
 const ON = {
   grass: { dust: [0.3, 0.25, 0.17], clod: [0.12, 0.1, 0.06], n: [4, 14], hole: 0.05 }, mud: { dust: [0.16, 0.12, 0.08], clod: [0.09, 0.07, 0.045], n: [2, 12], hole: 0.06 }, sand: { dust: [0.62, 0.53, 0.38], clod: [0.5, 0.42, 0.3], n: [5, 7], hole: 0.06 },
-  snow: { dust: [0.9, 0.93, 0.97], clod: [0.85, 0.9, 0.96], n: [5, 8], hole: 0.05 }, rock: { dust: [0.5, 0.48, 0.45], clod: [0.3, 0.29, 0.27], n: [4, 7], hole: 0.04, sparks: 5 }, solid: { dust: [0.34, 0.29, 0.22], clod: [0.26, 0.21, 0.15], n: [3, 7], hole: 0.034, sparks: 2 },
+  snow: { dust: [0.9, 0.93, 0.97], clod: [0.85, 0.9, 0.96], n: [5, 8], hole: 0.05 }, rock: { dust: [0.5, 0.48, 0.45], clod: [0.3, 0.29, 0.27], n: [4, 7], hole: 0.04, sparks: 5 }, metal: { dust: [0.3, 0.29, 0.27], clod: [0.2, 0.2, 0.18], n: [1, 2], hole: 0, sparks: 9 }, wood: { dust: [0.36, 0.28, 0.19], clod: [0.4, 0.27, 0.15], n: [3, 9], hole: 0.04 }, solid: { dust: [0.34, 0.29, 0.22], clod: [0.26, 0.21, 0.15], n: [3, 7], hole: 0.034, sparks: 2 },
 };
 export class Fight {
   constructor(world, sound = null) {
@@ -36,14 +36,14 @@ export class Fight {
   bit(o) { if (this.bits.length >= BITS) this.bits.shift(); o.t = 0; o.seed = Math.random(); o.spin = rnd(0, 6.28); this.bits.push(o); }
   // it hit the world
   land(m, b, own) {
-    const eye = this.eye || m, far = Math.hypot(m.x - eye.x, m.y - eye.y, m.z - eye.z), on = m.what === 'solid' ? 'solid' : m.what === 'water' ? 'water' : this.world.under(m.x, m.z); this.sound?.impact(m.x, m.y, m.z, on, far);
+    const eye = this.eye || m, far = Math.hypot(m.x - eye.x, m.y - eye.y, m.z - eye.z), on = m.what === 'solid' || m.what === 'wood' || m.what === 'metal' ? m.what : m.what === 'water' ? 'water' : this.world.under(m.x, m.z); this.sound?.impact(m.x, m.y, m.z, on, far);
     if (on === 'water') { this.world.spray.splash(m.x, m.y, m.z, 0.7); return; } if (far > 420) return;
     const k = ON[on] || ON.grass, w = this.wind(), big = far > 60 ? 1.5 : 1, l = Math.hypot(b.vx, b.vy, b.vz) || 1, along = (b.vx * m.nx + b.vy * m.ny + b.vz * m.nz) / l, R = [b.vx / l - 2 * along * m.nx, b.vy / l - 2 * along * m.ny, b.vz / l - 2 * along * m.nz];   // R: the way it would glance off
     const out = (s, wide) => [m.nx * s + R[0] * s * 0.35 + rnd(-wide, wide), m.ny * s + Math.max(0, R[1]) * s * 0.35 + rnd(-wide, wide), m.nz * s + R[2] * s * 0.35 + rnd(-wide, wide)];
     for (let i = 0; i < k.n[0]; i++) { const [vx, vy, vz] = out(rnd(0.9, 4.6), 0.55); this.bit({ x: m.x + m.nx * 0.04, y: m.y + m.ny * 0.04, z: m.z + m.nz * 0.04, vx, vy, vz, wind: w, life: rnd(0.5, 1.5), size: 0.07 * big, grow: rnd(0.28, 0.62) * big, c: k.dust, a: 0.5, drag: 3.4 }); }
     if (far < 90) for (let i = 0; i < k.n[1]; i++) { const [vx, vy, vz] = out(rnd(1.4, 5.6), 1); this.bit({ x: m.x + m.nx * 0.02, y: m.y + 0.02, z: m.z + m.nz * 0.02, vx, vy: vy + 0.6, vz, life: rnd(0.4, 0.9), size: rnd(0.006, 0.022), c: k.clod, a: 1, kind: 2, fall: 9.8, drag: 0.4 }); }
     if (k.sparks && Math.random() < 0.7) for (let i = 0; i < k.sparks; i++) { const [vx, vy, vz] = out(rnd(3, 9), 2.2); this.bit({ x: m.x, y: m.y, z: m.z, vx, vy, vz, life: rnd(0.08, 0.28), size: 0.004, c: [6, 3.4, 1.2], a: 0, kind: 3, fall: 9.8, drag: 1 }); }
-    if (far < 60) { const i = this.nextHole, s = k.hole * rnd(0.8, 1.3) * 2; this.nextHole = (i + 1) % HOLES; q1.setFromUnitVectors(Z, v1.set(m.nx, m.ny, m.nz)); m1.compose(v1.set(m.x + m.nx * 0.006, m.y + m.ny * 0.006, m.z + m.nz * 0.006), q1, v2.set(s, s, s)); this.holes.setMatrixAt(i, m1); this.holes.count = Math.max(this.holes.count, i + 1); this.holes.visible = true; this.holes.instanceMatrix.needsUpdate = true; }
+    if (far < 60 && k.hole) { const i = this.nextHole, s = k.hole * rnd(0.8, 1.3) * 2; this.nextHole = (i + 1) % HOLES; q1.setFromUnitVectors(Z, v1.set(m.nx, m.ny, m.nz)); m1.compose(v1.set(m.x + m.nx * 0.006, m.y + m.ny * 0.006, m.z + m.nz * 0.006), q1, v2.set(s, s, s)); this.holes.setMatrixAt(i, m1); this.holes.count = Math.max(this.holes.count, i + 1); this.holes.visible = true; this.holes.instanceMatrix.needsUpdate = true; }
   }
   flesh(x, y, z, d) { const w = this.wind(); for (let i = 0; i < 3; i++) this.bit({ x, y, z, vx: d[0] * rnd(0.2, 1.6) + rnd(-0.5, 0.5), vy: d[1] + rnd(-0.1, 0.6), vz: d[2] * rnd(0.2, 1.6) + rnd(-0.5, 0.5), wind: w, life: rnd(0.25, 0.5), size: 0.03, grow: rnd(0.12, 0.24), c: [0.2, 0.025, 0.02], a: 0.5, drag: 4, fall: 1.2 }); this.sound?.impact(x, y, z, 'body', this.eye ? Math.hypot(x - this.eye.x, z - this.eye.z) : 0); }
   // bodies: who can be hit, each with an id

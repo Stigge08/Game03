@@ -14,8 +14,10 @@ import { sendJson, requestPath, fromLoopback, lanAddresses } from '../fieldkit/s
 import { TICK_RATE } from '../shared/sim.js';
 import { Game } from './game.js';
 import { MapStore, prepare } from './maps.js';
+import { versionOf } from './version.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const VERSION_LABEL = versionOf(ROOT);
 const MAX_MAP = 1.5 * 1024 * 1024;
 
 export async function createServer({ port = 8080, host, dev = false, map = 'valley', mapsDir = join(ROOT, 'maps'), trustProxy = false, maxPerIp = 8, practice = 0, harmless = false, battle = 0, log = () => {} } = {}) {
@@ -36,6 +38,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
     const path = requestPath(req); if (path === null) { res.writeHead(400); return res.end(); }
     try {
       if (path === '/healthz') return sendJson(res, 200, { ok: true });
+      if (path === '/api/version') return sendJson(res, 200, { version: VERSION_LABEL });
       if (path === '/api/stats') return sendJson(res, 200, { tick: game.tick, players: game.players.size, map: current.map.meta.name, battle: !!game.battle, loop: loop.live() });
       if (path === '/map/current') { res.writeHead(302, { Location: `/map/${current.hash}`, 'Cache-Control': 'no-store' }); return res.end(); }   // (the benchmark page)
       if (path === `/map/${current.hash}`) { const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || ''); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'public, max-age=31536000, immutable', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) }); return res.end(gz ? current.gz : current.bytes); }

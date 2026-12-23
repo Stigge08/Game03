@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from '../server/index.js';
+import { versionOf } from '../server/version.js';
 import { MapStore } from '../server/maps.js';
 import { generate, encodeMap, decodeMap } from '../shared/terrain.js';
 import { CMD, BTN, EXACT, landing } from '../shared/sim.js';
@@ -41,6 +42,10 @@ test('for others to join the game is an app: manifest, icons and a worker; in de
     const m = await (await fetch(`${t.base}/manifest.webmanifest`)).json(); for (const i of m.icons) { const r = await fetch(t.base + i.src); assert.equal(r.status, 200, i.src); assert.equal(r.headers.get('content-type'), 'image/png'); }
     const sw = await (await fetch(`${t.base}/sw.js`)).text(); for (const u of ['/index.html', '/js/controls.js', '/fieldkit/client/pwa.js']) assert.ok(sw.includes(`"${u}"`), u); assert.ok(/"bypass":\["\/ws","\/api","\/healthz","\/map\/"/.test(sw));
   } finally { await t.end(); }
+});
+test('the game says which version it is, also where there is no git', async () => {
+  const t = await setup(true), { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  try { const v = (await (await fetch(`${t.base}/api/version`)).json()).version; assert.ok(v === version || v.startsWith(`${version} · `), v); assert.equal(versionOf(tmpdir()), '?'); } finally { await t.end(); }
 });
 test('changing the map moves everyone to it', async () => {
   const t = await setup(true), a = await t.join1('Ada');

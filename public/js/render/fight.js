@@ -1,6 +1,6 @@
 // What shooting looks like: tracers, flashes and smoke at the barrel, spent casings, and what a bullet throws up where it
 // lands. Bullets here only show: they fly by the server's own rules (shared/bullets.js), but the server decides hits.
-// Simple shapes made in code stand in until the workbench's effect textures arrive.
+// Flashes, dust from bullets and tracers are simple shapes made in code; what explodes or burns is filmed (films.js).
 import * as THREE from 'three';
 import { fly, lost, strike } from '/shared/bullets.js';
 import { heightAt } from '/shared/terrain.js';
@@ -9,6 +9,7 @@ import { GUNS } from '/shared/weapons.js';
 import { SHADE, lit } from './light.js';
 import { Blasts } from './blast.js';
 import { StrikeView } from './strikes.js';
+import { FILMS } from './films.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), BITS = 1100, COVER = 2.2, HOLES = 160, CASES = 40, v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m1 = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1), Z = new THREE.Vector3(0, 0, 1), NONE = new THREE.Matrix4().makeScale(0, 0, 0);
 // dust: colour of the cloud, clod: of the bits that fly, n: how many of each; hole: how wide a mark it leaves (m)
@@ -18,7 +19,7 @@ const ON = {
 };
 export class Fight {
   constructor(world, sound = null) {
-    this.world = world; this.sound = sound; this.shots = []; this.bits = []; this.flashes = []; this.group = new THREE.Group(); this.cases = []; this.nextHole = 0; this.nextCase = 0;
+    this.world = world; this.sound = sound; this.shots = []; this.bits = []; this.stand = []; this.flashes = []; this.group = new THREE.Group(); this.cases = []; this.nextHole = 0; this.nextCase = 0;
     // marks darken what is under them, so they are right in any light without working it out
     const hole = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
       vertexShader: 'varying vec2 at; varying float near; varying float seed; void main(){ at = position.xy * 2.; seed = fract(instanceMatrix[3].x * 7.13 + instanceMatrix[3].z * 3.71) * 6.28; vec4 v = modelViewMatrix * instanceMatrix * vec4(position, 1.); near = 1. - smoothstep(25., 55., -v.z); gl_Position = projectionMatrix * v; }',
@@ -52,7 +53,8 @@ export class Fight {
     if (far < 22) { const y = view.group.rotation.y, a = view.lastAim ?? y, rx = -Math.cos(a), rz = Math.sin(a), hand = view.grip(v2); this.cases.push({ i: this.nextCase, x: hand.x + b.vx / l * 0.14, y: hand.y + 0.06, z: hand.z + b.vz / l * 0.14, vx: rx * rnd(1.7, 2.6), vy: rnd(1.2, 2), vz: rz * rnd(1.7, 2.6), q: new THREE.Quaternion().setFromAxisAngle(UPISH, a), w: new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), spin: rnd(12, 28), t: 0, own }); this.nextCase = (this.nextCase + 1) % CASES; }
   }
   wind() { const w = this.world.air.w.wind; return [0.83 * w * 2.2, 0.55 * w * 2.2]; }
-  bit(o) { if (this.bits.length >= BITS) this.bits.shift(); o.t = 0; o.seed = Math.random(); o.spin = rnd(0, 6.28); this.bits.push(o); }
+  // o.film: one of films.js, `size` half its picture, o.slow: at about half speed for so long; o.wait: it starts so many seconds from now. stand: films asked for anew each frame
+  bit(o) { if (this.bits.length >= BITS) this.bits.shift(); o.t = -(o.wait || 0); o.seed = Math.random(); o.spin = rnd(0, 6.28); this.bits.push(o); }
   // it hit the world
   land(m, b, own) {
     const eye = this.eye || m, far = Math.hypot(m.x - eye.x, m.y - eye.y, m.z - eye.z), on = m.what === 'solid' || m.what === 'wood' || m.what === 'metal' ? m.what : m.what === 'water' ? 'water' : this.world.under(m.x, m.z); this.sound?.impact(m.x, m.y, m.z, on, far);
@@ -76,7 +78,7 @@ export class Fight {
     } return true; });
     this.nades = this.nades.filter((q) => { const { g, o } = q; for (let i = 0; i < steps; i++) { toss(map, g, h); if (g.rang > 0.8) { if (g.on === 'water') this.world.spray.splash(g.x, g.y, g.z, 0.8); else this.sound?.clink(g.x, g.y, g.z, g.on, Math.min(1, g.rang / 9)); q.spin *= 0.6; } } o.position.set(g.x, g.y - 0.01, g.z); if (!g.still) o.quaternion.premultiply(q2.setFromAxisAngle(q.w, q.spin * dt)); if (g.t < FUSE + (this.alone ? 0 : 0.8)) return true; this.group.remove(o); if (this.alone) this.blasts.boom(1, g.x, g.y, g.z, eye); return false; });
     this.strikes.update(dt, eye); this.blasts.update(dt, eye); for (const f of this.flashes) f.t += dt; this.flashes = this.flashes.filter((f) => f.t < 0.05);
-    let live = 0; for (const o of this.bits) { o.t += dt; if (o.t >= o.life) continue; if (o.lift) o.vy += o.lift * dt; const k = Math.exp(-(o.drag || 0) * dt), w = o.wind; o.vx = (w ? w[0] : 0) + (o.vx - (w ? w[0] : 0)) * k; o.vz = (w ? w[1] : 0) + (o.vz - (w ? w[1] : 0)) * k; o.vy = o.vy * k - (o.fall || 0) * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; this.bits[live++] = o; } this.bits.length = live;
+    let live = 0; for (const o of this.bits) { o.t += dt; if (o.t >= o.life) continue; if (o.t < 0) { this.bits[live++] = o; continue; } if (o.lift) o.vy += o.lift * dt; const k = Math.exp(-(o.drag || 0) * dt), w = o.wind; o.vx = (w ? w[0] : 0) + (o.vx - (w ? w[0] : 0)) * k; o.vz = (w ? w[1] : 0) + (o.vz - (w ? w[1] : 0)) * k; o.vy = o.vy * k - (o.fall || 0) * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; this.bits[live++] = o; } this.bits.length = live;
     if (this.cases.length) {
       this.cases = this.cases.filter((c) => { c.t += dt; if (c.t > 6 || this.cases.length > CASES && c.t > 1) { this.brass.setMatrixAt(c.i, NONE); return false; } if (!c.still) { c.vy -= 9.8 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; const y = heightAt(map, c.x, c.z) + 0.007; if (c.y < y) { c.y = y; if (c.vy < -1.4) { if (!c.rang) { c.rang = true; if (c.own) this.sound?.casing(c.x, c.y, c.z, this.world.under(c.x, c.z)); } c.vy *= -0.3; c.vx *= 0.5; c.vz *= 0.5; c.spin *= 0.6; } else c.still = true; } if (c.still) c.q.setFromAxisAngle(v1.set(Math.cos(c.spin), 0, Math.sin(c.spin)), Math.PI / 2); else c.q.premultiply(q2.setFromAxisAngle(c.w, c.spin * dt)); } this.brass.setMatrixAt(c.i, m1.compose(v1.set(c.x, c.y, c.z), c.q, ONE)); return true; });
       this.brass.visible = this.cases.length > 0; this.brass.instanceMatrix.needsUpdate = true;
@@ -91,8 +93,9 @@ export class Fight {
     const L = SHADE.bright.value, night = SHADE.night.value;
     // Smoke over smoke over smoke is what costs the graphics chip most: past COVER screens' worth of it, some are left out
     // (always the same ones, so nothing flickers), and more come back as it thins
-    const e = this.eye, cover = (o, t) => Math.min(1, 1.74 * (o.size + (o.grow || 0) * Math.sqrt(t)) ** 2 / Math.max(0.6, (o.x - e.x) ** 2 + (o.y - e.y) ** 2 + (o.z - e.z) ** 2)); let sum = 0; if (e) for (const o of this.bits) if (o.fire || (o.kind ?? 1) === 1) sum += cover(o, o.t / o.life); const keep = Math.min(1, COVER / (sum || 1)); this.keep = keep < (this.keep ?? 1) ? keep : Math.min(keep, (this.keep ?? 1) + 0.01);
-    for (const o of this.bits) { const t = o.t / o.life; if (this.keep < 1 && (o.fire || (o.kind ?? 1) === 1) && o.seed > this.keep && cover(o, t) > 0.004) continue; if (o.tongue) { S.puff(o.x, o.y, o.z, o.size, o.lean[0], 0, o.lean[1], 1, 4 + 0.99 * Math.min(1, t * 5, (1 - t) * 2.2) * o.fire, o.seed, o.tongue); continue; } if (o.fire) { S.puff(o.x, o.y, o.z, o.size + (o.grow || 0) * Math.sqrt(t), 1, 1, 1, 1, 3 + 0.99 * o.fire * (1 - t * t), o.seed, o.spin + t * (o.seed - 0.5) * 2); continue; } if (o.kind === 'flash') { const p = (1 - t) ** 2; S.puff(o.x, o.y, o.z, o.size + o.grow * t, o.c[0] * p, o.c[1] * p, o.c[2] * p); continue; }
+    const e = this.eye, cover = (o, t) => Math.min(1, (o.tongue && !o.crown && FILMS.ready ? 4 : 1.74) * (o.size + (o.grow || 0) * Math.sqrt(t)) ** 2 / Math.max(0.6, (o.x - e.x) ** 2 + (o.y - e.y) ** 2 + (o.z - e.z) ** 2)); let sum = 0; if (e) for (const o of this.bits) if (o.t >= 0 && (o.fire || (o.kind ?? 1) === 1)) sum += cover(o, o.t / o.life); const keep = Math.min(1, COVER / (sum || 1)); this.keep = keep < (this.keep ?? 1) ? keep : Math.min(keep, (this.keep ?? 1) + 0.01);
+    for (const c of this.stand) S.card(...c); this.stand.length = 0;
+    for (const o of this.bits) { if (o.t < 0) continue; const t = o.t / o.life; if (o.film) { S.card(o.film, o.x, o.y, o.z, o.size * 2, o.slow ? (o.t < o.slow ? o.t * 0.55 : o.t - o.slow * 0.45) : o.t, o.a, o.c, 1, o.tall); continue; } if (this.keep < 1 && (o.fire || (o.kind ?? 1) === 1) && o.seed > this.keep && cover(o, t) > 0.004) continue; if (o.tongue && !o.crown && FILMS.ready) { const k = o.size * 3; S.card('fire', o.x, o.y, o.z, k, o.t * 1.2 + o.seed * 2.6, Math.min(1, t * 5, (1 - t) * 2.2), null, o.fire, (0.75 + o.tongue * 0.2) * (o.seed > 0.5 ? 1 : -1)); continue; } if (o.tongue) { S.puff(o.x, o.y, o.z, o.size, o.lean[0], 0, o.lean[1], 1, 4 + 0.99 * Math.min(1, t * 5, (1 - t) * 2.2) * o.fire, o.seed, o.tongue); continue; } if (o.fire) { S.puff(o.x, o.y, o.z, o.size + (o.grow || 0) * Math.sqrt(t), 1, 1, 1, 1, 3 + 0.99 * o.fire * (1 - t * t), o.seed, o.spin + t * (o.seed - 0.5) * 2); continue; } if (o.kind === 'flash') { const p = (1 - t) ** 2; S.puff(o.x, o.y, o.z, o.size + o.grow * t, o.c[0] * p, o.c[1] * p, o.c[2] * p); continue; }
       if (o.kind === 3) { S.streak(o.x, o.y, o.z, o.x + o.vx * 0.016, o.y + o.vy * 0.016, o.z + o.vz * 0.016, 0.003, 0.003, o.c[0] * (1 - t), o.c[1] * (1 - t), o.c[2] * (1 - t)); continue; }
       const kind = o.kind ?? 1, a = kind === 2 ? 1 - t ** 4 : o.a * Math.min(1, t * 14) * (1 - t) ** (o.thick ? 0.8 : 1.5); S.puff(o.x, o.y, o.z, o.size + (o.grow || 0) * Math.sqrt(t), o.c[0] * L.x, o.c[1] * L.y, o.c[2] * L.z, Math.max(0.004, a), kind, o.seed, o.spin + t * (o.seed - 0.5)); }
     for (const q of this.shots) if (q.o) { const { x, y, z } = q.o.position, d = q.d; S.puff(x - d[0] * 0.3, y - d[1] * 0.3, z - d[2] * 0.3, 0.16, 9, 5.5, 2.4); S.puff(x - d[0] * 0.4, y - d[1] * 0.4, z - d[2] * 0.4, 0.9, 0.9, 0.42, 0.12, 0, 0, 1); }

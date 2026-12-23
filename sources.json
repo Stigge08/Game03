@@ -8,7 +8,7 @@
   "assets": {
     "repo": "https://github.com/Stigge08/Game-Asset-Workbench",
     "branch": "main",
-    "commit": "faed0a393b651f1f13b671ccf1832b2ce4a190b0",
+    "commit": "09d7f9e3c41656d8a6de8c3d449daf4d9f64f2be",
     "packages": {
       "art/characters/rugged_operator/export": "assets/characters/rugged_operator",
       "art/animations/male_operator/export": "assets/animations/male_operator",
@@ -18,7 +18,12 @@
       "art/weapons/rifle_generic/export": "assets/weapons/rifle_generic",
       "art/weapons/pistol_generic/export": "assets/weapons/pistol_generic",
       "art/weapons/launcher_generic/export": "assets/weapons/launcher_generic",
-      "art/weapons/grenade_generic/export": "assets/weapons/grenade_generic"
+      "art/weapons/grenade_generic/export": "assets/weapons/grenade_generic",
+      "art/effects/explosion/export": "assets/effects/explosion",
+      "art/effects/dust_ring/export": "assets/effects/dust_ring",
+      "art/effects/water_burst/export": "assets/effects/water_burst",
+      "art/effects/fire/export": "assets/effects/fire",
+      "art/effects/smoke_column/export": "assets/effects/smoke_column"
     }
   }
 }

@@ -3,6 +3,7 @@
 // colour is light that is added to what is behind; otherwise it is the thing's own colour, and a is how much it hides.
 import * as THREE from 'three';
 import { HAZE, SHADE } from './light.js';
+import { Films } from './films.js';
 
 // Clouds, ready made: the noise of smoke and fire is worked out once into a small picture that repeats, because puffs lie
 // over one another by the dozen and each would work it out again for every dot. r: coarse to fine together, g: another
@@ -63,11 +64,12 @@ function mesh(n, corners, attrs, vs, fs, uniforms) {
 export class Sparks {
   constructor() {
     this.uniforms = { ...SHADE, thick: { value: 0 }, clouds: { value: CLOUDS } }; this.group = new THREE.Group();
-    this.p = mesh(PUFFS, [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], [['at', 4], ['col', 4], ['kind', 3]], PUFF_VS, PUFF_FS, this.uniforms); this.s = mesh(STREAKS, [-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], [['from', 3], ['to', 3], ['col', 4], ['wide', 3]], STREAK_VS, STREAK_FS, this.uniforms); this.group.add(this.p, this.s); this.n = 0; this.m = 0;
+    this.p = mesh(PUFFS, [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], [['at', 4], ['col', 4], ['kind', 3]], PUFF_VS, PUFF_FS, this.uniforms); this.s = mesh(STREAKS, [-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], [['from', 3], ['to', 3], ['col', 4], ['wide', 3]], STREAK_VS, STREAK_FS, this.uniforms); this.films = new Films(this.uniforms, 4.5); this.flames = new Films(this.uniforms, 5.5); this.group.add(this.p, this.s, this.films.mesh, this.flames.mesh); this.n = 0; this.m = 0;
   }
   begin() { this.n = this.m = 0; }
   puff(x, y, z, size, r, g, b, a = 0, kind = 0, seed = 0, spin = 0) { const i = this.n; if (i >= PUFFS) return; this.n++; const A = this.p.geometry.attributes; A.at.setXYZW(i, x, y, z, size); A.col.setXYZW(i, r, g, b, a); A.kind.setXYZ(i, kind, seed, spin); }
   // fade: 0 even along its length, 1 brightest at the far end (a tracer), 2 brightest at the near one (a beam)
   streak(x, y, z, u, v, w, wa, wb, r, g, b, a = 0, fade = 0) { const i = this.m; if (i >= STREAKS) return; this.m++; const A = this.s.geometry.attributes; A.from.setXYZ(i, x, y, z); A.to.setXYZ(i, u, v, w); A.col.setXYZW(i, r, g, b, a); A.wide.setXYZ(i, wa, wb, fade); }
-  end(thick) { this.uniforms.thick.value = thick; for (const [m, n] of [[this.p, this.n], [this.s, this.m]]) { m.geometry.instanceCount = n; m.visible = n > 0; if (n) for (const k in m.geometry.attributes) { const q = m.geometry.attributes[k]; if (k !== 'position') { q.clearUpdateRanges(); q.addUpdateRange(0, n * q.itemSize); q.needsUpdate = true; } } } }
+  card(name, ...a) { (name === 'fire' ? this.flames : this.films).card(name, ...a); }   // (films.js)
+  end(thick) { this.uniforms.thick.value = thick; this.films.end(); this.flames.end(); for (const [m, n] of [[this.p, this.n], [this.s, this.m]]) { m.geometry.instanceCount = n; m.visible = n > 0; if (n) for (const k in m.geometry.attributes) { const q = m.geometry.attributes[k]; if (k !== 'position') { q.clearUpdateRanges(); q.addUpdateRange(0, n * q.itemSize); q.needsUpdate = true; } } } }
 }

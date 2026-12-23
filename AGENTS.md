@@ -53,6 +53,7 @@ shared/     runs in both server and browser: no DOM, no Three.js, no Node
   terrain.js   the map: generator, brushes, heights, water, file format
   sim.js       a soldier's movement and actions
   weapons.js   the guns: pace, speed, damage, spread, recoil · bullets.js how bullets fly, what they meet, and the shape of a body
+  physics.js   the physics world (Rapier): land and course as solid ground, ragdolls, thrown things
   clips.js     the animation table (numbers are ids on the wire)
   course.js    the animation test course
   protocol.js  messages
@@ -62,12 +63,12 @@ public/     index.html + js/main.js the game · editor.html + js/editor.js the m
   js/controls.js keys, mouse and gamepad turned into the same actions, and the lists the help shows · js/touch.js the buttons for fingers · js/app.js installing, updates, full screen · js/fighthud.js crosshair, hits, health, who fell
   js/net.js      prediction and interpolation (no DOM: tests run it)
   js/mapview.js  the map seen from above, to choose where to drop in
-  js/render/     Three.js only here: world.js land, water, sky · soldier.js the character · light.js sun, haze, baked shade · noise.js · join.js fewer draw calls and triangles · grass.js · spray.js mist and splashes
+  js/render/     Three.js only here: world.js land, water, sky · soldier.js the character · ragdoll.js it going limp · light.js sun, haze, baked shade · noise.js · join.js fewer draw calls and triangles · grass.js · spray.js mist and splashes
                sky.js clouds, stars, moon · rain.js rain and snow · tracks.js prints in snow, mud and sand · front.js the war in the distance, lightning · fleet.js its aircraft and tracers · far.js the mountains beyond the map · life.js birds, insects, leaves, breath · sparks.js the puffs and streaks these share · fight.js tracers, flashes, impacts, casings · icons.js weapon icons drawn from the models
   js/sound.js    every sound, made in code
 maps/       finished maps (<name>.g3map)
 tools/      command-line helpers, bench/ the 32-player benchmark      test/  node:test
-fieldkit/ assets/   from other repos  vendor/  Three.js, made by npm install, not in git
+fieldkit/ assets/   from other repos  vendor/  Three.js and Rapier, made by npm install, not in git
 ```
 
 ## Rules that keep it working
@@ -78,6 +79,7 @@ fieldkit/ assets/   from other repos  vendor/  Three.js, made by npm install, no
 - **Weather and the far war follow the match's clock**, with `hash` in `shared/weather.js` in place of `Math.random`, so everyone sees the same storm and the same flash. They change nothing in the rules; if one ever should (wind on bullets, slow mud), it moves into the server and `sim.js`.
 - **One list of controls.** A new action goes in `public/js/controls.js` for keyboard, gamepad and touch together; E (X on a gamepad, a button on a phone) is for using whatever is at hand. What the hands can hold is numbered in `shared/clips.js`.
 - **The view's line is the bullet's line.** A bullet starts on the line through the crosshair (`shoulder` in `shared/bullets.js`), so the camera must stay on it: move the camera's height or side only through `eye` and `side` in `sim.js`.
+- **Rapier is for show so far.** Only browsers run it, so two players see a body fall differently. Nothing that matters to the match may read a result from it: that has to run on the server. The match decides which way someone falls and where the hips end (`knock`, `LIE` in `sim.js`), and the ragdoll is led there (`Physics.lead`), so bullets and helping hands meet the body where it is seen. Rapier is pinned to an exact version; `test/physics.test.js` checks what we rely on.
 - **A new character or stance** needs the body shapes in `shared/bullets.js` measured again from its bones.
 - **Maps are data.** Never regenerate one from its seed to share it: browsers round differently and would build different land. Save the file.
 - **Positions reach 512 m from the middle** (fieldkit's `pos`), so maps are at most 1024 m across.

@@ -7,10 +7,11 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { CLIPS, ID, clipOf, AIM, DRAW, STOW } from '/shared/clips.js';
-import { hitClip, stairAt } from '/shared/sim.js';
+import { hitClip, isDown, stairAt } from '/shared/sim.js';
 import { SOLID, STAIRS } from '/shared/course.js';
 import { heightAt, waterAt } from '/shared/terrain.js';
 import { clamp, wrapAngle } from '/fieldkit/core/math.js';
+import { Ragdoll, ragdollRig } from './ragdoll.js';
 import { common, joinPieces, joinSkins, simpler, simplifierReady } from './join.js';
 import { lit } from './light.js';
 import { SHADOW_ONLY } from './world.js';
@@ -24,7 +25,7 @@ const NEXT = [11, 24, 48];
 export async function loadSoldierAssets(renderer) {
   await simplifierReady;
   const ktx = new KTX2Loader().setTranscoderPath('/vendor/three/jsm/libs/basis/').detectSupport(renderer), L = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder), m = await json(CHAR + 'manifest.json');
-  const [lod0, lod1, anims, ...weapons] = await Promise.all([...m.files.lods.map((l) => L.loadAsync(CHAR + l.file)), L.loadAsync(CHAR + m.files.animations), ...WEAPONS.slice(1).map(async (w) => { const wm = await json(`/assets/weapons/${w}/manifest.json`), g = await L.loadAsync(`/assets/weapons/${w}/${wm.files.model}`); return { id: wm.id, scene: joinPieces(g.scene, MOVING) }; })]);
+  const [doll, lod0, lod1, anims, ...weapons] = await Promise.all([json(CHAR + m.files.ragdoll), ...m.files.lods.map((l) => L.loadAsync(CHAR + l.file)), L.loadAsync(CHAR + m.files.animations), ...WEAPONS.slice(1).map(async (w) => { const wm = await json(`/assets/weapons/${w}/manifest.json`), g = await L.loadAsync(`/assets/weapons/${w}/${wm.files.model}`); return { id: wm.id, scene: joinPieces(g.scene, MOVING) }; })]);
   // each clip whole, and split at the waist: the legs can walk while the arms reload
   const upper = new Set(); lod0.scene.getObjectByName('spine_01').traverse((o) => upper.add(o.name));
   const part = (c, up) => new THREE.AnimationClip(`${c.name}|${up ? 'up' : 'low'}`, c.duration, c.tracks.filter((t) => upper.has(t.name.slice(0, t.name.lastIndexOf('.'))) === up));
@@ -36,7 +37,7 @@ export async function loadSoldierAssets(renderer) {
   for (const s of [lod0.scene, lod1.scene, ...weapons.map((w) => w.scene)]) s.traverse((o) => { if (o.isMesh) lit(o.material, { rim: true }); });
   const rig = common(parts[0].skeleton); for (const s of [lod0.scene, lod1.scene]) s.traverse((o) => { if (o.isSkinnedMesh && !rig.same(o)) throw new Error(`${o.name}: not the same bones as the rest`); });
   const far = [...mats].map(([material, list]) => { const g = joinSkins(list, rig); return { material, lods: [null, g, simpler(g, 0.4, 0.012), simpler(g, 0.15, 0.03)] }; }), body = joinSkins(parts, rig, true), shade = [simpler(body, 0.4, 0.008), simpler(body, 0.2, 0, true), simpler(body, 0.08, 0, true)];
-  return { m, lod0: lod0.scene, far, shade: [...shade, shade[2]], rig, gear, clips, weapons: [null, ...weapons.map((w) => ({ scene: w.scene, pair: m.pairings.find((p) => p.with === w.id) }))] };
+  return { m, physics: null, ragdoll: ragdollRig(doll, lod0.scene), lod0: lod0.scene, far, shade: [...shade, shade[2]], rig, gear, clips, weapons: [null, ...weapons.map((w) => ({ scene: w.scene, pair: m.pairings.find((p) => p.with === w.id) }))] };
 }
 
 // One half of the body: which clip it plays, crossfading from the last.
@@ -95,7 +96,7 @@ export class SoldierView {
     this.mixer = new THREE.AnimationMixer(this.root); this.low = new Layer(this.mixer, A.clips, 'low'); this.up = new Layer(this.mixer, A.clips, 'up');
     this.spine = ['spine_01', 'spine_02', 'spine_03'].map((n) => ({ b: bones[n], q: new THREE.Quaternion(), set: false }));
     this.items = A.weapons.map((w, i) => { if (!w) return null; const o = w.scene.clone(true), mag = o.getObjectByName('magazine') || null, it = { o, pair: w.pair, at: '', mag, home: mag?.parent, local: mag ? { p: mag.position.clone(), q: mag.quaternion.clone(), s: mag.scale.clone() } : null, magOut: false, muzzle: o.getObjectByName('muzzle') }; this.put(it, 'stow'); if (i === 4) { const b = w.scene.clone(true); bones[w.pair.stowSockets[1]]?.add(b); } return it; });
-    this.gear = []; this.root.traverse((o) => { const lods = A.gear.get(o.geometry); if (lods) this.gear.push({ o, lods }); }); this.lod = -1; this.setLod(0); this.act = 0; this.hitN = null; this.thrown = []; this.lift = 0; this.lastY = null; this.aimW = 0; this.half = 0; this.settle = 0; this.rise = { on: '', now: 0, from: 0, t: 1 };
+    this.gear = []; this.root.traverse((o) => { const lods = A.gear.get(o.geometry); if (lods) this.gear.push({ o, lods }); }); this.lod = -1; this.setLod(0); this.act = 0; this.limp = null; this.dead = false; this.lie = { x: 0, y: 0, z: 0, yaw: 0, k: 0 }; this.hitN = null; this.thrown = []; this.lift = 0; this.lastY = null; this.aimW = 0; this.half = 0; this.settle = 0; this.rise = { on: '', now: 0, from: 0, t: 1 };
   }
   // the end of the barrel in the world, or null with nothing to shoot in hand; and where the hand holds the weapon
   muzzle(v) { const it = this.items[this.held]; return it?.muzzle && it.at === 'hand' ? it.muzzle.getWorldPosition(v) : null; }
@@ -123,12 +124,20 @@ export class SoldierView {
     const g = this.items[4], th = s.act === ID.grenade_throw; if (th && t >= M.grenade_release && !this.threw) { this.threw = true; if (t < M.grenade_release + 0.25) this.throwOne(s); } if (!th) this.threw = false;
     g.o.visible = !(th && t >= M.grenade_release); this.put(g, th && t >= M.grenade_spawn && t < M.grenade_release ? 'hand' : 'stow');
   }
-  throwOne(s) { const o = this.A.weapons[4].scene.clone(true); this.bones.socket_hand_r.getWorldPosition(o.position); this.scene.add(o); const p = s.aimPitch + 0.35; this.thrown.push({ o, t: 0, v: new THREE.Vector3(Math.sin(s.yaw) * Math.cos(p), Math.sin(p), Math.cos(s.yaw) * Math.cos(p)).multiplyScalar(15) }); }
+  throwOne(s) {
+    const o = this.A.weapons[4].scene.clone(true); this.bones.socket_hand_r.getWorldPosition(o.position); this.scene.add(o); const p = s.aimPitch + 0.35, v = new THREE.Vector3(Math.sin(s.yaw) * Math.cos(p), Math.sin(p), Math.cos(s.yaw) * Math.cos(p)).multiplyScalar(15), P = this.A.physics;
+    this.thrown.push({ o, t: 0, v, P, m: P?.thrown(o.position, o.quaternion, v, { x: 9 * Math.cos(s.yaw), y: 2, z: -9 * Math.sin(s.yaw) }) });
+  }
+  lose(i) { const g = this.thrown[i]; this.scene.remove(g.o); if (g.m && g.P.world) g.P.remove(g.m); this.thrown.splice(i, 1); }
 
   // s: a soldier's state (its own or a snapshot's); off: the visual correction; map: the ground
   update(s, dt, map, eye, off = null) {
     const c = clipOf(s.act), t = s.actT / 60, prev = clipOf(this.act), started = s.act !== this.act, B = this.bones;
     if (started && c && !c.loop && s.act && this.low.id === s.act) this.low.id = this.up.id = 0;   // the same one-shot again
+    // dropped in again: nothing left of how he lay. Going down, or dying as he sat: limp, from the pose on the screen (not
+    // if he lay there already when we first saw him)
+    let anew = false; if (this.dead && !s.dead) { if (this.limp) { this.limp.restore(); this.limp.free(); this.limp = null; } this.lie.k = 0; this.aimW = 0; anew = true; } this.dead = s.dead;
+    if (started && s.act === ID.downed && this.lastY !== null && (t < 0.35 || this.act === ID.downed_recover || this.act === ID.downed_wave)) { this.limp?.restore(); this.limp?.free(); this.limp = Ragdoll.start(this, s, eye); this.lie.k = 0; }
     // where: a travelling clip moves the body itself, from where the clip began; a step is eased over
     const k = c?.travel ? c.travel * Math.min(1, t / c.dur) : 0; let y = s.y;
     if (this.lastY !== null && s.grounded && !c?.travel) { const d = y - this.lastY; if (Math.abs(d) > 0.02 && Math.abs(d) < 0.45 && !stairAt(map, s.x, s.z)) this.lift += this.lastY - y; } this.lastY = s.y; this.lift = clamp(this.lift * Math.exp(-dt * 14), -0.5, 0.5); y += this.lift;
@@ -141,6 +150,7 @@ export class SoldierView {
     if (mode !== R.on) { R.on = mode; R.from = R.now; R.t = 0; } R.t = Math.min(1, R.t + dt / 0.2);
     const e = R.t * R.t * (3 - 2 * R.t), to = on ? on.y - s.y : mode ? st.hold - s.y : 0; R.now = R.from + (to - R.from) * e; y += R.now;
     this.group.position.set(gx, y + (off ? off[1] : 0), gz + (on ? on.face * this.settle : 0)); this.group.rotation.y = s.yaw;
+    const L = this.lie; if (L.k > 0) { if (!isDown(s)) L.k = Math.max(0, L.k - dt / 0.5); const w = L.k * L.k * (3 - 2 * L.k); this.group.position.x += L.x * w; this.group.position.y += L.y * w; this.group.position.z += L.z * w; this.group.rotation.y += L.yaw * w; }   // (where a limp body came to lie)
     const away = this.group.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; this.setLod(l);   // (a little nearer to go back, so it doesn't flicker between two)
 
     // ---- which clips ----
@@ -164,13 +174,14 @@ export class SoldierView {
     if (c?.turn && s.aim) { up = AIM[s.weapon]; uo = {}; }
     else if (c?.upper) { up = s.act; uo = c.loop ? {} : { time: t }; }
     else if (!full && AIM[s.weapon] && low !== ID.fall) { up = s.weapon === 1 && !s.aim ? ID.ready_medium : AIM[s.weapon]; uo = {}; }
-    if (cut !== null) lo.fade = uo.fade = cut;
+    if (cut !== null || this.limp || anew) lo.fade = uo.fade = cut ?? 0;   // (from limp, the ragdoll does the easing)
     this.low.play(low, lo); this.up.play(up, uo); this.low.blend(dt); this.up.blend(dt);
     if (this.hitN === null) this.hitN = s.hitN; if (s.hitN !== this.hitN) { this.hitN = s.hitN; const id = hitClip(s.hit); if (id) { const a = this.mixer.clipAction(this.A.clips[id - 1].add, undefined, THREE.AdditiveAnimationBlendMode); a.setLoop(THREE.LoopOnce, 1); a.reset().play(); } }
     this.act = s.act;
 
     for (const p of this.spine) if (p.set) { p.b.quaternion.copy(p.q); p.set = false; }   // (the mixer writes only what changed: take last frame's twist out first)
-    this.mixer.update(dt); this.carry(s, t); this.point(s, dt); this.fly(dt, map); if (this.lod < 3 && this.A.step) this.feet(s, dt, map);
+    this.limp?.restore(); this.mixer.update(dt); if (this.limp) { this.aimW = 0; if (!this.limp.apply(s, dt, map, s.act === ID.downed)) this.limp = null; }
+    this.carry(s, t); this.point(s, dt); this.fly(dt, map); if (!this.limp && this.lod < 3 && this.A.step) this.feet(s, dt, map);
   }
   // where each foot comes down: tells the world once a step (a print, a sound)
   feet(s, dt, map) {
@@ -194,8 +205,10 @@ export class SoldierView {
   }
   fly(dt, map) {   // thrown grenades: for show until there is damage
     for (let i = this.thrown.length - 1; i >= 0; i--) {
-      const g = this.thrown[i]; g.t += dt; g.v.y -= 9.81 * dt; g.o.position.addScaledVector(g.v, dt); const w = waterAt(map, g.o.position.x, g.o.position.z), wet = w !== null && g.o.position.y < w; if (wet && !g.wet) { this.A.splash?.(g.o.position.x, w, g.o.position.z, 0.9, g.v.x * 0.15, g.v.z * 0.15); g.v.multiplyScalar(0.25); } g.wet = wet; if (wet) g.v.multiplyScalar(Math.exp(-dt * 3));
-      g.o.rotation.x += g.v.length() * dt * 0.8; const y = heightAt(map, g.o.position.x, g.o.position.z) + 0.04; if (g.o.position.y < y) { g.o.position.y = y; g.v.y = Math.abs(g.v.y) * 0.32; g.v.x *= 0.62; g.v.z *= 0.62; } if (g.t > 5) { this.scene.remove(g.o); this.thrown.splice(i, 1); } }
+      const g = this.thrown[i]; g.t += dt; if (g.t > 5 || (g.m && !g.P.world)) { this.lose(i); continue; }
+      if (g.m) { const at = g.P.read(g.m), u = g.m.body.linvel(); g.o.position.copy(at.p); g.o.quaternion.copy(at.q); g.v.set(u.x, u.y, u.z); } else { g.v.y -= 9.81 * dt; g.o.position.addScaledVector(g.v, dt); }
+      const w = waterAt(map, g.o.position.x, g.o.position.z), wet = w !== null && g.o.position.y < w; if (wet && !g.wet) { this.A.splash?.(g.o.position.x, w, g.o.position.z, 0.9, g.v.x * 0.15, g.v.z * 0.15); g.v.multiplyScalar(0.25); } g.wet = wet; if (wet) g.v.multiplyScalar(Math.exp(-dt * 3)); if (g.m) { if (wet) g.m.body.setLinvel({ x: g.v.x, y: g.v.y, z: g.v.z }, false); continue; }
+      g.o.rotation.x += g.v.length() * dt * 0.8; const y = heightAt(map, g.o.position.x, g.o.position.z) + 0.04; if (g.o.position.y < y) { g.o.position.y = y; g.v.y = Math.abs(g.v.y) * 0.32; g.v.x *= 0.62; g.v.z *= 0.62; } }
   }
-  dispose() { this.scene.remove(this.group); for (const g of this.thrown) this.scene.remove(g.o); this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.root); }
+  dispose() { this.scene.remove(this.group); this.limp?.free(); while (this.thrown.length) this.lose(0); this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.root); }
 }

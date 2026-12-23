@@ -30,27 +30,28 @@ export class Combat {
     this.bullets = this.bullets.filter((b) => {
       const ax = b.x, ay = b.y, az = b.z, from = b.gone, met = fly(map, b, DT), bx = met ? met.x : b.x, by = met ? met.y : b.y, bz = met ? met.z : b.z; let hit = null, who = null;
       for (const p of game.players.values()) { if (p === b.by || !p.alive || p.s.dead) continue; const h = strike(this.at(p, now - b.back), ax, ay, az, bx, by, bz); if (h && (!hit || h.t < hit.t)) { hit = h; who = p; } }
-      if (hit) this.wound(who, b.by, GUNS[b.gun], from + (b.gone - from) * hit.t, hit); return !hit && !met && !lost(map, b);
+      if (hit) this.wound(who, b.by, GUNS[b.gun], from + (b.gone - from) * hit.t, hit, b); return !hit && !met && !lost(map, b);
     });
     for (const p of game.players.values()) if (p.alive) this.live(p, now);
   }
-  wound(p, by, gun, dist, hit) {
+  wound(p, by, gun, dist, hit, b) {
     const now = this.game.tick; if (now < p.safeTill || p.s.dead) return; const head = hit.part === 'head', n = Math.round(damageAt(gun, dist) * (head ? gun.head : hit.part === 'legs' ? gun.legs : 1)); let flags = head ? 1 : 0;
+    const v = Math.hypot(b.vx, b.vz) || 1, way = Math.atan2(b.vx / v * 2.5 + p.s.vx, b.vz / v * 2.5 + p.s.vz);   // he falls the way the shot and his own speed carry him
     flinch(p.s, hit.part, hit.arm); p.hurtAt = now;
     if (!this.harmless) {
       if (p.s.hp === 0) { p.blood = Math.max(0, p.blood - n); if (!p.blood) flags |= 4; } else { p.s.hp = Math.max(0, p.s.hp - n); if (!p.s.hp) flags |= head ? 4 : 2; }
-      if (flags & 2) { knock(p.s); p.blood = 100; p.downAt = now; } if (flags & 4) this.die(p); if (flags & 6) writeFell(this.game.events.push(), by.id, p.id, flags);
+      if (flags & 2) { knock(this.game.current.map, p.s, way); p.blood = 100; p.downAt = now; } if (flags & 4) this.die(p, way); if (flags & 6) writeFell(this.game.events.push(), by.id, p.id, flags);
       if (!p.bot) writeHurt(p.events.push(), by.s.x, by.s.z, Math.min(255, n));
     }
     if (!by.bot) writeHit(by.events.push(), p.id, flags);
   }
-  die(p) { perish(p.s); p.blood = p.helped = p.help = 0; p.deadAt = this.game.tick; }
+  die(p, way = null) { perish(this.game.current.map, p.s, way); p.blood = p.helped = p.help = 0; p.deadAt = this.game.tick; }
   live(p, now) {
     const s = p.s; if (s.dead) return; const use = !!(s.buttons & BTN.USE);
     if (s.hp > 0) {
       if (s.hp < 100 && now - p.hurtAt > HEAL_AFTER && now % 6 === 0) s.hp++;
       const q = use && !isDown(s) && s.grounded ? this.fallen(p) : null; if (!q) { p.help = p.helped = 0; return; }   // helping someone up
-      p.help = q.help = (p.whom === q ? p.help : 0) + 1; p.whom = q; q.helpAt = now; p.helped = q.helped = Math.min(100, Math.round(p.help / HELP * 100)); if (p.help >= HELP) { revive(q.s, 40); q.blood = q.helped = q.help = p.help = p.helped = 0; q.hurtAt = now; q.safeTill = now + TICK_RATE; }
+      p.help = q.help = (p.whom === q ? p.help : 0) + 1; p.whom = q; q.helpAt = now; p.helped = q.helped = Math.min(100, Math.round(p.help / HELP * 100)); if (p.help >= HELP) { revive(this.game.current.map, q.s, 40); q.blood = q.helped = q.help = p.help = p.helped = 0; q.hurtAt = now; q.safeTill = now + TICK_RATE; }
       return;
     }
     if (now - (p.helpAt ?? -9) > 2) { p.helped = 0; if ((now - p.downAt) % Math.round(BLEED / 100) === 0) p.blood--; }   // bleeding, unless someone is helping

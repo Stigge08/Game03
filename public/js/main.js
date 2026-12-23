@@ -17,7 +17,8 @@ import { Fight } from './render/fight.js';
 import { GUNS, spreadOf } from '/shared/weapons.js';
 import { bulletOf } from '/shared/bullets.js';
 import { EV } from '/shared/protocol.js';
-import { BTN, REACH, TICK_RATE, toFallen, isDown, stairAt } from '/shared/sim.js';
+import { Physics, loadPhysics, physicsReady } from '/shared/physics.js';
+import { BTN, LIE, REACH, TICK_RATE, toFallen, isDown, stairAt } from '/shared/sim.js';
 import { CLIPS, ID } from '/shared/clips.js';
 import { MapView } from './mapview.js';
 import { Sound } from './sound.js';
@@ -30,8 +31,9 @@ const sound = new Sound(); const say = (t) => { $('#say').hidden = !t; if (t) $(
 async function useMap(hash) {
   const r = await fetch(`/map/${hash}`); if (!r.ok) return; const map = decodeMap(await r.arrayBuffer());
   if (!world) { world = new World(map); world.front.level = warLevel(); fight = new Fight(world, sound); assets.splash = (...a) => world.spray.splash(...a); assets.step = (...a) => world.step(...a); world.front.on = world.life.on = (...a) => sound.happen(...a); world.onStep = (x, z, speed, on) => sound.step(x, z, speed, on, heightAt(world.map, x, z)); renderer.compile(world.scene, camera); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); }
-  mine ??= new SoldierView(assets, world.scene); mine.lastY = null; input.orders.reset(); client.ready(hash, map); input.yaw = 0; input.pitch = 0;
+  physics(map); mine ??= new SoldierView(assets, world.scene); mine.lastY = null; input.orders.reset(); client.ready(hash, map); input.yaw = 0; input.pitch = 0;
 }
+function physics(map) { assets.physics?.free(); assets.physics = physicsReady() ? new Physics(map) : null; }
 const client = new Client({
   onMap: (hash) => { pendingMap = assets ? useMap(hash) : hash; },
   onKick: (why) => { joined = false; input.enabled = false; $('#start').hidden = false; playing(false); if (why === 'out of date' && reloadForUpdate({ key: 'game03.update' })) { $('#msg').textContent = 'The game was updated. Loading the new version…'; return; } $('#msg').textContent = why === 'out of date' ? 'The game was updated, but the new version isn’t here yet. Trying again in a moment.' : why === 'server full' ? 'The server is full. Try again in a while.' : why; },
@@ -39,7 +41,7 @@ const client = new Client({
   onStatus: (s) => { if (joined) say(s === 'open' ? '' : 'Connection lost. Reconnecting…'); },
 });
 const input = new Controls(canvas, client.s, (what) => ({ map: () => dropMap($('#drop').hidden), weather: () => weather($('#weather').hidden), clips: () => panel($('#clips').hidden), help: () => help($('#keys').hidden) })[what]?.());
-loadSoldierAssets(renderer).then((a) => { assets = a; SLOTS.forEach((q) => { const w = a.weapons[q.slot]; if (w && q.slot < 4) cells.get(q.slot).pic.replaceChildren(weaponIcon(renderer, w.scene)); }); const g = weaponIcon(renderer, a.weapons[4].scene, 40, 40); cells.get('grenade').pic.replaceChildren(g); fingers.all.grenade.replaceChildren(weaponIcon(renderer, a.weapons[4].scene, 40, 40)); $('#msg').textContent = 'Walk the terrain and try every animation on the test course.'; $('#go').disabled = false; if (new URLSearchParams(location.search).has('auto')) enter(); },
+loadSoldierAssets(renderer).then((a) => { assets = a; loadPhysics().then(() => { if (world) physics(world.map); }).catch((e) => console.error('no physics: soldiers fall by the clip instead', e)); SLOTS.forEach((q) => { const w = a.weapons[q.slot]; if (w && q.slot < 4) cells.get(q.slot).pic.replaceChildren(weaponIcon(renderer, w.scene)); }); const g = weaponIcon(renderer, a.weapons[4].scene, 40, 40); cells.get('grenade').pic.replaceChildren(g); fingers.all.grenade.replaceChildren(weaponIcon(renderer, a.weapons[4].scene, 40, 40)); $('#msg').textContent = 'Walk the terrain and try every animation on the test course.'; $('#go').disabled = false; if (new URLSearchParams(location.search).has('auto')) enter(); },
   (e) => { console.error(e); $('#msg').textContent = 'The soldier could not be loaded. Reload the page to try again.'; });
 $('#name').value = localStorage.getItem('game03.name') || '';
 // ---- where to drop in: chosen before entering, and with M while playing ----
@@ -136,13 +138,16 @@ function hud(s) {
 }
 
 // ---- the frame ----
-const was = { x: 0, z: 0, w: 0 }, eye = new THREE.Vector3(), focus = new THREE.Vector3(); let acc = 0, last = performance.now(), aim = 0, frames = 0, fpsAt = last, fps = 0, time = 0, scale = 1, slow = 0;
+const lean = { x: 0, z: 0, x0: 0, z0: 0, down: false }, was = { x: 0, z: 0, w: 0 }, eye = new THREE.Vector3(), focus = new THREE.Vector3(); let acc = 0, last = performance.now(), aim = 0, frames = 0, fpsAt = last, fps = 0, time = 0, scale = 1, slow = 0;
 function size() { const p = Math.min(devicePixelRatio || 1, 2) * scale, k = Math.min(1, Math.sqrt((matchMedia('(pointer: coarse)').matches ? 1.15e6 : 2.3e6) / (innerWidth * innerHeight * p * p))); renderer.setPixelRatio(p * k); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', size); size();
 function look(s, off, dt) {   // over the right shoulder, pulled in before anything solid (firing brings the weapon up without coming closer)
   aim = lerp(aim, s.aim && s.buttons & BTN.AIM ? 1 : 0, 1 - Math.exp(-dt * 13)); shake *= Math.exp(-dt * 9);   // (how high and how far aside is the soldier's own: bullets start on this line)
   const y = input.yaw, p = input.pitch, fx = Math.sin(y) * Math.cos(p), fy = Math.sin(p), fz = Math.cos(y) * Math.cos(p), side = s.side, dist = lerp(3.3, 1.55, aim);
-  focus.set(s.x + off[0] - Math.cos(y) * side, s.y + off[1] + mine.lift + s.eye, s.z + off[2] + Math.sin(y) * side); let d = dist;
+  // lying down, the hips are ahead of where he stood; and when he turns over to sit he is moved to them at once
+  const low = isDown(s) || lean.down, jx = lean.x0 - s.x, jz = lean.z0 - s.z, j = Math.hypot(jx, jz), q = 1 - Math.exp(-dt * 4), lies = s.act === ID.downed ? LIE : 0; if (low && j > 0.3 && j < 2.5) { lean.x += jx; lean.z += jz; } else if (j > 3) lean.x = lean.z = 0;
+  lean.x += (Math.sin(s.yaw) * lies - lean.x) * q; lean.z += (Math.cos(s.yaw) * lies - lean.z) * q; lean.x0 = s.x; lean.z0 = s.z; lean.down = isDown(s);
+  focus.set(s.x + lean.x + off[0] - Math.cos(y) * side, s.y + off[1] + mine.lift + s.eye, s.z + lean.z + off[2] + Math.sin(y) * side); let d = dist;
   for (let t = 0.3; t <= dist; t += 0.15) { const x = focus.x - fx * t, z = focus.z - fz * t, w = waterAt(world.map, x, z), floor = Math.max(heightAt(world.map, x, z) + 0.25, w === null ? -1e9 : w + 0.2); if (focus.y - fy * t < floor) { d = Math.max(0.3, t - 0.15); break; } }
   eye.set(focus.x - fx * d, focus.y - fy * d, focus.z - fz * d); camera.position.copy(eye); camera.lookAt(eye.x + fx, eye.y + fy, eye.z + fz); if (shake > 0.01) camera.rotateZ(Math.sin(time * 47) * shake * 0.022); const f = lerp(62, 46, aim); if (Math.abs(f - camera.fov) > 0.05) { camera.fov = f; camera.updateProjectionMatrix(); }
 }
@@ -152,7 +157,7 @@ function frame(now) {
     if (client.input(input.tick())) input.orders.sent();
   }
   client.frame(dt); input.endFrame(); if (!world || !mine || !client.map) return;
-  const s = client.s; if (was.dead && !s.dead) { fresh = true; wish = null; if (sheet() === $('#drop')) dropMap(false); } if (s.dead && !was.dead) diedAt = now; if (s.dead && now - diedAt > 1600 && diedAt > 0) { diedAt = -1; dropMap(true); } if (wish && s.dead && now - wishAt > 250) { wishAt = now; client.drop(wish); } was.dead = s.dead;
+  assets.physics?.step(dt); const s = client.s; if (was.dead && !s.dead) { fresh = true; wish = null; if (sheet() === $('#drop')) dropMap(false); } if (s.dead && !was.dead) diedAt = now; if (s.dead && now - diedAt > 1600 && diedAt > 0) { diedAt = -1; dropMap(true); } if (wish && s.dead && now - wishAt > 250) { wishAt = now; client.drop(wish); } was.dead = s.dead;
   if (fresh && (Math.hypot(s.x - was.x, s.z - was.z) > 3 || (was.w && !s.weapon && !s.act))) { fresh = false; input.orders.reset(); mine.lastY = null; mine.lift = 0; client.offset.fill(0); } was.x = s.x; was.z = s.z; was.w = s.weapon; mine.group.visible = client.alive; if (client.alive) { look(s, client.offset, dt); mine.update(s, dt, world.map, camera.position, client.offset); mark(s.act); if (mine.low.id) mark(mine.low.id); if (mine.up.id) mark(mine.up.id); if (s.hit && s.hitN) mark(CLIPS.findIndex((c) => c.name === 'hit_head') + s.hit); }
   const here = new Set(), bodies = client.alive ? [s] : []; s.id = client.id; client.nearDown = false; for (const o of client.others()) { here.add(o.id); let v = others.get(o.id); if (!v) others.set(o.id, (v = new SoldierView(assets, world.scene))); v.update(o, dt, world.map, camera.position); bodies.push(o);
     const n = v.shots === undefined ? 0 : (o.shots - v.shots) & 255; v.shots = o.shots; if (n && n < 4 && GUNS[o.weapon]) fight.shot(bulletOf(world.map, Object.assign({}, o, { side: 0.6, eye: o.crouch ? 1.12 : 1.58, heat: 30 }), o.shots, true), v, false, o.id);

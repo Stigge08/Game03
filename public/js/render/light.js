@@ -14,16 +14,21 @@ const V3 = (...a) => ({ value: new THREE.Vector3(...a) }), V2 = (...a) => ({ val
 //   airCol, glowCol, topCol  the sky at the horizon, towards the lamp and overhead  bright  how light it is altogether (1: a fair day)
 //   lampAt    the lamp's height as an angle, and how far it is between the two directions the shade was worked out for
 //   cloud     x: less is more clouds; yz: how far they have drifted                 blown   how far the wind has carried what it carries
+//   woods: how much crown stands over a place (trees.js); shadowed: where real shadows are drawn (x, z, how far)
 //   murk: how much haze the sky itself is seen through
+//   beamAt, beamDir: the nearest car's head lamps: where, how strong (w), which way
 //   gale, rain, wet, night: 0..1; flakes: snow in the air, lying: snow on the ground; flash: light from lightning and guns
+const bare = new THREE.DataTexture(new Uint8Array(4), 1, 1); bare.needsUpdate = true;
 export const SHADE = {
+  woods: F(bare), woodsSpan: V2(0, 1), shadowed: V3(0, 0, 42),
   shade: F(null), shadeSpan: V2(0, 1), clock: F(0), lamp: V3(0.64, 0.5, 0.44), lampCol: V3(1.3, 1.08, 0.8), skyCol: V3(0.24, 0.33, 0.46), airCol: V3(0.47, 0.6, 0.76), glowCol: V3(1.25, 1.02, 0.74), topCol: V3(0.085, 0.235, 0.56),
-  bright: V3(1, 1, 1), lampAt: V2(0.3, 0), cloud: V3(0.5, 0, 0), blown: V2(0, 0), gale: F(0.35), rain: F(0), wet: F(0), flakes: F(0), lying: F(0), murk: F(0), night: F(0), flash: V3(0, 0, 0), sunDir: V3(0, 1, 0), moonDir: V3(0, -1, 0), ...RANDOM,
+  bright: V3(1, 1, 1), lampAt: V2(0.3, 0), cloud: V3(0.5, 0, 0), blown: V2(0, 0), gale: F(0.35), rain: F(0), wet: F(0), flakes: F(0), lying: F(0), murk: F(0), night: F(0), flash: V3(0, 0, 0), beamAt: { value: new THREE.Vector4(0, 0, 0, 0) }, beamDir: V3(0, 0, 1), sunDir: V3(0, 1, 0), moonDir: V3(0, -1, 0), ...RANDOM,
 };
 export const AIR = `
 #ifndef AIR_HERE
 #define AIR_HERE
-uniform vec3 lamp, lampCol, skyCol, airCol, glowCol, topCol, bright, cloud, flash, sunDir, moonDir; uniform vec2 lampAt, blown; uniform float clock, gale, rain, wet, flakes, lying, murk, night;
+uniform vec3 lamp, lampCol, skyCol, airCol, glowCol, topCol, bright, cloud, flash, sunDir, moonDir; uniform vec4 beamAt; uniform vec3 beamDir, shadowed; uniform vec2 lampAt, blown; uniform float clock, gale, rain, wet, flakes, lying, murk, night;
+vec3 beam(vec3 p){ vec3 d = p - beamAt.xyz; float l = length(d); d /= l; float c = dot(d, beamDir); return vec3(1., .92, .76) * beamAt.w * (smoothstep(.8, .985, c) * .9 + smoothstep(.96, .995, c) * 1.6) * smoothstep(.3, 3., l) / (1. + l * l * .0035) * exp(-l * .012); }
 #endif`;
 // haze(colour, ray from the eye to the point, thickness); glow(direction): the air's own colour
 export const HAZE = `${AIR}
@@ -40,9 +45,12 @@ vec3 haze(vec3 c, vec3 ray, float thick){
 export const SHADED = `${NOISE}${AIR}
 #ifndef SHADE_HERE
 #define SHADE_HERE
-uniform sampler2D shade; uniform vec2 shadeSpan;
+uniform sampler2D shade, woods; uniform vec2 shadeSpan, woodsSpan;
 float cloudRaw(vec2 p){ p = (p + cloud.yz) * .00095; return vn(p) * .56 + vn(p * 2.3 + 11.) * .29 + vn(p * 5.3 + 3.) * .15; }
 float cloudAt(vec2 p){ return smoothstep(cloud.x + .06, cloud.x + .26, cloudRaw(p)); }
+float woodsAt(vec2 p){ return textureLod(woods, (p + woodsSpan.x) * woodsSpan.y, 0.).r; }
+// what the trees leave of it on the ground: less sky under them, and no sun behind them where real shadows end
+vec2 underTrees(vec2 p, vec2 l){ float here = woodsAt(p); vec2 off = abs(p - shadowed.xy); return vec2(l.x * (1. - .8 * max(woodsAt(p + lamp.xz / max(lamp.y, .25) * 5.), here * .8) * smoothstep(shadowed.z - 6., shadowed.z, max(off.x, off.y))), l.y * (1. - .5 * here)); }
 vec2 lightAt(vec2 p){ vec4 s = textureLod(shade, (p + shadeSpan.x) * shadeSpan.y, 0.); return vec2(smoothstep(-.02, .02, lampAt.x - mix(s.r, s.b, lampAt.y)) * (1. - .82 * cloudAt(p + lamp.xz / max(lamp.y, .2) * ${CLOUDS + 150}.)), s.g); }
 #endif`;
 
@@ -69,8 +77,8 @@ export function lit(m, { fine = false, rim = false, own: soaked = false, tag = '
   m.onBeforeCompile = (s, r) => {
     own.call(m, s, r); Object.assign(s.uniforms, SHADE);
     if (!fine) s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SHADED}\nvarying vec2 vLight;`).replace('#include <fog_vertex>', '#include <fog_vertex>\nvLight = lightAt(cameraPosition.xz + vRay.xz);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${fine ? SHADED : `${AIR}\nvarying vec2 vLight;`}`).replace('#include <lights_fragment_begin>', `vec2 lightHere = ${fine ? 'lightAt(cameraPosition.xz + vRay.xz)' : 'vLight'};\n${SUNLIT}`)
-      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= lightHere.y; reflectedLight.indirectSpecular *= lightHere.y; reflectedLight.indirectDiffuse += diffuseColor.rgb * flash * lightHere.y;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${fine ? SHADED : `${AIR}\nvarying vec2 vLight;`}`).replace('#include <lights_fragment_begin>', `vec2 lightHere = ${fine ? 'underTrees(cameraPosition.xz + vRay.xz, lightAt(cameraPosition.xz + vRay.xz))' : 'vLight'};\n${SUNLIT}`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= lightHere.y; reflectedLight.indirectSpecular *= lightHere.y; reflectedLight.indirectDiffuse += diffuseColor.rgb * flash * lightHere.y; if (beamAt.w > .01) reflectedLight.directDiffuse += diffuseColor.rgb * beam(cameraPosition + vRay);
       ${rim ? 'reflectedLight.indirectDiffuse += (diffuseColor.rgb + .03) * glow(-geometryViewDir) * pow(1. - saturate(dot(normal, geometryViewDir)), 2.5) * (.35 + lightHere.x) * 1.1;' : ''}`);
     if (!soaked) s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .5 * wet; diffuseColor.rgb *= 1. - .28 * wet;');
     if (rim) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .84, .9), flakes * .6 * smoothstep(.72, .99, dot(normal, viewMatrix[1].xyz)));\n#include <lights_physical_fragment>');   // (snow settles on shoulders and helmets)

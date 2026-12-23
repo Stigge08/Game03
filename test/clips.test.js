@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CLIPS } from '../shared/clips.js';
-const dir = new URL('../assets/characters/rugged_operator/', import.meta.url), manifest = JSON.parse(readFileSync(new URL('manifest.json', dir)));
+const dir = new URL('../assets/animations/male_operator/', import.meta.url), manifest = JSON.parse(readFileSync(new URL('manifest.json', dir)));
 test('the clip table agrees with the asset: names, durations, travel, turns, speeds, entries, markers', () => {
   const b = readFileSync(new URL(manifest.files.animations, dir)), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)));
   assert.deepEqual(CLIPS.map((c) => c.name).sort(), manifest.clips.map((c) => c.name).sort());

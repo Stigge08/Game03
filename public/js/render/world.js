@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CELL, DRY, heightAt, waterAt } from '/shared/terrain.js';
 import { DRAWN, LABELS } from '/shared/course.js';
 import { Grass, NATURE } from './grass.js';
+import { Trees } from './trees.js';
 import { Air, HAZE, SHADE, SHADED, Shade, lit } from './light.js';
 import { NOISE, RANDOM } from './noise.js';
 import { Clouds, DOME, SKY, makeSky } from './sky.js';
@@ -17,7 +18,8 @@ import { PRESSED, TRACKS, Tracks, softGround } from './tracks.js';
 // a mesh with this material is drawn into shadows and nowhere else
 export const SHADOW_ONLY = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, visible: false });
 export function makeRenderer(canvas) {
-  const r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); canvas.style.background = '#000';   // (what is behind the page's picture shows through the fine edges of leaves)
+
   r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = 0.8; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
   const shadows = r.shadowMap.render; r.shadowMap.render = (...a) => { SHADOW_ONLY.visible = true; try { shadows.apply(r.shadowMap, a); } finally { SHADOW_ONLY.visible = false; } }; return r;
 }
@@ -49,6 +51,7 @@ function landMaterial(cover, soft = null) {   // cover: 1 where grass stands on 
       .replace('#include <color_fragment>', `
       vec3 N0 = normalize(vN); float slope = 1. - N0.y, big = fb(vW.xz * .021), mid = fb(vW.xz * .19), fine = fb(vW.xz * 1.7), grit = vn(vW.xz * 9.), craggy = smoothstep(.13, .3, slope); crag = craggy > 0. ? mix(.5, cragAt(vW, N0, length(vViewPosition)), craggy) : .5; float by = length(vViewPosition), grain = 1.; if (by < 26. && lying < .8) { float g1 = vn(vW.xz * 47.), g2 = vn(vW.xz * 131. + 7.), g3 = vn(vW.xz * 23. + 3.); grain = 1. + ((g1 - .5) * .34 + (g2 - .5) * .5 * (1. - smoothstep(3., 9., by)) - smoothstep(.74, .9, g3) * .3 + smoothstep(.8, .93, g1) * .3) * (1. - smoothstep(9., 26., by)); }   // (grains and small stones, near by)
       vec3 grass = meadow(big, mid) * (.72 + .38 * fine + .2 * grit); float under = cover * grows(vW.y, slope, vWet, big, mid) * smoothstep(.1, .9, length(max(max(pad.xy - vW.xz, vW.xz - pad.zw), 0.))) * (1. - smoothstep(8., 52., distance(cameraPosition.xz, vW.xz))); grass *= mix(1., .42, under);
+      float crowns = woodsAt(vW.xz), litter = smoothstep(.12, .75, crowns + (mid - .5) * .5 + (fine - .5) * .3); under *= 1. - .8 * smoothstep(.1, .6, crowns); if (litter > 0.) grass = mix(grass, mix(vec3(.052, .036, .02), vec3(.115, .078, .042), fine * .6 + grit * .4) * grain, litter * .85);   // (needles under the spruces)
       float close = under * (1. - smoothstep(5., 22., length(vViewPosition)));
       if (close > .01 && lying < .8) {
         vec2 p = vW.xz + (vec2(vn(vW.xz * 2.7), vn(vW.xz * 2.7 + 31.)) - .5) * .9; float a = vn(vec2(dot(p, vec2(.8, .6)) * 110., dot(p, vec2(-.6, .8)) * 17.)), b = vn(vec2(dot(p, vec2(-.31, .95)) * 120., dot(p, vec2(.95, .31)) * 19.) + 40.), c = vn(vec2(dot(p, vec2(.99, -.14)) * 100., dot(p, vec2(.14, .99)) * 15.) + 80.), straw = max(a, max(b * vn(p * 9.) * 1.5, c * vn(p * 7. + 9.) * 1.5));
@@ -163,7 +166,7 @@ const WATER_VS = `attribute float depth; attribute vec2 flow; attribute float fa
 void main(){ vD = depth; vF = flow; vFall = fall; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const WATER_FS = `uniform float time, thick; uniform vec3 sun; uniform highp sampler2D coarse; uniform vec2 span; varying float vD; varying float vFall; varying vec2 vF; varying vec3 vW;${NOISE}${NATURE}${HAZE}${SHADED}${SKY}${RING_GLSL}${RAINED}
 vec2 grad(vec2 p){ float e = .12, a = fb(p); return vec2(fb(p + vec2(e, 0.)) - a, fb(p + vec2(0., e)) - a) / e; }
-vec4 landAt(vec2 p){ return textureLod(coarse, (p + span.x) * span.y, 0.); }
+vec4 landAt(vec2 p){ vec4 L = textureLod(coarse, (p + span.x) * span.y, 0.); L.x += 13. * smoothstep(.15, .6, woodsAt(p)); return L; }   // (a wood counts as higher ground, and is dark green below)
 // what a ray from the water meets: the land's colour, and how surely (0: only sky)
 vec4 mirrored(vec3 o, vec3 d){
   float t = 2.5, was = 0., close = 1., a = 1.; vec4 L; bool hit = false; float best = 2.5;
@@ -173,7 +176,7 @@ vec4 mirrored(vec3 o, vec3 d){
   vec3 p = o + d * t; L = landAt(p.xz); vec3 n = normalize(vec3(L.y, sqrt(max(.02, 1. - L.y * L.y - L.z * L.z)), L.z)); float slope = 1. - n.y, big = fb(p.xz * .021), alt = p.y + (big - .5) * 46.;
   vec3 c = mix(meadow(big, .5), vec3(.29, .265, .23), max(smoothstep(62., 98., alt), smoothstep(.13, .24, slope))); c = mix(c, vec3(.27, .255, .235), smoothstep(.22, .36, slope)); c = mix(c, vec3(.86, .89, .94), smoothstep(104., 128., alt) * (1. - smoothstep(.3, .52, slope)));
   c = mix(vec3(.36, .31, .22), c, max(smoothstep(.35, 1.1, L.w), smoothstep(.15, .35, slope)));
-  c = mix(c, vec3(.84, .87, .92), smoothstep(.2, .6, lying) * (1. - smoothstep(.2, .42, slope))); vec2 l = lightAt(p.xz); c *= lampCol * max(dot(n, sun), 0.) * l.x + (skyCol + flash * .5) * l.y; return vec4(haze(c, p - o, thick), a);
+  c = mix(c, vec3(.03, .052, .026), smoothstep(.1, .4, woodsAt(p.xz))); c = mix(c, vec3(.84, .87, .92), smoothstep(.2, .6, lying) * (1. - smoothstep(.2, .42, slope))); vec2 l = lightAt(p.xz); c *= lampCol * max(dot(n, sun), 0.) * l.x + (skyCol + flash * .5) * l.y; return vec4(haze(c, p - o, thick), a);
 }
 void main(){
   vec3 V = cameraPosition - vW; float dist = length(V); V /= dist; float sp = length(vF); vec2 dir = sp > .01 ? vF / sp : vec2(0.); float white = smoothstep(.12, .55, vFall);
@@ -227,6 +230,7 @@ function makeCourse(c) {
   return g;
 }
 
+const B1 = new THREE.Vector3(), B2 = new THREE.Vector3();
 export class World {
   constructor(map, { shadow = 2048, reach = 42, grass = true } = {}) {
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.FogExp2(0xffffff, 0.00055); this.thick = 0.00055; this.reach = reach; this.air = new Air(); this.clouds = new Clouds(); this.jumped = true;
@@ -234,17 +238,30 @@ export class World {
     this.sky = makeSky(); this.far = farMountains(); this.scene.add(this.far); this.open = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); this.scene.add(this.sun, this.sun.target, this.open, this.sky);
     this.land = new Land(map); this.water = new Water(map, this.land); this.scene.add(this.land.group, this.water.mesh); this.spray = new Spray(this.water); this.scene.add(this.spray.group); this.rain = new Rain(this.land); this.sparks = new Sparks(); this.scene.add(this.rain.group, this.sparks.group); this.grass = grass ? new Grass() : null; if (grass) { this.scene.add(this.grass.group); this.land.cover.cover.value = 1; this.land.cover.pad = this.grass.uniforms.pad; this.land.soften(); this.scene.add(this.land.soft); this.front = new Front(this.sparks, (x, z) => (Math.hypot(x, z) > 1400 ? farAt(x, z) : heightAt(this.map || map, fold(x, map.half), fold(z, map.half)))); this.life = new Life(this.sparks); this.scene.add(this.front.group, this.life.mesh); } this.setMap(map, true); this.air.update(0, 0);
   }
-  setMap(map, first) { this.life?.setMap(map); this.fight?.clear(); if (!first) { this.land.setMap(map); this.water.setMap(map); } this.map = map; this.spray.setMap(map); this.grass?.setMap(map, this.land); if (this.course) this.scene.remove(this.course); this.course = map.meta.course ? makeCourse(map.meta.course) : null; if (this.course) this.scene.add(this.course); }
+  setMap(map, first) { this.life?.setMap(map); this.fight?.clear(); if (!first) { this.land.setMap(map); this.water.setMap(map); } this.map = map; this.spray.setMap(map); this.grass?.setMap(map, this.land); this.trees?.setMap(map); if (this.course) this.scene.remove(this.course); this.course = map.meta.course ? makeCourse(map.meta.course) : null; if (this.course) this.scene.add(this.course); }
+  // the woods (trees.js, loadTrees): added when their models are here
+  addTrees(A) { this.trees = new Trees(A, SHADOW_ONLY); this.scene.add(this.trees.group); this.trees.setMap(this.map); }
+  // the trees run down (shared/trees.js): they crack, fall and throw up what lies there
+  timber(down, dt, eye) {
+    this.trees?.timber(down, dt, { crack: (x, y, z, r) => { this.sound?.crack(x, y, z, r); this.chips(x, y, z, eye, 14, 2.6); }, thud: (x, y, z, r, at) => { this.sound?.thud(x, y, z, r); for (const [a, b, c] of at) { this.chips(a, b + 0.3, c, eye, 5, 1.6); this.dust(a, b + 0.3, c, eye); } } });
+  }
+  chips(x, y, z, eye, n, v) { const F = this.fight, r = (a, b) => a + Math.random() * (b - a); if (!F || Math.hypot(x - eye.x, z - eye.z) > 110) return; for (let i = 0; i < n; i++) F.bit({ x: x + r(-0.4, 0.4), y: y + r(-0.2, 0.4), z: z + r(-0.4, 0.4), vx: r(-v, v), vy: r(0.5, v * 1.3), vz: r(-v, v), life: r(0.8, 2.2), size: r(0.015, 0.045), c: i % 3 ? [0.05, 0.08, 0.03] : [0.34, 0.24, 0.13], a: 1, kind: 2, fall: i % 3 ? 3 : 9.8, drag: i % 3 ? 2 : 0.4 }); }
+  dust(x, y, z, eye) { const F = this.fight, r = (a, b) => a + Math.random() * (b - a), white = SHADE.lying.value > 0.3; if (!F || Math.hypot(x - eye.x, z - eye.z) > 200) return; for (let i = 0; i < 2; i++) F.bit({ x: x + r(-0.8, 0.8), y, z: z + r(-0.8, 0.8), vx: r(-1.6, 1.6), vy: r(0.3, 1), vz: r(-1.6, 1.6), wind: F.wind(), life: r(1.2, 2.6), size: 0.5, grow: r(0.8, 1.6), c: white ? [0.88, 0.92, 0.97] : [0.32, 0.29, 0.2], a: white ? 0.35 : SHADE.wet.value > 0.35 ? 0.05 : 0.16, drag: 1.8 }); }
+  // the cars (car.js): drawn where client.cars() has them; own: which one is ours to drive, off: the correction to its place
+  park(views, list, own, off, dt, eye) {
+    list.forEach((c, i) => { const v = views[i]; if (!v) return; v.update(c, dt, eye, i === own ? off : null); v.effects(dt, eye); }); this.grass?.park(list, eye); this.cars = views;
+    let best = null, d = 130; for (const v of views) if (v.c?.seats[0] && SHADE.night.value > 0.15) { const l = v.group.position.distanceTo(eye); if (l < d) { d = l; best = v; } } const B = SHADE.beamAt.value; if (!best) { B.w = 0; return; } best.lamps[0].getWorldPosition(B1); best.lamps[1].getWorldPosition(B2); B1.add(B2).multiplyScalar(0.5); SHADE.beamDir.value.set(0, -0.035, 1).applyQuaternion(best.group.quaternion).normalize(); B.set(B1.x, B1.y, B1.z, 2.4 * SHADE.night.value);
+  }
   // bodies: who stands in the grass. time: this page's own, for what moves; clock: the match's, for the hour and the weather
   update(camera, focus, time, bodies = [focus], clock = time) {
     const { map } = this, w = this.air.update(clock, time); if (this.air.jump) { this.air.jump = false; this.jumped = true; } this.land.shadows.update(w.hour, SHADE.lamp.value.y); this.scene.fog.density = this.thick * this.air.haze; SHADE.murk.value = Math.max(0, this.thick * this.air.haze * 120 - 0.09) * 0.8;
     this.spray.update(time, bodies, camera.position);
     this.grass?.update(camera, time, bodies);
-    this.rain.update(time, this.map.half); this.land.tread(camera, focus, bodies); this.sparks.begin(); if (this.front) { this.front.update(clock, camera.position, w, this.scene.fog.density); this.life.update(time, 0, camera.position, bodies, w); } this.fight?.draw(this.sparks); this.sparks.end(this.scene.fog.density);
+    this.rain.update(time, this.map.half); this.land.tread(camera, focus, bodies); this.sparks.begin(); if (this.front) { this.front.update(clock, camera.position, w, this.scene.fog.density); this.life.update(time, 0, camera.position, bodies, w); } this.fight?.draw(this.sparks); for (const v of this.cars || []) v.c && v.glare(this.sparks, camera.position); this.sparks.end(this.scene.fog.density);
     this.land.update(camera.position); this.water.mat.uniforms.thick.value = this.far.thick.value = this.scene.fog.density; this.water.mat.uniforms.time.value = time;
     this.sun.color.setRGB(...this.air.lampPower); this.open.color.setRGB(...this.air.amb); this.open.groundColor.setRGB(...this.air.land);
     const s = this.reach * 2 / this.sun.shadow.mapSize.x * 4, x = Math.round(focus.x / s) * s, z = Math.round(focus.z / s) * s, y = Math.round(focus.y / s) * s;   // (moved in whole steps: still shadows don't crawl)
-    this.sun.target.position.set(x, y, z); this.sun.position.set(x, y, z).addScaledVector(SHADE.lamp.value, 130);
+    this.sun.target.position.set(x, y, z); this.sun.position.set(x, y, z).addScaledVector(SHADE.lamp.value, 130); SHADE.shadowed.value.set(x, z, this.reach); this.trees?.update(camera, this.sun.target.position, this.reach, SHADE.lamp.value);
   }
   // a foot came down (soldier.js)
   step(x, z, dir, side, speed, s) { const t = this.land.tracks; if (!t) return; t.add(x, z, dir, 0, 1); const on = this.under(x, z); this.life.kick(x, heightAt(this.map, x, z), z, speed, on); this.onStep?.(x, z, speed, on, s); }

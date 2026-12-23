@@ -33,6 +33,17 @@ Open the editor, press **Randomize** until you like the land, and tick what to k
 | Jump (hold to vault), crouch | Space, C | A, B | Buttons |
 | Map, menu | M, Esc | View, Menu | Top right |
 
+In a car:
+
+| | Keyboard and mouse | Gamepad |
+| --- | --- | --- |
+| Get in, get out | E | X |
+| Drive, steer | WASD | RT, LT, left stick |
+| Handbrake, horn | Space, left mouse button | A, none |
+| Change seat | 1–5, or Q for the next | Y |
+
+Young trees fall when the car hits them fast enough; big ones stop it.
+
 Only the medium weapon shoots so far; the others just come up.
 
 ## Fighting

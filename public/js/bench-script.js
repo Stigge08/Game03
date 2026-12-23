@@ -4,6 +4,9 @@ import { BTN, CMD } from '../../shared/sim.js';
 export const SOLDIERS = 32, LOOP = 1500;
 // where soldier i starts, metres from the spawn: a few close by, the rest out to about 45 m
 export function place(i) { const a = i * 2.39996, r = i ? 3 + 42 * (i / SOLDIERS) ** 1.3 : 0; return [Math.sin(a) * r, Math.cos(a) * r]; }
+// four cars among them: where each starts, metres from the spawn, and how it is driven (null: it stands)
+export const CARS = [[-9, 14, 0.4], [12, 16, 2.4], [16, -8, 0], [-15, 4, 1.2]];
+export function drives(i, tick) { return i < 2 ? { mx: i ? 0.8 : -0.7, mz: 0.5, hand: tick % 600 > 570 } : null; }
 export function orders(i, tick) {
   const t = (tick + i * 97) % LOOP, turn = i * 0.7 + t / LOOP * Math.PI * 2, leg = Math.floor(t / 150), at = t % 150;
   const o = { mx: 0, mz: 1, yaw: turn, pitch: Math.sin(t / 60) * 0.2, buttons: 0, cmd: 0 };

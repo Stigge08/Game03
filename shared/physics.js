@@ -3,6 +3,7 @@
 // which can use this same file (no DOM, no Three.js). Vectors are { x, y, z } and rotations { x, y, z, w }.
 import { CELL } from './terrain.js';
 import { DRAWN } from './course.js';
+import { KINDS, near } from './trees.js';
 
 let R = null, loading = null;
 export const loadPhysics = () => (loading ??= import('@dimforge/rapier3d-compat').then(async (m) => { await m.init(); R = m; }).catch((e) => { loading = null; throw e; }));
@@ -44,6 +45,8 @@ export class Physics {
     const o = { x: b.x * j + q.x * s, y: b.y * j + q.y * s, z: b.z * j + q.z * s, w: b.w * j + q.w * s }, l = Math.hypot(o.x, o.y, o.z, o.w) || 1; o.x /= l; o.y /= l; o.z /= l; o.w /= l;
     return { p: { x: a.x * j + p.x * k, y: a.y * j + p.y * k, z: a.z * j + p.z * k }, q: o };
   }
+  // the trunks near a place become solid the first time something falls there: thousands from the start would be slow
+  trunks(x, z, r = 9) { const T = this.map.trees; this.stood ??= new Map(); for (const [k, c] of this.stood) if (T.down.has(k)) { this.world.removeCollider(c, false); this.stood.delete(k); } for (const k of near(this.map, x, z, r)) { if (this.stood.has(k)) continue; const h = KINDS[T.kind[k]].tall * T.scale[k] / 4; this.stood.set(k, this.world.createCollider(R.ColliderDesc.cylinder(h, T.r[k]).setTranslation(T.x[k], T.y[k] + h, T.z[k]).setFriction(0.9).setCollisionGroups(groups(G.WORLD, ALL)))); } }
   add(desc, collider) { const body = this.world.createRigidBody(desc), m = { body, p: body.translation(), q: body.rotation() }; this.world.createCollider(collider, body); this.moving.add(m); return m; }
   remove(m) { if (this.moving.delete(m)) this.world.removeRigidBody(m.body); }
 
@@ -60,7 +63,7 @@ export class Physics {
   // links: { child bone: { q: its parent bone's rotation in the world now, rest: its own local rotation at rest } } (the
   // joint limits count from rest). v: the velocity it falls with; push: an extra kick on the trunk, m/s.
   ragdoll(data, pose, links, v, push = null) {
-    const parts = {};
+    const parts = {}, at = Object.values(pose)[0].p; this.trunks(at.x, at.z);
     for (const b of data.bodies) {
       const { p, q } = pose[b.bone], c = b.center, e = b.halfExtents, [is, touches] = PART(b.name), u = push && is === G.TRUNK ? push : { x: 0, y: 0, z: 0 };
       parts[b.name] = this.add(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(q).setLinvel(v.x + u.x, v.y + u.y, v.z + u.z).setLinearDamping(0.1).setAngularDamping(0.8).setAdditionalSolverIterations(6).setSoftCcdPrediction(0.15),

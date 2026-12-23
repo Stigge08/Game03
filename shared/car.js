@@ -1,0 +1,187 @@
+// The patrol car: a body on four real wheels (spring, damper, stops, tyre), and who sits in it. The server drives it from
+// the driver's inputs and the driver's own browser predicts it with the same code, one tick for each input; whatever a
+// tick reads is in EXACT, which travels to the driver whole. Axes as in the asset contract: x left, y up, z ahead.
+// The workings follow the workbench's reference (its workbench/src/vehicle/sim.ts), written here without Three.js.
+import { clamp } from '../fieldkit/core/math.js';
+import { SOLID, topAt } from './course.js';
+import { heightAt, waterAt } from './terrain.js';
+import { groundAt } from './sim.js';
+import { fell, lying, near, over, toBreak, treeAt } from './trees.js';
+
+// assets/vehicles/patrol_generic, its manifest (test/car.test.js compares). COG: the middle of the mass over the root
+export const CAR = { mass: 3400, cog: 0.9, unsprung: 90, rideHz: 1.5, bumpDamp: 0.38, reboundDamp: 0.7, tyre: 450000, grip: 0.8, force: 12000, power: 150000, brake: 0.75, engineBrake: 0.06, top: 31, wheelbase: 3.3, r: 0.49, bump: 0.1, droop: 0.14, steerMax: 34 * Math.PI / 180, wheels: [[0.95, 0.49, 1.65], [-0.95, 0.49, 1.65], [0.95, 0.49, -1.65], [-0.95, 0.49, -1.65]] };
+// at: the hips of who sits there; door: where he gets in and out (x, z)
+export const SEATS = [{ name: 'driver', at: [0.5, 0.95, -0.1], door: [1.75, 0.23] }, { name: 'passenger', at: [-0.5, 0.95, -0.1], door: [-1.75, 0.23] }, { name: 'rear left', at: [0.6, 0.95, -0.88], door: [1.75, -0.69] }, { name: 'rear right', at: [-0.6, 0.95, -0.88], door: [-1.75, -0.69] }, { name: 'gunner', at: [0, 1.61, -0.5], door: [0, -3.3] }];
+export const HIPS = 0.5;   // a rider's own height (his feet, were he standing) is this far under his hips
+const G = 9.81, SUBS = 4, H = 1 / 60 / SUBS, SPRUNG = CAR.mass / 4 - CAR.unsprung, K = SPRUNG * (2 * Math.PI * CAR.rideHz) ** 2, SAG = SPRUNG * G / K, CC = 2 * Math.sqrt(K * SPRUNG), SINK = CAR.mass / 4 * G / CAR.tyre;
+const [IX, IY, IZ] = [CAR.mass / 12 * (1.4 ** 2 + 4.9 ** 2), CAR.mass / 12 * (2.1 ** 2 + 4.9 ** 2), CAR.mass / 12 * (2.1 ** 2 + 1.4 ** 2)];
+const HULL = [[1, 0.6, 2.5], [1, 0.6, -2.5], [1.05, 1.3, 2.2], [1.05, 1.3, -2.3], [0.9, 1.95, 0.35], [0.9, 1.95, -1.25], [0.5, 2.37, -0.1]].flatMap(([x, y, z]) => [[x, y - CAR.cog, z], [-x, y - CAR.cog, z]]);
+export const BOX = { side: 1.12, front: 2.69, back: -2.75, top: 1.95 };
+const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+// x, y, z: the middle of the mass; q: how it is turned; v: its speed; w: its spin; steer: the front wheels' angle; a wheel's
+// h: the height of its middle, u: how fast that moves, o: how fast it turns; still: ticks it has stood; hand: handbrake
+export const EXACT = ['x', 'y', 'z', 'qx', 'qy', 'qz', 'qw', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz', 'steer', 'h0', 'h1', 'h2', 'h3', 'u0', 'u1', 'u2', 'u3', 'o0', 'o1', 'o2', 'o3', 'still'];
+const settle = (c) => { for (const k of EXACT) c[k] = Math.fround(c[k]); return c; };
+export function newCar(map, x, z, yaw) { const c = { seats: [0, 0, 0, 0, 0], home: { x, z, yaw }, hand: false, horn: false, hit: 0, load: [1, 1, 1, 1] }; return stand(map, c, x, z, yaw); }
+export function stand(map, c, x, z, yaw) {   // on its wheels, as the ground lies
+  const s = Math.sin(yaw), k = Math.cos(yaw), p = CAR.wheels.map(([a, , b]) => { const X = x + k * a + s * b, Z = z - s * a + k * b; return [X, contact(map, X, Z, s, k, 1e4) - CAR.r, Z]; });
+  const L = unit([0, 1, 2].map((i) => p[0][i] + p[2][i] - p[1][i] - p[3][i])), A = unit([0, 1, 2].map((i) => p[0][i] + p[1][i] - p[2][i] - p[3][i])), U = unit(cross(A, L)), F = unit(cross(L, U)), q = quat(L, U, F), y = (p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4;
+  Object.assign(c, { x: x + U[0] * CAR.cog, y: y + U[1] * CAR.cog, z: z + U[2] * CAR.cog, qx: q[0], qy: q[1], qz: q[2], qw: q[3], vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, steer: 0, still: 0, o0: 0, o1: 0, o2: 0, o3: 0, u0: 0, u1: 0, u2: 0, u3: 0 });
+  axes(c); CAR.wheels.forEach((w, i) => { c[`h${i}`] = c.y + R[1] * w[0] + R[4] * (w[1] - CAR.cog) + R[7] * w[2]; }); settle(c); c.box = boxOf(c); return c;
+}
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); };
+function quat(X, Y, Z) {
+  const t = X[0] + Y[1] + Z[2]; if (t > 0) { const s = Math.sqrt(t + 1) * 2; return [(Y[2] - Z[1]) / s, (Z[0] - X[2]) / s, (X[1] - Y[0]) / s, s / 4]; }
+  if (X[0] > Y[1] && X[0] > Z[2]) { const s = Math.sqrt(1 + X[0] - Y[1] - Z[2]) * 2; return [s / 4, (Y[0] + X[1]) / s, (Z[0] + X[2]) / s, (Y[2] - Z[1]) / s]; }
+  if (Y[1] > Z[2]) { const s = Math.sqrt(1 + Y[1] - X[0] - Z[2]) * 2; return [(Y[0] + X[1]) / s, s / 4, (Z[1] + Y[2]) / s, (Z[0] - X[2]) / s]; }
+  const s = Math.sqrt(1 + Z[2] - X[0] - Y[1]) * 2; return [(Z[0] + X[2]) / s, (Z[1] + Y[2]) / s, s / 4, (X[1] - Y[0]) / s];
+}
+// the car's own axes in the world: left R[0..2], up R[3..5], ahead R[6..8]
+const R = new Float64Array(9);
+function axes(c, m = R) {
+  const { qx: x, qy: y, qz: z, qw: w } = c; m[0] = 1 - 2 * (y * y + z * z); m[1] = 2 * (x * y + z * w); m[2] = 2 * (x * z - y * w); m[3] = 2 * (x * y - z * w); m[4] = 1 - 2 * (x * x + z * z); m[5] = 2 * (y * z + x * w); m[6] = 2 * (x * z + y * w); m[7] = 2 * (y * z - x * w); m[8] = 1 - 2 * (x * x + y * y); return m;
+}
+// a place in the car (from its root, on the ground between the wheels) as a place in the world
+const T = new Float64Array(9);
+export function toWorld(c, [a, b, d]) { axes(c, T); b -= CAR.cog; return [c.x + T[0] * a + T[3] * b + T[6] * d, c.y + T[1] * a + T[4] * b + T[7] * d, c.z + T[2] * a + T[5] * b + T[8] * d]; }
+export const heading = (c) => { axes(c, T); return Math.atan2(T[6], T[8]); };
+export const speedOf = (c) => { axes(c, T); return c.vx * T[6] + c.vy * T[7] + c.vz * T[8]; };
+export const upright = (c) => 1 - 2 * (c.qx * c.qx + c.qz * c.qz) > 0.35;
+
+let LOGS = [];   // felled trunks about the car being driven
+// How high a wheel's middle rests at (x, z): the tyre rolled over the ground, so a step lifts it early
+function contact(map, x, z, s, k, y) { let best = -1e9; for (let i = -3; i <= 3; i++) { const d = i / 3 * CAR.r * 0.92, h = groundAt(map, x + s * d, z + k * d, y) + (LOGS.length ? over(LOGS, x + s * d, z + k * d) : 0) + Math.sqrt(CAR.r * CAR.r - d * d); if (h > best) best = h; } return best; }
+
+// ---- one tick ----
+// i: { mx, mz } as walking (left and right steer, ahead and back drive), hand: the handbrake; null: nobody drives
+export function drive(map, c, i) {
+  axes(c); const v = c.vx * R[6] + c.vy * R[7] + c.vz * R[8], mz = i ? i.mz : 0, wet = waterAt(map, c.x, c.z), deep = wet === null ? 0 : wet - (c.y - CAR.cog), dead = deep > 1.15; let throttle = 0, brake = 0;
+  if (Math.abs(mz) > 0.05) { if (v > 0.8 && mz < 0) brake = -mz; else if (v < -0.8 && mz > 0) brake = mz; else throttle = dead ? 0 : mz > 0 ? mz : mz * 0.7; } if (!i) brake = 0.35;
+  const hand = c.hand = !!i?.hand, steer = i ? -i.mx : 0; c.hit = 0;
+  // stood for a moment with nothing asked of it: it rests, and costs nothing
+  if (!throttle && Math.abs(steer) < 0.02 && Math.abs(c.steer) < 0.02 && Math.hypot(c.vx, c.vy, c.vz) < 0.06 && Math.hypot(c.wx, c.wy, c.wz) < 0.05) c.still = Math.min(60, c.still + 1); else c.still = 0;
+  if (c.still >= 30) { c.vx = c.vy = c.vz = c.wx = c.wy = c.wz = 0; for (let w = 0; w < 4; w++) c[`o${w}`] = c[`u${w}`] = 0; return; }
+  LOGS = lying(map, c.x, c.z, 3.5); for (let n = 0; n < SUBS; n++) sub(map, c, throttle, brake, steer, hand);
+  if (deep > 0.45) { const d = Math.exp(-clamp((deep - 0.45) * 2.6, 0, 4) / 60); c.vx *= d; c.vz *= d; }
+  against(map, c); const E = map.half - 14; if (Math.abs(c.x) > E) { c.x = clamp(c.x, -E, E); c.vx *= -0.2; } if (Math.abs(c.z) > E) { c.z = clamp(c.z, -E, E); c.vz *= -0.2; }
+  LOGS = []; settle(c); if (!EXACT.every((k) => Number.isFinite(c[k]))) stand(map, c, c.home.x, c.home.z, c.home.yaw);
+}
+function sub(map, c, throttle, brake, steer, hand) {
+  axes(c); const ux = R[3], uy = R[4], uz = R[5], v = c.vx * R[6] + c.vy * R[7] + c.vz * R[8], m = CAR.mass, l = Math.hypot(R[6], R[8]) || 1, sy = R[6] / l, cy = R[8] / l;
+  const lim = CAR.steerMax / (1 + (v / 17) ** 2); c.steer += clamp(steer * lim - c.steer, -1.9 * H, 1.9 * H);
+  let fx = 0, fy = -(m - 4 * CAR.unsprung) * G, fz = 0, mx = 0, my = 0, mz = 0, down = 0; const engine = throttle * Math.min(CAR.force, CAR.power / Math.max(3, Math.abs(v))) * Math.max(0, 1 - (Math.abs(v) / (v * throttle < 0 ? 99 : throttle < 0 ? 6 : CAR.top)) ** 4);
+  const push = (ax, ay, az, X, Y, Z) => { fx += X; fy += Y; fz += Z; mx += ay * Z - az * Y; my += az * X - ax * Z; mz += ax * Y - ay * X; };
+  for (let i = 0; i < 4; i++) {
+    const [a, b0, d] = CAR.wheels[i], b = b0 - CAR.cog, ax = R[0] * a + ux * b + R[6] * d, ay = R[1] * a + uy * b + R[7] * d, az = R[2] * a + uz * b + R[8] * d, rest = c.y + ay, pv = c.vy + c.wz * ax - c.wx * az, H1 = `h${i}`, U1 = `u${i}`, O1 = `o${i}`, front = i < 2;
+    if (uy < 0.4) { c[H1] = rest - CAR.droop * uy; c[U1] = pv; c.load[i] = 0; continue; }   // on its side: the wheels hang, the body takes the ground
+    let h = c[H1], u = c[U1]; const low = rest - (CAR.droop + 0.03) * uy, high = rest + (CAR.bump + 0.05) * uy; if (h < low) { h = low; u = Math.max(u, pv); } else if (h > high) { h = high; u = Math.min(u, pv); }
+    const t = (h - rest) / uy, td = (u - pv) / uy; let fs = K * (t + SAG) + CC * (td > 0 ? CAR.bumpDamp / (1 + td * 0.35) : CAR.reboundDamp * (1 + Math.min(1.2, 2.2 * Math.max(0, -td - 0.25)))) * td; const over = t - CAR.bump * 0.7, under = t + CAR.droop * 0.92;
+    if (over > 0) fs += (K * 3 * over + 2.5e7 * over * over) * (0.12 + 0.88 * smooth(td, -0.25, 0.05)) + 9000 * Math.max(0, td); if (under < 0) fs += K * 14 * under + 4000 * Math.min(0, td);
+    const ack = front && Math.abs(c.steer) > 1e-4 ? Math.atan(1 / (1 / Math.tan(c.steer) - a / CAR.wheelbase)) : 0, sa = Math.sin(ack), ca = Math.cos(ack), wx = sy * ca + cy * sa, wz = cy * ca - sy * sa, px = c.x + ax + ux * t, pz = c.z + az + uz * t, gy = contact(map, px, pz, wx, wz, h - CAR.r), D = gy - h, flat = Math.max(0, D - 0.025), back = 1 - 0.85 * smooth(u, 0, 0.3);
+    const load = Math.max(0, CAR.tyre * (D - flat + flat * back + SINK) - (D > 0 ? 2600 : 900) * u); c.load[i] = load; if (load > 0) down++; u += ((load - fs * uy) / CAR.unsprung - G) * H; c[U1] = u; c[H1] = h + u * H; push(ax, ay, az, ux * fs, uy * fs, uz * fs);
+    // the tyre on the ground, by how it moves over it
+    const cyy = h - CAR.r - c.y, gx = c.vx + c.wy * az - c.wz * cyy, gz = c.vz + c.wx * cyy - c.wy * ax, vf = gx * wx + gz * wz, vs = gx * wz - gz * wx, cap = CAR.grip * load, locked = hand && !front; let F = engine / 4 - Math.tanh(vf * 3) * (load * 0.018 + 0.1125 * vf * vf);
+    F -= Math.tanh(vf * 3) * (locked ? cap : brake * CAR.brake * load); if (!throttle) F -= Math.tanh(vf * 1.5) * CAR.engineBrake * load; let S = -cap * (front ? 1 : 1.05) * Math.sin(1.3 * Math.atan((front ? 7 : 14) * Math.atan2(vs, Math.max(2, Math.abs(vf)))));
+    if (!throttle && load > 0 && Math.abs(v) < 0.5) { F = -30000 * vf; S = -30000 * vs; }   // (parked: each tyre holds)
+    const all = Math.hypot(F, S); if (all > cap && all > 0) { F *= cap / all; S *= cap / all; }
+    const e = 0.25, nx = clamp((groundAt(map, px + e, pz, h - CAR.r) - groundAt(map, px - e, pz, h - CAR.r)) / (2 * e), -0.5, 0.5), nz = clamp((groundAt(map, px, pz + e, h - CAR.r) - groundAt(map, px, pz - e, h - CAR.r)) / (2 * e), -0.5, 0.5); push(ax, cyy, az, wx * F + wz * S - load * nx, 0, wz * F - wx * S - load * nz);
+    c[O1] += ((locked ? 0 : vf / CAR.r) - c[O1]) * Math.min(1, H * (load > 100 ? 60 : 0.6));
+  }
+  // steadying: a nudge towards the turn asked for, as far as the grip allows (not with the handbrake)
+  if (!hand && v > 4) { const most = 0.85 * CAR.grip * G / v, turn = clamp(v * Math.tan(c.steer) / CAR.wheelbase, -most, most); my += down / 4 * clamp(30000 * (turn - c.wy), -8000, 8000); }
+  for (const [a, b, d] of HULL) {   // the body on the ground
+    const ax = R[0] * a + ux * b + R[6] * d, ay = R[1] * a + uy * b + R[7] * d, az = R[2] * a + uz * b + R[8] * d, deep = heightAt(map, c.x + ax, c.z + az) - c.y - ay; if (deep <= 0) continue;
+    const X = c.vx + c.wy * az - c.wz * ay, Y = c.vy + c.wz * ax - c.wx * az, Z = c.vz + c.wx * ay - c.wy * ax, n = Math.max(0, 160000 * Math.min(deep, 0.5) - 14000 * Y), s = Math.max(0.3, Math.hypot(X, Z)); push(ax, ay, az, -X / s * 0.5 * n, n, -Z / s * 0.5 * n);
+  }
+  c.vx += fx * H / m; c.vz += fz * H / m; c.vy += fy * H / (m - 4 * CAR.unsprung);
+  // turning, in the car's own axes
+  const own = (x, y, z) => [R[0] * x + R[1] * y + R[2] * z, R[3] * x + R[4] * y + R[5] * z, R[6] * x + R[7] * y + R[8] * z], [p, q, r] = own(c.wx, c.wy, c.wz), [M0, M1, M2] = own(mx, my, mz), k = 1 - 0.05 * H;
+  const P = (p + (M0 - (q * r * (IZ - IY))) / IX * H) * k, Q = (q + (M1 - (r * p * (IX - IZ))) / IY * H) * k, S = (r + (M2 - (p * q * (IY - IX))) / IZ * H) * k;
+  c.wx = R[0] * P + R[3] * Q + R[6] * S; c.wy = R[1] * P + R[4] * Q + R[7] * S; c.wz = R[2] * P + R[5] * Q + R[8] * S; c.x += c.vx * H; c.y += c.vy * H; c.z += c.vz * H;
+  const hx = c.wx * H / 2, hy = c.wy * H / 2, hz = c.wz * H / 2, { qx, qy, qz, qw } = c, a = qx + hx * qw + hy * qz - hz * qy, b = qy + hy * qw + hz * qx - hx * qz, d = qz + hz * qw + hx * qy - hy * qx, e = qw - hx * qx - hy * qy - hz * qz, n = Math.hypot(a, b, d, e) || 1; c.qx = a / n; c.qy = b / n; c.qz = d / n; c.qw = e / n;
+}
+// ---- what it runs into: trunks, the course, other cars ----
+function against(map, c) {
+  axes(c); const l = Math.hypot(R[6], R[8]) || 1, s = R[6] / l, k = R[8] / l, foot = c.y - CAR.cog; if (R[4] < 0.2) return;
+  const inside = (x, z, r) => { const dx = x - c.x, dz = z - c.z, a = dx * k - dz * s, d = dx * s + dz * k, A = clamp(a, -BOX.side, BOX.side), D = clamp(d, BOX.back, BOX.front), ea = a - A, ed = d - D, e = Math.hypot(ea, ed); if (e >= r) return null;
+    if (e > 1e-4) return [A, D, -ea / e, -ed / e, r - e]; const q = [BOX.side - Math.abs(a), a < 0 ? 1 : -1, 0], w = d > 0 ? [BOX.front - d, 0, -1] : [d - BOX.back, 0, 1], t = q[0] < w[0] ? q : w; return [A, D, t[1], t[2], r + t[0]]; };   // [where on the car, which way it is pushed, how far]
+  for (const i of near(map, c.x, c.z, 3.4)) { const W = map.trees, p = foot < W.y[i] + 6 && inside(W.x[i], W.z[i], W.r[i]); if (p && !topple(map, c, i, p, s, k)) hit(c, k * p[0] + s * p[1], -s * p[0] + k * p[1], k * p[2] + s * p[3], -s * p[2] + k * p[3], p[4], 0.12, null); }
+  const C = map.meta.course; if (C && Math.abs(c.x - C.x) < 17 && c.z > C.z - 7 && c.z < C.z + 26) for (const f of SOLID) {
+    const x0 = C.x + f.x0, x1 = C.x + f.x1, z0 = C.z + f.z0, z1 = C.z + f.z1; if (C.y + f.y0 > foot + 1.9) continue;
+    for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) { const p = C.y + topAt(f, z - C.z) > foot + 0.5 && inside(x, z, 0.02); if (p) hit(c, k * p[0] + s * p[1], -s * p[0] + k * p[1], k * p[2] + s * p[3], -s * p[2] + k * p[3], p[4], 0.1, null); }
+    for (const [a, d] of RIM) { const x = c.x + k * a + s * d, z = c.z - s * a + k * d; if (x <= x0 || x >= x1 || z <= z0 || z >= z1 || C.y + topAt(f, z - C.z) <= foot + 0.5) continue; const o = [[x - x0, -1, 0], [x1 - x, 1, 0], [z - z0, 0, -1], [z1 - z, 0, 1]].sort((p, q) => p[0] - q[0])[0]; hit(c, k * a + s * d, -s * a + k * d, o[1], o[2], o[0], 0.1, null); }
+  }
+  for (const o of map.cars || []) { if (o === c || Math.hypot(o.x - c.x, o.z - c.z) > 6.5 || Math.abs(o.y - c.y) > 2) continue; const h = heading(o), S = Math.sin(h), Q = Math.cos(h); for (const e of [-1.65, 0, 1.6]) { const p = inside(o.x + S * e, o.z + Q * e, 1.1); if (p) hit(c, k * p[0] + s * p[1], -s * p[0] + k * p[1], k * p[2] + s * p[3], -s * p[2] + k * p[3], p[4], 0.2, o); } }
+}
+// a tree gives way if it is thin enough for the pace: it takes some of the speed along, and falls ahead, to the side it was hit on
+function topple(map, c, i, [A, D, a, b], s, k) {
+  const nx = k * a + s * b, nz = -s * a + k * b, rx = k * A + s * D, rz = -s * A + k * D, into = -((c.vx + c.wy * rz) * nx + (c.vz - c.wy * rx) * nz); if (into <= 0) return false;
+  const side = Math.abs(b) > 0.5 ? (A >= 0 ? 1 : -1) * (0.45 + 0.5 * Math.abs(A) / BOX.side) * -b : 0, S = Math.sin(side), C = Math.cos(side), need = toBreak(map.trees, i); if (!fell(map, i, into * CAR.mass, -nx * C - nz * S, -nz * C + nx * S)) return false;
+  const lost = need * 0.3 / CAR.mass; c.vx += nx * lost; c.vz += nz * lost; c.wy += (rz * nx - rx * nz) * lost * CAR.mass * 0.25 / IY; c.hit = Math.max(c.hit, 1.6 + lost); return true;
+}
+const RIM = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1], [-1, 0], [1, 0]].map(([a, d]) => [a * BOX.side, d > 0 ? BOX.front : d < 0 ? BOX.back : 0]);
+function hit(c, rx, rz, nx, nz, depth, bounce, other) {
+  c.x += nx * depth * (other ? 0.5 : 0.8); c.z += nz * depth * (other ? 0.5 : 0.8); const vx = c.vx + c.wy * rz - (other?.vx || 0), vz = c.vz - c.wy * rx - (other?.vz || 0), vn = vx * nx + vz * nz; if (vn >= 0) return; c.hit = Math.max(c.hit, -vn);
+  const lever = rz * nx - rx * nz, j = -(1 + bounce) * vn / ((other ? 2 : 1) / CAR.mass + lever * lever / IY), tx = -nz, tz = nx, vt = vx * tx + vz * tz, f = clamp(-vt * CAR.mass * 0.4, -0.35 * j, 0.35 * j), X = nx * j + tx * f, Z = nz * j + tz * f; c.vx += X / CAR.mass; c.vz += Z / CAR.mass; c.wy += (rz * X - rx * Z) / IY; c.wx += Z * 0.12 / IX; c.wz -= X * 0.12 / IZ;
+  if (other) { other.vx -= X / CAR.mass; other.vz -= Z / CAR.mass; other.still = 0; }
+}
+
+// ---- as soldiers and bullets meet it ----
+// Taken from what everyone is told of the car (protocol.js), so the server and the browsers have the same box.
+export function boxOf(c) { const o = { x: c.x, y: c.y, z: c.z, r: axes(c, new Float64Array(9)), sin: 0, cos: 1 }, l = Math.hypot(o.r[6], o.r[8]) || 1; o.sin = o.r[6] / l; o.cos = o.r[8] / l; return o; }
+export function besides(map, s, x, z, tall, R0) {   // a standing circle moved out of the cars
+  for (const c of map.cars || []) {
+    const b = c.box, dx = x - b.x, dz = z - b.z, foot = b.y - CAR.cog; if (dx * dx + dz * dz > 14 || s.y > foot + BOX.top || s.y + tall < foot + 0.35) continue;
+    const a = dx * b.cos - dz * b.sin, d = dx * b.sin + dz * b.cos, W = BOX.side + R0, F = BOX.front + R0, B = BOX.back - R0; if (a <= -W || a >= W || d <= B || d >= F) continue;
+    const A = a > 0 ? W - a : -W - a, D = F - d < d - B ? F - d : B - d; let na = a, nd = d; if (Math.abs(A) < Math.abs(D)) na += A; else nd += D; x = b.x + na * b.cos + nd * b.sin; z = b.z - na * b.sin + nd * b.cos;
+  }
+  return [x, z];
+}
+// Bullets stop in the lower body, the pillars' line of the roof and the engine; through the windows they go in.
+const PLATES = [[-1.08, 0.45, -2.65, 1.08, 1.22, 2.6], [-0.95, 1.88, -1.5, 0.95, 1.97, 0.45]];
+export function carHit(map, ax, ay, az, dx, dy, dz) {
+  let best = null; for (const c of map.cars || []) {
+    const b = c.box, r = b.r, ox = ax - b.x, oy = ay - b.y, oz = az - b.z, l2 = dx * dx + dy * dy + dz * dz || 1e-9, m = clamp(-(ox * dx + oy * dy + oz * dz) / l2, 0, 1); if ((ox + dx * m) ** 2 + (oy + dy * m) ** 2 + (oz + dz * m) ** 2 > 10) continue;
+    const o = [0, 3, 6].map((i) => r[i] * ox + r[i + 1] * oy + r[i + 2] * oz), d = [0, 3, 6].map((i) => r[i] * dx + r[i + 1] * dy + r[i + 2] * dz); o[1] += CAR.cog;
+    for (const p of PLATES) { let t0 = 0, t1 = 1, axis = -1, sign = 0; for (let i = 0; i < 3 && t0 <= t1; i++) { if (Math.abs(d[i]) < 1e-9) { if (o[i] < p[i] || o[i] > p[i + 3]) t1 = -1; continue; } let u = (p[i] - o[i]) / d[i], v = (p[i + 3] - o[i]) / d[i]; if (u > v) [u, v] = [v, u]; if (u > t0) { t0 = u; axis = i; sign = -Math.sign(d[i]); } t1 = Math.min(t1, v); }
+      if (t0 > t1 || axis < 0 || (best && t0 >= best.t)) continue; const n = axis * 3; best = { t: t0, x: ax + dx * t0, y: ay + dy * t0, z: az + dz * t0, nx: r[n] * sign, ny: r[n + 1] * sign, nz: r[n + 2] * sign, what: 'metal' }; }
+  }
+  return best;
+}
+
+// ---- getting in and out ----
+export const REACH_CAR = 1.5;
+// the car within reach and the seat he would get, or null: { car, seat } (car counts from 1)
+export function seatFor(map, s) {
+  let best = null, least = REACH_CAR; (map.cars || []).forEach((c, i) => {
+    if (Math.hypot(c.vx, c.vz) > 4) return; const b = c.box, dx = s.x - b.x, dz = s.z - b.z, a = dx * b.cos - dz * b.sin, d = dx * b.sin + dz * b.cos, off = Math.hypot(Math.max(0, Math.abs(a) - BOX.side), Math.max(0, d - BOX.front, BOX.back - d)); if (off >= least || Math.abs(s.y + CAR.cog - b.y) > 1.8) return;
+    let seat = -1, l = 1e9; SEATS.forEach((q, k) => { const w = k ? Math.hypot(a - q.door[0], d - q.door[1]) : 0; if (!c.seats[k] && w < l) { l = w; seat = k; } }); if (seat >= 0) { best = { car: i + 1, seat }; least = off; }   // (an empty wheel is always taken first)
+  }); return best;
+}
+export function sit(map, s, { car, seat }) { const c = map.cars[car - 1]; if (!upright(c)) stand(map, c, c.x, c.z, heading(c)); c.seats[seat] = s.id; s.ride = car; s.seat = seat; c.still = 0; return ride(map, s); }
+export function change(map, s, to) { const c = map.cars[s.ride - 1]; if (to < 0) { to = s.seat; do to = (to + 1) % SEATS.length; while (c.seats[to] && to !== s.seat); } if (to >= SEATS.length || c.seats[to]) return; c.seats[s.seat] = 0; c.seats[to] = s.id; s.seat = to; }
+// where the rider is now
+export function ride(map, s) { const c = map.cars[s.ride - 1], [x, y, z] = toWorld(c, SEATS[s.seat].at); s.x = x; s.y = y - HIPS; s.z = z; s.vx = c.vx; s.vy = c.vy; s.vz = c.vz; s.yaw = heading(c); s.grounded = true; s.crouch = s.aim = false; }
+// Out beside his door, or wherever there is room; false: nowhere
+export function leave(map, s, always = false) {
+  const c = map.cars[s.ride - 1], q = SEATS[s.seat], h = heading(c), S = Math.sin(h), C = Math.cos(h); let out = null;
+  for (const [a, d] of [q.door, [-q.door[0], q.door[1]], SEATS[0].door, SEATS[1].door, [1.8, -2], [-1.8, -2], [0, -3.3], [0, 3.3]]) { const x = c.x + C * a + S * d, z = c.z - S * a + C * d, y = groundAt(map, x, z, c.y), w = waterAt(map, x, z); if (Math.abs(y - (c.y - CAR.cog)) < 1.3 && !(w !== null && w - y > 1.2) && !treeAt(map, x, z, 0.35) && Math.max(Math.abs(x), Math.abs(z)) < map.half - 13) { out = [x, y, z]; break; } }
+  if (!out) { if (!always) return false; out = [c.x + C * 1.8, 0, c.z - S * 1.8]; out[1] = groundAt(map, out[0], out[2], 1e4); }
+  c.seats[s.seat] = 0; s.ride = 0; s.seat = 0; [s.x, s.y, s.z] = out; s.vx = c.vx * 0.5; s.vz = c.vz * 0.5; s.vy = 0; s.grounded = true; s.yaw = h; return true;
+}
+
+// ---- where they stand when the match begins ----
+export function parked(map) {
+  const { x, z } = map.meta.spawn, out = [], level = (a, b) => { const y = heightAt(map, a, b); if (treeAt(map, a, b, 4) || Math.max(Math.abs(a), Math.abs(b)) > map.half - 30) return false; for (const [p, q] of [[0, 3], [0, -3], [3, 0], [-3, 0], [0, 0]]) { const w = waterAt(map, a + p, b + q); if ((w !== null && w > y - 0.3) || Math.abs(heightAt(map, a + p, b + q) - y) > 0.8) return false; } return !out.some((c) => Math.hypot(c.x - a, c.z - b) < 7); };
+  for (const [a, b, yaw] of [[17, -4, 0], [-17, -4, 0], [150, 190, 2], [-190, -150, 1]]) for (let r = 0, done = false; r < 80 && !done; r += 3) for (let k = 0; k < 8 && !done; k++) { const X = Math.round(x + a + Math.sin(k * 0.7854) * r), Z = Math.round(z + b + Math.cos(k * 0.7854) * r); if (level(X, Z)) { out.push(newCar(map, X, Z, yaw)); done = true; } }
+  return out;
+}
+
+// ---- as it is told to everyone (protocol.js) ----
+const near64 = (v) => Math.round(v * 64) / 64, nearQ = (v) => Math.round(v * 32767) / 32767;
+export const asTold = (c) => boxOf({ x: near64(c.x), y: near64(c.y), z: near64(c.z), qx: nearQ(c.qx), qy: nearQ(c.qy), qz: nearQ(c.qz), qw: nearQ(c.qw) });
+const restOf = (c, i, m) => c.y + m[1] * CAR.wheels[i][0] + m[4] * (CAR.wheels[i][1] - CAR.cog) + m[7] * CAR.wheels[i][2];
+export function travels(c) { axes(c, T); return CAR.wheels.map((_, i) => clamp((c[`h${i}`] - restOf(c, i, T)) / Math.max(0.3, T[4]), -CAR.droop, CAR.bump)); }
+// What was told, made ready for drive(): good enough to begin with, until the server's exact numbers come
+export function fromTold(c) { axes(c, T); const f = T[6] * c.vx + T[7] * c.vy + T[8] * c.vz; for (let i = 0; i < 4; i++) { c[`h${i}`] = restOf(c, i, T) + c.travel[i] * T[4]; c[`u${i}`] = c.vy; c[`o${i}`] = f / CAR.r; } c.wx = c.wy = c.wz = 0; c.still = 0; c.hit = 0; c.load = [1, 1, 1, 1]; c.home = { x: c.x, z: c.z, yaw: heading(c) }; c.box = boxOf(c); return c; }

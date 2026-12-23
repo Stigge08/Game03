@@ -55,6 +55,6 @@ test('a person is helped up before a bot that lies closer', () => {
   const { g, map, bot, person, run } = field(), a = bot(1, 0, 0), near = bot(1, 6, 0), far = person(1, 0, -28); for (const q of [near, far]) { knock(map, q.s); q.blood = 100; q.downAt = g.tick; } let first = null; run(14, () => { if (!first && far.s.hp > 0) first = 'person'; if (!first && near.s.hp > 0) first = 'bot'; }); assert.equal(first, 'person'); assert.ok(a.s.hp > 0);
 });
 test('on the real map each side has a car at its base, from which a flag can be driven to', () => {
-  const raw = readFileSync(new URL('../maps/valley.g3map', import.meta.url)), map = decodeMap(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), g = new Game({ hash: 'x', map }, { battle: 2, luck: dice() }), M = g.battle.bots.motor;
+  const raw = readFileSync(new URL('../maps/official/valley.g3map', import.meta.url)), map = decodeMap(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), g = new Game({ hash: 'x', map }, { battle: 2, luck: dice() }), M = g.battle.bots.motor;
   const check = () => g.battle.bases.forEach((q, i) => { const c = map.cars[2 + i]; assert.ok(Math.hypot(c.x - q.x, c.z - q.z) < 60, `${c.x} ${c.z}`); assert.ok(M.ways.some((w, k) => M.left(k, c.x, c.z) < 600)); }); check(); g.battle.again(); check();
 });

@@ -7,7 +7,7 @@ import { KINDS, plant, treeAt, trunkHit } from '../shared/trees.js';
 import { MOVE, landing, newSoldier, spawnSoldier, step } from '../shared/sim.js';
 import { meet } from '../shared/bullets.js';
 
-const map = decodeMap(readFileSync(new URL('../maps/valley.g3map', import.meta.url))), T = map.trees, far = (k, p) => Math.hypot(T.x[k] - p.x, T.z[k] - p.z);
+const map = decodeMap(readFileSync(new URL('../maps/official/valley.g3map', import.meta.url))), T = map.trees, far = (k, p) => Math.hypot(T.x[k] - p.x, T.z[k] - p.z);
 test('the trees are the ones in the assets', () => {
   const m = JSON.parse(readFileSync(new URL('../assets/trees/spruce/manifest.json', import.meta.url)));
   m.variants.forEach((v, i) => { assert.equal(KINDS[i].id, v.id); assert.equal(KINDS[i].tall, v.height); assert.equal(KINDS[i].trunk, v.collision[0].radius); });

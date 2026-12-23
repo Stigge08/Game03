@@ -1,7 +1,7 @@
 // The server: the page, the maps and the match on one port.
 //   npm run dev     on this computer only, files fresh from disk, the map editor on (http://localhost:8080/editor.html)
 //   npm start       for others to join; no editor
-//   PORT (8080), HOST, MAP (a name in maps/, default valley), TRUST_PROXY=1 behind a reverse proxy, MAX_CONN_PER_IP (8),
+//   PORT (8080), HOST, MAP (a name in maps/official/ or maps/custom/, default valley), TRUST_PROXY=1 behind a reverse proxy, MAX_CONN_PER_IP (8),
 //   BOTS (32): soldiers in the battle, people and bots together; 0: no sides, no flags, and you may drop in anywhere
 //   PRACTICE (8 without a battle): soldiers to shoot at in front of the spawn, 0 to 8
 import http from 'node:http';
@@ -50,10 +50,11 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
       }
       if (path.startsWith('/api/editor/')) {
         if (!editor(req)) { res.writeHead(404); return res.end(); }
-        const [, , , what, name] = path.split('/');
-        if (what === 'maps' && !name) return sendJson(res, 200, { maps: store.list(), playing: current.map.meta.name });
+        const [, , , what, name, as] = path.split('/');
+        if (what === 'maps' && !name) return sendJson(res, 200, { ...store.list(), playing: current.map.meta.name });
         if (what === 'maps' && req.method === 'GET') { const b = store.read(name); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' }); return res.end(b); }
         if (what === 'maps' && req.method === 'POST') { store.save(name, await body(req)); return sendJson(res, 200, { ok: true }); }
+        if (what === 'official' && req.method === 'POST') { store.promote(name, as || name); return sendJson(res, 200, { ok: true }); }
         if (what === 'play' && req.method === 'POST') { current = prepare(store.read(name)); game.setMap(current); return sendJson(res, 200, { ok: true }); }
         res.writeHead(404); return res.end();
       }

@@ -11,7 +11,7 @@ import { readCars, readDown, readSelf, writeCars, writeDown, writeSelf } from '.
 import { Game } from '../server/game.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 
-const flat = () => { const m = blankMap(1024); m.meta.course = null; m.meta.spawn = { x: 0, z: 0 }; return m; }, valley = decodeMap(readFileSync(new URL('../maps/valley.g3map', import.meta.url)));
+const flat = () => { const m = blankMap(1024); m.meta.course = null; m.meta.spawn = { x: 0, z: 0 }; return m; }, valley = decodeMap(readFileSync(new URL('../maps/official/valley.g3map', import.meta.url)));
 const idle = { seq: 0, mx: 0, mz: 0, yaw: 0, pitch: 0, buttons: 0, cmd: 0 }, near = (a, b, e, what) => assert.ok(Math.abs(a - b) <= e, `${what}: ${a}, not ${b}`), go = (m, c, n, i) => { for (let t = 0; t < n; t++) drive(m, c, typeof i === 'function' ? i(t) : i); };
 test('the car is the one in the assets', () => {
   const m = JSON.parse(readFileSync(new URL('../assets/vehicles/patrol_generic/manifest.json', import.meta.url))), v = m.vehicle, all = JSON.stringify(m);

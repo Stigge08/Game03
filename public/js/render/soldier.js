@@ -9,7 +9,7 @@ import { SOLID, STAIRS } from '/shared/course.js';
 import { heightAt } from '/shared/terrain.js';
 import { clamp, wrapAngle } from '/fieldkit/core/math.js';
 import { Ragdoll, ragdollRig } from './ragdoll.js';
-import { common, joinPieces, joinSkins, simpler, simplifierReady } from './join.js';
+import { besideBones, common, joinPieces, joinSkins, simpler, simplifierReady } from './join.js';
 import { lit } from './light.js';
 import { json, models } from './load.js';
 import { SHADOW_ONLY } from './world.js';
@@ -98,7 +98,17 @@ export class SoldierView {
     this.mixer = new THREE.AnimationMixer(this.root); this.low = new Layer(this.mixer, A.clips, 'low'); this.up = new Layer(this.mixer, A.clips, 'up');
     this.spine = ['spine_01', 'spine_02', 'spine_03'].map((n) => ({ b: bones[n], q: new THREE.Quaternion(), set: false }));
     this.items = A.weapons.map((w, i) => { if (!w) return null; const o = w.scene.clone(true), mag = o.getObjectByName('magazine') || null, it = { o, pair: w.pair, at: '', mag, home: mag?.parent, local: mag ? { p: mag.position.clone(), q: mag.quaternion.clone(), s: mag.scale.clone() } : null, magOut: false, muzzle: o.getObjectByName('muzzle') }; this.put(it, 'stow'); if (i === 4) { const b = w.scene.clone(true); bones[w.pair.stowSockets[1]]?.add(b); } return it; });
-    this.gear = []; this.root.traverse((o) => { const lods = A.gear.get(o.geometry); if (lods) this.gear.push({ o, lods }); }); this.lod = -1; this.setLod(0); this.act = 0; this.limp = null; this.dead = false; this.lie = { x: 0, y: 0, z: 0, yaw: 0, k: 0 }; this.hitN = null; this.lift = 0; this.lastY = null; this.aimW = 0; this.half = 0; this.settle = 0; this.rise = { on: '', now: 0, from: 0, t: 1 };
+    this.gear = []; this.root.traverse((o) => { const lods = A.gear.get(o.geometry); if (lods) this.gear.push({ o, lods }); }); this.drawn = besideBones(this.root, this.root); this.lod = -1; this.setLod(0); this.act = 0;
+    // between two poses (see `due`) nothing of him is worked out again; the bones go to the graphics chip when they changed
+    this.still = false; this.wait = Math.random() * 4 | 0; this.owed = 0; let changed = true; const G = this.group, world = G.updateMatrixWorld, send = skeleton.update; G.updateMatrixWorld = (force) => { if (this.still && !force) return; changed = true; world.call(G, force); }; skeleton.update = () => { if (!changed) return; changed = false; send.call(skeleton); };
+    for (const it of this.items) it?.o.traverse((o) => { if (o !== it.o && o !== it.mag) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
+    this.limp = null; this.dead = false; this.lie = { x: 0, y: 0, z: 0, yaw: 0, k: 0 }; this.hitN = null; this.lift = 0; this.lastY = null; this.aimW = 0; this.half = 0; this.settle = 0; this.rise = { on: '', now: 0, from: 0, t: 1 };
+  }
+  // Someone far away, or behind us, is posed every second to fourth frame: nobody sees the difference, and posing costs most
+  // with many about. Gives the time to move on by, or 0: leave him as he is. seen: in view; zoom: how much closer it looks
+  due(s, dt, eye, seen, zoom, busy) {
+    const d = Math.hypot(s.x - eye.x, s.y - eye.y, s.z - eye.z) / zoom * (busy ? 1.8 : 1), every = this.limp || this.lastY === null || d < 14 ? 1 : seen ? (d < 55 ? 1 : d < 130 ? 2 : 3) : d < 50 ? 2 : 4;
+    this.owed += dt; this.still = ++this.wait < every; if (this.still) return 0; this.wait = 0; const t = this.owed; this.owed = 0; return Math.min(0.1, t);
   }
   // which side's clothes: side 2 wears sand, side 1 (and nobody's) the green they are made in
   wear(team) {
@@ -133,17 +143,17 @@ export class SoldierView {
 
   // In a car (car.js, a CarView): the seat's own pose, carried along with it
   sit(s, car, eye) {
-    this.limp?.restore(); this.limp?.free(); this.limp = null; const G = this.group, P = car.A.poses[s.seat]; G.position.copy(car.group.position); G.quaternion.copy(car.group.quaternion); this.lastY = null; this.lift = 0; this.lie.k = 0; this.dead = s.dead; this.aimW = 0; this.held = 0; this.act = 0;
-    const away = G.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; this.setLod(l); if (this.sat === s.seat) return; this.sat = s.seat;
+    this.still = false; this.limp?.restore(); this.limp?.free(); this.limp = null; const G = this.group, P = car.A.poses[s.seat]; G.position.copy(car.group.position); G.quaternion.copy(car.group.quaternion); this.lastY = null; this.lift = 0; this.lie.k = 0; this.dead = s.dead; this.aimW = 0; this.held = 0; this.act = 0;
+    const away = G.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; this.setLod(l); if (this.sat === s.seat) { this.drawn.follow(); return; } this.sat = s.seat;
     this.mixer.stopAllAction(); for (const q of [this.low, this.up]) { q.on.clear(); q.id = 0; } for (const p of this.spine) p.set = false; for (const [n, q] of P.bones) this.bones[n]?.quaternion.copy(q); this.pelvis ??= this.bones.pelvis.position.clone(); this.bones.pelvis.position.copy(P.pelvis);
-    this.items.forEach((it, i) => { if (it) { this.put(it, 'stow'); it.o.visible = i === 2 || i === 4; } });   // (long weapons would stick through the seat and the roof)
+    this.items.forEach((it, i) => { if (it) { this.put(it, 'stow'); it.o.visible = i === 2 || i === 4; } }); this.drawn.follow();   // (long weapons would stick through the seat and the roof)
   }
   // out again: as he stands
   rise_() { this.sat = undefined; this.group.quaternion.identity(); this.bones.pelvis.position.copy(this.pelvis); for (const it of this.items) if (it) it.o.visible = true; }
 
   // s: a soldier's state (its own or a snapshot's); off: the visual correction; map: the ground
   update(s, dt, map, eye, off = null) {
-    if (this.sat !== undefined) this.rise_();
+    this.still = false; if (this.sat !== undefined) this.rise_();
     const c = clipOf(s.act), t = s.actT / 60, prev = clipOf(this.act), started = s.act !== this.act, B = this.bones;
     if (started && c && !c.loop && s.act && this.low.id === s.act) this.low.id = this.up.id = 0;   // the same one-shot again
     // dropped in again: nothing left of how he lay. Going down, or dying as he sat: limp, from the pose on the screen (not
@@ -193,7 +203,7 @@ export class SoldierView {
 
     for (const p of this.spine) if (p.set) { p.b.quaternion.copy(p.q); p.set = false; }   // (the mixer writes only what changed: take last frame's twist out first)
     this.unbend(); this.limp?.restore(); this.mixer.update(dt); if (this.limp) { this.aimW = 0; if (!this.limp.apply(s, dt, map, s.act === ID.downed)) this.limp = null; }
-    this.carry(s, t); this.point(s, dt); this.recon(s, dt); if (!this.limp && !s.air && this.lod < 3 && this.A.step) this.feet(s, dt, map);
+    this.carry(s, t); this.point(s, dt); this.recon(s, dt); if (!this.limp && !s.air && this.lod < 3 && this.A.step) this.feet(s, dt, map); this.drawn.follow();
   }
   // ---- poses made here (poses.js), over whatever clip plays ----
   unbend() { if (this.bent) for (const { b, q } of this.bent) b.quaternion.copy(q); this.bent = null; }
@@ -235,12 +245,12 @@ export class SoldierView {
     this.aimW = clamp(this.aimW + (s.aim ? dt / 0.09 : -dt / 0.2), 0, 1); this.held = s.weapon; this.lastAim = s.aimYaw; const push = (this.push = (this.push || 0) * Math.exp(-dt * 20)); const it = this.items[s.weapon]; if (this.aimW <= 0 || !it?.muzzle || it.at !== 'hand') return;
     for (const p of this.spine) { p.q.copy(p.b.quaternion); p.set = true; }
     // the barrel's direction: the weapon's axis its muzzle lies along (+X in the packages)
-    this.group.updateMatrixWorld(true); const m = it.muzzle.position; it.o.position.copy(m).multiplyScalar(-0.05 * push); it.o.getWorldQuaternion(q1); v3.set(Math.abs(m.x) > Math.abs(m.z) ? Math.sign(m.x) : 0, 0, Math.abs(m.x) > Math.abs(m.z) ? 0 : Math.sign(m.z)).applyQuaternion(q1);
+    it.o.updateWorldMatrix(true, false); const m = it.muzzle.position; it.o.position.copy(m).multiplyScalar(-0.05 * push); it.o.getWorldQuaternion(q1); v3.set(Math.abs(m.x) > Math.abs(m.z) ? Math.sign(m.x) : 0, 0, Math.abs(m.x) > Math.abs(m.z) ? 0 : Math.sign(m.z)).applyQuaternion(q1);
     const e = this.aimW * (3 - 2 * this.aimW) * this.aimW, yaw = wrapAngle(s.aimYaw - Math.atan2(v3.x, v3.z)) * e, pitch = (s.aimPitch + push * 0.022 - Math.asin(clamp(v3.y, -1, 1))) * e;
     this.twist(UP, clamp(yaw, -2.2, 2.2)); this.twist(v2.set(-Math.cos(s.aimYaw), 0, Math.sin(s.aimYaw)), clamp(pitch, -1.2, 1.2));
   }
   twist(axis, a) {   // about a world axis, a third in each of the spine's joints
-    q2.setFromAxisAngle(axis, a / 3); for (const { b } of this.spine) { b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(q1); b.quaternion.premultiply(q1.clone().invert().multiply(q2).multiply(q1)); b.updateMatrixWorld(true); }
+    q2.setFromAxisAngle(axis, a / 3); for (const { b } of this.spine) { b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(q1); b.quaternion.premultiply(q3.copy(q1).invert().multiply(q2).multiply(q1)); }
   }
   dispose() { this.scene.remove(this.group); this.limp?.free(); this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.root); }
 }

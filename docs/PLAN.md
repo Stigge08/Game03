@@ -28,6 +28,17 @@ Ten minutes of `/bench.html` on the MacBook Air M1, 32 soldiers. Compare new run
 
 No trees, buildings, vehicles or network work in it yet, so the room that is left is for those. The graphics chip took 7.7 ms a frame in the second run (14.4 in the slowest 1%).
 
+Slower computers than ours, 2026-12-23: a player reported drops to 19 fps. A battle with 32 bots, 30 to 45 s, before and after (longest frames, and the same with Chrome's processor slowed four times):
+
+| | Average | Slowest 1% | Longest |
+| --- | --- | --- | --- |
+| M1 Air, before | 16.7 ms | 21.7 ms | 74 ms |
+| M1 Air, after | 16.7 ms | 18.8 ms | 20.5 ms |
+| Slowed four times, before | 25 ms | 47 ms | 177 ms |
+| Slowed four times, after | 21 ms | 33 ms | 48 ms |
+
+What did it: footprints redrawn a few a frame, everything drawn once while loading, distant and unseen soldiers posed less often, weapons drawn beside the bones. What is left there is mostly three.js drawing.
+
 With day, night, weather, the detailed mountains and the war at its fullest: five minutes in snow on 2026-12-23 held 60 fps from the first minute to the last, with no late frames (2020x1138, Chrome 159; graphics chip 11.4 ms, 15.4 in the slowest 1%, of the 16.7 there are; at most 593 draw calls and 1,123,222 triangles). In 8-second runs the chip took 9.9 ms in fair weather, 11.0 in a storm or a rainy night and 11.7 in a blizzard. The war is about 0.1 of that. `/bench.html?hour=9&weather=snow&war=1` tests one of them. The ten-minute run is still to be done.
 
 ## To decide before it gets expensive

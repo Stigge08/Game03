@@ -57,11 +57,27 @@ canvas.addEventListener('pointermove', (e) => { over = !!tool && !!map && ground
 addEventListener('pointerup', () => { if (!drag) return; drag = null; quantize(map); world.water.setMap(map); woods(); world.trees?.setMap(map); dirty = true; status('Not saved yet.'); });
 
 // ---- files ----
-async function list() { const { maps, playing } = await (await api('maps')).json(); $('#maps').replaceChildren(...maps.map((m) => new Option(m === playing ? `${m} (playing)` : m, m))); return playing; }
-async function save() { const n = $('#name').value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); if (!n) throw new Error('Give the map a name first.'); if (n !== map.meta.name && [...$('#maps').options].some((o) => o.value === n) && !confirm(`Replace the saved map "${n}"?`)) return null; map.meta.name = n; $('#name').value = n; await api(`maps/${n}`, { method: 'POST', body: encodeMap(map) }); dirty = false; await list(); status(`Saved as ${n}.`); return n; }
+let saved = { official: [], custom: [], backups: [] }, source = null;   // source: the saved map on screen, null for an older version of one
+const taken = (n) => saved.official.includes(n) || saved.custom.includes(n), free = (n) => { for (let i = 2; ; i++) if (!taken(`${n}-${i}`)) return `${n}-${i}`; };
+const older = (id) => { const [n, t] = id.split('@'); return `${n}, ${t.slice(0, 10)} ${t.slice(11, 13)}:${t.slice(13, 15)}:${t.slice(15, 17)}`; };
+async function list() {
+  saved = await (await api('maps')).json(); const { playing } = saved, group = (label, all, text) => { const g = document.createElement('optgroup'); g.label = label; g.append(...all.map((m) => new Option(text(m), m))); return g; }, plain = (m) => (m === playing ? `${m} (playing)` : m), was = $('#maps').value;
+  $('#maps').replaceChildren(...[group('Official', saved.official, plain), group('Yours', saved.custom, plain), group('Earlier versions', saved.backups, older)].filter((g) => g.children.length)); if ([...$('#maps').options].some((o) => o.value === was)) $('#maps').value = was; return playing;
+}
+const typed = () => { const n = $('#name').value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); if (!n) throw new Error('Give the map a name first.'); return n; };
+async function save() {
+  const n = typed(); if (saved.official.includes(n)) { $('#name').value = free(n); throw new Error(`"${n}" is an official map and stays as it is. Press Save again to save yours as ${$('#name').value}.`); }
+  if (n !== source && taken(n) && !confirm(`Replace your saved map "${n}"? The old one is kept under Earlier versions.`)) return null;
+  map.meta.name = n; $('#name').value = n; await api(`maps/${n}`, { method: 'POST', body: encodeMap(map) }); dirty = false; source = n; await list(); status(`Saved as ${n}.`); return n;
+}
 const go = (f) => async () => { try { await f(); } catch (e) { status(e.message, true); } };
-const open = async (n) => { const m = decodeMap(await (await api(`maps/${n}`)).arrayBuffer()); if (map) remember(); job++; show(m, true); first = false; dirty = false; status(`Opened ${n}.`); };
-$('#save').onclick = go(save); $('#load').onclick = go(() => open($('#maps').value)); $('#play').onclick = go(async () => { const n = await save(); if (!n) return; await api(`play/${n}`, { method: 'POST' }); await list(); status(`Playing ${n}. The game is open in another tab.`); window.open('/', 'game03'); });
+const open = async (n) => { const m = decodeMap(await (await api(`maps/${n}`)).arrayBuffer()); if (map) remember(); job++; const old = n.includes('@'), official = saved.official.includes(n); source = old ? null : n; show(m, true); if (official || saved.official.includes(m.meta.name)) $('#name').value = free(m.meta.name); first = false; dirty = false; status(official ? `Opened ${n}, an official map. What you change is saved as your own, ${$('#name').value}.` : `Opened ${old ? older(n) : n}.`); };
+$('#save').onclick = go(save); $('#load').onclick = go(() => open($('#maps').value)); $('#play').onclick = go(async () => { const n = !dirty && saved.official.includes(source) ? source : await save(); if (!n) return; await api(`play/${n}`, { method: 'POST' }); await list(); status(`Playing ${n}. The game is open in another tab.`); window.open('/', 'game03'); });
+$('#official').onclick = go(async () => {
+  if (!dirty && saved.official.includes(source)) throw new Error(`${source} is official already.`); const n = await save(); if (!n) return;
+  const as = prompt(`The name "${n}" gets among the official maps. Write the name of an official map to replace it: ${saved.official.join(', ')}.`, n)?.trim(); if (!as) return status(`Saved as ${n}, not made official.`);
+  if (saved.official.includes(as) && !confirm(`Replace the official map "${as}" for everyone? The old one is kept under Earlier versions.`)) return; await api(`official/${n}/${encodeURIComponent(as)}`, { method: 'POST' }); await list(); await open(as); status(`${as} is official now. It reaches the others when it is committed.`);
+});
 addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
 
 // ---- the frame ----

@@ -13,11 +13,13 @@ npm start       # for others to join: prints the addresses on your network; no e
 npm test
 ```
 
-`MAP=<name>` picks the map, `PORT` the port, and `BOTS` how many soldiers fight in all, people and bots together (32; `BOTS=0` turns the battle off). The first `npm start` takes longer: it compresses the files once.
+`MAP=<name>` picks the map (from `maps/official/` or `maps/custom/`), `PORT` the port, and `BOTS` how many soldiers fight in all, people and bots together (32; `BOTS=0` turns the battle off). The first `npm start` takes longer: it compresses the files once.
 
 ## Make a map
 
 Open the editor, press **Randomize** until you like the land, and tick what to keep (land, mountains or water) while you randomize the rest. Sculpt by hand, name it, and press **Save and play**: everyone in the game moves to the new map.
+
+The maps everyone plays are in `maps/official/`. The editor opens them but saves what you change as your own, in `maps/custom/`. Saving over one of your own keeps the last ten versions, listed with their time under **Earlier versions**. **Make official** moves yours to the official ones, under its own name or in place of another.
 
 ## Controls
 

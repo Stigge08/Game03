@@ -56,10 +56,20 @@ test('changing the map moves everyone to it', async () => {
 test('the editor: saves and lists maps in dev, from our own page only; bad names and files are refused; off otherwise', async () => {
   let t = await setup(true); const post = (n, body, headers = H) => fetch(`${t.base}/api/editor/maps/${n}`, { method: 'POST', headers, body });
   try {
-    assert.equal((await post('three', t.bytes)).status, 200); assert.deepEqual((await (await fetch(`${t.base}/api/editor/maps`, { headers: H })).json()).maps, ['one', 'three', 'two']);
+    assert.equal((await post('three', t.bytes)).status, 200); assert.deepEqual((await (await fetch(`${t.base}/api/editor/maps`, { headers: H })).json()).custom, ['one', 'three', 'two']);
     assert.equal((await post('three', t.bytes, {})).status, 404); assert.equal((await post('..%2Fx', t.bytes)).status, 400); assert.equal((await post('bad', new Uint8Array(50))).status, 400);
   } finally { await t.end(); }
   t = await setup(false); try { assert.equal((await post('three', t.bytes)).status, 404); } finally { await t.end(); }
+});
+test('map folders: official maps are never saved over, what is replaced is kept, and a map is made official on purpose', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'g3-')), m = generate({ size: 512, seedLand: 5 }), of = (x) => { m.meta.spawn = { x, z: 0 }; return encodeMap(m); }, at = (b) => decodeMap(b).meta.spawn.x; let clock = 0; const store = new MapStore(dir, () => new Date(2026, 11, 23, 23, 0, clock++));
+  try {
+    store.save('mine', of(1)); store.save('mine', of(1)); assert.deepEqual(store.list(), { official: [], custom: ['mine'], backups: [] }, 'the same again needs no backup');
+    store.save('mine', of(2)); assert.deepEqual(store.list().backups, ['mine@2026-12-23-230000']); assert.equal(at(store.read('mine')), 2); assert.equal(at(store.read('mine@2026-12-23-230000')), 1);
+    store.promote('mine', 'hill'); assert.deepEqual([store.list().official, store.list().custom], [['hill'], []]); assert.equal(decodeMap(store.read('hill')).meta.name, 'hill'); assert.throws(() => store.save('hill', of(3)), /official/); assert.equal(at(store.read('hill')), 2);
+    store.save('next', of(4)); store.promote('next', 'hill'); assert.equal(at(store.read('hill')), 4); assert.equal(at(store.read(store.list().backups.find((b) => b.startsWith('hill@')))), 2); assert.throws(() => store.promote('hill'), /already/); assert.throws(() => store.promote('nothing'));
+    for (let i = 0; i < 14; i++) store.save('many', of(i)); const kept = store.list().backups.filter((b) => b.startsWith('many@')); assert.equal(kept.length, 10); assert.equal(at(store.read(kept[0])), 12); for (const bad of ['../x', 'mine@../../x', 'a@b']) assert.throws(() => store.read(bad), /bad map name/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 test('things put down for testing: a real car in front of whoever asks, taken away again; only in dev, only from our own page', async () => {
   let t = await setup(true); const url = () => `${t.base}/api/test/things`, a = await t.join1('Ada'), g = t.srv.game, m = g.current.map, p = g.players.get(a.id), dry = landing(m, 60, 40), ask = async (what, more) => (await fetch(url(), { method: 'POST', headers: H, body: JSON.stringify({ token: a.net.token, what, yaw: 0.5, pitch: -0.3, ...more }) })).json();

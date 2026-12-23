@@ -1,0 +1,28 @@
+// A map seen from above, to pick a place on. Up is where a new soldier faces (+z).
+import { DRY } from '/shared/terrain.js';
+import { landing } from '/shared/sim.js';
+
+const mixed = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), step = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+function paint(canvas, { n, h, w }) {
+  canvas.width = canvas.height = n; const c = canvas.getContext('2d'), img = c.createImageData(n, n), d = img.data;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const k = j * n + i, a = h[j * n + Math.max(0, i - 1)], b = h[j * n + Math.min(n - 1, i + 1)], e = h[Math.max(0, j - 1) * n + i], f = h[Math.min(n - 1, j + 1) * n + i], x = (a - b) / 4, z = (e - f) / 4, l = Math.hypot(x, 1, z), slope = 1 - 1 / l;
+    let p = mixed([98, 120, 62], [128, 134, 84], step(-10, 50, h[k])); p = mixed(p, [134, 128, 116], Math.max(step(0.13, 0.3, slope), step(62, 98, h[k]))); p = mixed(p, [236, 240, 245], step(104, 128, h[k]) * (1 - step(0.35, 0.6, slope)));
+    const light = 0.45 + 0.75 * Math.max(0, (x * 0.64 + 0.5 + z * 0.44) / l / 0.92); p = p.map((v) => v * light); if (w[k] > DRY && w[k] > h[k]) p = mixed([92, 142, 158], [34, 78, 104], step(0, 3, w[k] - h[k]));
+    const o = ((n - 1 - j) * n + (n - 1 - i)) * 4; d[o] = p[0]; d[o + 1] = p[1]; d[o + 2] = p[2]; d[o + 3] = 255;
+  }
+  c.putImageData(img, 0, 0);
+}
+export class MapView {
+  // onPick({ x, z }, moved): a place was chosen; moved: it wasn't one to stand on, so this is the nearest that is
+  constructor(parent, onPick) {
+    this.onPick = onPick; this.map = null; this.dots = []; const b = (this.box = document.createElement('div')); b.className = 'map'; b.tabIndex = 0; b.setAttribute('role', 'application'); b.setAttribute('aria-label', 'Map. Click where to land, or move the marker with the arrow keys and press Enter.'); this.canvas = document.createElement('canvas'); b.append(this.canvas); parent.append(b); this.spawn = this.dot('spawn'); this.mark = this.dot('pick'); this.me = this.dot('me');
+    b.addEventListener('click', (e) => { if (!this.map) return; const r = b.getBoundingClientRect(), s = this.map.size; this.pick(this.map.half - (e.clientX - r.left) / r.width * s, this.map.half - (e.clientY - r.top) / r.height * s); });
+    b.addEventListener('keydown', (e) => { const m = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [1, 0], ArrowRight: [-1, 0] }[e.code]; if (!this.map || (!m && e.code !== 'Enter')) return; e.preventDefault(); const c = this.cursor || this.map.meta.spawn, H = this.map.half - 14; if (!m) return this.pick(c.x, c.z); this.cursor = { x: Math.max(-H, Math.min(H, c.x + m[0] * 12)), z: Math.max(-H, Math.min(H, c.z + m[1] * 12)) }; this.put(this.mark, this.cursor); });
+  }
+  dot(kind) { const i = document.createElement('i'); i.className = kind; i.hidden = true; this.box.append(i); return i; }
+  put(i, p) { i.hidden = !p; if (p) { i.style.left = `${(this.map.half - p.x) / this.map.size * 100}%`; i.style.top = `${(this.map.half - p.z) / this.map.size * 100}%`; } }
+  show(map) { if (map !== this.map) { this.map = map; paint(this.canvas, map); this.put(this.spawn, map.meta.spawn); } this.cursor = null; this.put(this.mark, null); }
+  pick(x, z) { const p = landing(this.map, x, z); this.cursor = p; this.put(this.mark, p); this.onPick(p, Math.hypot(p.x - x, p.z - z) > 1.5); }
+  people(me, others) { this.put(this.me, me); while (this.dots.length < others.length) this.dots.push(this.dot('other')); this.dots.forEach((d, i) => this.put(d, others[i])); }
+}

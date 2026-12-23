@@ -22,9 +22,21 @@ export function newSoldier() {
   return { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aimYaw: 0, aimPitch: 0, grounded: true, crouch: false, aim: false, buttons: 0,
     weapon: 0, next: 0, act: 0, actT: 0, hit: 0, hitN: 0, ex: 0, ey: 0, ez: 0, ox: 0, oz: 0 };
 }
-export function spawnSoldier(s, map, offset = [0, 0]) {
-  const x = map.meta.spawn.x + offset[0], z = map.meta.spawn.z + offset[1];
+export function spawnSoldier(s, map, offset = [0, 0], from = map.meta.spawn) {
+  const x = from.x + offset[0], z = from.z + offset[1];
   Object.assign(s, newSoldier(), { x: Math.fround(x), z: Math.fround(z), hitN: s.hitN }); s.y = Math.fround(groundAt(map, x, z, 1e4));
+}
+
+// Where a soldier dropped at (x, z) lands: there, or the nearest place to stand (not a cliff, deep water, the test
+// course's fixtures or outside the map).
+export function landing(map, x, z) {
+  const most = map.half - MOVE.margin - 2, cx = clamp(x, -most, most), cz = clamp(z, -most, most);
+  const good = (a, b) => {
+    if (Math.abs(a) > most || Math.abs(b) > most) return false; const y = heightAt(map, a, b), w = waterAt(map, a, b); if (w !== null && w - y > 0.4) return false;
+    for (const [p, q] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (Math.abs(heightAt(map, a + p, b + q) - y) > 0.6 || groundAt(map, a + p * 0.6, b + q * 0.6, 1e4) > heightAt(map, a + p * 0.6, b + q * 0.6) + 0.05) return false; return true;
+  };
+  for (let r = 0; r < map.size; r += 2) for (let k = 0, n = Math.max(1, Math.round(r * 1.6)); k < n; k++) { const t = k / n * Math.PI * 2, a = cx + Math.sin(t) * r, b = cz + Math.cos(t) * r; if (good(a, b)) return { x: a, z: b }; }
+  return map.meta.spawn;
 }
 
 // ---- the world underfoot ----

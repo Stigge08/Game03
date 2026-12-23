@@ -1,0 +1,70 @@
+// What the world sounds like: wind, rain, thunder, guns far off, falling water, birds by day and
+// crickets by night, and everyone's footsteps. All of it is made in code on fieldkit's AudioCore (which places a sound,
+// dulls it and delays it by its distance); recorded sounds can be laid over it later. Nothing here decides anything.
+import { AudioCore } from '/fieldkit/audio/core.js';
+
+const rnd = (a, b) => a + Math.random() * (b - a), clamp01 = (v) => Math.min(1, Math.max(0, v)), FAR = 9000;
+export class Sound extends AudioCore {
+  constructor() { super({ maxVoices: { placed: 44, flat: 52, amb: 30 } }); this.vol = Number(localStorage.getItem('game03.volume') ?? 0.7); this.beds = null; this.war = Number(localStorage.getItem('game03.warsound') ?? 0); this.next = { bird: 0, look: 0, owl: 0 }; this.falls = []; }
+  ready() {
+    this.setVolume(this.vol); const c = this.ctx, bed = (buffer, type, freq, q, out = this.master) => { const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = c.createGain(); g.gain.value = 0; f.connect(g).connect(out); this._loop(buffer, f); return { f, g }; };
+    this.made = this.made?.rate === c.sampleRate ? this.made : { rate: c.sampleRate, long: this.buffer(7, (d) => { let a = 0, b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; a += (w - a) * 0.02; b += (w - b) * 0.25; d[i] = a * 2.2 + b * 0.35; } }), white: this.buffer(5, (d) => { for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.5; }), crickets: this.crickets(), drips: this.buffer(6, (d, r) => { for (let k = 0; k < 420; k++) { const at = Math.floor(Math.random() * d.length), f = rnd(900, 4200), v = Math.random() ** 3 * 0.5; for (let i = 0; i < r * 0.02; i++) d[(at + i) % d.length] += Math.sin(i / r * f * 6.283) * v * Math.exp(-i / r * 260); } }) };
+    const v = this._voiceOut(9), M = this.made; this.beds = { low: bed(M.long, 'lowpass', 260, 0.4), high: bed(M.white, 'bandpass', 900, 0.8), whistle: bed(M.white, 'bandpass', 640, 9), rain: bed(M.white, 'highpass', 1900, 0.3), drum: bed(M.white, 'bandpass', 520, 0.5), drips: bed(M.drips, 'highpass', 500, 0.3), grass: bed(M.white, 'bandpass', 3400, 0.6), crickets: bed(M.crickets, 'highpass', 1500, 0.3), fall: bed(M.white, 'lowpass', 1500, 0.3, v.out), roar: bed(M.long, 'lowpass', 340, 0.3, v.out) }; this.fallAt = v; v.out.gain.value = 1; this.beds.planes = bed(M.long, 'lowpass', 110, 0.5);
+    const n = Math.floor(c.sampleRate * 5), ir = c.createBuffer(2, n, c.sampleRate); for (let k = 0; k < 2; k++) { const q = ir.getChannelData(k); let a = 0, b2 = 0; for (let i = 0; i < n; i++) { const u = i / n; a += ((Math.random() * 2 - 1) - a) * (0.03 * (1 - u) + 0.008); b2 += (a - b2) * 0.08; q[i] = b2 * (1 - u) ** 2.2 * Math.min(1, i / (c.sampleRate * 0.12)) * (1 + 0.5 * Math.sin(u * 40 + k)); } }
+    const far = c.createConvolver(), into = c.createGain(), wet = c.createGain(), dry = c.createGain(); far.buffer = ir; wet.gain.value = 1.5; dry.gain.value = 0.6; into.connect(dry).connect(this.master); into.connect(far).connect(wet).connect(this.master); this.roll = { in: into, busy: 0 };
+  }
+  forget() { this.beds = null; }
+  buffer(secs, fill) { const r = this.ctx.sampleRate, b = this.ctx.createBuffer(1, Math.floor(secs * r), r), d = b.getChannelData(0); fill(d, r); const n = Math.floor(r * 0.05); for (let i = 0; i < n; i++) d[i] = d[i] * (i / n) + d[d.length - n + i] * (1 - i / n); return b; }   // (the seam is blended, so a loop doesn't click)
+  crickets() { return this.buffer(8, (d, r) => { for (let k = 0; k < 7; k++) { const f = 3300 + k * 230 + rnd(-60, 60), rate = rnd(1.1, 2.3), v = rnd(0.02, 0.075), off = Math.random(); for (let i = 0; i < d.length; i++) { const t = i / r, p = (t * rate + off) % 1; if (p > 0.34) continue; const trill = Math.max(0, Math.sin(p * rate ** -1 * 6.283 * 34)); d[i] += Math.sin(t * f * 6.283) * trill * trill * v * Math.sin(p / 0.34 * 3.1416); } } }); }
+  volumeUp(v) { this.vol = v; localStorage.setItem('game03.volume', String(v)); this.setVolume(v); }
+
+  warUp(v) { this.war = v; localStorage.setItem('game03.warsound', String(v)); }
+  // The far war. What reaches you from kilometres away has lost everything but its low end, and comes as a soft push that
+  // rolls on between the mountains: no crack, only weight. Its own echo is long and dark. Silent unless it is turned up.
+  distant(name, x, z, d, power) {
+    const c = this.ctx, R = this.roll; if (!this.war || !R || R.busy > c.currentTime + 14) return; const t = c.currentTime + Math.min(12, d / 343), p = c.createStereoPanner(), g = c.createGain(), yaw = this.facing || 0; p.pan.value = 0.75 * Math.sin(Math.atan2(this.listener.x - x, z - this.listener.z) + yaw); g.gain.value = this.war * power * Math.min(1, 1900 / d) * (name === 'flak' ? 0.25 : 0.65); g.connect(p).connect(R.in); R.busy = Math.max(R.busy, c.currentTime) + 0.35;
+    if (name === 'flak') this._noise(g, t, 0.5, { type: 'lowpass', freq: 170, q: 0.3, gain: 0.8, attack: 0.03, sweepTo: 70, buffer: this.brown }); else { this._noise(g, t, 1.7, { type: 'lowpass', freq: rnd(75, 120), q: 0.4, gain: 1, attack: 0.05, sweepTo: 38, buffer: this.brown }); this._tone(g, t, 0.7, rnd(44, 56), 27, 0.35); }
+    setTimeout(() => { g.disconnect(); p.disconnect(); }, (t - c.currentTime + 3) * 1000);
+  }
+
+  // ---- things that happen once (render/front.js, render/life.js) ----
+  happen(name, x, y, z, power) {
+    if (!this._live()) return; const at = [x, y, z], d = Math.hypot(x - this.listener.x, z - this.listener.z);
+    if (name === 'shell' || name === 'flak') return this.distant(name, x, z, d, power);
+    if (name === 'thunder') {
+      const near = clamp01(1 - (d - 400) / 1500), c = this._chain(at, 25 + 60 * power, FAR, 0, true, 1.5); if (!c) return; if (near > 0.35) { this._noise(c.out, c.when, 0.35, { type: 'highpass', freq: 900, q: 0.3, gain: near, attack: 0.002 }); this._noise(c.out, c.when + 0.06, 0.8, { type: 'bandpass', freq: 420, q: 0.4, gain: near, attack: 0.004, sweepTo: 110 }); }
+      let t = c.when + 0.08; const n = 5 + Math.floor(Math.random() * 5); for (let i = 0; i < n; i++) { this._noise(c.out, t, rnd(1.2, 2.8), { type: 'lowpass', freq: rnd(90, 260), q: 0.4, gain: rnd(0.35, 1) * (1 - i / n * 0.6), attack: rnd(0.03, 0.3), buffer: this.brown }); t += rnd(0.2, 0.9); }
+    } else if (name === 'wings') { const c = this._chain(at, 26 * power, 60, 0, true); if (!c) return; for (let i = 0; i < 16; i++) this._noise(c.out, c.when + i * 0.052 + rnd(0, 0.02), 0.045, { type: 'bandpass', freq: rnd(700, 1500), q: 0.9, gain: Math.exp(-i * 0.13), attack: 0.008 }); }
+  }
+  // a foot came down; on: what on (World.under)
+  step(x, z, speed, on, y) {
+    const v = 0.1 + Math.min(1, speed / 6) * 0.22, c = this._chain([x, y, z], v * 3.6, 45, 0, false); if (!c) return; const t = c.when, N = (o) => this._noise(c.out, t + (o.at || 0), o.dur, { q: 0.8, attack: 0.004, ...o });
+    if (on === 'snow') { for (let i = 0; i < 6; i++) N({ at: i * 0.022 + rnd(0, 0.012), dur: 0.045, freq: rnd(1100, 3400), q: 1.6, gain: rnd(0.35, 0.8) }); N({ dur: 0.16, type: 'lowpass', freq: 420, gain: 0.7, attack: 0.03 }); }
+    else if (on === 'water') { N({ dur: 0.3, freq: 1300, gain: 0.9, attack: 0.02, sweepTo: 520 }); for (let i = 0; i < 4; i++) this._tone(c.out, t + 0.05 + rnd(0, 0.18), 0.05, rnd(500, 900), rnd(1000, 1700), 0.12); }
+    else if (on === 'mud') { N({ dur: 0.14, type: 'lowpass', freq: 520, gain: 1, attack: 0.012, sweepTo: 170 }); N({ at: 0.11, dur: 0.09, freq: 950, q: 3, gain: 0.45, sweepTo: 1700 }); }
+    else if (on === 'rock') { N({ dur: 0.05, freq: 2100, gain: 0.8 }); N({ dur: 0.09, type: 'lowpass', freq: 380, gain: 0.8 }); N({ at: rnd(0.03, 0.08), dur: 0.03, freq: rnd(2500, 4500), q: 2, gain: 0.3 }); }
+    else if (on === 'sand') { N({ dur: 0.13, freq: 1500, q: 0.5, gain: 0.6, attack: 0.02 }); N({ dur: 0.1, type: 'lowpass', freq: 260, gain: 0.8 }); }
+    else { N({ dur: 0.15, freq: 2900, q: 0.5, gain: 0.42, attack: 0.03 }); N({ dur: 0.09, type: 'lowpass', freq: 230, gain: 0.9 }); N({ at: 0.07, dur: 0.08, freq: 4200, q: 0.8, gain: 0.2, attack: 0.02 }); }
+  }
+  song() {   // a bird somewhere round you
+    const a = rnd(0, 6.28), d = rnd(14, 60), c = this._chain([this.listener.x + Math.sin(a) * d, this.listener.y + rnd(0, 7), this.listener.z + Math.cos(a) * d], rnd(0.5, 1.1), 90, 0, true, 2); if (!c) return; let t = c.when; const kind = Math.floor(Math.random() * 4), f = rnd(2300, 4300);
+    if (kind === 0) for (let i = 0; i < 3 + Math.random() * 5; i++) { this._tone(c.out, t, 0.09, f * 1.25, f * 0.85, 0.3); t += 0.14; } else if (kind === 1) for (let i = 0; i < 2; i++) { this._tone(c.out, t, 0.2, f, f * 1.3, 0.24); this._tone(c.out, t + 0.22, 0.26, f * 0.9, f * 0.8, 0.24); t += 0.75; }
+    else if (kind === 2) for (let i = 0; i < 14; i++) { this._tone(c.out, t, 0.04, f * rnd(0.8, 1.3), f * rnd(0.8, 1.3), 0.2); t += rnd(0.045, 0.085); } else { this._tone(c.out, t, 0.5, f * 0.8, f * 0.83, 0.2); this._tone(c.out, t + 0.55, 0.16, f, f * 1.05, 0.2); this._tone(c.out, t + 0.75, 0.16, f, f * 1.05, 0.2); }
+  }
+  owl() { const a = rnd(0, 6.28), d = rnd(50, 120), c = this._chain([this.listener.x + Math.sin(a) * d, this.listener.y + 8, this.listener.z + Math.cos(a) * d], 5, 200, 0, true, 2); if (!c) return; for (const [at, l] of [[0, 0.32], [0.75, 0.16], [1, 0.16], [1.25, 0.55]]) this._tone(c.out, c.when + at, l, 392, 352, 0.35); }
+
+  // ---- what goes on all the time ----  world: the World; speed: how fast you move yourself
+  update(world, camera, yaw, time, dt) {
+    if (!this.beds || !this._live()) return; const e = camera.position, w = world.air.w, t = this.ctx.currentTime, B = this.beds, set = (b, v) => b.g.gain.setTargetAtTime(v, t, 0.25); this.setListener(e.x, e.y, e.z, yaw + Math.PI); this.facing = yaw;
+    const high = clamp01((e.y - 30) / 90), gust = 0.5 + 0.28 * Math.sin(time * 0.31) + 0.22 * Math.sin(time * 0.83 + 2) * Math.sin(time * 0.17), wind = clamp01(w.wind * (0.7 + 0.5 * high) + 0.2 * high), roof = wind * (0.55 + 0.75 * gust), night = clamp01(world.nightNow), dry = 1 - clamp01(w.rain * 3 + w.snow * 2);
+    set(B.low, 0.1 + 1.15 * roof ** 1.5); B.low.f.frequency.setTargetAtTime(170 + 420 * roof, t, 0.4); set(B.high, 0.012 + 0.22 * roof ** 2); B.high.f.frequency.setTargetAtTime(500 + 900 * roof, t, 0.4); set(B.whistle, 0.16 * Math.max(0, roof - 0.72)); B.whistle.f.frequency.setTargetAtTime(480 + 460 * roof, t, 0.5); set(B.grass, 0.05 * roof * (1 - w.lying) * (1 - high));
+    set(B.rain, 0.17 * w.rain ** 0.8); set(B.drum, 0.2 * w.rain ** 1.3); set(B.drips, 0.55 * w.rain ** 0.6); set(B.crickets, 0.55 * night * dry * clamp01(1.3 - wind * 2) * (1 - w.lying) * (1 - high));
+    if (time > this.next.look || time < this.next.look - 2) {   // falling water: the nearest, and whether rivers are near
+      this.next.look = time + 0.5; let best = null, d2 = 220 * 220, n = 0; for (const f of world.water.falls) { const q = (f.x - e.x) ** 2 + (f.y - e.y) ** 2 + (f.z - e.z) ** 2; if (q < 90 * 90) n += Math.min(1, f.fall); if (f.fall > 0.2 && q < d2) { d2 = q; best = f; } }
+      const v = best ? 0.5 + Math.min(1.6, n * 0.012) : 0; this.pour = v; if (best) { const p = this.fallAt.pan; p.positionX.setTargetAtTime(best.x, t, 0.3); p.positionY.setTargetAtTime(best.y, t, 0.3); p.positionZ.setTargetAtTime(best.z, t, 0.3); }
+    }
+    set(B.fall, 0.75 * (this.pour || 0)); set(B.roar, 1.5 * (this.pour || 0));
+    if (time < this.next.bird - 40) this.next.bird = this.next.owl = 0; if (time > this.next.bird) { this.next.bird = time + rnd(0.8, 4.5) * (1 + wind * 2); if (night < 0.3 && dry > 0.5 && e.y < 80 && w.storm < 0.3 && wind < 0.75) this.song(); } if (time > this.next.owl) { this.next.owl = time + rnd(25, 70); if (night > 0.7 && dry > 0.5 && wind < 0.6) this.owl(); }
+    set(B.planes, this.war * 0.3 * (world.front?.level || 0)); B.planes.f.frequency.setTargetAtTime(105 + 30 * Math.sin(time * 0.21) + 18 * Math.sin(time * 0.57), t, 0.4);
+  }
+}

@@ -5,7 +5,7 @@ import { InputQueue, absorbError, decayError } from '../../fieldkit/client/predi
 import { Writer } from '../../fieldkit/wire/codec.js';
 import { lerp, lerpAngle } from '../../fieldkit/core/math.js';
 import { newSoldier, step, TICK_RATE } from '../../shared/sim.js';
-import { VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, readSelf, readPlayers } from '../../shared/protocol.js';
+import { VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePlace, readSelf, readPlayers } from '../../shared/protocol.js';
 
 class Net extends Connection {
   constructor(h, o) { super(h, { types: { welcome: S.WELCOME, snapshot: S.SNAPSHOT, delta: S.DELTA, pong: S.PONG }, tickMs: 1000 / TICK_RATE, snapshotEvery: SNAPSHOT_EVERY, tokenKey: 'game03.token', ...o }); }
@@ -18,7 +18,7 @@ class Net extends Connection {
 export class Client {
   // onMap(hash, name): load that map, then call ready(hash, map)
   constructor({ url = null, onMap, onKick, onStatus } = {}) {
-    this.s = newSoldier(); this.map = null; this.alive = false; this.id = 0; this.seq = 0; this.offset = [0, 0, 0]; this.pending = new InputQueue(180); this.last = null; this.hash = null;
+    this.s = newSoldier(); this.map = null; this.alive = false; this.id = 0; this.seq = 0; this.offset = [0, 0, 0]; this.pending = new InputQueue(180); this.last = null; this.hash = null; this.place = null;   // place: where to drop in when the map is ready (null: at its spawn)
     this.net = new Net({
       welcome: (w) => { this.id = w.id; this.seq = 0; this.alive = false; this.pending.clear(); },
       map: (hash, name) => { this.alive = false; this.pending.clear(); if (this.hash === hash && this.map) this.ready(hash, this.map); else { this.map = null; onMap(hash, name); } },
@@ -27,7 +27,8 @@ export class Client {
   }
   connect(name) { this.net.connect(name); }
   close() { this.net.close(); }
-  ready(hash, map) { this.hash = hash; this.map = map; this.net.send(new Writer(24).u8(C.READY).str(hash).bytes()); }
+  ready(hash, map) { this.hash = hash; this.map = map; this.net.send(writePlace(new Writer(32).u8(C.READY).str(hash), this.place).bytes()); this.place = null; }
+  drop(place) { if (this.alive) this.net.send(writePlace(new Writer(8).u8(C.DROP), place).bytes()); }
   input(raw) {   // once a tick
     if (!this.alive || !this.map || this.net.state !== 'open') return false;
     const i = quantizeInput({ ...raw, seq: ++this.seq }); step(this.map, this.s, i); this.pending.push(i);

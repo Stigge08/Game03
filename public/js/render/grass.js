@@ -71,10 +71,13 @@ function grassMaterial(uniforms) {
 }
 
 const box = new THREE.Box3(), frustum = new THREE.Frustum(), M = new THREE.Matrix4();
+// A level's list of blades is drawn only as far as any blade of it stands at that distance (`many` above; the rest would be
+// worked out just to vanish). So each level is split into rings, which share its blades and draw ever fewer of them.
+const RINGS = LEVELS.flatMap((l, i) => { const next = LEVELS[i + 1], from = i ? LEVELS[i - 1].to : 0; if (!next) return [{ level: i, to: l.to, blades: l.blades }]; const a = i ? from : l.to * 0.4, at = (d) => { const t = Math.min(1, Math.max(0, (d - a) / (l.to - a))); return l.blades + (next.blades - l.blades) * t * t * (3 - 2 * t); }; return [0.4, 0.65, 1].map((k) => a + (l.to - a) * k).map((to, k, all) => ({ level: i, to, blades: Math.min(l.blades, Math.ceil(at(k ? all[k - 1] : from))) })); });
 export class Grass {
   constructor() {
     this.group = new THREE.Group(); this.uniforms = { ...RANDOM, ...TRACKS, land: { value: null }, time: { value: 0 }, reach: { value: 0 }, pad: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) }, burnt: { value: Array.from({ length: 6 }, () => new THREE.Vector3(1e6, 0, 1)) }, under: { value: [new THREE.Vector4(1e6, 0, 0, 1), new THREE.Vector4(1e6, 0, 0, 1)] }, bent: { value: Array.from({ length: BENT }, () => new THREE.Vector3(0, -1e4, 0)) } }; const mat = grassMaterial(this.uniforms);
-    this.levels = LEVELS.map((l) => { const g = patch(l), size = Math.ceil(Math.PI * (l.to / CELL + 2) ** 2), cell = new THREE.InstancedBufferAttribute(new Float32Array(size * 2), 2).setUsage(THREE.DynamicDrawUsage); g.setAttribute('cell', cell); g.instanceCount = 0; const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = -3; this.group.add(mesh); return { to: l.to, size, cell, mesh, count: 0 }; });
+    const lists = LEVELS.map(patch); this.levels = RINGS.map((l) => { const own = lists[l.level], g = new THREE.InstancedBufferGeometry(), size = Math.ceil(Math.PI * (l.to / CELL + 2) ** 2), cell = new THREE.InstancedBufferAttribute(new Float32Array(size * 2), 2).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', own.attributes.position); g.setAttribute('normal', own.attributes.normal); g.setIndex(own.index); g.setDrawRange(0, l.blades * (LEVELS[l.level].seg * 2 - 1) * 3); g.setAttribute('cell', cell); g.instanceCount = 0; const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = -3; this.group.add(mesh); return { to: l.to, size, cell, mesh, count: 0 }; });
   }
   // land: the Land with this map's normals and wetness
   setMap(map, land) {

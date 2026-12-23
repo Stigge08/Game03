@@ -60,8 +60,9 @@ export function simpler(g, keep, off, rough = false) {
 // Whatever hangs on bones (weapons, a magazine) is drawn from a list beside them: a stand-in that shares its place with
 // the real one. The bones are then left out when three.js looks for what to draw, twice a frame, a hundred for each
 // soldier. Call follow() when something was shown, hidden or swapped for a simpler model.
+const DARK = new THREE.MeshDepthMaterial();   // (three.js has one shadow material for all, and looks its shader up again whenever something with bones follows something without: 0.5 ms a frame in a battle)
 export function besideBones(root, to) {
   const list = [], bones = []; root.traverse((o) => { if (o.isBone && !o.parent.isBone) bones.push(o); });
-  for (const b of bones) { b.traverse((o) => { if (!o.isMesh || o.isSkinnedMesh) return; const d = new o.constructor(o.geometry, o.material); d.castShadow = o.castShadow; d.receiveShadow = o.receiveShadow; d.renderOrder = o.renderOrder; d.matrixAutoUpdate = d.matrixWorldAutoUpdate = false; d.matrixWorld = o.matrixWorld; d.updateMatrixWorld = () => {}; to.add(d); list.push([d, o]); }); b.visible = false; }
+  for (const b of bones) { b.traverse((o) => { if (!o.isMesh || o.isSkinnedMesh) return; const d = new o.constructor(o.geometry, o.material); d.castShadow = o.castShadow; d.customDepthMaterial = DARK; d.receiveShadow = o.receiveShadow; d.renderOrder = o.renderOrder; d.matrixAutoUpdate = d.matrixWorldAutoUpdate = false; d.matrixWorld = o.matrixWorld; d.updateMatrixWorld = () => {}; to.add(d); list.push([d, o]); }); b.visible = false; }
   return { follow() { for (const [d, o] of list) { d.geometry = o.geometry; let on = true; for (let p = o; on && p && !p.isBone; p = p.parent) on = p.visible; d.visible = on; } } };
 }

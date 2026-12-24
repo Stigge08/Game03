@@ -8,7 +8,7 @@ import { TICK_RATE } from '../shared/sim.js';
 import { waterAt } from '../shared/terrain.js';
 
 const LIE = 600 * TICK_RATE, UNSEEN = 160;   // felled trees stand again after ten minutes, with nobody within so many metres
-const BURNS = 30, WRECK = 40 * TICK_RATE;
+export const BURNS = 30; const WRECK = 40 * TICK_RATE;
 const ALONE = 180 * TICK_RATE, STUCK = 20 * TICK_RATE, SILENT = 8;   // SILENT: ticks without a word from the driver before the car rolls on by itself
 export class Garage {
   constructor(game, on) { this.game = game; this.on = on; this.open(); }
@@ -28,7 +28,7 @@ export class Garage {
     for (const p of game.players.values()) if (p.s.ride && p.alive) { if (map.cars[p.s.ride - 1]?.seats[p.s.seat] !== p.id) p.s.ride = 0; else ride(map, p.s); }
   }
   // hp: 100 whole; under BURNS it is on fire and burns out; at 0 it blows up, and later another stands where it began
-  hurt(c, n, by = null) { if (c.hp <= 0) return; c.hp = Math.max(0, Math.round(c.hp - n)); c.by = by || c.by; if (!c.hp) this.wreck(c); }
+  hurt(c, n, by = null) { if (c.hp <= 0) return; if (by) c.shotAt = this.game.tick; c.hp = Math.max(0, Math.round(c.hp - n)); c.by = by || c.by; if (!c.hp) this.wreck(c); }
   wreck(c) {
     const { combat, players } = this.game, by = players.get(c.by?.id) || null, inside = c.seats.map((id) => players.get(id)).filter(Boolean); c.wreckedAt = this.game.tick; c.horn = false;
     for (const p of inside) { if (!p.alive) continue; leave(this.game.current.map, p.s, true); combat.harm(p, by || p, 255, c.wy, 16, c); } c.seats.fill(0); shove(c, c.x + 0.3, c.y - 1.5, c.z + 0.2, CAR.mass * 5.5); combat.blast(BOOM.car, c.x, c.y + 0.3, c.z, by);

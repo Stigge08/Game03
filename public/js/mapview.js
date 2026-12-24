@@ -2,7 +2,7 @@
 import { DRY } from '/shared/terrain.js';
 import { landing } from '/shared/sim.js';
 import { drops, letter, nearest } from '/shared/battle.js';
-import { MATE } from '/shared/squad.js';
+import { MATE, canJoin } from '/shared/squad.js';
 
 const mixed = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), step = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 function paint(canvas, { n, h, w, trees, size, half }) {
@@ -167,8 +167,8 @@ export class MapView {
   // the transport plane, on its way over
   plane(P) { if (!this.map) return; const H = this.map.half * 1.02; this.put(this.wing, Math.abs(P.x) < H && Math.abs(P.z) < H ? P : null); this.wing.firstChild.style.transform = `rotate(${-P.yaw}rad)`; }
   take() { const c = this.cursor || this.from; if (c) this.pick(c.x, c.z); }
-  // squad: ours, as told: mates are green with their names, and those who are safe are places to drop in by
+  // squad: ours, as told: mates are green with their names, and can be chosen; whoever one can't drop in on is drawn hollow (canJoin)
   people(me, others, team = 0, squad = null) {
-    const mates = new Map(squad?.mates.map((m) => [m.id, m.state === MATE.READY && squad.wait ? MATE.NEAR : m.state])); this.targets = others.filter((o) => mates.has(o.id)).map((o) => ({ x: o.x, z: o.z, mate: o.id }));
-    this.put(this.me, me); if (me) this.me.style.transform = `rotate(${-me.yaw}rad)`; while (this.dots.length < others.length) this.dots.push(this.dot('other')); this.dots.forEach((d, i) => { const o = others[i], state = o && mates.get(o.id); this.put(d, o); d.classList.toggle('us', !!team); d.classList.toggle('mate', state !== undefined); d.classList.toggle('ready', state === MATE.READY); const name = state !== undefined ? o.name : ''; if ((d.dataset.name || '') !== name) d.dataset.name = name; }); }
+    const mates = new Map(squad?.mates.map((m) => [m.id, canJoin(m.state) && squad.wait ? MATE.NEAR : m.state])); this.targets = others.filter((o) => mates.has(o.id)).map((o) => ({ x: o.x, z: o.z, mate: o.id }));
+    this.put(this.me, me); if (me) this.me.style.transform = `rotate(${-me.yaw}rad)`; while (this.dots.length < others.length) this.dots.push(this.dot('other')); this.dots.forEach((d, i) => { const o = others[i], state = o && mates.get(o.id); this.put(d, o); d.classList.toggle('us', !!team); d.classList.toggle('mate', state !== undefined); d.classList.toggle('ready', canJoin(state)); const name = state !== undefined ? o.name : ''; if ((d.dataset.name || '') !== name) d.dataset.name = name; }); }
 }

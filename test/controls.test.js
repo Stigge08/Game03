@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blankMap } from '../shared/terrain.js';
 import { newSoldier, step, BTN, CMD } from '../shared/sim.js';
-import { Controls, Orders, WheelSteps, HELP, SLOTS, helpFor, holding } from '../public/js/controls.js';
+import { Controls, Orders, WheelSteps, HELP, SLOTS, helpFor, holding, onMac } from '../public/js/controls.js';
 const map = blankMap(512), play = (o, s, n, held = {}) => { for (let t = 0; t < n; t++) { step(map, s, { seq: 0, yaw: 0, pitch: 0, ...o.input({ mx: 0, mz: 0, ...held }) }); o.sent(); } };
 test('weapons: what was asked for last ends up in the hands, however fast the wheel turned', () => {
   const s = newSoldier(3), o = new Orders(s); o.reset(); play(o, s, 60); assert.equal(s.weapon, 1); assert.equal(o.want, null);
@@ -29,4 +29,30 @@ test('with the binoculars in hand, reload and the wheel choose what a flare call
 });
 test('sending the squad is asked of the page, on foot as in a car', () => {
   const s = newSoldier(), said = [], c = { orders: new Orders(s), still: false, on: (n) => said.push(n) }; Controls.prototype.do.call(c, 'order'); s.ride = 1; Controls.prototype.do.call(c, 'order'); assert.deepEqual(said, ['order', 'order']); assert.equal(c.orders.cmd, 0); assert.ok(helpFor('pad').some(([w, k]) => w.includes('squad') && k[0] === 'RS'));
+});
+test('Ctrl: crouched while it is held, standing when it is let go, and never lying', () => {
+  const ctrl = { duck: true }, make = () => { const s = newSoldier(), o = new Orders(s); o.reset(); play(o, s, 60); return [s, o]; };
+  { const [s, o] = make(); play(o, s, 200, ctrl); assert.ok(s.crouch && !s.prone, 'however long'); play(o, s, 60); assert.ok(!s.crouch); }
+  { const [s, o] = make(); o.low(); play(o, s, 30); play(o, s, 60, ctrl); play(o, s, 60); assert.ok(s.crouch, 'C asked for it, so he stays down'); o.low(); play(o, s, 60); assert.ok(!s.crouch); }
+  { const [s, o] = make(); play(o, s, 30, ctrl); o.low(); play(o, s, 30, ctrl); play(o, s, 60); assert.ok(s.crouch, 'C pressed while Ctrl is held counts too'); }
+  { const [s, o] = make(); o.lie(); play(o, s, 200); assert.ok(s.prone); play(o, s, 200, ctrl); assert.ok(s.crouch && !s.prone, 'up to a crouch'); play(o, s, 60); assert.ok(!s.crouch, 'and up when let go'); }
+  { const [s, o] = make(); o.lie(); play(o, s, 200); play(o, s, 5, ctrl); play(o, s, 200); assert.ok(!s.crouch && !s.prone, 'a tap while lying gets him all the way up'); }
+  { const [s, o] = make(); play(o, s, 30, ctrl); o.lie(); play(o, s, 200, ctrl); assert.ok(s.prone, 'Z lies him down, Ctrl held or not'); play(o, s, 60); assert.ok(s.prone); }
+  { const [s, o] = make(); play(o, s, 60, { mz: 1, sprint: true }); play(o, s, 90, { mz: 1, sprint: true, duck: true }); assert.ok(s.crouch && Math.hypot(s.vx, s.vz) < 1.2, 'Ctrl wins over sprinting'); play(o, s, 90, { mz: 1, sprint: true }); assert.ok(!s.crouch && Math.hypot(s.vx, s.vz) > 4, 'and he sprints on'); }
+  { const [s, o] = make(); let top = 0; play(o, s, 60, ctrl); for (let i = 0; i < 90; i++) { play(o, s, 1, { jump: true, duck: i < 45 }); top = Math.max(top, s.y); } assert.ok(!s.crouch); assert.equal(top, 0, 'no jump, not even as Ctrl is let go'); play(o, s, 2); play(o, s, 12, { jump: true }); assert.ok(!s.grounded || s.y > 0 || s.act, 'the next press jumps'); }
+  { const [s, o] = make(); s.ride = 1; assert.ok(!(o.input({ mx: 0, mz: 0, duck: true }).buttons & BTN.CROUCH), 'not in a car'); }
+});
+test('Ctrl let go under something low: he stands up once he is out', () => {
+  const low = blankMap(512); low.meta.course = { x: 0, y: 0, z: 0 }; const s = Object.assign(newSoldier(), { x: 4.5, z: 14.54 }), o = new Orders(s), go = (n, held = {}) => { for (let t = 0; t < n; t++) { step(low, s, { seq: 0, yaw: 0, pitch: 0, ...o.input({ mx: 0, mz: 0, ...held }) }); o.sent(); } }; o.reset(); go(60, { duck: true }); assert.ok(s.crouch);
+  go(60); assert.ok(s.crouch, 'under the bar at 1.35 m'); go(200, { mz: 1 }); assert.ok(!s.crouch && s.z > 15, `${s.z}`);
+});
+test('Ctrl reaches the soldier only where the page may have it, and is let go with the focus', () => {
+  const held = (mac, locksKeys, keys) => { const s = newSoldier(), c = Object.assign(Object.create(Controls.prototype), { mac, locksKeys, still: false, orders: new Orders(s), keys: new Set(keys), pad: {}, finger: {}, touch: {}, gp: {}, mouse: {}, yaw: 0, pitch: 0 }); return [c, () => !!(c.tick().buttons & BTN.CROUCH)]; };
+  assert.ok(held(true, false, ['ControlLeft'])[1]()); assert.ok(held(false, true, ['ControlRight'])[1]()); assert.ok(!held(false, false, ['ControlLeft'])[1]()); const [c, low] = held(true, false, ['ControlLeft']); assert.ok(low()); c.keys.clear(); assert.ok(!low(), 'as the page does when it loses the focus'); c.keys.add('ControlLeft'); assert.ok(low()); c.still = true; assert.ok(!low(), 'and with a menu up');
+});
+test('Ctrl is safe where it crouches, and the other keys go on while it is held', () => {
+  const make = (mac, locksKeys) => { const did = [], c = Object.assign(Object.create(Controls.prototype), { enabled: true, mac, locksKeys, do: (...a) => did.push(a[0]) }); return [did, (code, ctrlKey, more) => { let stopped = false; c.keyDown({ code, ctrlKey, preventDefault: () => { stopped = true; }, ...more }); return stopped; }]; };
+  for (const [mac, locks] of [[true, false], [false, true]]) { const [did, key] = make(mac, locks); key('ControlLeft', true); key('ControlLeft', true, { repeat: true }); assert.deepEqual(did, []); assert.ok(key('KeyR', true)); assert.deepEqual(did, ['cmd']); assert.ok(key('KeyW', true)); }
+  const [did, key] = make(false, false); key('ControlLeft', true); assert.ok(!key('KeyR', true)); assert.deepEqual(did, [], 'a page that Ctrl+W could close'); key('KeyC', false); assert.deepEqual(did, ['crouch']);
+  const says = (ctrl) => helpFor('kbm', 'xbox', ctrl).find((r) => r[0] === 'Crouch while held')?.[1]; assert.deepEqual([says(''), says('on'), says('full')], [undefined, ['Ctrl'], ['Ctrl, in full screen']]); assert.ok(onMac({ platform: 'MacIntel' })); assert.ok(!onMac({ platform: 'Win32' }));
 });

@@ -1,8 +1,9 @@
 // The battle of the match (shared/battle.js): who is on which side, who holds the flags, the tickets, the score, and the
 // bots that fill the places people leave empty.
-import { OVER, SIDES, TICKETS, drops, friends, inZone, nearest, other } from '../shared/battle.js';
+import { OVER, POINTS, SIDES, TICKETS, WHY, drops, facing, friends, inZone, nearest, other, toFace } from '../shared/battle.js';
 import { TICK_RATE, landing } from '../shared/sim.js';
-import { writeFlag } from '../shared/protocol.js';
+import { wrapAngle } from '../fieldkit/core/math.js';
+import { writeFlag, writePoints } from '../shared/protocol.js';
 import { SPARE, gunIn } from '../shared/weapons.js';
 import { classOf } from '../shared/classes.js';
 import { stand } from '../shared/car.js';
@@ -32,15 +33,19 @@ export class Battle {
   enlist(p) { this.squads.enlist(p); p.s.team = p.team; this.clean(p); }
   // where p lands: near the place of his side's that is nearest to the one he asked for
   where(p, place) {
-    const { map } = this.game.current, mate = place?.mate && this.game.players.get(place.mate); if (place?.mate) { if (this.squads.mates(p, mate)) { const at = !this.squads.wait(p) && this.squads.state(mate) === MATE.READY && this.squads.behind(mate); if (at) return at; place = { x: mate.s.x, z: mate.s.z }; } else place = null; }   // (not safe by him any more: the nearest place that is ours)
+    const { map } = this.game.current, mate = place?.mate && this.game.players.get(place.mate); if (place?.mate) { if (this.squads.mates(p, mate)) { const state = this.squads.wait(p) ? -1 : this.squads.state(mate), at = state === MATE.SEAT ? this.squads.beside(mate) : state === MATE.READY && this.squads.behind(mate); if (at) return at; place = { x: mate.s.x, z: mate.s.z }; } else place = null; }   // (not safe by him any more: the nearest place that is ours)
     const to = place ? nearest(drops(this, p.team), place) : this.bases[p.team - 1]; let best = null, most = -1;
     for (let k = 0; k < 6; k++) { const a = this.luck() * Math.PI * 2, r = 8 + this.luck() * 14, q = landing(map, to.x + Math.sin(a) * r, to.z + Math.cos(a) * r); if (!this.nav.open(q.x, q.z)) continue; let d = 60; for (const e of this.game.players.values()) if (e.alive && !e.s.dead && e.team !== p.team) d = Math.min(d, Math.hypot(e.s.x - q.x, e.s.z - q.z)); for (const e of this.game.players.values()) if (e.alive && e !== p && !e.s.dead && Math.hypot(e.s.x - q.x, e.s.z - q.z) < 1.5) d -= 40; if (d > most) { most = d; best = q; } }
     return best || landing(map, to.x, to.z);
   }
+  // just landed on his feet: he looks at the mate he asked for, or where there is something to do. The view is turned in the browser, by the same rule (main.js)
+  face(p, mate) { const at = toFace(this, p.team, p.s, mate && this.squads.mates(p, mate) && !mate.s.ride ? mate.s : null); if (at) p.s.yaw = p.s.aimYaw = Math.fround(wrapAngle(facing(p.s, at))); }
   // told by combat.js: someone went down for good; someone was brought down
-  died(p) { if (this.winner) return; p.falls = Math.min(255, p.falls + 1); this.tickets[p.team] = Math.max(0, this.tickets[p.team] - 1); }
-  felled(p, by) { if (by && by !== p && !friends(by, p) && !this.winner) { by.kills = Math.min(255, by.kills + 1); this.gain(by, 10); } }
-  gain(p, n) { p.score = Math.min(65535, p.score + n); }
+  died(p) { const by = p.felledBy; p.felledBy = null; if (by && this.game.players.get(by.id) === by) this.tell(by, WHY.KILLED, p.id); if (this.winner) return; p.falls = Math.min(255, p.falls + 1); this.tickets[p.team] = Math.max(0, this.tickets[p.team] - 1); }
+  felled(p, by, final) { p.felledBy = null; if (by && by !== p && !friends(by, p) && !this.winner) { by.kills = Math.min(255, by.kills + 1); this.gain(by, POINTS.down, final ? WHY.KILLED : WHY.DOWN, p.id); if (!final) p.felledBy = by; } }
+  helped(p, q) { q.felledBy = null; const mate = this.squads.mates(p, q); this.gain(p, mate ? POINTS.mate : POINTS.revive, WHY.HELPED, q.id); }
+  gain(p, n, why, who) { p.score = Math.min(65535, p.score + n); this.tell(p, why, who, n); }
+  tell(p, why, who, n = 0) { if (!p.bot) writePoints(p.events.push(), why, who, n); }
   update() {
     const { game } = this, now = game.tick; if (this.winner) { if (now % TICK_RATE === 0 && --this.left <= 0) this.again(); this.bots.update(); return; }
     if (now % LOOK === 0) this.look(now); if (now % TICK_RATE === 0) this.fill(); this.squads.update(now); this.bots.update();
@@ -52,7 +57,7 @@ export class Battle {
     this.flags.forEach((f, i) => {
       const here = [0, 0, 0], who = []; for (const p of this.game.players.values()) if (p.alive && !p.target && p.s.hp > 0 && !p.s.air && inZone(f, p.s)) { here[p.team]++; who.push(p); } const net = here[2] - here[1]; f.here = here;
       if (net) { const was = f.hold, way = Math.sign(net); f.hold = Math.max(-100, Math.min(100, f.hold + way * (7 + 3 * Math.min(4, Math.abs(net))) * LOOK / TICK_RATE)); const team = way > 0 ? 2 : 1;
-        if (f.owner === other(team) && f.hold * way >= 0) { f.owner = 0; writeFlag(this.game.events.push(), i, 0, team); } if (!f.owner && Math.abs(f.hold) === 100 && Math.abs(was) < 100) { f.owner = team; writeFlag(this.game.events.push(), i, team, team); for (const p of who) if (p.team === team) this.gain(p, 25); } }
+        if (f.owner === other(team) && f.hold * way >= 0) { f.owner = 0; writeFlag(this.game.events.push(), i, 0, team); } if (!f.owner && Math.abs(f.hold) === 100 && Math.abs(was) < 100) { f.owner = team; writeFlag(this.game.events.push(), i, team, team); for (const p of who) if (p.team === team) this.gain(p, POINTS.flag, WHY.FLAG, i); } }
       else if (!here[1] && !here[2] && f.owner && Math.abs(f.hold) < 100) f.hold += (f.owner === 2 ? 1 : -1) * 0.6; f.hold = Math.max(-100, Math.min(100, f.hold));
       // rounds, rockets and grenades at a flag of one's own
       if (now % (LOOK * 12) === 0) for (const p of who) if (p.team === f.owner && !here[other(p.team)] && p.s.hp > 0) for (const k of [1, 2, 3]) { const g = gunIn(p.s, k), n = k === 3 ? classOf(p.s).rockets : g.spare; if (p.s[SPARE[k]] < n && (k < 3 || now % (LOOK * 48) === 0)) p.s[SPARE[k]] = Math.min(n, p.s[SPARE[k]] + g.mag); if (k === 3 && p.s.nades < classOf(p.s).nades && now % (LOOK * 96) === 0) p.s.nades++; }

@@ -34,9 +34,12 @@ The maps everyone plays are in `maps/official/`. The editor opens them but saves
 | Reload, use (hold to help someone up) | R, E | X for both | Buttons |
 | Sprint | Shift | Click the left stick | Push the stick far up |
 | Jump (hold to vault), crouch | Space, C | A, B | Buttons |
+| Crouch only while held | Ctrl* | | |
 | Lie down, with your class's gun (crouch key again: up to a crouch) | Z, or hold C | Hold B | Hold the crouch button |
 | Map, menu | M, Esc | View, Menu | Top right |
 | Score | Hold Tab | In the menu | In the menu |
+
+\* On a Mac always. On Windows and Linux only in full screen, in browsers that let a game hold the keys (Chrome, Edge): otherwise Ctrl+W would close the tab.
 
 In a car:
 
@@ -82,7 +85,8 @@ Two sides of 16 fight over five flags, A to E. People who join fill one squad of
 - **Tickets:** each side starts with 250. Every death costs one, and the side with fewer flags keeps losing them. At zero the battle is lost, and a new one starts after 15 seconds, with the sides at each other's base.
 - **Your squad** is green: marks you see through hills, a small list with health, and names on the map. The person longest in it leads (★) and sends it to a flag: look at the flag and press F (right stick on a gamepad, the flag button on a phone), and the same again to let it go. Bots in your squad stay near you, help you up first and ride in your car.
 - **Change squad** from the map you drop in on: before you drop in the first time, while you wait to drop in again, or with M during the match (on a gamepad the cross goes to the list). It shows everyone on your side. Bots give up their places; four people make a squad full. After a change you wait 15 s before you can change again or drop in beside a mate.
-- **Drop in** at your base, at a flag your side holds, or beside a squad mate who is safe (on foot, not shot at for a while, no enemy near): pick it on the map. Or jump from the plane.
+- **Drop in** at your base, at a flag your side holds, or beside a squad mate who is safe (not shot at for a while, no enemy near): pick it on the map. The best place is chosen beforehand: the mate farthest from any enemy, else what your side holds nearest by. You land a few metres behind them, looking at them. If they ride in a car with a free seat, you land in that seat. At a flag you look at the flag, at your base towards the nearest flag that isn't yours. Or jump from the plane.
+- **Points:** an enemy shot down 100, helping someone up 100 (a squad mate 125), a flag taken 250. What you earn is shown under the tickets: "Down" while the enemy can still be helped, "Killed" when they can't.
 - **Ammunition** comes back at flags your side holds.
 - You can't shoot your own side, but your own grenade still hurts you, and fire hurts everyone.
 

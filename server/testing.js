@@ -3,11 +3,12 @@
 // Models are only to look at: the server keeps where they lie, the page draws them (public/js/render/props.js).
 // A car is a car like any other: anyone can drive it, bots too, and it burns and comes back where it was put down.
 import { BLASTS, BOOM } from '../shared/blast.js';
-import { heading, leave, newCar, stand, upright } from '../shared/car.js';
+import { heading, leave, newCar, sit, stand, upright } from '../shared/car.js';
 import { clamp } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
 import { knock, spawnSoldier, landing, outfit, restock } from '../shared/sim.js';
 import { CLASSES } from '../shared/classes.js';
+import { MATE } from '../shared/squad.js';
 import { plotOf } from '../shared/fire.js';
 import { treeAt } from '../shared/trees.js';
 import { MOST_HOUSES, houseHit, toHouse } from '../shared/houses.js';
@@ -23,7 +24,9 @@ const THINGS = {
   car: { group: 'Vehicles', name: 'Patrol car', does: (t, p, l) => t.car(p, l) },
   repair: { group: 'Vehicles', name: 'Repair the car I look at', does: (t, p, l) => t.with(p, l, (c) => { c.hp = 100; c.by = null; if (!upright(c)) stand(t.map, c, c.x, c.z, heading(c)); return YES('Repaired'); }) },
   wreck: { group: 'Vehicles', name: 'Blow up the car I look at', does: (t, p, l) => t.with(p, l, (c) => { if (c.hp <= 0) return NO('It is a wreck already'); t.game.garage.hurt(c, 100, p); return YES('Blown up'); }) },
+  ferry: { group: 'Vehicles', name: 'Squad mate in a car', does: (t, p, l) => t.ferry(p, l) },
   burnt: look('Vehicles', 'Burnt-out patrol truck', 7, { kind: 'wreck', dir: '/assets/vehicles/patrol_generic_wreck/' }),
+  onfoot: { group: 'Soldiers', name: 'Squad mate on foot, 60 m ahead', does: (t, p, l) => t.onfoot(p, l) },
   wounded: { group: 'Soldiers', name: 'A wounded mate in front of me', does: (t, p, l) => t.wounded(p, l) },
   enemy: { group: 'Soldiers', name: 'An enemy 20 m in front of me', does: (t, p, l) => t.enemy(p, l) },
   down: { group: 'Soldiers', name: 'Wound me', does: (t, p) => { if (p.s.hp <= 0 || p.s.ride) return NO('Not now'); t.fell(p, p.s.yaw); return YES('Down'); } },
@@ -85,6 +88,16 @@ export class Testing {
   wounded(p, { yaw }) {
     const { map } = this, { s } = p, far = (q) => Math.hypot(q.s.x - s.x, q.s.z - s.z), q = [...this.game.players.values()].filter((o) => o.bot && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.ride && !o.s.air && o.team === p.team).sort((a, b) => far(a) - far(b))[0]; if (!q) return NO('No bot of your side is on foot');
     const at = landing(map, s.x + Math.sin(yaw) * 3.5, s.z + Math.cos(yaw) * 3.5); Object.assign(q.s, { x: Math.fround(at.x), z: Math.fround(at.z), y: Math.fround(heightAt(map, at.x, at.z)), act: 0, aid: 0, grounded: true }); this.fell(q, yaw + Math.PI / 2); return YES(q.name);
+  }
+  // a mate of his squad at the wheel of a car in front of him, the other seats free: to drop in on (M)
+  ferry(p, l) {
+    const { map, game } = this, S = game.battle?.squads, q = S && [...S.members(p)].find((o) => o !== p && o.bot && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.air); if (!q) return NO('No bot of your squad is alive just now'); const a = this.car(p, l); if (!a.ok) return a;
+    game.garage.out(q); spawnSoldier(q.s, map); q.hurtAt = -1e9; q.bot.in = q.bot.trip = null; sit(map, q.s, { car: map.cars.length, seat: 0 }); return YES(`${q.name} drives. M, then ${q.name} on the map`);
+  }
+  // a mate of his squad on foot well ahead of him, to drop in on (M)
+  onfoot(p, { yaw }) {
+    const { map, game } = this, { s } = p, S = game.battle?.squads, q = S && [...S.members(p)].find((o) => o !== p && o.bot && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.air); if (!q) return NO('No bot of your squad is alive just now');
+    game.garage.out(q); spawnSoldier(q.s, map, [0, 0], landing(map, s.x + Math.sin(yaw) * 60, s.z + Math.cos(yaw) * 60)); q.s.hp = 100; q.hurtAt = q.shotAt = -1e9; Object.assign(q.bot, { yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null, in: null }); return YES(S.state(q) === MATE.READY ? `M, then ${q.name}` : `${q.name} has an enemy near: try elsewhere`);
   }
   // an enemy who fights, looking the other way for a moment
   enemy(p, { yaw }) {

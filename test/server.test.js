@@ -6,11 +6,13 @@ import { join } from 'node:path';
 import { createServer } from '../server/index.js';
 import { versionOf } from '../server/version.js';
 import { MapStore } from '../server/maps.js';
-import { generate, encodeMap, decodeMap } from '../shared/terrain.js';
+import { Game } from '../server/game.js';
+import { Writer } from '../fieldkit/wire/codec.js';
+import { blankMap, generate, encodeMap, decodeMap } from '../shared/terrain.js';
 import { CMD, BTN, EXACT, landing } from '../shared/sim.js';
 import { ID } from '../shared/clips.js';
 import { Client } from '../public/js/net.js';
-import { EV } from '../shared/protocol.js';
+import { C, EV, VERSION } from '../shared/protocol.js';
 import { MOST_CARS } from '../server/testing.js';
 import { sit, speedOf } from '../shared/car.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f, ms = 6000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error(`timed out: ${f}`); await wait(10); } };
@@ -110,4 +112,8 @@ test('models to look at: put down in front of whoever asks, told to every page, 
 test('who leaves for good is gone at once; who only loses the connection keeps his place a while', async () => {
   const t = await setup(true), a = await t.join1('Ada'), b = await t.join1('Bo'), { players } = t.srv.game;
   try { assert.equal(players.size, 2); await new Promise((done) => a.leave(done)); await until(() => players.size === 1, 1500); b.close(); await wait(400); assert.equal(players.size, 1); } finally { await t.end(a, b); }
+});
+test('a fault that a message sets off is written in the log, not only shut away with the connection', () => {
+  const said = [], g = new Game({ hash: 'x', map: blankMap(512) }, { log: (t) => said.push(t) }), on = {}; let code = 0; g.connect({ open: true, bufferedAmount: 0, on: (k, f) => { on[k] = f; }, send() {}, close: (c) => { code = c; } });
+  on.message(new Writer(64).u8(C.HELLO).u8(VERSION).str('').str('Ada').u8(1).bytes(), true); g.spawn = () => { throw new Error('no ground'); }; on.message(new Writer(64).u8(C.READY).str('x').u8(0).u8(0).bytes(), true); assert.equal(code, 4000); assert.match(said.at(-1), /Ada.*no ground/); on.close(4000);
 });

@@ -1,12 +1,12 @@
 // The player's squad on the screen: a small list with who leads, how each is doing and which flag it goes for, and a
 // line when any of that changes. What it shows is told by the server (shared/squad.js). The marks over the mates' heads
 // are drawn with the others in battlehud.js. SquadList is what one changes squad by, beside the map to drop in on.
-import { MATE, SQUAD, taken } from '/shared/squad.js';
+import { MATE, SQUAD, taken, whyNot } from '/shared/squad.js';
 import { letter } from '/shared/battle.js';
 import { kitIcon } from './kits.js';
 
 const el = (cls, text) => { const d = document.createElement('div'); d.className = cls; if (text !== undefined) d.textContent = text; return d; };
-export const DOING = { [MATE.DEAD]: 'Dead', [MATE.DOWN]: 'Down', [MATE.AIR]: 'In the air', [MATE.RIDING]: 'In a car', [MATE.FIRE]: 'Under fire', [MATE.NEAR]: 'Enemy near' };
+const DOING = { [MATE.DEAD]: 'Dead', [MATE.DOWN]: 'Down', [MATE.AIR]: 'In the air', [MATE.RIDING]: 'In a car', [MATE.FIRE]: 'Under fire', [MATE.NEAR]: 'Enemy near', [MATE.SEAT]: 'In a car', [MATE.WRECK]: 'In a wreck' };
 export class SquadHud {
   // say(text): a line in the middle of the screen
   constructor(root, say) { this.box = el('squad'); this.box.hidden = true; this.head = el('head', ''); this.list = el('list'); this.box.append(this.head, this.list); root.append(this.box); this.say = say; this.rows = []; this.was = null; }
@@ -23,7 +23,6 @@ export class SquadHud {
     this.was = { no: q.no, lead: q.lead, flag: q.flag, picked: q.picked };
   }
 }
-// All the squads of our side, with who is in each: people first, bots after them. One click asks for a place there
 // Render the choices supplied by the game. Keep nodes stable while snapshots arrive.
 function deploymentRow() {
   const button = document.createElement('button');
@@ -66,6 +65,7 @@ function deploymentGroup(title, count, cls) {
   return { box, rows };
 }
 
+// All the squads of our side, with who is in each: people first, bots after them. One click asks for a place there
 export class SquadList {
   // onJoin(k): he would rather be in squad k, 0 to 7
   constructor(onJoin) { this.onJoin = onJoin; this.box = el('squads'); this.box.hidden = true; this.title = document.createElement('h2'); this.title.textContent = 'Squads on your side'; this.list = el('all'); this.note = document.createElement('p'); this.note.setAttribute('aria-live', 'polite'); this.mates = deploymentGroup('Squad deployment', SQUAD - 1, 'deploy-mates');
@@ -87,8 +87,9 @@ export class SquadList {
         name: nameOf(m.id),
         selected: selected === m.id,
         select: () => selectMate(m.id),
-        detail: m.state === MATE.READY ? 'Ready' : '',
-        reason: DOING[m.state] || (q.wait ? `Wait ${q.wait}s` : '')
+        detail: 'Ready',
+        seat: m.state === MATE.SEAT ? 'Free seat' : '',
+        reason: whyNot(q, m.id)
       })));
     }
     if (this.asked) { if (mine === this.asked.k) this.asked = null; else if (now - this.asked.at > 1000) { this.lost = { k: this.asked.k, at: now, full: taken(q, this.asked.k) >= SQUAD }; this.asked = null; } } if (this.lost && now - this.lost.at > 5000) this.lost = null;

@@ -4,9 +4,18 @@ import { MATE, SETTLE, SQUAD } from '../shared/squad.js';
 import { AIR } from '../shared/sky.js';
 import { other } from '../shared/battle.js';
 import { TICK_RATE, landing } from '../shared/sim.js';
+import { meet } from '../shared/bullets.js';
 import { heightAt } from '../shared/terrain.js';
+import { SEATS, upright } from '../shared/car.js';
+import { BURNS } from './garage.js';
 
+// The places tried beside a mate, best first: [metres behind him, how far round from straight behind (radians, + on his left)].
+// Just left of straight behind him he stands clear of the newcomer's own back; wider, and at last all round, where that is taken
+const PLACES = []; for (const wide of [0.18, 0, -0.18, 0.4, -0.4, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2, 2.8, -2.8]) for (const r of [4.5, 5, 4, 6, 3.4, 7.5, 9.5]) PLACES.push([r, wide]); PLACES.sort((a, b) => cost(a) - cost(b)); function cost([r, w]) { return Math.abs(r - 4.5) * 0.12 + Math.abs(w - 0.18); }
 const MOST = 8, QUIET = 5 * TICK_RATE, CLEAR = 35, WAY = 130;   // squads on a side; ticks since he was hurt or shot at; metres to the nearest enemy; metres round the leader within which the others find their way to him
+// from his eyes, and from the shoulder the view goes over, turned to him as he will be (facing in shared/battle.js)
+function sees(map, x, h, z, s, y) { const l = Math.hypot(s.x - x, s.z - z), rx = -(s.z - z) / l * 0.42, rz = (s.x - x) / l * 0.42; return !meet(map, x, h + 1.58, z, s.x, y, s.z) && !meet(map, x + rx, h + 1.58, z + rz, s.x, y, s.z); }
+const between = (e, x, z, s) => { const dx = s.x - x, dz = s.z - z, l = Math.hypot(dx, dz), t = ((e.x - x) * dx + (e.z - z) * dz) / l; return t > 0 && t < l && Math.abs((e.x - x) * dz - (e.z - z) * dx) / l < 0.7; };
 export class Squads {
   constructor(game, battle) { this.game = game; this.battle = battle; this.fresh(); }
   fresh() { this.orders = new Map(); this.ways = new Map(); }
@@ -44,13 +53,20 @@ export class Squads {
   }
   // how q is doing (MATE), for those who would drop in on him
   state(q) {
-    const s = q.s, now = this.game.tick; if (!q.alive || s.dead) return MATE.DEAD; if (s.hp === 0) return MATE.DOWN; if (s.air) return MATE.AIR; if (s.ride) return MATE.RIDING; if (now - q.hurtAt < QUIET || now - (q.shotAt ?? -1e9) < QUIET) return MATE.FIRE;
+    const s = q.s, now = this.game.tick; if (!q.alive || s.dead) return MATE.DEAD; if (s.hp === 0) return MATE.DOWN; if (s.air) return MATE.AIR; if (s.ride) { const c = this.game.current.map.cars[s.ride - 1]; if (!c || c.hp < BURNS || !upright(c)) return MATE.WRECK; if (Math.min(now - q.hurtAt, now - (c.shotAt ?? -1e9)) < QUIET) return MATE.FIRE; return this.seat(c) < 0 ? MATE.RIDING : MATE.SEAT; } if (now - q.hurtAt < QUIET || now - (q.shotAt ?? -1e9) < QUIET) return MATE.FIRE;
     for (const e of this.game.players.values()) if (e.alive && !e.s.dead && e.s.hp > 0 && e.team && e.team !== q.team && e.s.air !== AIR.RIDE && Math.hypot(e.s.x - s.x, e.s.z - s.z) < CLEAR) return MATE.NEAR; return MATE.READY;
   }
-  // a place behind q, out of his sight, or null
+  // the seat someone who drops in gets: the wheel only when no other is free
+  seat(c) { return [1, 4, 2, 3, 0].find((k) => k < SEATS.length && !c.seats[k]) ?? -1; }
+  beside(q) { const c = this.game.current.map.cars[q.s.ride - 1]; return { x: c.x, z: c.z, seat: { car: q.s.ride, seat: this.seat(c) } }; }
+  // A place behind q with him in plain view, or null: not where someone stands already, nor with someone in between unless
+  // there is no other. Where he can't be seen from anywhere near (he is in a house), the nearest free place behind him all the same
   behind(q) {
-    const { map } = this.game.current, s = q.s; let best = null, most = -Infinity;
-    for (let k = 0; k < 10; k++) { const a = s.aimYaw + Math.PI + (this.battle.luck() - 0.5) * 2.2, r = 3.5 + this.battle.luck() * 4, at = landing(map, s.x + Math.sin(a) * r, s.z + Math.cos(a) * r), l = Math.hypot(at.x - s.x, at.z - s.z); if (l > 12 || !this.battle.nav.open(at.x, at.z) || Math.abs(heightAt(map, at.x, at.z) - s.y) > 3) continue; let v = -l * 0.2; for (const e of this.game.players.values()) if (e.alive && !e.s.dead && Math.hypot(e.s.x - at.x, e.s.z - at.z) < 1.5) v -= 40; if (v > most) { most = v; best = at; } } return best;
+    const { map } = this.game.current, s = q.s, y = s.y + (s.prone ? 0.4 : s.crouch ? 0.9 : 1.35), all = [...this.game.players.values()].filter((e) => e.alive && !e.s.dead && e !== q && Math.hypot(e.s.x - s.x, e.s.z - s.z) < 12); let second = null, blind = null;
+    for (const [r, wide] of PLACES) {
+      const a = s.aimYaw + Math.PI - wide, x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r, at = landing(map, x, z), h = heightAt(map, at.x, at.z); if (Math.hypot(at.x - x, at.z - z) > 0.05 || !this.battle.nav.open(x, z) || Math.abs(h - s.y) > 3 || all.some((e) => Math.hypot(e.s.x - x, e.s.z - z) < 1.2)) continue;
+      if (!sees(map, x, h, z, s, y)) { blind ??= at; continue; } if (!all.some((e) => between(e.s, x, z, s))) return at; second ??= at;
+    } return second || blind;
   }
   // the way to the leader from round about him: worked out once for all of them, and again when he has moved on
   way(lead) { const k = this.battle.nav.at(lead.s.x, lead.s.z), now = this.game.tick; let q = this.ways.get(lead.id); if (!q || (q.k !== k && now - q.at > 20)) this.ways.set(lead.id, (q = { k, at: now, field: this.battle.nav.field(lead.s.x, lead.s.z, WAY) })); return q.field; }

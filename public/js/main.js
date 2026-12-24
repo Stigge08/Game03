@@ -24,8 +24,9 @@ import { decodeMap, heightAt, waterAt } from '/shared/terrain.js';
 import { treeAt } from '/shared/trees.js';
 import { FightHud } from './fighthud.js';
 import { BattleHud, whose } from './battlehud.js';
-import { SquadHud, SquadList, DOING } from './squadhud.js';
-import { inZone, drops, letter } from '/shared/battle.js';
+import { SquadHud, SquadList } from './squadhud.js';
+import { firstChoice, whyNot } from '/shared/squad.js';
+import { WHY, facing, inZone, drops, letter, toFace } from '/shared/battle.js';
 import { Fight } from './render/fight.js';
 import { BLASTS } from '/shared/blast.js';
 import { MAG, SPARE, gunOf, secondsIn, spreadOf } from '/shared/weapons.js';
@@ -106,33 +107,38 @@ Promise.all([soldierAssets, loadTrees(renderer), loadRock(renderer, !!mobile), l
 const hudBattle = new BattleHud($('#battle'), $('#board .halves')), hudSquad = new SquadHud($('#battle'), (text, secs) => hudBattle.say(text, 'mate', secs)), teamOf = (id) => names()?.get(id)?.team || 0;
 const hudFight = new FightHud($('#fight')), names = () => client.last?.players, nameOf = (id) => names()?.get(id)?.name || 'Someone'; let hurtAt = -1e9, wish = null, wishAt = 0, diedAt = 0;
 const hudAir = new AirHud($('#aloft'));
-let selection = null;
+let selection = null, suggested = true, openedAt = 0;   // suggested: he hasn't chosen himself yet, so the best place is chosen for him (firstChoice)
 const again = new MapView($('#drop'), selectSpawn);
 const spawnButton = $('#home');
 $('#drop').append($('#drop .pair'));
 
 function selectSpawn(point) {
   selection = point;
+  suggested = false;
   again.put(again.mark, null);
   updateSpawn();
 }
 function selectMate(id) {
   selectSpawn({ mate:id });
 }
+// The place chosen for him stays as long as he can drop in there, so that it doesn't jump about under his finger. Only
+// just after the map opened does a mate still take the place of a flag or the base: at the start of a match they land then
+function suggest() {
+  const b = client.battle, own = client.team && b?.bases[client.team - 1];
+  if (!suggested || wish || !own || (selection && !spawnReason() && (selection.mate || performance.now() - openedAt > 3000))) return;
+  selection = firstChoice(client.squad, [...(names()?.values() || [])], client.team, drops(b, client.team), client.waits ? own : client.s);
+}
 function spawnReason() {
   if (!selection) return 'Select a spawn point';
   if (selection.mate) {
-    const squad = client.squad;
-    const mate = squad?.mates.find(m => m.id === selection.mate);
-    if (!mate) return 'No longer in squad';
-    if (squad.wait) return `Wait ${squad.wait}s`;
-    if (DOING[mate.state]) return DOING[mate.state];
+    return whyNot(client.squad, selection.mate);
   } else if (client.battle && !drops(client.battle,client.team).some(p => p.x === selection.x && p.z === selection.z)) {
     return 'Location unavailable';
   }
   return '';
 }
 function updateSpawn() {
+  suggest();
   const reason = spawnReason();
   const point = selection?.mate ? names()?.get(selection.mate) : selection;
   again.put(again.selected,point);
@@ -156,7 +162,8 @@ const squadList = new SquadList((k) => { sound.click('pick'); client.joinSquad(k
 // the class he wants, beside the squads: kept for next time, and told to the server with each drop (net.js)
 const kitPicker = new KitPicker((k) => { sound.click('pick'); client.kit = k; localStorage.setItem('game03.kit', String(k)); }), kitOf = (id) => names()?.get(id)?.kit ?? 0; client.kit = Number(localStorage.getItem('game03.kit')) & 3; side.append(kitPicker.box, squadList.box);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const deployment = { pending:0, since:null, start:new THREE.Vector3(), rotation:new THREE.Quaternion() };
+// mate: whom he asked to land by; looked: the view turned for him so far, null once it is his own
+const deployment = { pending:0, mate:0, looked:null, since:null, start:new THREE.Vector3(), rotation:new THREE.Quaternion() };
 // Match the map's +Z up, -X right coordinates at every terrain height.
 const overhead = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1800);
 overhead.up.set(0, 0, 1);
@@ -195,6 +202,21 @@ function drawOverhead() {
 }
 function requestDescent(p) {
   deployment.pending = p?.plane ? 0 : performance.now()+3000;
+  deployment.mate = p?.mate || 0;
+}
+// Just landed, he looks at the mate he landed by, or where there is something to do (toFace), and goes on doing so while
+// the camera comes down: a mate walks on meanwhile. As soon as he turns the view himself it is his
+function lookThere(s, first) {
+  if (first) { deployment.looked = [input.yaw, input.pitch]; if (s.air || s.ride || !client.battle || !client.team) deployment.looked = null; }
+  const was = deployment.looked;
+  if (!was) return;
+  if (!first && (deployment.since === null || Math.abs(wrapAngle(input.yaw - was[0])) > 1e-4 || Math.abs(input.pitch - was[1]) > 1e-4)) { deployment.looked = null; return; }
+  const mate = deployment.mate && [...client.others()].find(o => o.id === deployment.mate && !o.ride && !o.air && !o.dead);
+  const at = toFace(client.battle, client.team, s, mate || null);
+  if (!at) return;
+  input.yaw = wrapAngle(facing(s, at));
+  input.pitch = at === mate ? clamp(Math.atan2(mate.y - s.y - 0.25, Math.hypot(mate.x - s.x, mate.z - s.z)), -0.4, 0.4) : -0.03;
+  deployment.looked = [input.yaw, input.pitch];
 }
 function descend(s, now) {
   if (deployment.since === null) return;
@@ -207,8 +229,8 @@ function descend(s, now) {
   const remaining = (1-progress)**3;
   const altitude = 140*remaining;
   const distance = 32*remaining;
-  const x = s.x - Math.sin(s.yaw)*distance;
-  const z = s.z - Math.cos(s.yaw)*distance;
+  const x = s.x - Math.sin(input.yaw)*distance;   // (straight behind the view it ends in, so that it only tilts on the way down)
+  const z = s.z - Math.cos(input.yaw)*distance;
   deployment.start.set(x,Math.max(s.y,heightAt(world.map,x,z))+altitude+2,z);
   deployment.rotation.copy(camera.quaternion);
   camera.position.lerp(deployment.start,Math.min(1,remaining*8));
@@ -228,7 +250,7 @@ function sendSquad() {
   if (best < 0) hudBattle.say('Look at a flag to send the squad there', 'mate', 2.5); else { client.order(best); sound.click('pick'); }
 }
 function happened(e) {   // told by the server
-  if (e.type === EV.HIT) { if (e.n) tests?.hit(e); hudFight.hit(e.flags); sound.marked(e.flags); } else if (e.type === EV.HURT) { hurtAt = performance.now(); hudFight.hurt(e); sound.struck(); shake = Math.min(1, shake + 0.6); } else if (e.type === EV.THROWN) { if (e.id !== client.id) fight?.nade({ nade: true, x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, t: 0, still: false, rang: 0 }, false, e.id); } else if (e.type === EV.BLAST) { again.activityAt(e); const B = BLASTS[e.kind], d = Math.hypot(e.x - eye.x, e.y - eye.y, e.z - eye.z); fight?.boom(e.kind, e.x, e.y, e.z, e.by, camera.position); if (assets) assets.blown = { x: e.x, z: e.z, reach: B.reach, at: performance.now() }; shake = Math.min(2.6, shake + 3 * B.wide / (1 + (d / 9) ** 1.6)); sound.ring(d, B.wide); } else if (e.type === EV.FLARE) { if (e.id !== client.id) fight?.strikes.flare(e, teamOf(e.id), client.battle?.bases[teamOf(e.id) - 1]); } else if (e.type === EV.SHELL) fight?.strikes.shell(e); else if (e.type === EV.FELL) { const o = e.id === client.id ? client.s : names()?.get(e.id); if (o && (e.flags & 2 || !isDown(o)) && !o.ride && !(o.air)) setTimeout(() => sound.fall(o.x, o.y + 0.2, o.z), 520); hudFight.fell(nameOf(e.by), nameOf(e.id), e.flags, e.by === client.id || e.id === client.id, client.battle ? [whose(client.team, teamOf(e.by)), whose(client.team, teamOf(e.id))] : []); } else if (e.type === EV.FLAG) { hudBattle.flag(e, client.team); sound.flag(e.team === client.team || (!e.team && e.by === client.team)); }
+  if (e.type === EV.HIT) { if (e.n) tests?.hit(e); hudFight.hit(e.flags); sound.marked(e.flags); } else if (e.type === EV.HURT) { hurtAt = performance.now(); hudFight.hurt(e); sound.struck(); shake = Math.min(1, shake + 0.6); } else if (e.type === EV.THROWN) { if (e.id !== client.id) fight?.nade({ nade: true, x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, t: 0, still: false, rang: 0 }, false, e.id); } else if (e.type === EV.BLAST) { again.activityAt(e); const B = BLASTS[e.kind], d = Math.hypot(e.x - eye.x, e.y - eye.y, e.z - eye.z); fight?.boom(e.kind, e.x, e.y, e.z, e.by, camera.position); if (assets) assets.blown = { x: e.x, z: e.z, reach: B.reach, at: performance.now() }; shake = Math.min(2.6, shake + 3 * B.wide / (1 + (d / 9) ** 1.6)); sound.ring(d, B.wide); } else if (e.type === EV.FLARE) { if (e.id !== client.id) fight?.strikes.flare(e, teamOf(e.id), client.battle?.bases[teamOf(e.id) - 1]); } else if (e.type === EV.SHELL) fight?.strikes.shell(e); else if (e.type === EV.FELL) { const o = e.id === client.id ? client.s : names()?.get(e.id); if (o && (e.flags & 2 || !isDown(o)) && !o.ride && !(o.air)) setTimeout(() => sound.fall(o.x, o.y + 0.2, o.z), 520); hudFight.fell(nameOf(e.by), nameOf(e.id), e.flags, e.by === client.id || e.id === client.id, client.battle ? [whose(client.team, teamOf(e.by)), whose(client.team, teamOf(e.id))] : []); } else if (e.type === EV.POINTS) hudBattle.earned(e, e.why === WHY.FLAG ? letter(e.who) : nameOf(e.who)); else if (e.type === EV.FLAG) { hudBattle.flag(e, client.team); sound.flag(e.team === client.team || (!e.team && e.by === client.team)); }
 }
 // ---- recoil: each shot throws the view up and a little aside; when it stops, what the player didn't pull down himself comes back ----
 const thrown = { up: 0, side: 0, owed: 0, at: 0, was: 0 }; let shake = 0;
@@ -245,7 +267,7 @@ let fresh = false;   // just dropped in: nothing carries over from where the sol
 const SHEETS = ['#menu', '#drop', '#weather', '#graphics', '#clips', '#board'], sheet = () => SHEETS.map($).find((e) => !e.hidden && !e.classList.contains('held')) || null;
 function show(id, open) { if (open === !$(id).hidden) return false; if (!open && client.waits && client.map) { if (id === '#drop') return false; return show('#drop', true); }   // (he hasn't dropped in yet: back to the map)
   for (const s of SHEETS) $(s).hidden = !(open && s === id); if (open) document.body.dataset.sheet = id.slice(1); else delete document.body.dataset.sheet; if (open) { document.exitPointerLock?.(); fingers.let(); } else { document.activeElement?.blur?.(); if (input.mode === 'kbm') input.requestLock(); } return true; }
-function dropMap(open) { if (open && !client.alive && !client.waits) return; if (show('#drop', open) && open) { const base = client.battle?.bases[client.team - 1]; selection = null; again.show(world.map, client.waits ? base || world.map.meta.spawn : client.s); again.battle(client.battle, client.team); again.box.focus({ preventScroll: true }); } }
+function dropMap(open) { if (open && !client.alive && !client.waits) return; if (show('#drop', open) && open) { const base = client.battle?.bases[client.team - 1]; selection = null; suggested = true; openedAt = performance.now(); again.show(world.map, client.waits ? base || world.map.meta.spawn : client.s); again.battle(client.battle, client.team); again.box.focus({ preventScroll: true }); } }
 function menu(open) { if (show('#menu', open) && open) { controlsList(); $('#resume').focus({ preventScroll: true }); } }
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && joined && !input.locked && performance.now() - input.unlockedAt > 200) { if (sheet() && !(client.waits && sheet() === $('#drop'))) show('#' + sheet().id, false); else menu(true); } });
 input.onLockChange = (on) => { if (!on && joined && !sheet() && document.hasFocus()) menu(true); };   // Esc gives the mouse back: that is the menu
@@ -261,10 +283,11 @@ cells.get(4).pic.innerHTML = '<svg viewBox="0 0 24 24"><path class="f" d="M21 6.
 cells.get(5).pic.innerHTML = '<svg viewBox="0 0 24 24"><path class="f" d="M5.500 5h3.500l1 2.500h4L15 5h3.500l3 9.500a3.800 3.800 0 1 1-7.400 1.500V13h-4.200v3a3.800 3.800 0 1 1-7.400-1.500z"/></svg>';
 const fingers = touchButtons($('#touch'), input, { menu: () => menu(true) });
 const keysHtml = (box, rows) => { box.replaceChildren(...rows.map(([what, keys]) => { const d = document.createElement('div'), t = document.createElement('span'), k = document.createElement('span'); t.textContent = what; for (const c of keys) { const e = document.createElement('kbd'); e.textContent = c; k.append(e); } d.append(t, k); return d; })); };
-function controlsList() { const m = input.mode; $('#controls').parentElement.hidden = m === 'touch'; if (m !== 'touch') keysHtml($('#controls'), helpFor(m, input.padStyle)); }
+const ctrlHelp = () => (input.ctrl ? 'on' : navigator.keyboard?.lock ? 'full' : '');
+function controlsList() { const m = input.mode; $('#controls').parentElement.hidden = m === 'touch'; if (m !== 'touch') keysHtml($('#controls'), helpFor(m, input.padStyle, ctrlHelp())); }
 function help(open, keep = true) { $('#keys').hidden = !open; if (keep) localStorage.setItem('game03.help', open ? '1' : '0'); }
 function device() {   // the hints follow what the player is using
-  const m = input.mode; document.body.dataset.mode = m; $('#touch').classList.toggle('on', m === 'touch'); if (m !== 'touch') { fingers.let(); keysHtml($('#keys'), helpFor(m, input.padStyle)); } controlsList(); count();
+  const m = input.mode; document.body.dataset.mode = m; $('#touch').classList.toggle('on', m === 'touch'); if (m !== 'touch') { fingers.let(); keysHtml($('#keys'), helpFor(m, input.padStyle, ctrlHelp())); } controlsList(); count();
   for (const { q, cap } of cells.values()) cap.textContent = m === 'pad' ? input.padLabel(q.pad) : q.key;
   for (const e of document.querySelectorAll('[data-pad]')) { e.dataset.key ??= e.textContent; e.textContent = m === 'pad' ? input.padLabel(Number(e.dataset.pad)) : e.dataset.key; }
 }
@@ -439,7 +462,8 @@ function turn(now) {
   const stepped = timing ? performance.now() : 0;
   const s = client.s; const respawned = was.dead && !s.dead;
   if (respawned) { fresh = true; wish = null; if (sheet() === $('#drop')) dropMap(false); } if (s.dead && !was.dead) diedAt = now; if (s.dead && now - diedAt > 1600 && diedAt > 0) { diedAt = -1; dropMap(true); } if (wish && wish === selection && spawnReason()) wish = null; if (wish && s.dead && now - wishAt > 250) { wishAt = now; client.drop(wish); } was.dead = s.dead;
-  if (client.alive && !s.dead && (respawned || (fresh && now<deployment.pending && (!was.alive || Math.hypot(s.x-was.x,s.z-was.z)>3)))) {
+  const landed = client.alive && !s.dead && (respawned || !was.alive || (fresh && now<deployment.pending && Math.hypot(s.x-was.x,s.z-was.z)>3));
+  if (landed) { if (deployment.mate && !s.air && !s.ride) hudBattle.point(deployment.mate); } if (client.alive && !s.dead && (respawned || (fresh && now<deployment.pending && (!was.alive || Math.hypot(s.x-was.x,s.z-was.z)>3)))) {
     deployment.pending = 0;
     if (!s.air && !s.ride) {
       if (reducedMotion.matches) canvas.animate([{opacity:0.4},{opacity:1}],180);
@@ -449,6 +473,7 @@ function turn(now) {
       }
     }
   }
+  if (landed || deployment.looked) lookThere(s, landed);
   was.alive = client.alive;
   if (fresh && (Math.hypot(s.x - was.x, s.z - was.z) > 3 || (was.w && !s.weapon && !s.act))) { fresh = false; input.orders.reset(); mine.lastY = null; mine.lift = 0; client.offset.fill(0); } was.x = s.x; was.z = s.z; was.w = s.weapon; mine.group.visible = client.alive; if (!client.alive || s.ride || s.air) world.houses.open(null);
   const cars = client.cars(); while (rides.length < cars.length) rides.push(new CarView(assets.car, world, () => assets.physics)); while (rides.length > cars.length) rides.pop().dispose(); const hides = !$('#drop').hidden && client.team > 0; fight.secret = hides ? (id) => teamOf(id) !== client.team : null; cars.forEach((c, i) => { rides[i].secret = hides && !c.seats.some((id) => id && teamOf(id) === client.team); }); world.park(rides, cars, s.ride && !s.seat ? s.ride - 1 : -1, client.offset, dt, camera.position); world.timber(client.felled(), dt, camera.position); const P = (planeNow = planeAt(client.seen(), world.map.half)); plane.update(P, dt, world.map, camera.position, client.alive && s.air === 1 && !s.dead ? s : null); const inCar = client.alive && s.ride ? rides[s.ride - 1] : null; if (inCar?.c) { lookCar(s, inCar, dt); mine.sit(s, inCar, camera.position, dt); if (!s.seat && inCar.c.hit > 1.5) { shake = Math.min(1.5, shake + inCar.c.hit * 0.15); sound.crash(inCar.c.x, inCar.c.y, inCar.c.z, inCar.c.hit); inCar.c.hit = 0; } }

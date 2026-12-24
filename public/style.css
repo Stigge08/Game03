@@ -202,3 +202,23 @@ body.loading #loading {
 #drop .map i.selected { width:42px; height:42px; margin:-21px; border:3px solid var(--act); background:transparent; box-shadow:0 0 0 2px #151811; z-index:4 }
 #drop #home:disabled { background:#252e29; border:1px solid var(--line); color:var(--dim); cursor:default; opacity:1 }
 #drop #home { font-weight:750; min-height:40px }
+/* without squads (practice) the classes stand beside the map too, rather than below the edge of the screen */
+@media (orientation:landscape) {
+  #drop:not(:has(.squads:not([hidden]))) { width:min(1130px,calc(100vw - 24px),calc(100dvh + 162px)); grid-template-columns:minmax(0,1fr) clamp(290px,26vw,350px); grid-template-rows:auto auto auto auto 1fr; column-gap:18px; align-items:start }
+  #drop:not(:has(.squads:not([hidden]))) > * { grid-column:1 }
+  #drop:not(:has(.squads:not([hidden]))) > :is(h1,p) { grid-column:1/-1 }
+  #drop:not(:has(.squads:not([hidden]))) > .side { grid-column:2; grid-row:3/-1 }
+  #drop:not(:has(.squads:not([hidden]))) .kits .four { grid-template-columns:1fr 1fr }
+}
+/* on a phone the map is small: only the two zoom buttons lie on it (all the way out is what Reset does) */
+@media (max-height:560px) and (orientation:landscape) {
+  .map-tools { background:none; padding:0; bottom:4px; left:4px }
+  .map-tools > :is(span,output,button:last-child) { display:none }
+  .map-tools button { background:#0b100ede; min-width:40px }
+  #drop .map i.place { scale:.68 }
+}
+.tag.here .n { font-size:17px; font-weight:750; color:#d9ffb8; bottom:15px; text-shadow:0 0 6px #000, 0 0 14px var(--mate) } .tag.here .v { left:-9px; top:-13px; border-width:9px; border-top:13px solid #b9f78c; border-bottom:0; animation:here .7s ease-in-out infinite alternate } @keyframes here { to { transform:translateY(-5px) } } @media (prefers-reduced-motion:reduce) { .tag.here .v { animation:none } }
+body[data-sheet] #testing { display:none !important }
+/* what we earned, under the tickets and flags */
+.gains { position: absolute; left: 50%; top: calc(62px + env(safe-area-inset-top)); transform: translateX(-50%); display: grid; gap: 3px; justify-items: center; } .gain { display: flex; gap: 10px; padding: 3px 10px; border-radius: 3px; background: rgba(16, 21, 18, .62); font-size: 15px; white-space: nowrap; animation: gained .16s ease-out; } .gain b { font-weight: 700; } .gain .p { color: #ffd479; font-weight: 700; font-variant-numeric: tabular-nums; } .gain .p:empty { display: none; } .gain.final .t { color: #ff9c8c; } @keyframes gained { from { opacity: 0; transform: translateY(-6px); } }
+body[data-mode=touch] .gain { font-size: 13px; }

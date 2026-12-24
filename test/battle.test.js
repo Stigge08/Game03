@@ -26,7 +26,7 @@ test('bringing down an enemy counts once, and only a death costs a ticket', () =
   const d = add(1, 20, 0); knock(g.current.map, d.s); assert.equal(g.combat.fallen(Object.assign(c, { alive: true })), null, 'nobody helps the enemy up');
 });
 test('a flag: taken by standing at it, lost to the other side, not taken while both are there', () => {
-  const { b, add, run } = match(), f = b.flags[2], a = add(1, f.x, f.z); run(12); assert.equal(f.owner, 1); assert.equal(f.hold, -100); assert.equal(a.score, 25); assert.equal(drops(b, 1).length, 2); assert.equal(drops(b, 2).length, 1);
+  const { b, add, run } = match(), f = b.flags[2], a = add(1, f.x, f.z); run(12); assert.equal(f.owner, 1); assert.equal(f.hold, -100); assert.equal(a.score, 250); assert.equal(drops(b, 1).length, 2); assert.equal(drops(b, 2).length, 1);
   const c = add(2, f.x + 200, f.z); c.s.x = f.x; run(3); assert.equal(f.owner, 1, 'both there'); a.s.x += 200; run(24); assert.equal(f.owner, 2);
   const p = b.where(c, { x: f.x, z: f.z }), q = b.where(a, { x: f.x, z: f.z }); assert.ok(Math.hypot(p.x - f.x, p.z - f.z) < 30); assert.ok(Math.hypot(q.x - b.bases[0].x, q.z - b.bases[0].z) < 30, 'only where one’s own side is');
 });

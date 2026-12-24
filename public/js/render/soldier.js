@@ -104,11 +104,13 @@ function houseStairs(map, x, z, y, yaw, out) {
   const cycle = 2 * FLIGHT.going, k = FLIGHT.going / STAIRS.going, fx = Math.sin(yaw), fz = Math.cos(yaw);
   for (const f of flightsBy(map, x, z, y, SYNC + 1)) {
     const face = fx * f.ux + fz * f.uz; if (Math.abs(face) < 0.5) continue; const up = face > 0, id = up ? ID.stairs_up : ID.stairs_down, entry = CLIPS[id - 1].entry * k, d = up ? f.up : f.down, d0 = -entry - (1 - STAIR_PHASE) * cycle, d1 = ((f.n - 1) / 2 + STAIR_PHASE - 0.5) * cycle - entry, floor = f.y + (up ? 0 : KIT.storey), dir = up ? 1 : -1;
-    if (d >= d0 && d <= d1) out.on = { id, phase: (d + entry) / cycle, y: floor + dir * f.rise * (d / f.going + 0.5), dir, ux: f.ux * dir, uz: f.uz * dir, ramp: f.on, cycle, steep: f.rise / f.going };
+    if (d >= d0 && d <= d1) out.on = { id, phase: (d + entry) / cycle, y: floor + dir * f.rise * (d / f.going + 0.5), dir, ux: f.ux * dir, uz: f.uz * dir, ramp: f.on, cycle, steep: f.rise / f.going, d, floor, rise: f.rise, going: f.going, n: f.n, fx: f.ux * dir, fz: f.uz * dir };
     else if (d > d1 && f.on) out.hold = floor + dir * f.rise * f.n; else if (d < d0 && d > d0 - SYNC) out.ahead = Math.min(out.ahead ?? SYNC, d0 - d);
   }
   return out;
 }
+// the height of the tread d metres past the first riser (or nosing, going down)
+const treadAt = (on, d) => on.floor + on.dir * on.rise * clamp(Math.floor(d / on.going) + 1, 0, on.n), BRISK = 1.6;   // (m/s: faster than this he runs on stairs, by the running clip; each foot is set on its tread, see climb)
 function stairPlace(map, x, z, yaw, y) {
   const c = map.meta.course, out = { on: null, hold: null, ahead: null }, face = Math.cos(yaw); if (map.houses) { houseStairs(map, x, z, y, yaw, out); if (out.on || out.hold !== null || out.ahead !== null) return out; } if (!c || Math.abs(face) < 0.5) return out; const lx = x - c.x, lz = z - c.z;
   if (lz < -4 || lz > 16) return out;
@@ -116,7 +118,7 @@ function stairPlace(map, x, z, yaw, y) {
     if (!f.stairs || lx < f.x0 || lx > f.x1) continue;
     const up = face * f.stairs > 0, id = up ? ID.stairs_up : ID.stairs_down, entry = CLIPS[id - 1].entry, d = up ? (lz - f.up0) * f.stairs : (f.dn0 - lz) * f.stairs, d0 = -entry - (1 - STAIR_PHASE) * CYCLE, d1 = ((f.n - 1) / 2 + STAIR_PHASE - 0.5) * CYCLE - entry;
     const floor = c.y + (up ? Math.min(f.h0, f.h1) : Math.max(f.h0, f.h1)), dir = up ? 1 : -1;
-    if (d >= d0 && d <= d1) out.on = { id, phase: (d + entry) / CYCLE, y: floor + dir * STAIRS.rise * (d / STAIRS.going + 0.5), dir, ux: 0, uz: Math.sign(face), ramp: lz >= f.z0 && lz <= f.z1, cycle: CYCLE, steep: STAIRS.rise / STAIRS.going };
+    if (d >= d0 && d <= d1) out.on = { id, phase: (d + entry) / CYCLE, y: floor + dir * STAIRS.rise * (d / STAIRS.going + 0.5), dir, ux: 0, uz: Math.sign(face), ramp: lz >= f.z0 && lz <= f.z1, cycle: CYCLE, steep: STAIRS.rise / STAIRS.going, d, floor, rise: STAIRS.rise, going: STAIRS.going, n: f.n, fx: 0, fz: Math.sign(face) };
     else if (d > d1 && lz >= f.z0 && lz <= f.z1) out.hold = floor + dir * STAIRS.rise * f.n;
     else if (d < d0 && d > d0 - SYNC) out.ahead = Math.min(out.ahead ?? SYNC, d0 - d);
   }
@@ -126,6 +128,9 @@ const frac = (v) => v - Math.floor(v), GAITS = new Set([ID.walk, ID.run, ID.spri
 const WAYS = { back: [ID.walk_back, ID.run_back], l: [ID.walk_strafe_l, ID.run_strafe_l], r: [ID.walk_strafe_r, ID.run_strafe_r] };
 const v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 const v4 = new THREE.Vector3(), v5 = new THREE.Vector3(), q3 = new THREE.Quaternion(), q4 = new THREE.Quaternion(), E1 = new THREE.Euler(), m1 = new THREE.Matrix4();
+const K1 = new THREE.Vector3(), K2 = new THREE.Vector3(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
+// a bone turned by q, said in the world's directions
+const turnBy = (b, q) => { b.parent.getWorldQuaternion(Q1); b.getWorldQuaternion(Q2).premultiply(q); b.quaternion.copy(Q1.invert().multiply(Q2)); b.updateMatrixWorld(true); };
 const TURNS = new Set([ID.turn_l_90, ID.turn_r_90]);
 
 const SAND = new THREE.Color(3.3, 2.75, 2);
@@ -289,7 +294,7 @@ export class SoldierView {
       const turn = dt > 0 ? wrapAngle(s.yaw - (this.faced ?? s.yaw)) / dt : 0; this.turning = (this.turning || 0) + (Math.abs(turn) - (this.turning || 0)) * (1 - Math.exp(-dt * 9)); const crawls = v > 0.1 || (this.turning > 0.35 && !s.aim); low = s.aim ? ID.aim_prone_medium : crawls ? ID.prone_crawl : ID.prone_idle; if (crawls) lo.rate = v > 0.1 ? back * v / CLIPS[low - 1].ref : 0.9; lo.fade = 0.22;
     }
     else if (s.crouch) { low = v > 0.12 ? ID.crouch_walk : ID.crouch_idle; lo.rate = v > 0.12 ? back * v / CLIPS[low - 1].ref : 1; }
-    else if (on) {   // one tread per step, so either foot may begin: the one the walk is on
+    else if (on && v < BRISK) {   // one tread per step, so either foot may begin: the one the walk is on
       low = on.id; if (this.low.id !== low) this.half = GAITS.has(this.low.id) && Math.abs(frac(this.low.phase() - on.phase + 0.5) - 0.5) > 0.25 ? 0.5 : 0; lo.time = frac(on.phase + this.half) * CLIPS[low - 1].dur;
     } else if (v > 0.15) {
       // which way, as he faces: ahead, or while he aims also back and aside (sim.js turns him so that one of them fits)
@@ -298,7 +303,7 @@ export class SoldierView {
       if (GAITS.has(this.low.id)) {
         lo.phase = this.low.phase();
         // stairs ahead: lengthen or shorten the last strides a little, to arrive on the right part of one
-        if (st.ahead !== null && back > 0) { const left = Math.max(0.05, st.ahead * Math.abs(lo.rate) / (v * C.dur)), miss = frac((STAIR_PHASE - lo.phase - left) * 2 + 0.5) / 2 - 0.25; lo.rate *= clamp(1 + miss / left, 0.7, 1.4); }
+        if (st.ahead !== null && back > 0 && v < BRISK) { const left = Math.max(0.05, st.ahead * Math.abs(lo.rate) / (v * C.dur)), miss = frac((STAIR_PHASE - lo.phase - left) * 2 + 0.5) / 2 - 0.25; lo.rate *= clamp(1 + miss / left, 0.7, 1.4); }
       }
     }
     else low = ID.idle;
@@ -315,8 +320,8 @@ export class SoldierView {
     if (this.A.rustle && s.prone) { const down = s.act === ID.crouch_to_prone && t >= 1.06, half = low === ID.prone_crawl ? Math.floor(this.low.phase() * 2) : -1; if ((down && !this.landed) || (half >= 0 && half !== this.elbow)) this.A.rustle(s, down); this.landed = down; this.elbow = half; }   // (his chest on the ground, an elbow at a time)
 
     for (const p of this.spine) if (p.set) { p.b.quaternion.copy(p.q); p.set = false; }   // (the mixer writes only what changed: take last frame's twist out first)
-    this.unbend(); this.limp?.restore(); this.mixer.update(dt); if (this.limp) { this.aimW = 0; if (!this.limp.apply(s, dt, map, s.act === ID.downed)) this.limp = null; }
-    this.carry(s, t, dt); this.point(s, dt); this.recon(s, dt); if (!this.limp && !s.air && !s.prone && this.lod < 3 && this.A.step) this.feet(s, dt, map); this.drawn.follow();
+    this.unbend(); if (this.legs) for (const { b, q } of this.legs) b.quaternion.copy(q); this.legs = null; this.limp?.restore(); this.mixer.update(dt); if (this.limp) { this.aimW = 0; if (!this.limp.apply(s, dt, map, s.act === ID.downed)) this.limp = null; }
+    this.carry(s, t, dt); this.point(s, dt); this.recon(s, dt); this.climb(on && v >= BRISK && !full ? on : null, dt); if (!this.limp && !s.air && !s.prone && this.lod < 3 && this.A.step) this.feet(s, dt, map); this.drawn.follow();
     const F = this.posed; F.x = s.x; F.y = s.y; F.z = s.z; F.held = !!(c?.travel || this.limp || L.k > 0 || mode);
   }
   // ---- poses made here (poses.js), over whatever clip plays ----
@@ -347,6 +352,20 @@ export class SoldierView {
     this.bend(limp ? { limp: 1 } : { hang: 1 - Math.min(1, Math.abs(F.turn)) * 0.8, pull: Math.min(1, Math.abs(F.turn)) * 0.8 }, G.quaternion, dt, 5);
   }
   // where each foot comes down: tells the world once a step (a print, a sound)
+  // Running on stairs: the clip runs on the flat, so each leg is bent until its foot is as high over the tread below it as
+  // the clip has it over the ground. A foot in the air follows the slope instead, or it would jump at every edge
+  climb(on, dt) {
+    const w = (this.treads = clamp((this.treads || 0) + (on ? dt : -dt) / 0.12, 0, 1)); if (on) this.flight = on; if (!w || this.lod > 2 || this.limp) return; const F = this.flight, G = this.group, B = this.bones; G.updateMatrixWorld(true); this.legs = [];
+    for (const q of ['l', 'r']) {
+      const T = B[`thigh_${q}`], C = B[`calf_${q}`], A = B[`foot_${q}`]; if (!T || !C || !A) return; for (const b of [T, C, A]) this.legs.push({ b, q: b.quaternion.clone() });
+      const h = T.getWorldPosition(v2), k = C.getWorldPosition(v3), a = A.getWorldPosition(v4), on_ = A.getWorldQuaternion(q4), high = a.y - G.position.y, along = (a.x - G.position.x) * F.fx + (a.z - G.position.z) * F.fz, d = F.d + along, line = F.floor + F.dir * F.rise * clamp(d / F.going + 0.5, 0, F.n), tread = Math.max(treadAt(F, d + 0.1), treadAt(F, d - 0.04)), up = clamp((high - 0.12) / 0.14, 0, 1);
+      const to = v5.copy(a); to.y += ((tread + (Math.max(line + 0.05, tread) - tread) * up * up * (3 - 2 * up)) - G.position.y) * w; const l1 = h.distanceTo(k), l2 = k.distanceTo(a), l = clamp(h.distanceTo(to), 0.25, (l1 + l2) * 0.995);
+      // the knee: as far bent as the distance asks, to the side it is bent already; then the whole leg turned to the foot
+      const bent = (r) => Math.acos(clamp((l1 * l1 + l2 * l2 - r * r) / (2 * l1 * l2), -1, 1)), axis = K1.copy(h).sub(k).cross(K2.copy(a).sub(k)); if (axis.lengthSq() < 1e-7) axis.set(Math.cos(G.rotation.y), 0, -Math.sin(G.rotation.y)); axis.normalize();
+      turnBy(C, q3.setFromAxisAngle(axis, bent(l) - bent(h.distanceTo(a)))); A.getWorldPosition(a); turnBy(T, q3.setFromUnitVectors(K1.copy(a).sub(h).normalize(), K2.copy(to).sub(h).normalize()));
+      A.parent.updateWorldMatrix(true, false); A.quaternion.copy(A.parent.getWorldQuaternion(q3).invert().multiply(on_)); A.updateMatrixWorld(true);   // (the sole as flat as it was)
+    }
+  }
   feet(s, dt, map) {
     this.sole ??= ['l', 'r'].map((q) => ({ b: this.bones[`foot_${q}`], t: this.bones[`ball_${q}`] || this.bones[`toe_${q}`], x: 0, y: 0, z: 0, down: true, side: q === 'l' ? -1 : 1 }));
     for (const f of this.sole) {

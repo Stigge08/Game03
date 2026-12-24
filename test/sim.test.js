@@ -16,6 +16,10 @@ test('up the stairs, across and down, with the feet on the line the clips use', 
   const m = flat(), s = at(-1.5, 0); let top = 0, stairs = 0, air = 0; run(m, s, 900, { mz: 1, buttons: BTN.WALK }, () => { top = Math.max(top, s.y); if (stairAt(m, s.x, s.z)) stairs++; if (!s.grounded) air++; });
   assert.ok(Math.abs(top - 1.05) < 0.01); assert.ok(stairs > 100); assert.equal(air, 0); assert.ok(s.z > 8 && s.y === 0);
 });
+test('stairs: 2.8 m/s at a run or a sprint, up and down; never faster than on the flat', () => {
+  const pace = (buttons) => { const m = flat(), s = at(-1.5, 0), v = []; run(m, s, 700, { mz: 1, buttons }, () => { if (stairAt(m, s.x, s.z)) v.push(Math.hypot(s.vx, s.vz)); assert.ok(s.grounded); }); assert.ok(s.z > 8); return [Math.max(...v.slice(8)), v.sort((a, b) => a - b)[v.length >> 1]]; };
+  for (const b of [0, BTN.SPRINT]) { const [most, half] = pace(b); assert.ok(Math.abs(half - 2.8) < 0.03, `${half}`); assert.ok(most < 3.2, `${most}`); } assert.ok(pace(BTN.WALK)[0] < 1.42); assert.ok(pace(BTN.CROUCH)[0] < 0.85);
+});
 test('the 1.35 m bar needs a crouch, and you stay down under it', () => {
   const m = flat(); let s = at(4.5, 13.5); run(m, s, 200, { mz: 1 }); assert.ok(s.z < 14.3);
   s = at(4.5, 13.6); run(m, s, 60, { mz: 1, buttons: BTN.CROUCH }); run(m, s, 1); while (s.z < 14.5) run(m, s, 1, { mz: 1, buttons: BTN.CROUCH }); run(m, s, 30); assert.ok(s.crouch); run(m, s, 120, { mz: 1 }); assert.ok(!s.crouch && s.z > 15);

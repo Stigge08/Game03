@@ -11,6 +11,7 @@ import { CALM, Combat, WAIT, ticksBack } from './combat.js';
 import { Strikes } from './strikes.js';
 import { board } from '../shared/sky.js';
 import { Practice } from './practice.js';
+import { sit } from '../shared/car.js';
 import { LEFT, VERSION, SNAPSHOT_EVERY, C, S, readInput, readPlace, writeSelf, writePlayer, writeCars, writeDown, writeFire, writeBattle } from '../shared/protocol.js';
 
 const TYPES = { events: S.EVENTS, snapshot: S.SNAPSHOT, delta: S.DELTA };
@@ -33,7 +34,7 @@ export class Game {
   // His class (p.kit, what he last asked for) becomes the soldier's here and nowhere else.
   // place: where the player asked to drop in; null: at the map's spawn, a little apart from the others
   spawn(p, place) {
-    p.dropAt = this.tick; p.s.kit = p.kit; this.combat.fresh(p); if (place?.plane) { const c = p.s.ride && this.current.map.cars?.[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; board(this.current.map, p.s, this.tick); p.alive = true; return; } if (this.battle) place = this.battle.where(p, place); else if (place?.mate) place = null; if (place) { spawnSoldier(p.s, this.current.map, [0, 0], landing(this.current.map, place.x, place.z)); p.alive = true; return; }
+    p.dropAt = this.tick; p.s.kit = p.kit; this.combat.fresh(p); if (place?.plane) { const c = p.s.ride && this.current.map.cars?.[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; board(this.current.map, p.s, this.tick); p.alive = true; return; } const asked = place?.mate && this.players.get(place.mate); if (this.battle) place = this.battle.where(p, place); else if (place?.mate) place = null; if (place) { spawnSoldier(p.s, this.current.map, [0, 0], place.seat ? place : landing(this.current.map, place.x, place.z)); if (place.seat) sit(this.current.map, p.s, place.seat); else this.battle?.face(p, asked); p.alive = true; return; }   // (straight into a mate's car: squads.js)
     const a = p.id * 2.4, r = p.id === 1 ? 0 : 1.2 + (p.id % 5) * 0.35; spawnSoldier(p.s, this.current.map, [Math.sin(a) * r, Math.cos(a) * r * 0.6]); p.alive = true;
   }
   add(name, conn) {
@@ -79,7 +80,7 @@ export class Game {
         else { p = this.add(name, conn); if (this.battle && this.battle.people() === 1) this.battle.start(level); this.battle?.enlist(p); this.log(`[game] ${name} joined (${this.players.size})`); }
         p.lastSeq = 0; clearTimeout(hello);
         conn.send(new Writer(64).u8(S.WELCOME).u8(p.id).u32(this.tick).str(p.token).bytes()); conn.send(this.mapMessage()); conn.send(this.housesMessage());
-      } catch { conn.close(4000, 'bad message'); }
+      } catch (e) { this.log(`[game] closed on ${p?.name || 'someone new'}: ${e.stack}`); conn.close(4000, 'bad message'); }   // (what the message itself set off counts too: a fault in spawn, say)
     });
     conn.on('close', (code) => {   // ten seconds to come back, unless he left for good
       clearTimeout(hello); if (!p || p.conn !== conn) return; const gone = p;

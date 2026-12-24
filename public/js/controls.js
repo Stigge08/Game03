@@ -18,13 +18,17 @@ export const HELP = [
   ['Change weapon', ['Wheel'], [3]], ['Your class’s gun, pistol, launcher', ['1', '2', '3'], [14, 12, 15]], ['Tool', ['4'], [5]], ['As Recon: binoculars, to call in fire', ['5', 'B'], [13]], ['With them: look through, mark a spot', ['Right mouse', 'Left mouse'], [6, 7]], ['With them: tank, artillery or plane', ['Wheel', 'R'], [2]], ['Last weapon', ['Q'], null], ['Put away', ['X'], null],
   ['Reload', ['R'], [2]], ['Throw a grenade', ['G'], [4]], ['Use, get in or out, hold to help someone up', ['E'], [2]],
   ['Leading a squad: send it to the flag you look at', ['F'], [11]],
-  ['Sprint', ['Shift'], [10]], ['Jump, hold to vault', ['Space'], [0]], ['Crouch', ['C'], [1]], ['Lie down, with your class’s gun', ['Z', 'Hold C'], [1, 'hold']], ['Walk', ['Alt'], ['Left stick, a little']],
+  ['Sprint', ['Shift'], [10]], ['Jump, hold to vault', ['Space'], [0]], ['Crouch', ['C'], [1]], ['Crouch while held', ['Ctrl']], ['Lie down, with your class’s gun', ['Z', 'Hold C'], [1, 'hold']], ['Walk', ['Alt'], ['Left stick, a little']],
   ['In a car: drive', ['W', 'A', 'S', 'D'], [7, 6, 'Left stick']], ['Handbrake', ['Space'], [0]], ['Horn', ['Left mouse'], null], ['Change seat', ['1–5', 'Q'], [3]],
   ['In the plane or falling: jump, open the parachute', ['Space'], [0]], ['Drop in elsewhere', ['M'], [8]], ['Menu', ['Esc'], [9]], ['Score', ['Tab'], null], ['Time and weather', ['T'], null], ['Graphics', ['O'], null], ['Go down (test)', ['K'], null], ['Show or hide this', ['H'], null],
 ];
 // (only where the server lets things be put down for testing, testing.js)
 export const TESTING = [['Put things down (test)', ['P'], null], ['Camera indoors: close, or walls cut away (test)', ['V'], null]];
-export const helpFor = (mode, style = 'xbox') => HELP.map(([what, keys, pad]) => [what, mode === 'pad' ? pad?.map((b) => (typeof b === 'number' ? PAD[style][b] : b)) : keys]).filter((r) => r[1]);
+// ctrl: 'on' where Ctrl crouches, 'full' where it would in full screen (see Controls.ctrl)
+export const helpFor = (mode, style = 'xbox', ctrl = '') => HELP.map(([what, keys, pad]) => [what, mode === 'pad' ? pad?.map((b) => (typeof b === 'number' ? PAD[style][b] : b)) : what === 'Crouch while held' ? ctrl && [ctrl === 'on' ? 'Ctrl' : 'Ctrl, in full screen'] : keys]).filter((r) => r[1]);
+// Ctrl keeps him crouched for as long as it is held (duck in Orders). Where Ctrl+W closes the page (everywhere but on a Mac) only in full screen, with the keys locked to the game
+const CTRL = ['ControlLeft', 'ControlRight'], LOCKED = [...CTRL, ...Object.keys(KEYS), 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyN', 'KeyJ', 'KeyL', 'KeyU', 'Tab', 'Space'];
+export const onMac = (n = globalThis.navigator) => /mac/i.test(n?.userAgentData?.platform || n?.platform || '');
 
 // the slot a soldier holds or is busy taking out
 export function holding(s) {
@@ -44,8 +48,8 @@ export class WheelSteps {
 // The part without a page: what is asked for, and what of it can be sent this tick. Tests run it alone.
 const HOLD = 20;   // ticks the crouch key is held before he goes on down
 export class Orders {
-  constructor(s) { this.s = s; this.cmd = 0; this.want = null; this.held = 0; this.prev = 2; this.crouch = false; this.prone = false; this.lowFor = 0; this.stands = false; this.later = 0; this.asked = 0; this.spent = false; this.jumped = false; }
-  reset(slot = 1) { this.cmd = this.later = 0; this.crouch = this.prone = false; this.want = slot; }
+  constructor(s) { this.s = s; this.cmd = 0; this.want = null; this.held = 0; this.prev = 2; this.crouch = false; this.prone = false; this.duck = false; this.lowFor = 0; this.stands = false; this.later = 0; this.asked = 0; this.spent = false; this.jumped = false; }
+  reset(slot = 1) { this.cmd = this.later = 0; this.crouch = this.prone = this.duck = false; this.want = slot; }
   // the crouch key: down at once; held on, down on the front. Already crouching it stands him up as it is let go, so that
   // holding it can still mean lying down. From lying it brings him up to a crouch
   low() { this.lowFor = 1; this.stands = false; if (this.prone) { this.prone = false; this.lowFor = 0; } else if (this.crouch) this.stands = true; else this.crouch = true; }
@@ -55,18 +59,21 @@ export class Orders {
   take(k) { if (!this.has(k)) return; if (k !== 1) this.rise(); this.want = k; }
   turn(d) { const all = SLOTS.filter((q) => this.has(q.slot)), now = all.findIndex((q) => q.slot === (this.want ?? holding(this.s))), n = all.length; this.take(all[now < 0 ? (d > 0 ? 0 : n - 1) : (now + d + n) % n].slot); }
   last() { this.take(this.prev); }   // (one that was in the hands, not one the wheel passed)
-  // h: { mx, mz, jump, sprint, walk, aim, fire, use } held now, from any device
+  // h: { mx, mz, jump, sprint, walk, aim, fire, use, low, duck } held now, from any device
+  // duck (Ctrl): crouched while it is held, and neither sprinting nor jumping; let go he stands up, unless C asked for the
+  // crouch. From lying it brings him up, to stand when it is let go. It never lies him down: C and Z still do, held or not
   input(h) {
+    const duck = !!h.duck && !this.s.ride; if (duck && !this.duck && this.prone) this.crouch = this.prone = false; this.duck = duck; if (duck) { if (h.jump) this.spent = true; h = { ...h, sprint: false, jump: false }; }
     if (this.lowFor > 0) { if (!h.low) { if (this.stands) this.crouch = false; this.lowFor = 0; } else if (++this.lowFor > HOLD) { this.prone = false; this.lie(); } }
     if (h.use && h.near) this.rise(); if (this.prone && !this.s.prone && !this.s.act && ++this.asked > 40) this.prone = false;   // (no room to lie: he stays in the crouch)
     if (h.sprint && h.mz > 0.3) this.crouch = this.prone = false;   // sprinting and jumping stand you up
-    if (h.jump && !this.jumped && this.crouch) { this.crouch = this.prone = false; this.spent = true; } this.jumped = h.jump; if (!h.jump) this.spent = false;
+    if (h.jump && !this.jumped && this.crouch) { this.crouch = this.prone = false; this.spent = true; } this.jumped = h.jump; if (!h.jump && !duck) this.spent = false;
     if (this.s.ride) { this.rode = true; this.want = null; this.crouch = this.prone = false; } else if (this.rode) { this.rode = false; this.want = this.held || null; }   // (out again: what he held before)
     const has = this.s.weapon; if (has && has !== this.held) { if (this.held) this.prev = this.held; this.held = has; }
     if (this.cmd && this.s.prone && this.cmd !== CMD.RELOAD) { this.later = this.cmd; this.cmd = 0; this.rise(); } if (this.later && !this.s.prone) { this.cmd = this.later; this.later = 0; }   // (what he can't do lying down: up first)
     let cmd = this.cmd;   // a choice of weapon waits until the hands are free, and the latest choice counts
     if (!cmd && this.want !== null) { if (canTake(this.s, this.want)) cmd = CMD.HANDS + this.want; else if (isDown(this.s) || this.s.weapon === this.want) this.want = null; }
-    return { mx: h.mx, mz: h.mz, cmd, buttons: (h.jump && !this.spent ? BTN.JUMP : 0) | (h.sprint ? BTN.SPRINT : 0) | (h.walk ? BTN.WALK : 0) | (this.crouch || this.prone ? BTN.CROUCH : 0) | (this.prone ? BTN.PRONE : 0) | (h.aim ? BTN.AIM : 0) | (h.fire ? BTN.FIRE : 0) | (h.use ? BTN.USE : 0) };
+    return { mx: h.mx, mz: h.mz, cmd, buttons: (h.jump && !this.spent ? BTN.JUMP : 0) | (h.sprint ? BTN.SPRINT : 0) | (h.walk ? BTN.WALK : 0) | (this.crouch || this.prone || duck ? BTN.CROUCH : 0) | (this.prone ? BTN.PRONE : 0) | (h.aim ? BTN.AIM : 0) | (h.fire ? BTN.FIRE : 0) | (h.use ? BTN.USE : 0) };
   }
   sent() { this.cmd = 0; }
 }
@@ -78,6 +85,8 @@ export class Controls extends InputDevices {
     this.orders = new Orders(s); this.on = on; this.wheelSteps = new WheelSteps(); this.free = false;   // free: mouse buttons count without a captured mouse (tests)
     this.still = true;   // nothing moves: a menu or the map is up
     this.pad = { jump: false, fire: false, aim: false, use: false, low: false, sprint: false }; this.finger = { jump: false, fire: false, aim: false, use: false, low: false };
+    this.mac = onMac(); this.locksKeys = false; if (!this.mac && navigator.keyboard?.lock) addEventListener('fullscreenchange', () => { const full = !!document.fullscreenElement, set = (v) => { this.locksKeys = v; if (!v) for (const k of CTRL) this.keys.delete(k); this.onDevice?.(this.device); }; if (full) navigator.keyboard.lock(LOCKED).then(() => set(!!document.fullscreenElement), () => set(false)); else { navigator.keyboard.unlock(); set(false); } });
+    addEventListener('wheel', (e) => { if (e.ctrlKey && this.locked) e.preventDefault(); }, { passive: false });   // (or the page would be zoomed)
     this.near = false;   // there is something here to use (a gamepad's X reloads otherwise)
     this.isTouch = matchMedia('(pointer: coarse)').matches;   // (a laptop with a touch screen still has a mouse: whichever was used last counts)
     addEventListener('pointerdown', (e) => { const t = e.pointerType === 'touch'; if (t === this.isTouch && !(t && this.device === 'pad')) return; if (e.pointerType === 'pen') return; this.isTouch = t; this.device = 'kbm'; this.onDevice?.(this.device); }, true);
@@ -89,7 +98,11 @@ export class Controls extends InputDevices {
     if (name === 'cmd' && arg === CMD.USE && this.helping) return;   // (E beside someone down helps him up, by holding)
     if (name === 'cmd') o.cmd = arg; else if (name === 'crouch' || name === 'lie') { if (name === 'lie') o.lie(); else o.low(); this.pad.sprint = false; } else o[name](arg);
   }
-  keyDown(e) { if (this.enabled && !e.repeat && !e.metaKey && !e.ctrlKey && KEYS[e.code]) this.do(...KEYS[e.code]); }
+  get ctrl() { return this.mac || this.locksKeys; }
+  keyDown(e) {
+    if (!this.enabled || e.metaKey) return; if (CTRL.includes(e.code)) return;
+    if (e.ctrlKey) { if (!this.ctrl) return; e.preventDefault(); } if (!e.repeat && KEYS[e.code]) this.do(...KEYS[e.code]);   // (Ctrl held is a crouch, and the other keys go on as ever)
+  }
   wheel(dy) { const d = this.wheelSteps.turn(dy, performance.now()); if (d) this.do('turn', d); }
   padGame(g, b, edge) {
     const p = this.pad, use = this.near || isDown(this.orders.s) || this.orders.s.ride > 0; if (!this.enabled) return;
@@ -120,6 +133,6 @@ export class Controls extends InputDevices {
     if (this.still) return { ...o.input({ mx: 0, mz: 0 }), yaw: this.yaw, pitch: this.pitch };
     let mx = d('KeyD', 'KeyA') || d('ArrowRight', 'ArrowLeft'), mz = d('KeyW', 'KeyS') || d('ArrowUp', 'ArrowDown'); if (t.move) { mx = t.mx; mz = t.mz; } else if (this.gp.mx || this.gp.mz) { mx = this.gp.mx; mz = this.gp.mz; }
     if (o.s.ride && this.device === 'pad') { mz = (p.fire ? 1 : 0) - (p.aim ? 1 : 0) || mz; return { ...o.input({ mx, mz, jump: p.jump }), yaw: this.yaw, pitch: this.pitch }; }   // (the triggers are the pedals)
-    return { ...o.input({ mx, mz, jump: has('Space') || p.jump || f.jump, sprint: has('ShiftLeft') || has('ShiftRight') || p.sprint || t.sprint, walk: has('AltLeft'), aim: (this.mouse.r && mouse) || p.aim || f.aim, fire: (this.mouse.l && mouse) || p.fire || f.fire, use: has('KeyE') || p.use || f.use, low: has('KeyC') || p.low || f.low, near: this.helping }), yaw: this.yaw, pitch: this.pitch };
+    return { ...o.input({ mx, mz, jump: has('Space') || p.jump || f.jump, sprint: has('ShiftLeft') || has('ShiftRight') || p.sprint || t.sprint, walk: has('AltLeft'), aim: (this.mouse.r && mouse) || p.aim || f.aim, fire: (this.mouse.l && mouse) || p.fire || f.fire, use: has('KeyE') || p.use || f.use, low: has('KeyC') || p.low || f.low, duck: this.ctrl && CTRL.some(has), near: this.helping }), yaw: this.yaw, pitch: this.pitch };
   }
 }

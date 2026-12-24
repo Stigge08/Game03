@@ -2,6 +2,9 @@
 export const SIDES = ['', 'Blue', 'Red'], ZONE = 14, TICKETS = 250, OVER = 15;   // ZONE: how near a flag counts (m); OVER: seconds between two battles
 export const other = (team) => 3 - team, letter = (i) => 'ABCDEFGH'[i];
 // on one side? Without a battle nobody is (team 0), and everyone can hurt everyone
+// What is worth how much, and what the one who earned it is told (EV.POINTS)
+export const POINTS = { down: 100, revive: 100, mate: 125, flag: 250 };
+export const WHY = { DOWN: 1, KILLED: 2, HELPED: 3, FLAG: 4 };   // KILLED: for good. With no points: the one he shot down before
 export const friends = (a, b) => !!a && !!b && a !== b && a.team > 0 && a.team === b.team;
 export const inZone = (f, s) => (s.x - f.x) ** 2 + (s.z - f.z) ** 2 < ZONE * ZONE;
 // Told with every snapshot; bytes that don't change cost next to nothing. hold: -100 all side 1's to 100 all side 2's
@@ -16,3 +19,11 @@ export function readBattle(r) {
 // where a side may drop in: its base, and flags that are all its own with nobody taking them
 export const drops = (b, team) => [{ ...b.bases[team - 1], base: true }, ...b.flags.filter((f) => f.owner === team && Math.abs(f.hold) > 60)];
 export const nearest = (list, p) => list.reduce((a, q) => ((q.x - p.x) ** 2 + (q.z - p.z) ** 2 < (a.x - p.x) ** 2 + (a.z - p.z) ** 2 ? q : a));
+// Where someone who has just dropped in looks, so that he knows where to go. mate: the one he dropped in on, or null, and
+// only while near him; at a flag that flag; at our base the nearest flag that isn't ours. null: nowhere in particular
+export function toFace(b, team, s, mate) {
+  if (mate && Math.hypot(mate.x - s.x, mate.z - s.z) < 25) return mate; const at = nearest(drops(b, team), s); if (!at.base) return at;
+  const to = b.flags.filter((f) => f.owner !== team); return to.length ? nearest(to, s) : null;
+}
+// The way he turns for it: a little to the left of it, so that it stands clear of his own back in the view over his right shoulder
+export const facing = (s, at) => { const x = at.x - s.x, z = at.z - s.z, l = Math.hypot(x, z); return Math.atan2(x, z) + Math.asin(Math.min(0.5, 0.8 / Math.max(l, 0.1))); };

@@ -3,14 +3,14 @@
 // The soldier faces +Z at yaw 0 and a growing yaw turns it left, as the asset contract has it.
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { CLIPS, ID, clipOf, DRAW, STOW, RELOAD, reloads, AIM } from './clips.js';
-import { SOLID, STAIRS, topAt } from './course.js';
+import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { GUNS, HOT, MAG, SPARE, gunIn, gunOf, rateOf } from './weapons.js';
 import { CLASSES, classOf } from './classes.js';
 import { grenadeOf } from './blast.js';
 import { bulletOf, kneels, meet } from './bullets.js';
 import { around, treeAt } from './trees.js';
-import { FLIGHT, ceiling, flightsBy, houseHit, overhead, pushOut, topAt as floorAt } from './houses.js';
+import { ceiling, flightsBy, houseHit, overhead, pushOut, topAt as floorAt } from './houses.js';
 import { AIR, sky } from './sky.js';
 import { eyeOf, lying, roomToLie } from './prone.js';
 import { CALLS, LOWERED, RAISED, RECON, flareOf, spotted } from './strike.js';
@@ -24,7 +24,7 @@ export const BTN = { JUMP: 1, SPRINT: 2, WALK: 4, CROUCH: 8, AIM: 16, FIRE: 32, 
 // SEAT + n: move to seat n of the car (car.js), NEXT_SEAT: to the next one that is free. CALL + n: what the next flare asks for (strike.js)
 export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113, SEAT: 120, NEXT_SEAT: 119, RECON: 105, CALL: 130 };
 export const MOVE = {
-  walk: 1.4062, hip: 2.3, run: 3.4773, sprint: 5.2, crouch: 0.838, stairs: 0.95,   // m/s
+  walk: 1.4062, hip: 2.3, run: 3.4773, sprint: 5.2, crouch: 0.838, stairs: 2.8,   // m/s
   aside: 1.1,   // sideways or backwards with the sights up
   jump: 3.9, gravity: 11.5, step: 0.4, radius: 0.3, tall: 1.86, low: 1.3, slope: 1.05, wade: 1.3, margin: 12,
 };
@@ -74,10 +74,9 @@ export function stairAt(map, x, z, y = 0) {
   for (const f of SOLID) if (f.stairs && lx >= f.x0 && lx <= f.x1 && lz >= f.z0 && lz <= f.z1) return { f, up: (lz - f.up0) * f.stairs, down: (f.dn0 - lz) * f.stairs };
   return null;
 }
-// Is this on a standard stair, or about to step on one going (dx, dz)? A sprinter needs the last 0.7 m to slow down,
-// because the stair clips take over a third of a metre before the first step.
+// Is this on a standard stair, or about to step on one going (dx, dz)? A sprinter needs the last 0.7 m to slow down.
 function slowedByStairs(map, x, z, dx, dz, y) {
-  if (map.houses) for (const f of flightsBy(map, x, z, y, 0.7)) { const up = f.ux * dx + f.uz * dz; if (f.on || (f.up < 0 && up > 0.7) || (f.down < 0 && up < -0.7)) return MOVE.stairs * FLIGHT.going / STAIRS.going; }
+  if (map.houses) for (const f of flightsBy(map, x, z, y, 0.7)) { const up = f.ux * dx + f.uz * dz; if (f.on || (f.up < 0 && up > 0.7) || (f.down < 0 && up < -0.7)) return MOVE.stairs; }
   const c = map.meta.course; if (!c) return 0; if (stairAt(map, x, z, y)) return MOVE.stairs; if (Math.abs(dz) < 0.7) return 0; const lx = x - c.x, lz = z - c.z;
   return SOLID.some((f) => f.stairs && lx >= f.x0 && lx <= f.x1 && (dz > 0 ? lz < f.z0 && lz > f.z0 - 0.7 : lz > f.z1 && lz < f.z1 + 0.7)) ? MOVE.stairs : 0;
 }

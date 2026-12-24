@@ -1,10 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blankMap } from '../shared/terrain.js';
-import { MATE, SETTLE, readSquad, taken, writeSquad } from '../shared/squad.js';
-import { readPlace, writePlace } from '../shared/protocol.js';
+import { MATE, SETTLE, firstChoice, readSquad, taken, writeSquad } from '../shared/squad.js';
+import { EV, readEvent, readPlace, writePlace } from '../shared/protocol.js';
 import { knock } from '../shared/sim.js';
-import { newCar, toWorld } from '../shared/car.js';
+import { drops, facing, toFace } from '../shared/battle.js';
+import { meet } from '../shared/bullets.js';
+import { wrapAngle } from '../fieldkit/core/math.js';
+import { newCar, sit, toWorld } from '../shared/car.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { Game } from '../server/game.js';
 
@@ -65,3 +68,30 @@ test('people spread over many squads do not draw everyone who joins to their sid
   const { b, join, run } = match(); run(1.1); const a = Array.from({ length: 4 }, (_, i) => join(`P${i}`)); a.slice(1).forEach((p, i) => assert.ok(b.squads.change(p, i + (i >= a[0].squad ? 1 : 0)))); for (let i = 0; i < 12; i++) join(`Q${i}`); assert.ok(Math.abs(b.count(1, false) - b.count(2, false)) <= 4); run(12); count16(b);
 });
 test('over the wire', () => { for (const q of [null, { no: 3, lead: 9, flag: -1, picked: false, mates: [], wait: 0, open: 4, side: [] }, { no: 1, lead: 0, flag: 4, picked: true, mates: [{ id: 3, hp: 55, state: 2 }, { id: 200, hp: 0, state: 1 }], wait: 15, open: 4, side: [{ id: 3, squad: 0, bot: false, lead: true }, { id: 200, squad: 7, bot: true, lead: false }] }]) { const w = new Writer(60); writeSquad(w, q); assert.deepEqual(readSquad(new Reader(w.bytes())), q); } });
+test('dropping in on a mate in a car: straight into a free seat, not when it is shot at, burning, on its side or full', () => {
+  const { g, b, map, run, join } = match({ cars: [[100, 100]] }); run(1.1); const p = join('A'); run(0.2); const S = b.squads, q = [...S.members(p)].find((o) => o !== p), c = map.cars[0]; for (const o of [...b.bots.all()]) if (o !== q) g.players.delete(o.id); b.fill = () => {}; b.bots.update = () => {}; safe(p); safe(q);
+  sit(map, q.s, { car: 1, seat: 0 }); q.hurtAt = q.shotAt = c.shotAt = -1e9; assert.equal(S.state(q), MATE.SEAT); g.spawn(p, { mate: q.id }); assert.deepEqual([p.s.ride, p.s.seat, c.seats[p.s.seat]], [1, 1, p.id]); run(0.2); assert.equal(p.s.ride, 1);
+  const lands = () => { g.garage.out(p); g.spawn(p, { mate: q.id }); return p.s.ride; }; c.shotAt = g.tick; assert.equal(S.state(q), MATE.FIRE); assert.equal(lands(), 0); c.shotAt = -1e9; assert.equal(lands(), 1); g.garage.out(p); c.hp = 20; assert.equal(S.state(q), MATE.WRECK); assert.equal(lands(), 0); c.hp = 100; const was = [c.qx, c.qy, c.qz, c.qw]; Object.assign(c, { qx: 0, qy: 0, qz: 1, qw: 0 }); assert.equal(S.state(q), MATE.WRECK); [c.qx, c.qy, c.qz, c.qw] = was;
+  c.seats = [q.id, 201, 202, 203, 204]; assert.equal(S.state(q), MATE.RIDING); assert.equal(lands(), 0, 'full by then: the usual place'); assert.ok(p.alive); c.seats = [q.id, 0, 0, 0, 0];
+  const e = b.bots.add(3 - p.team); g.combat.shoot(e, { gun: 1, x: 80, y: c.y + 0.5, z: 97, vx: 800, vy: 0, vz: 0, t: 0, gone: 0 }, 0); run(0.2); assert.equal(S.state(q), MATE.FIRE, 'a bullet close by the car');
+});
+test('the place chosen beforehand: the mate farthest from any enemy, else what is ours nearest by', () => {
+  const at = (id, x, team = 1, more) => ({ id, x, z: 0, team, ...more }), all = [at(2, 0), at(3, 100), at(4, 300), at(9, 40, 2), at(8, 310, 2, { dead: true })], m = (id, state) => ({ id, state, hp: 100 }), q = (...mates) => ({ wait: 0, mates }), places = [{ x: -300, z: 0 }, { x: 50, z: 50 }], from = { x: 60, z: 0 };
+  assert.equal(firstChoice(q(m(2, MATE.READY), m(3, MATE.SEAT), m(4, MATE.FIRE)), all, 1, places, from).mate, 3); assert.equal(firstChoice(q(m(4, MATE.READY), m(3, MATE.SEAT)), all, 1, places, from).mate, 4); assert.deepEqual(firstChoice(q(m(4, MATE.DOWN)), all, 1, places, from), { x: 50, z: 50 }); assert.deepEqual(firstChoice({ ...q(m(3, MATE.READY)), wait: 5 }, all, 1, places, from), { x: 50, z: 50 }); assert.equal(firstChoice(null, all, 1, [], from), null);
+});
+test('points, and what the one who earned them is told: down, dead later, dead at once, helped up', () => {
+  const { g, b, map, run, join } = match(); run(1.1); const p = join('A'); run(0.2); const foes = [...b.bots.all()].filter((o) => o.team !== p.team), mate = [...b.squads.members(p)].find((o) => o !== p), other = [...b.bots.all()].find((o) => o.team === p.team && o.squad !== p.squad), told = () => { const r = new Reader(p.events.bytes().slice()), out = []; for (let n = p.events.n; n > 0; n--) { const e = readEvent(r); if (e.type === EV.POINTS) out.push([e.why, e.who, e.n]); } p.events.reset(); return out; };
+  told(); p.score = 0; for (const f of foes) f.safeTill = 0; g.combat.harm(foes[0], p, 200, 0); assert.deepEqual(told(), [[1, foes[0].id, 100]]); g.combat.die(foes[0]); assert.deepEqual(told(), [[2, foes[0].id, 0]]); g.combat.harm(foes[1], p, 200, 0, 1); assert.deepEqual(told(), [[2, foes[1].id, 100]]);
+  g.combat.harm(foes[2], p, 200, 0); told(); b.helped(foes[3], foes[2]); g.combat.die(foes[2]); assert.deepEqual(told(), [], 'helped up in between: not his any more'); b.helped(p, mate); b.helped(p, other); assert.deepEqual(told(), [[3, mate.id, 125], [3, other.id, 100]]); assert.equal(p.score, 525); p.score = 65500; b.helped(p, mate); assert.equal(p.score, 65535);
+});
+test('landing by a mate: close behind him, looking at him, with nothing in between', () => {
+  const { g, b, map, p, bots } = alone(), q = bots[0], turn = (a, c) => Math.abs(wrapAngle(a - c)); Object.assign(q.s, { x: 100, z: 100 }); q.hurtAt = q.shotAt = -1e9; for (const o of bots.slice(1)) Object.assign(o.s, { x: -200, z: 0 });
+  const land = () => { g.spawn(p, { mate: q.id }); const x = q.s.x - p.s.x, z = q.s.z - p.s.z, l = Math.hypot(x, z), yaw = p.s.aimYaw; return { l, round: turn(Math.atan2(x, z), q.s.aimYaw), off: turn(Math.atan2(x, z), yaw), right: -x * Math.cos(yaw) + z * Math.sin(yaw), clear: !meet(map, p.s.x, p.s.y + 1.58, p.s.z, q.s.x, q.s.y + 1.35, q.s.z) }; };
+  for (const yaw of [0, 1, 2.5, -2, 3.1]) { q.s.aimYaw = yaw; const a = land(); assert.ok(a.l > 4 && a.l < 5 && a.round < 0.25, `${a.l} ${a.round}`); assert.ok(a.off < 0.25 && a.right > 0.6 && a.right < 1, 'he looks at him, past his own right shoulder'); assert.ok(turn(p.s.yaw, p.s.aimYaw) < 1e-6 && a.clear); }
+  q.s.aimYaw = 0; map.cars = [newCar(map, 100, 96.4, Math.PI / 2)]; const a = land(); assert.ok(a.clear && a.l < 10, 'a car close behind him: beside it, where he can be seen'); assert.ok(a.off < 0.3); map.cars = [];
+  Object.assign(bots[1].s, { x: p.s.x, z: p.s.z }); const c = land(); assert.ok(Math.hypot(p.s.x - bots[1].s.x, p.s.z - bots[1].s.z) >= 1.2 && c.clear, 'not on top of someone');
+});
+test('elsewhere he looks where there is something to do: at the flag, from the base at the nearest one that is not ours', () => {
+  const { g, b, p } = alone(), base = b.bases[p.team - 1], t = p.team; g.spawn(p, null); const to = toFace(b, t, p.s, null); assert.ok(b.flags.includes(to) && to.owner !== t); assert.ok(b.flags.every((f) => f.owner === t || Math.hypot(f.x - p.s.x, f.z - p.s.z) >= Math.hypot(to.x - p.s.x, to.z - p.s.z))); assert.ok(Math.abs(wrapAngle(p.s.aimYaw - facing(p.s, to))) < 1e-5);
+  const f = b.flags[1]; f.owner = t; f.hold = t === 1 ? -100 : 100; g.spawn(p, { x: f.x, z: f.z }); assert.equal(toFace(b, t, p.s, null), f); assert.ok(Math.abs(wrapAngle(p.s.aimYaw - facing(p.s, f))) < 1e-5); for (const o of b.flags) o.owner = t; assert.equal(toFace(b, t, base, null), null); assert.equal(toFace(b, t, p.s, { x: 400, z: 400 }), f, 'a mate far away: he did not land by him'); assert.ok(drops(b, t).length);
+});

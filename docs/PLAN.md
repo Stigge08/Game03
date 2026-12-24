@@ -92,6 +92,8 @@ Limits to build within, for 60 fps on the M1 Air. They are a first estimate, and
 - Indoors the camera has two ways to compare (V, only with --dev). Close: with his back to a wall it goes in to his eyes, and neither he nor his weapon is seen. Cut away: it shows what is behind a wall, so it is unfair against people.
 - On `valley`, bots can hang on a steep spot near (368, -251), for up to 145 s in a simulated battle. It has nothing to do with houses, and the cause is not known.
 - Bots walk round houses and out of them, and don't use them. Flags and bases are laid out without looking at houses.
+- Dropping in by a mate inside a house one lands outside, near by, without seeing them: `landing` knows only the ground. Their name still shows where they are.
+- There is no clip for running on stairs: the running clip plays, with each foot set on its tread in code. The hips and arms don't work harder uphill, and the gait is that of the flat.
 - The stair clips are made for treads of 28 cm and the houses have 26, so the sole sinks up to 2.6 cm.
 - The soil between the blades is drawn from noise until the ground textures arrive. The flowers are blades with a coloured head, seen within 15 m; there are no weeds or other plants.
 - Grass casts no shadows of its own, ends at 70 m, and is not shown in the editor.

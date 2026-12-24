@@ -3,7 +3,7 @@
 // Follows the Game Asset Workbench's integration guide (sockets, markers, additive hits, travel, LOD).
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { CLIPS, ID, clipOf, secondsIn, AIM, CARRY, DRAW, STOW } from '/shared/clips.js';
+import { CLIPS, ID, clipOf, AIM, CARRY, DRAW, STOW } from '/shared/clips.js';
 import { DOORSTEP, HOP, SEATS, hopDoor, hopPath } from '/shared/car.js';
 import { mirrored } from './mirror.js';
 import { slopes } from '/shared/prone.js';
@@ -22,6 +22,7 @@ import { rackOf } from './rack.js';
 import { pose } from './poses.js';
 import { flareGun, glasses } from './tools.js';
 import { RECON } from '/shared/strike.js';
+import { secondsIn } from '/shared/weapons.js';
 
 const CHAR = '/assets/characters/rugged_operator/', MOVES = '/assets/animations/male_operator/', WEAPONS = [null, 'rifle_generic', 'pistol_generic', 'launcher_generic', 'grenade_generic'];
 const MOVING = ['magazine'];   // the parts of a weapon that move on their own (add the slide here when it does)

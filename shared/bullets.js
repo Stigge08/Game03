@@ -3,12 +3,12 @@
 import { clamp } from '../fieldkit/core/math.js';
 import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
-import { CLIPS, ID, secondsIn } from './clips.js';
+import { CLIPS, ID } from './clips.js';
 import { trunkHit } from './trees.js';
 import { houseHit } from './houses.js';
 import { slopes } from './prone.js';
 import { carHit, outside, shellHit } from './car.js';
-import { GUNS, scatter, spreadOf } from './weapons.js';
+import { GUNS, gunId, gunOf, scatter, secondsIn, spreadOf } from './weapons.js';
 
 export const GRAVITY = 9.81, LIFE = 2.5;
 
@@ -16,8 +16,8 @@ export const GRAVITY = 9.81, LIFE = 2.5;
 // at any distance. (Drawn from the barrel: render/fight.js.)
 export const shoulder = (s) => [s.x - Math.cos(s.aimYaw) * s.side, s.y + s.eye, s.z + Math.sin(s.aimYaw) * s.side];
 export function bulletOf(map, s, n, aimed) {
-  const g = GUNS[s.weapon], [a, b] = scatter(n, spreadOf(g, s, aimed)), yaw = s.aimYaw + a / Math.max(0.2, Math.cos(s.aimPitch)), p = s.aimPitch + b, [x, y, z] = shoulder(s), c = Math.cos(p);
-  const o = { x, y, z, vx: Math.sin(yaw) * c * g.speed, vy: Math.sin(p) * g.speed, vz: Math.cos(yaw) * c * g.speed, t: 0, gone: 0, gun: s.weapon, met: null };
+  const g = gunOf(s), [a, b] = scatter(n, spreadOf(g, s, aimed)), yaw = s.aimYaw + a / Math.max(0.2, Math.cos(s.aimPitch)), p = s.aimPitch + b, [x, y, z] = shoulder(s), c = Math.cos(p);
+  const o = { x, y, z, vx: Math.sin(yaw) * c * g.speed, vy: Math.sin(p) * g.speed, vz: Math.cos(yaw) * c * g.speed, t: 0, gone: 0, gun: gunId(s), met: null };
   o.met = meet(map, s.x, y, s.z, x, y, z, g.blast !== undefined);   // (with the shoulder inside a wall it goes no further)
   if (o.met?.car) { const m = o.met; o.x = m.x + m.nx * 0.03; o.y = m.y + m.ny * 0.03; o.z = m.z + m.nz * 0.03; o.met = null; } return o;   // (beside a car a rocket leaves along its side)
 }

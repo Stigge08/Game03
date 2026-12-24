@@ -10,6 +10,7 @@ import { generate, encodeMap, decodeMap } from '../shared/terrain.js';
 import { CMD, BTN, EXACT, landing } from '../shared/sim.js';
 import { ID } from '../shared/clips.js';
 import { Client } from '../public/js/net.js';
+import { EV } from '../shared/protocol.js';
 import { MOST_CARS } from '../server/testing.js';
 import { sit, speedOf } from '../shared/car.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f, ms = 6000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error(`timed out: ${f}`); await wait(10); } };
@@ -17,7 +18,7 @@ const H = { 'x-game03-editor': '1' };
 async function setup(dev) {
   const dir = mkdtempSync(join(tmpdir(), 'g3-')), bytes = encodeMap(generate({ size: 512, seedLand: 5 })); new MapStore(dir).save('one', bytes); new MapStore(dir).save('two', bytes);
   const srv = await createServer({ port: 0, host: '127.0.0.1', dev, map: 'one', mapsDir: dir }), base = `http://127.0.0.1:${srv.port}`;
-  const join1 = async (name) => { const c = new Client({ url: `ws://127.0.0.1:${srv.port}/ws`, onMap: async (h) => c.ready(h, decodeMap(await (await fetch(`${base}/map/${h}`)).arrayBuffer())) }); c.connect(name); await until(() => c.alive); return c; };
+  const join1 = async (name, onEvent) => { const c = new Client({ onEvent, url: `ws://127.0.0.1:${srv.port}/ws`, onMap: async (h) => c.ready(h, decodeMap(await (await fetch(`${base}/map/${h}`)).arrayBuffer())) }); c.connect(name); await until(() => c.alive); return c; };
   return { srv, base, bytes, join1, end: async (...cs) => { cs.forEach((c) => c.close()); await srv.close(); rmSync(dir, { recursive: true, force: true }); } };
 }
 test('two players: prediction lands exactly on the server, and each sees what the other does', async () => {
@@ -70,6 +71,18 @@ test('map folders: official maps are never saved over, what is replaced is kept,
     store.save('next', of(4)); store.promote('next', 'hill'); assert.equal(at(store.read('hill')), 4); assert.equal(at(store.read(store.list().backups.find((b) => b.startsWith('hill@')))), 2); assert.throws(() => store.promote('hill'), /already/); assert.throws(() => store.promote('nothing'));
     for (let i = 0; i < 14; i++) store.save('many', of(i)); const kept = store.list().backups.filter((b) => b.startsWith('many@')); assert.equal(kept.length, 10); assert.equal(at(store.read(kept[0])), 12); for (const bad of ['../x', 'mine@../../x', 'a@b']) assert.throws(() => store.read(bad), /bad map name/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+test('another class from the testing list: at once, told to the page, and kept at the next drop', async () => {
+  const t = await setup(true), a = await t.join1('Ada'), p = t.srv.game.players.get(a.id), ask = async (what) => (await fetch(`${t.base}/api/test/things`, { method: 'POST', headers: H, body: JSON.stringify({ token: a.net.token, what, yaw: 0, pitch: 0 }) })).json();
+  try { const at = [p.s.x, p.s.z]; for (const k of [3, 1, 2, 0]) { const r = await ask(`class_${k}`); assert.ok(r.ok, r.said); assert.equal(r.kit, k); assert.equal(p.kit, k); await until(() => a.s.kit === k && a.s.weapon === 1); } assert.ok(Math.hypot(p.s.x - at[0], p.s.z - at[1]) < 0.5); p.s.hp = 0; assert.equal((await ask('class_1')).ok, false); assert.equal(p.s.kit, 0); } finally { await t.end(a); }
+});
+test('targets from the testing list: they stand still, tell what each shot did, never fall, and go away', async () => {
+  const t = await setup(true), told = [], a = await t.join1('Ada', (e) => { if (e.type === EV.HIT) told.push(e); }), g = t.srv.game, p = g.players.get(a.id), ask = async (what, yaw = 0) => (await fetch(`${t.base}/api/test/things`, { method: 'POST', headers: H, body: JSON.stringify({ token: a.net.token, what, yaw, pitch: 0 }) })).json();
+  try {
+    let r; for (let k = 0; k < 9; k++) { r = await ask('targets', k * 0.7); if (r.marks.length > 1) break; } assert.ok(r.marks.length > 1, r.said); assert.equal(g.players.size, 1 + r.marks.length); const q = g.players.get(r.marks[0].id), at = [q.s.x, q.s.z]; assert.ok(Math.abs(Math.hypot(q.s.x - p.s.x, q.s.z - p.s.z) - r.marks[0].m) < 1); p.s.mag = 1; p.s.nades = 0; assert.ok((await ask('full')).ok); assert.deepEqual([p.s.mag, p.s.nades], [30, 3]);
+    for (let k = 0; k < 4; k++) g.combat.harm(q, p, 27, 0, k ? 0 : 1); await until(() => told.length === 4); assert.deepEqual(told.map((e) => [e.id, e.n, e.flags]), [[q.id, 27, 1], [q.id, 27, 0], [q.id, 27, 0], [q.id, 27, 2]]); assert.equal(q.s.hp, 100); await wait(200); assert.deepEqual([q.s.x, q.s.z, q.s.dead], [...at, false]);
+    assert.ok((await ask('undo')).ok); assert.equal(g.players.size, 1);
+  } finally { await t.end(a); }
 });
 test('things put down for testing: a real car in front of whoever asks, taken away again; only in dev, only from our own page', async () => {
   let t = await setup(true); const url = () => `${t.base}/api/test/things`, a = await t.join1('Ada'), g = t.srv.game, m = g.current.map, p = g.players.get(a.id), dry = landing(m, 60, 40), ask = async (what, more) => (await fetch(url(), { method: 'POST', headers: H, body: JSON.stringify({ token: a.net.token, what, yaw: 0.5, pitch: -0.3, ...more }) })).json();

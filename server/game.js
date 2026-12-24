@@ -30,14 +30,15 @@ export class Game {
   housesMessage() { return new Writer(64).u8(S.HOUSES).raw(packHouses(this.current.map.houses?.list || [])).bytes(); }
   // other houses on the map than before: everyone is told, and the bots find their ways round them
   build(list) { setHouses(this.current.map, list); this.battle?.rebuilt(); for (const p of this.players.values()) p.conn?.send(this.housesMessage()); }
+  // His class (p.kit, what he last asked for) becomes the soldier's here and nowhere else.
   // place: where the player asked to drop in; null: at the map's spawn, a little apart from the others
   spawn(p, place) {
-    p.dropAt = this.tick; this.combat.fresh(p); if (place?.plane) { const c = p.s.ride && this.current.map.cars?.[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; board(this.current.map, p.s, this.tick); p.alive = true; return; } if (this.battle) place = this.battle.where(p, place); else if (place?.mate) place = null; if (place) { spawnSoldier(p.s, this.current.map, [0, 0], landing(this.current.map, place.x, place.z)); p.alive = true; return; }
+    p.dropAt = this.tick; p.s.kit = p.kit; this.combat.fresh(p); if (place?.plane) { const c = p.s.ride && this.current.map.cars?.[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; board(this.current.map, p.s, this.tick); p.alive = true; return; } if (this.battle) place = this.battle.where(p, place); else if (place?.mate) place = null; if (place) { spawnSoldier(p.s, this.current.map, [0, 0], landing(this.current.map, place.x, place.z)); p.alive = true; return; }
     const a = p.id * 2.4, r = p.id === 1 ? 0 : 1.2 + (p.id % 5) * 0.35; spawnSoldier(p.s, this.current.map, [Math.sin(a) * r, Math.cos(a) * r * 0.6]); p.alive = true;
   }
   add(name, conn) {
     let id = 1; while (this.players.has(id)) id++;
-    const p = { id, name, conn, s: newSoldier(), alive: false, team: 0, kills: 0, falls: 0, score: 0, lastSeq: 0, budget: TICK_RATE, token: randomBytes(12).toString('hex'), events: new EventQueue(32), session: new SnapshotSession(conn, { types: TYPES, stats: this.stats }) }; p.s.id = id;
+    const p = { id, name, conn, kit: 0, s: newSoldier(), alive: false, team: 0, kills: 0, falls: 0, score: 0, lastSeq: 0, budget: TICK_RATE, token: randomBytes(12).toString('hex'), events: new EventQueue(32), session: new SnapshotSession(conn, { types: TYPES, stats: this.stats }) }; p.s.id = id;
     this.players.set(id, p); return p;
   }
   update() {
@@ -56,10 +57,10 @@ export class Game {
       for (let n = r.u8(); n > 0; n--) { const i = readInput(r); if (i.seq <= p.lastSeq || p.budget < 1) continue; p.budget--; p.lastSeq = i.seq; i.at = this.tick - ticksBack(this.tick, i.see); p.steppedAt = this.tick; if (p.alive) step(this.current.map, p.s, i, (b) => this.combat.shoot(p, b, ticksBack(this.tick, i.see))); }
     } else if (type === C.ACK) p.session.ack(r.u32());
     else if (type === C.PING) p.conn.send(new Writer(17).u8(S.PONG).f64(r.f64()).f64(this.tick).bytes());
-    else if (type === C.READY && r.str() === this.current.hash && !p.alive) this.spawn(p, readPlace(r));
+    else if (type === C.READY && r.str() === this.current.hash && !p.alive) { p.kit = r.u8() & 3; this.spawn(p, readPlace(r)); }
     else if (type === C.ORDER) this.battle?.squads.order(p, r.u8());
     else if (type === C.SQUAD) this.battle?.squads.change(p, r.u8());
-    else if (type === C.DROP && p.alive && (!p.s.air || p.s.dead) && this.tick - p.dropAt >= TICK_RATE / 2 && (p.s.dead ? this.tick - p.deadAt >= WAIT : p.s.hp > 0 && this.tick - p.hurtAt > CALM)) this.spawn(p, readPlace(r));   // (alive too, for trying the map, but not to get out of a fight)
+    else if (type === C.DROP && p.alive && (!p.s.air || p.s.dead) && this.tick - p.dropAt >= TICK_RATE / 2 && (p.s.dead ? this.tick - p.deadAt >= WAIT : p.s.hp > 0 && this.tick - p.hurtAt > CALM)) { p.kit = r.u8() & 3; this.spawn(p, readPlace(r)); }   // (alive too, for trying the map, but not to get out of a fight)
   }
   connect(conn) {
     let p = null;

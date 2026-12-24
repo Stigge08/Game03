@@ -6,7 +6,8 @@ import { BLASTS, BOOM } from '../shared/blast.js';
 import { heading, leave, newCar, stand, upright } from '../shared/car.js';
 import { clamp } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
-import { knock, landing } from '../shared/sim.js';
+import { knock, spawnSoldier, landing, outfit, restock } from '../shared/sim.js';
+import { CLASSES } from '../shared/classes.js';
 import { plotOf } from '../shared/fire.js';
 import { treeAt } from '../shared/trees.js';
 import { MOST_HOUSES, houseHit, toHouse } from '../shared/houses.js';
@@ -17,13 +18,14 @@ const MOST_MODELS = 60, SPRUCE = '/assets/trees/spruce/', ROCKS = '/assets/rocks
 // a model to look at: a line here, once its files are in assets/. kind: how props.js draws it; size: how far in front of him it goes (m)
 const look = (group, name, size, model) => ({ group, name, does: (t, p, l) => t.lay(p, l, name, size, model) });
 const NO = (said) => ({ ok: false, said }), YES = (said) => ({ ok: true, said }), SIGHT = 300;
-// name: as the list shows it; does: (testing, player, look) => what to tell him
+// air: also in the plane and on the way down. name: as the list shows it; does: (testing, player, look) => what to tell him
 const THINGS = {
   car: { group: 'Vehicles', name: 'Patrol car', does: (t, p, l) => t.car(p, l) },
   repair: { group: 'Vehicles', name: 'Repair the car I look at', does: (t, p, l) => t.with(p, l, (c) => { c.hp = 100; c.by = null; if (!upright(c)) stand(t.map, c, c.x, c.z, heading(c)); return YES('Repaired'); }) },
   wreck: { group: 'Vehicles', name: 'Blow up the car I look at', does: (t, p, l) => t.with(p, l, (c) => { if (c.hp <= 0) return NO('It is a wreck already'); t.game.garage.hurt(c, 100, p); return YES('Blown up'); }) },
   burnt: look('Vehicles', 'Burnt-out patrol truck', 7, { kind: 'wreck', dir: '/assets/vehicles/patrol_generic_wreck/' }),
   wounded: { group: 'Soldiers', name: 'A wounded mate in front of me', does: (t, p, l) => t.wounded(p, l) },
+  enemy: { group: 'Soldiers', name: 'An enemy 20 m in front of me', does: (t, p, l) => t.enemy(p, l) },
   down: { group: 'Soldiers', name: 'Wound me', does: (t, p) => { if (p.s.hp <= 0 || p.s.ride) return NO('Not now'); t.fell(p, p.s.yaw); return YES('Down'); } },
   spruce_a: look('Trees and plants', 'Spruce, 18 m', 9, { kind: 'tree', dir: SPRUCE, variant: 'a' }), spruce_b: look('Trees and plants', 'Spruce, 13 m', 9, { kind: 'tree', dir: SPRUCE, variant: 'b' }), spruce_c: look('Trees and plants', 'Spruce, 21 m', 9, { kind: 'tree', dir: SPRUCE, variant: 'c' }),
   juniper: look('Trees and plants', 'Juniper', 4, { kind: 'plant', dir: PLANTS, variant: 'juniper_a' }), fern: look('Trees and plants', 'Male fern', 3, { kind: 'plant', dir: PLANTS, variant: 'fern_a' }),
@@ -35,18 +37,21 @@ const THINGS = {
   random: { group: 'Houses', name: 'A random house here', does: (t, p, l) => t.house(p, l, OFTEN[Math.floor(Math.random() * OFTEN.length)]) }, village: { group: 'Houses', name: 'A small village here', does: (t, p, l) => t.village(p, l) }, another: { group: 'Houses', name: 'Another in place of the last', does: (t, p, l) => t.another(p, l) },
   blast: { group: 'Effects', name: 'Explosion where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { t.game.combat.blast(BOOM.rocket, x, y + 0.1, z, p); return YES('Explosion'); }) },
   fire: { group: 'Effects', name: 'Fire where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { const { fire } = t.game; if (fire.dry() <= 0) return NO('Too wet to burn'); return fire.light(plotOf(t.map, x, z), BLASTS[BOOM.car].heat, p) ? YES('Fire') : NO('Nothing burns there'); }) },
-  undo: { name: 'Remove the last one', does: (t) => t.undo(1) },
-  clear: { name: 'Remove all I put down', does: (t) => t.undo(Infinity) },
+  ...Object.fromEntries(CLASSES.map((c, kit) => [`class_${kit}`, { group: 'Classes', name: c.name, air: true, does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); p.kit = kit; outfit(p.s, kit); return { ...YES(`${c.name}, ${c.gunName.toLowerCase()}`), kit }; } }])),   // (at once, where he stands; in a match a class waits for the next drop)
+  targets: { group: 'Classes', name: 'Targets, 25 to 200 m', does: (t, p, l) => t.targets(p, l) },
+  full: { group: 'Classes', name: 'Full ammunition', air: true, does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); restock(p.s); return YES('All full'); } },
+  undo: { group: 'Remove', name: 'Remove the last one', does: (t) => t.undo(1) },
+  clear: { group: 'Remove', name: 'Remove all I put down', does: (t) => t.undo(Infinity) },
 };
 export class Testing {
-  constructor(game) { this.game = game; this.of = null; this.own = 0; this.laid = []; this.order = []; this.next = 1; }   // laid: the models; order: what was put down, the last at the end: 'car' or a model's number
+  constructor(game) { this.game = game; this.of = null; this.own = 0; this.laid = []; this.order = []; this.next = 1; }   // laid: the models; order: what was put down, the last at the end: 'car', 'targets' or a model's number
   get map() { const { map } = this.game.current; if (this.of !== map.cars) { this.of = map.cars; this.own = 0; this.laid = []; this.order = []; } return map; }   // own: how many at the end of the list were put down (a new map has none)
   list() { return Object.entries(THINGS).map(([id, t]) => ({ id, name: t.name, group: t.group || '' })); }
   get models() { return this.map && this.laid; }
   // o: { token: who asks, what, yaw, pitch: where he looks }
   ask(o) {
     const p = typeof o?.token === 'string' && o.token && [...this.game.players.values()].find((q) => q.token === o.token), thing = Object.hasOwn(THINGS, o?.what) && THINGS[o.what]; if (!p || !thing) return NO('Unknown'); if (![o.yaw, o.pitch].every(Number.isFinite)) return NO('Unknown');
-    if (!p.alive || p.s.dead || p.s.air) return NO('Not until you stand on the ground'); return thing.does(this, p, { yaw: o.yaw, pitch: clamp(o.pitch, -1.5, 1.5) });
+    if (!p.alive || p.s.dead || (p.s.air && !thing.air)) return NO('Not until you stand on the ground'); return thing.does(this, p, { yaw: o.yaw, pitch: clamp(o.pitch, -1.5, 1.5) });
   }
   car(p, { yaw }) {
     const { map } = this, { s } = p, sin = Math.sin(yaw), cos = Math.cos(yaw), edge = map.half - 16; if (map.cars.length >= MOST_CARS) return NO(`${MOST_CARS} cars is the most`); if (this.leaving) return NO('One moment');
@@ -81,6 +86,17 @@ export class Testing {
     const { map } = this, { s } = p, far = (q) => Math.hypot(q.s.x - s.x, q.s.z - s.z), q = [...this.game.players.values()].filter((o) => o.bot && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.ride && !o.s.air && o.team === p.team).sort((a, b) => far(a) - far(b))[0]; if (!q) return NO('No bot of your side is on foot');
     const at = landing(map, s.x + Math.sin(yaw) * 3.5, s.z + Math.cos(yaw) * 3.5); Object.assign(q.s, { x: Math.fround(at.x), z: Math.fround(at.z), y: Math.fround(heightAt(map, at.x, at.z)), act: 0, aid: 0, grounded: true }); this.fell(q, yaw + Math.PI / 2); return YES(q.name);
   }
+  // an enemy who fights, looking the other way for a moment
+  enemy(p, { yaw }) {
+    const { map } = this, { s } = p, far = (q) => Math.hypot(q.s.x - s.x, q.s.z - s.z), q = [...this.game.players.values()].filter((o) => o.bot && !o.target && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.ride && !o.s.air && o.team && o.team !== p.team).sort((a, b) => far(a) - far(b))[0]; if (!q) return NO('No enemy is on foot'); if (s.ride) return NO('Get out of the car first');
+    const at = landing(map, s.x + Math.sin(yaw) * 20, s.z + Math.cos(yaw) * 20); spawnSoldier(q.s, map, [0, 0], at); q.s.hp = 100; Object.assign(q.bot, { yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null }); return YES(q.name);
+  }
+  // four who stand still and show what each shot did (practice.js); the ones before are taken away
+  targets(p, { yaw }) {
+    if (!this.map || p.s.ride) return NO('Get out of the car first'); const all = [25, 50, 100, 200], got = this.game.practice.aim(p, yaw, all), not = all.filter((d) => !got.includes(d)); this.order = this.order.filter((q) => q !== 'targets'); if (!got.length) return NO('No clear view from here'); this.order.push('targets');
+    return YES(not.length ? `No clear view at ${not.join(' and ')} m from here` : 'Targets at 25, 50, 100 and 200 m');
+  }
+  get marks() { return this.game.practice.targets.map((t) => ({ id: t.id, m: t.target, x: t.s.x, y: t.s.y, z: t.s.z })); }
   // a model on the ground in front of him, turned the way he looks, and a little to the right: he would stand in front of it himself
   lay(p, { yaw }, name, size, model) {
     const { map } = this, { s } = p, d = size + (s.ride ? 4 : 0), a = 0.7 + size * 0.2, x = s.x + Math.sin(yaw) * d - Math.cos(yaw) * a, z = s.z + Math.cos(yaw) * d + Math.sin(yaw) * a; if (this.laid.length >= MOST_MODELS) return NO(`${MOST_MODELS} models is the most`); if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 2) return NO('That is outside the map');
@@ -88,7 +104,7 @@ export class Testing {
   }
   // takes away the last n things put down, cars and models alike
   undo(n) {
-    if (!this.map || !this.order.length) return NO('Nothing left that was put down'); const gone = this.order.slice(-Math.min(n, this.order.length)), cars = gone.filter((q) => q === 'car').length; if (cars) { const a = this.remove(cars); if (!a.ok) return a; } const houses = new Set(gone.flatMap((q) => q.houses || [])); if (houses.size) this.game.build(this.map.houses.list.filter((h) => !houses.has(h)));
+    if (!this.map || !this.order.length) return NO('Nothing left that was put down'); const gone = this.order.slice(-Math.min(n, this.order.length)), cars = gone.filter((q) => q === 'car').length; if (cars) { const a = this.remove(cars); if (!a.ok) return a; } const houses = new Set(gone.flatMap((q) => q.houses || [])); if (houses.size) this.game.build(this.map.houses.list.filter((h) => !houses.has(h))); if (gone.includes('targets')) this.game.practice.clear();
     this.order.length -= gone.length; this.laid = this.laid.filter((m) => !gone.includes(m.id)); return YES(gone.length > 1 ? `${gone.length} removed` : 'Removed');
   }
   // where he looks, on the land

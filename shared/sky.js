@@ -12,8 +12,8 @@ const DT = 1 / 60, G = 9.81, OPENS = 60, CHEST = 1.05;   // OPENS: the parachute
 // In the plane: ox, oz are where he stands in it, ey is 1 once he runs for the ramp, leg is the pass on which he has to be out.
 // Falling: up counts the ticks. Under the parachute: up counts them again, ox is how hard he turns; ex, ez is the shore he is dragged to.
 export function board(map, s, tick) {
-  const P = planeAt(tick, map.half), [x, z] = standAt(s.id || 0), { id, team, hitN, shots, wait } = s;
-  Object.assign(s, newSoldier(), { id, team, hitN, shots, wait, air: AIR.RIDE, ox: x, oz: z, leg: (P.left > 4 ? P.k : P.k + 1) & 255, yaw: wrapAngle(P.yaw + Math.PI) }); const o = outside(P, x, z); s.x = o.x; s.y = o.y; s.z = o.z; settle(s);
+  const P = planeAt(tick, map.half), [x, z] = standAt(s.id || 0), { id, team, kit, hitN, shots, wait } = s;
+  Object.assign(s, newSoldier(kit), { id, team, hitN, shots, wait, air: AIR.RIDE, ox: x, oz: z, leg: (P.left > 4 ? P.k : P.k + 1) & 255, yaw: wrapAngle(P.yaw + Math.PI) }); const o = outside(P, x, z); s.x = o.x; s.y = o.y; s.z = o.z; settle(s);
 }
 // how high over what is below: the land, a roof or the water
 export function above(map, s) { const w = waterAt(map, s.x, s.z), h = floorAt(map, s.x, s.z, s.y + 0.4, heightAt(map, s.x, s.z)); return s.y - Math.max(h, w ?? -1e9); }

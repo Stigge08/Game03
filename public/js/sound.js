@@ -4,6 +4,7 @@
 // same places, limits and distances. Nothing here decides anything.
 import { AudioCore } from '/fieldkit/audio/core.js';
 import { ENGINE, Recorded } from './recorded.js';
+import { GUNS } from '/shared/weapons.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), clamp01 = (v) => Math.min(1, Math.max(0, v)), FAR = 9000, blend = (d, a, b) => { const t = clamp01((d - a) / (b - a)); return t * t * (3 - 2 * t); };   // (0 at a, 1 at b)
 // How many sounds may play at once: faint ones stop being let in first, then loud ones, and your own last. (amb: birds, thunder, explosions)
@@ -99,9 +100,10 @@ export class Sound extends AudioCore {
   // ---- shooting ----  A report is a crack, a body and a thump, then what the land gives back. The recorded
   // rifle is dry and close, with hardly any echo; from some way off it turns into what carries that far.
   shot(x, y, z, own, d, gun = 1) {
-    if (gun === 1 && this.rec.has(this.rec.rifle)) {
+    const G = GUNS[gun], take = gun === 1 ? this.rec.rifle : G?.take;   // (each class's gun has a take and a pitch of its own, so one can hear who is shooting)
+    if (take && this.rec.has(take)) {
       const f = own ? 0 : blend(d, 45, 190), c = own ? this._chain(null, 1.5, 0, 0.1) : this._chain([x, y, z], 11, 1500, 0.15 + 0.2 * f, false, 1 + 1.5 * f); if (!c) return;
-      if (f < 1) this._rec(c, this.rec.rifle, Math.cos(f * Math.PI / 2)); if (f > 0) this._rec(c, 'rifle_far', Math.sin(f * Math.PI / 2)); return;
+      if (f < 1) this._rec(c, take, Math.cos(f * Math.PI / 2) * (G.loud ?? 1), 0, G.rate ?? 1); if (f > 0) this._rec(c, 'rifle_far', Math.sin(f * Math.PI / 2) * (G.loud ?? 1), 0, G.rate ?? 1); return;
     }
     if (gun === 2 && this.rec.has('pistol_shot')) { const f = own ? 0 : blend(d, 40, 170), c = own ? this._chain(null, 1.2, 0, 0.1) : this._chain([x, y, z], 8, 900, 0.15 + 0.2 * f, false, 1 + 1.5 * f); if (!c) return; if (f < 1) this._rec(c, 'pistol_shot', Math.cos(f * Math.PI / 2)); if (f > 0) this._rec(c, 'pistol_far', Math.sin(f * Math.PI / 2)); return; }
     if (gun === 2) { const c = own ? this._chain(null, 0.5, 0, 0.3) : this._chain([x, y, z], 7, 900, 0.35); if (!c) return; const t = c.when, v = rnd(0.94, 1.06); this._noise(c.out, t, 0.022, { type: 'highpass', freq: 2900 * v, q: 0.4, gain: 0.9, attack: 0.0005 }); this._noise(c.out, t, 0.09, { type: 'lowpass', freq: 2700 * v, q: 0.8, gain: 0.9, attack: 0.001, sweepTo: 420 }); this._tone(c.out, t, 0.06, 230 * v, 90, 0.6); if (d < 30) this._noise(c.out, t + 0.04, 0.016, { freq: 3300, q: 4, gain: 0.25 }); this._noise(c.out, t + 0.04, 0.32, { type: 'lowpass', freq: 800, q: 0.3, gain: 0.14, attack: 0.03, sweepTo: 200, buffer: this.brown }); return; }

@@ -1,6 +1,7 @@
 // The battle on the screen: tickets and flags at the top, the letters over the flags and the marks over one's own side
 // out in the world, what is being taken, and the score. "Us" is always blue and "them" always red, whichever side we are.
 import * as THREE from 'three';
+import { kitIcon } from './kits.js';
 import { ZONE, inZone, letter, other } from '/shared/battle.js';
 
 const el = (cls, text) => { const d = document.createElement('div'); d.className = cls; if (text !== undefined) d.textContent = text; return d; }, V = new THREE.Vector3(), MARKS = 24;
@@ -36,6 +37,6 @@ export class BattleHud {
   // everyone, by side and score. people: from the last snapshot
   score(people, team, me, squad) {
     const mates = new Set(squad?.mates.map((m) => m.id));
-    this.board.replaceChildren(...[team, other(team)].map((t) => { const box = el(`half ${t === team ? 'us' : 'them'}`), list = [...people.values()].filter((p) => p.team === t).sort((a, c) => c.score - a.score || a.id - c.id), row = (cls, cells) => { const r = el(`row ${cls}`); r.append(...cells.map((c) => el('', c))); return r; }; box.append(row('head', [t === team ? 'Your side' : 'The enemy', 'Down', 'Died', 'Score']), ...list.map((p) => row(`${p.id === me ? 'me' : p.alive && !p.dead ? '' : 'gone'}${mates.has(p.id) ? ' mate' : ''}`, [p.name, p.kills, p.falls, p.score]))); return box; }));
+    this.board.replaceChildren(...[team, other(team)].map((t) => { const box = el(`half ${t === team ? 'us' : 'them'}`), list = [...people.values()].filter((p) => p.team === t).sort((a, c) => c.score - a.score || a.id - c.id), row = (cls, cells, kit) => { const r = el(`row ${cls}`); r.append(...cells.map((c) => el('', c))); if (kit !== undefined) r.firstChild.prepend(kitIcon(kit)); return r; }; box.append(row('head', [t === team ? 'Your side' : 'The enemy', 'Down', 'Died', 'Score']), ...list.map((p) => row(`${p.id === me ? 'me' : p.alive && !p.dead ? '' : 'gone'}${mates.has(p.id) ? ' mate' : ''}`, [p.name, p.kills, p.falls, p.score], p.kit))); return box; }));
   }
 }

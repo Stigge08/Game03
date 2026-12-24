@@ -1,16 +1,33 @@
 // Practice soldiers, until there are real bots: a few stand, walk or crouch in front of the spawn to be shot at, and one
 // shoots back, badly. They are ordinary soldiers driven by made-up input. PRACTICE=0 leaves them out.
+// And targets, from the testing list (testing.js): they stand still at certain distances, belong to neither side (team 0, so no
+// flag, ticket or score knows of them, and bots leave them alone), never fall, and tell who shoots them how much it was.
 import { BTN, CMD, landing, spawnSoldier, step } from '../shared/sim.js';
 import { meet, shoulder } from '../shared/bullets.js';
+import { heightAt, waterAt } from '../shared/terrain.js';
+import { writeHit } from '../shared/protocol.js';
 import { wrapAngle, clamp } from '../fieldkit/core/math.js';
 import { WAIT } from './combat.js';
 
 const POSTS = [[-6, 38, 'still'], [9, 55, 'strafe'], [-16, 75, 'pace'], [4, 28, 'crouch'], [24, 85, 'fight'], [-30, 130, 'still'], [18, 180, 'pace'], [0, 260, 'still']];
+const FORGETS = 120;   // ticks without a hit until a target is whole again
 export class Practice {
-  constructor(game, n) { this.game = game; this.list = []; for (let i = 0; i < Math.min(n, POSTS.length); i++) { const p = game.add(`Practice ${i + 1}`, null); p.bot = { post: POSTS[i], t: i * 40, yaw: Math.PI, pitch: 0, rest: 0 }; this.list.push(p); this.place(p); } }
+  constructor(game, n) { this.game = game; this.targets = []; this.list = []; for (let i = 0; i < Math.min(n, POSTS.length); i++) { const p = game.add(`Practice ${i + 1}`, null); p.bot = { post: POSTS[i], t: i * 40, yaw: Math.PI, pitch: 0, rest: 0 }; this.list.push(p); this.place(p); } }
   place(p) { const { map } = this.game.current, c = map.meta.spawn, [x, z] = p.bot.post; this.game.spawn(p, null); spawnSoldier(p.s, map, [0, 0], landing(map, c.x + x, c.z + z)); p.bot.yaw = Math.PI; p.bot.home = { x: p.s.x, z: p.s.z }; }
+  // targets at so many metres in front of p, as near to straight ahead as there is a clear view of them
+  aim(p, yaw, metres) {
+    this.clear(); const { game } = this, { map } = game.current, eye = p.s.y + 1.58, edge = map.half - 16, bots = game.battle?.bots; this.on = map;
+    metres.forEach((d, n) => { let best = null;
+      for (let k = 0; k <= 40 && !best; k++) { const a = yaw - 0.24 + n * 0.16 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.05, x = p.s.x + Math.sin(a) * d, z = p.s.z + Math.cos(a) * d; if (Math.max(Math.abs(x), Math.abs(z)) > edge) continue; const y = heightAt(map, x, z), w = waterAt(map, x, z), at = { x, y, z }; if ((w !== null && w > y + 0.3) || this.targets.some((t) => Math.abs(wrapAngle(Math.atan2(t.s.x - p.s.x, t.s.z - p.s.z) - a)) < 0.13)) continue;
+        if ([0.5, 1.6].some((h) => meet(map, p.s.x, eye, p.s.z, x, y + h, z)) || (bots && bots.clear(map, p.s, at, d, eye, y + 1.2) < 0.8)) continue; best = at; }
+      if (!best) return; const t = game.add(`${d} m`, null); t.bot = {}; t.target = d; t.shots = 0; game.combat.fresh(t); t.safeTill = 0; const to = Math.atan2(p.s.x - best.x, p.s.z - best.z); Object.assign(t.s, { x: Math.fround(best.x), y: Math.fround(best.y), z: Math.fround(best.z), yaw: to, aimYaw: to, weapon: 1 }); t.alive = true; this.targets.push(t); });
+    return this.targets.map((t) => t.target);
+  }
+  clear() { for (const t of this.targets) this.game.players.delete(t.id); this.targets = []; }
+  // told by combat.js in place of the harm: only who plays hears of it. At nothing left it is whole again
+  struck(t, by, n, flags) { if (by.bot || by === t || flags & 32) return; const { s } = t; t.hurtAt = this.game.tick; s.hp = Math.max(0, s.hp - n); if (!s.hp) { flags |= 2; s.hp = 100; } writeHit(by.events.push(), t.id, flags, n); }
   update() {
-    const { game } = this, now = game.tick, map = game.current.map;
+    const { game } = this, now = game.tick, map = game.current.map; if (this.targets.length && this.on !== map) this.clear(); for (const t of this.targets) if (now - t.hurtAt > FORGETS) t.s.hp = 100;
     for (const p of this.list) {
       const b = p.bot, s = p.s, kind = b.post[2]; if (!p.alive || (s.dead && now - p.deadAt > WAIT + 60)) { this.place(p); continue; } b.t++;
       const i = { seq: 0, mx: 0, mz: 0, yaw: b.yaw, pitch: b.pitch, buttons: 0, cmd: 0 }; if (s.hp === 0) { if (now - p.downAt > 480) i.buttons = BTN.USE; } else if (!s.weapon && !s.act) i.cmd = CMD.MEDIUM;

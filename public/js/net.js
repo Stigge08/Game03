@@ -24,6 +24,7 @@ export class Client {
   // onHouses(): other houses on the map than before (shared/houses.js)
   // onShot(bullet or grenade, soldier): the own soldier fires (predicted); onEvent(e): protocol.js EV
   constructor({ url = null, onMap, onKick, onStatus, onShot, onEvent, onHouses } = {}) {
+    this.kit = 0;   // the class he wants from the next drop on
     this.blood = 0; this.helped = 0; this.squad = null; this.onShot = onShot;
     this.s = newSoldier(); this.map = null; this.alive = false; this.id = 0; this.seq = 0; this.offset = [0, 0, 0]; this.pending = new InputQueue(180); this.last = null; this.hash = null; this.place = null; this.waits = false;   // waits: joined, but he hasn't chosen yet where to drop in; place: where to drop in when the map is ready (null: at its spawn)
     this.net = new Net({
@@ -36,10 +37,10 @@ export class Client {
   // level: how good the enemy's bots are to be, if this starts a match (shared/squad.js)
   connect(name, level = 1) { this.net.level = level; this.net.connect(name); }
   close() { this.net.close(); }
-  ready(hash, map) { this.hash = hash; this.map = map; if (this.built) setHouses(map, this.built); if (this.waits) return; this.net.send(writePlace(new Writer(32).u8(C.READY).str(hash), this.place).bytes()); this.place = null; }
+  ready(hash, map) { this.hash = hash; this.map = map; if (this.built) setHouses(map, this.built); if (this.waits) return; this.net.send(writePlace(new Writer(32).u8(C.READY).str(hash).u8(this.kit), this.place).bytes()); this.place = null; }
   // the first time: he has chosen
   land(place) { this.waits = false; this.place = place; if (this.map) this.ready(this.hash, this.map); }
-  drop(place) { if (this.alive) this.net.send(writePlace(new Writer(8).u8(C.DROP), place).bytes()); }
+  drop(place) { if (this.alive) this.net.send(writePlace(new Writer(8).u8(C.DROP).u8(this.kit), place).bytes()); }
   input(raw) {   // once a tick
     if (!this.alive || !this.map || this.net.state !== 'open') return false;
     const see = Math.round(this.seen() * 4), i = quantizeInput({ ...raw, seq: ++this.seq, see }); i.at = see / 4; step(this.map, this.s, i, this.onShot); this.pending.push(i);

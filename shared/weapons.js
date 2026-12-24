@@ -1,5 +1,7 @@
-// The guns, by the slot that holds them (clips.js). All that makes one gun differ from another is here.
+// The guns: what their numbers mean, and those that everyone has. The rest are in classes.js.
 import { hash } from './weather.js';
+import { CLASSES, classOf } from './classes.js';
+import { clipOf, reloads } from './clips.js';
 const RAD = Math.PI / 180;
 //   every    ticks between shots (60 a second)        mag, spare   rounds in it, and carried besides
 //   speed    m/s from the barrel; drag: how quickly the air slows it (1/m); it falls as anything does
@@ -8,21 +10,23 @@ const RAD = Math.PI / 180;
 //   once     a shot for each press; raise: ticks to bring it up; falls: how much of gravity it feels; life: seconds it flies
 //   blast    what it does where it lands (blast.js) instead of hitting like a bullet
 //   kick     how far a shot throws the view: degrees up, and at most to either side
-export const GUNS = [null, {
-  name: 'Rifle', every: 5, mag: 30, spare: 210, speed: 820, drag: 0.0009, damage: [27, 17], near: 60, far: 250, head: 2.2, legs: 0.85,
-  aimed: 0.05, hip: 1.1, moving: 0.8, heat: 0.75, kick: [0.42, 0.24],
-}, {
+// What is in slot 1 is the class's own (classes.js); those have their places from 6 on
+export const GUNS = [null, CLASSES[0].gun, {
   name: 'Pistol', once: true, every: 8, mag: 15, spare: 60, speed: 370, drag: 0.0018, damage: [30, 13], near: 18, far: 80, head: 2, legs: 0.85,
   aimed: 0.12, hip: 1, moving: 0.7, heat: 1.1, kick: [0.75, 0.3],
 }, {
   name: 'Launcher', once: true, every: 45, mag: 1, spare: 5, speed: 105, drag: 0, falls: 0.22, life: 6, blast: 0, raise: 16, damage: [0, 0], near: 1, far: 2, head: 1, legs: 1,
   aimed: 0.1, hip: 1.8, moving: 1, heat: 0, kick: [1.7, 0.5],
-}, null, null];
+}, null, null, CLASSES[1].gun, CLASSES[2].gun, CLASSES[3].gun];
+// which gun is in slot k of soldier s, and the one in his hands: its number here, and the gun itself (undefined or null: none)
+export const gunIn = (s, k) => (k === 1 ? classOf(s).gun : GUNS[k]), gunId = (s) => (s.weapon === 1 ? classOf(s).gun.id : s.weapon), gunOf = (s) => gunIn(s, s.weapon);
+// how many times as fast as it was made his clip is played, and where in it he is, in the clip's own seconds
+export const rateOf = (s) => (reloads(s.act) && gunOf(s)?.reload) || clipOf(s.act)?.rate || 1, secondsIn = (s) => s.actT / 60 * rateOf(s);
 // each gun's rounds are the soldier's own: s[MAG[slot]] in it, s[SPARE[slot]] carried
-export const MAG = ['', 'mag', 'mag2', 'mag3', '', ''], SPARE = ['', 'spare', 'spare2', 'spare3', '', ''], NADES = 3;
+export const MAG = ['', 'mag', 'mag2', 'mag3', '', ''], SPARE = ['', 'spare', 'spare2', 'spare3', '', ''];
 export const HOT = 100;   // heat goes from 0 to this
 // how far off the line shots may go now, in radians
-export const spreadOf = (g, s, aimed) => ((aimed ? g.aimed : g.hip) + g.moving * Math.min(1, Math.hypot(s.vx, s.vz) / 3.5) * (aimed ? 0.35 : 1) + g.heat * (s.heat / HOT) ** 1.5) * (s.prone ? 0.35 : s.crouch ? 0.7 : 1) * RAD;
+export const spreadOf = (g, s, aimed) => ((aimed ? g.aimed : g.hip) + g.moving * Math.min(1, Math.hypot(s.vx, s.vz) / 3.5) * (aimed ? 0.35 : 1) + g.heat * (s.heat / HOT) ** 1.5) * (s.prone ? g.steady?.[1] ?? 0.35 : s.crouch ? g.steady?.[0] ?? 0.7 : 1) * RAD;
 // shot number n's place in that circle: the same on the server and in the player's browser
 export function scatter(n, wide) { const a = hash(n * 2 + 11) * Math.PI * 2, r = Math.sqrt(hash(n * 2 + 12)) * wide; return [Math.sin(a) * r, Math.cos(a) * r]; }
 export const damageAt = (g, d) => g.damage[0] + (g.damage[1] - g.damage[0]) * Math.min(1, Math.max(0, (d - g.near) / (g.far - g.near)));

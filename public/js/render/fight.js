@@ -51,7 +51,8 @@ export class Fight {
   shot(b, view, own, id) {
     const eye = this.eye || v2.set(0, 0, 0), far = Math.hypot(b.x - eye.x, b.z - eye.z), at = view?.muzzle(v1) ? v1 : null; view?.recoil(); if (GUNS[b.gun].blast !== undefined) return this.rocket(b, view, own, id, at, far); this.sound?.shot(b.x, b.y, b.z, own, far, b.gun); if (b.met) { this.land(b.met, b, own); return; }
     const l = Math.hypot(b.vx, b.vy, b.vz); this.shots.push({ b, id, own, bright: Math.random() < 0.4, off: at ? [at.x - b.x, at.y - b.y, at.z - b.z] : [0, 0, 0], d: [b.vx / l, b.vy / l, b.vz / l], passed: own });
-    if (!at || far > 260) return; this.flashes.push({ view, t: 0, seed: Math.random() * 9, d: [b.vx / l, b.vy / l, b.vz / l] });
+    if (!at || far > 260 || (own && !view.group.visible)) return;   // (looking through his own sight: no flash, smoke or casing against the glass)
+    this.flashes.push({ view, t: 0, seed: Math.random() * 9, d: [b.vx / l, b.vy / l, b.vz / l] });
     if (far < 70) { const w = this.wind(); this.bit({ x: at.x + b.vx / l * 0.12, y: at.y, z: at.z + b.vz / l * 0.12, vx: b.vx / l * 1.6 + w[0], vy: 0.35, vz: b.vz / l * 1.6 + w[1], life: rnd(0.35, 0.7), size: 0.05, grow: 0.34, c: [0.62, 0.62, 0.62], a: 0.15, drag: 3 }); }
     if (far < 22) { const y = view.group.rotation.y, a = view.lastAim ?? y, rx = -Math.cos(a), rz = Math.sin(a), hand = view.grip(v2); this.cases.push({ i: this.nextCase, x: hand.x + b.vx / l * 0.14, y: hand.y + 0.06, z: hand.z + b.vz / l * 0.14, vx: rx * rnd(1.7, 2.6), vy: rnd(1.2, 2), vz: rz * rnd(1.7, 2.6), q: new THREE.Quaternion().setFromAxisAngle(UPISH, a), w: new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), spin: rnd(12, 28), t: 0, own }); this.nextCase = (this.nextCase + 1) % CASES; }
   }

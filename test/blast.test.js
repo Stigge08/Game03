@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { blankMap } from '../shared/terrain.js';
 import { BTN, CMD, newSoldier, step } from '../shared/sim.js';
 import { BLASTS, BOOM, FUSE, caught, fades, grenadeOf, toss } from '../shared/blast.js';
-import { GUNS, NADES } from '../shared/weapons.js';
+import { GUNS } from '../shared/weapons.js';
 import { asTold, carHit, newCar, shellHit, toWorld } from '../shared/car.js';
 import { bulletOf, fly, lost } from '../shared/bullets.js';
 import { EV, readEvent, readSelf, writeBlast, writeSelf, writeThrown } from '../shared/protocol.js';
@@ -21,7 +21,7 @@ test('the launcher: one rocket, then a loaded tube comes out by itself, until th
   const m = flat(), s = Object.assign(newSoldier(), { weapon: 3 }), out = []; for (let t = 0; t < 1800; t++) step(m, s, { ...idle, buttons: BTN.AIM | (t % 20 < 10 ? BTN.FIRE : 0) }, (b) => out.push([t, b.gun])); assert.equal(out.length, 1 + GUNS[3].spare); assert.ok(out[1][0] - out[0][0] > 120 && out[1][0] - out[0][0] < 260, `${out[1][0] - out[0][0]} ticks between rockets`); assert.equal(s.weapon, 3); assert.equal(s.mag3 + s.spare3, 0);
 });
 test('a grenade leaves the hand, bounces, rolls to rest and does not go through walls or land', () => {
-  const m = flat(true), s = Object.assign(newSoldier(), { x: 60, weapon: 1 }); let g = null; for (let t = 0; t < 200; t++) step(m, s, { ...idle, cmd: t ? 0 : CMD.GRENADE }, (b) => { g = b; g.at = t; }); assert.ok(g?.nade); assert.equal(s.nades, NADES - 1); assert.equal(s.weapon, 1, 'the rifle comes back'); assert.ok(g.at < 100, `out of the hand after ${g.at} ticks`);
+  const m = flat(true), s = Object.assign(newSoldier(), { x: 60, weapon: 1 }); let g = null; for (let t = 0; t < 200; t++) step(m, s, { ...idle, cmd: t ? 0 : CMD.GRENADE }, (b) => { g = b; g.at = t; }); assert.ok(g?.nade); assert.equal(s.nades, 2); assert.equal(s.weapon, 1, 'the rifle comes back'); assert.ok(g.at < 100, `out of the hand after ${g.at} ticks`);
   let rang = 0; for (let t = 0; t < FUSE * 60; t++) { toss(m, g, 1 / 60); if (g.rang > 1) rang++; assert.ok(g.y > 0.02, 'in the ground'); } assert.ok(rang > 1 && g.z > 14 && g.z < 40, `${rang} bounces, ${g.z} m`); assert.ok(Math.hypot(g.vx, g.vy, g.vz) < 1.5);
   const w = grenadeOf(m, Object.assign(newSoldier(), { x: 1.5, z: 3, y: 0, aimPitch: -0.7 })); for (let t = 0; t < 180; t++) toss(m, w, 1 / 60); assert.ok(w.z < 5, `through the wall: ${w.z}`);
 });

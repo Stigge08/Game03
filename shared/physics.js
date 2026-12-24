@@ -4,6 +4,7 @@
 import { CELL } from './terrain.js';
 import { DRAWN } from './course.js';
 import { KINDS, near } from './trees.js';
+import { partsBy, toWorld } from './houses.js';
 
 let R = null, loading = null;
 export const loadPhysics = () => (loading ??= import('@dimforge/rapier3d-compat').then(async (m) => { await m.init(); R = m; }).catch((e) => { loading = null; throw e; }));
@@ -51,6 +52,12 @@ export class Physics {
   }
   // the trunks near a place become solid the first time something falls there: thousands from the start would be slow
   trunks(x, z, r = 9) { const T = this.map.trees; this.stood ??= new Map(); for (const [k, c] of this.stood) if (T.down.has(k)) { this.world.removeCollider(c, false); this.stood.delete(k); } for (const k of near(this.map, x, z, r)) { if (this.stood.has(k)) continue; const h = KINDS[T.kind[k]].tall * T.scale[k] / 4; this.stood.set(k, this.world.createCollider(R.ColliderDesc.cylinder(h, T.r[k]).setTranslation(T.x[k], T.y[k] + h, T.z[k]).setFriction(0.9).setCollisionGroups(groups(G.WORLD, ALL)))); } }
+  // the walls, floors and stairs near a place, likewise; all of them go when other houses stand there
+  walls(x, z, r = 9) {
+    const V = this.map.houses; if (V !== this.houses) { for (const c of this.built?.values() || []) this.world.removeCollider(c, false); this.built = new Map(); this.houses = V; } if (!V) return;
+    for (const [h, p] of partsBy(this.map, x, z, r, true)) { if (this.built.has(p)) continue; const P = []; for (const a of [0, 1]) for (const b of [0, 1]) { const k = p.axis === 'x' ? a : p.axis ? b : 0, [X, Z] = toWorld(h, a ? p.x1 : p.x0, b ? p.z1 : p.z0); P.push(X, h.y + (k ? p.b1 : p.b0), Z, X, h.y + (k ? p.t1 : p.t0), Z); }
+      const d = R.ColliderDesc.convexHull(new Float32Array(P)); if (d) this.built.set(p, this.world.createCollider(d.setFriction(0.9).setRestitution(0.1).setCollisionGroups(groups(G.WORLD, ALL)))); }
+  }
   add(desc, collider) { const body = this.world.createRigidBody(desc), m = { body, p: body.translation(), q: body.rotation() }; this.world.createCollider(collider, body); this.moving.add(m); return m; }
   remove(m) { if (this.moving.delete(m)) this.world.removeRigidBody(m.body); }
 
@@ -75,7 +82,7 @@ export class Physics {
   // joint limits count from rest). v: the velocity it falls with; push: an extra kick on the trunk, m/s.
   // fine: solved with more care, for one seen close by (it costs almost twice as much)
   ragdoll(data, pose, links, v, push = null, fine = true) {
-    const parts = {}, at = Object.values(pose)[0].p; this.trunks(at.x, at.z);
+    const parts = {}, at = Object.values(pose)[0].p; this.trunks(at.x, at.z); this.walls(at.x, at.z);
     for (const b of data.bodies) {
       const { p, q } = pose[b.bone], c = b.center, e = b.halfExtents, [is, touches] = PART(b.name), u = push && is === G.TRUNK ? push : { x: 0, y: 0, z: 0 };
       parts[b.name] = this.add(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(q).setLinvel(v.x + u.x, v.y + u.y, v.z + u.z).setLinearDamping(0.1).setAngularDamping(0.8).setAdditionalSolverIterations(fine ? 6 : 0).setSoftCcdPrediction(0.15),

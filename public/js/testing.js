@@ -3,7 +3,7 @@
 // list, a number opens a group and chooses in it, and P again does the last thing once more.
 const H = { 'x-game03-editor': '1' }, URL = '/api/test/things';
 export async function testing(client, input, G) {
-  const r = await fetch(URL, { headers: H }); if (!r.ok) return null; const { things, models } = await r.json(), box = document.createElement('div'), title = document.createElement('h1'), rows = document.createElement('div'), said = document.createElement('p'), label = document.createElement('div'); let last = localStorage.getItem('game03.test'), timer = 0, group = '', props = null, turn = 0;
+  const r = await fetch(URL, { headers: H }); if (!r.ok) return null; const { things, models, marks } = await r.json(), box = document.createElement('div'), title = document.createElement('h1'), rows = document.createElement('div'), said = document.createElement('p'), label = document.createElement('div'); let last = localStorage.getItem('game03.test'), timer = 0, group = '', props = null, turn = 0;
   if (!things.some((t) => t.id === last)) last = things[0].id; box.id = 'testing'; box.className = label.className = 'panel'; box.hidden = label.hidden = true; box.style.cssText = 'position:fixed;right:12px;top:50%;transform:translateY(-50%);width:270px;display:grid;gap:8px'; label.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);padding:6px 12px;pointer-events:none;white-space:nowrap'; label.id = 'testname'; title.style.margin = '0'; said.style.cssText = 'margin:0;color:var(--dim)'; said.setAttribute('role', 'status'); rows.className = 'keylist'; box.append(title, rows, said); document.body.append(box, label);
   const show = (list) => { rows.hidden = title.hidden = !list; said.hidden = list; box.hidden = false; clearTimeout(timer); }, close = () => { box.hidden = true; clearTimeout(timer); }, open = () => !box.hidden && !rows.hidden, groups = [...new Set(things.map((t) => t.group).filter(Boolean))];
   // what the numbers mean now: the groups and what belongs to none, or what is in the open group
@@ -11,13 +11,22 @@ export async function testing(client, input, G) {
   const draw = () => { title.textContent = group || 'Put down'; rows.replaceChildren(...[...lines().map((t, i) => [t.name, `${i + 1}`]), [`Again: ${things.find((t) => t.id === last).name}`, 'P'], [group ? 'Back' : 'Close', '0']].map(([name, key]) => { const d = document.createElement('div'), a = document.createElement('span'), k = document.createElement('kbd'); a.textContent = name; k.textContent = key; d.append(a, k); return d; })); };
   // the models that lie there; what draws them is loaded with the first
   const lay = async (list) => { if (!list || (!list.length && !props)) return; const n = ++turn, P = (props ??= import('./render/props.js').then((m) => new m.Props(G, label))), p = await P; if (n === turn && G.world) await p.set(list); };
+  // over each target: how far off it is, what the last hit did, and how many hits and seconds it took to bring one down
+  let targets = [], drawing = 0; const V = G.camera.position.clone();
+  const frame = () => { drawing = targets.length ? requestAnimationFrame(frame) : 0; for (const t of targets) { V.set(t.x, t.y + 2.15, t.z).project(G.camera); const on = V.z < 1 && Math.abs(V.x) < 1 && Math.abs(V.y) < 1; t.e.hidden = !on; if (on) t.e.style.transform = `translate(${((V.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - V.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,calc(-100% - 12px))`; } };
+  const aims = (list = []) => { if (list.length === targets.length && list.every((t, i) => t.id === targets[i].id && t.x === targets[i].x && t.z === targets[i].z)) return; for (const t of targets) t.e.remove(); targets = list.map((t) => { const e = document.createElement('div'); e.className = 'panel aimed'; e.style.cssText = 'position:fixed;left:0;top:0;padding:3px 8px;pointer-events:none;white-space:pre;text-align:center;font-size:12px;line-height:1.3'; e.textContent = `${t.m} m`; document.body.append(e); return { ...t, e, n: 0, from: 0, last: 0, fell: '' }; }); if (targets.length && !drawing) frame(); };
+  const hit = ({ id, flags, n }) => {
+    const t = targets.find((q) => q.id === id); if (!t) return; const now = performance.now(); if (!t.n || now - t.last > 2000) { t.n = 0; t.from = now; } t.n++; t.last = now; if (flags & 2) { t.fell = `Down: ${t.n} ${t.n === 1 ? 'hit' : 'hits'}, ${((now - t.from) / 1000).toFixed(2)} s`; t.n = 0; }
+    t.e.textContent = `${t.m} m   ${n}${flags & 1 ? ' head' : ''}${t.fell ? `\n${t.fell}` : ''}`;
+  };
   const tell = (text) => { said.textContent = text; show(false); timer = setTimeout(close, 1800); };
   const ask = async (what) => {
     if (what !== 'undo' && what !== 'clear') { last = what; localStorage.setItem('game03.test', what); } let a; try { a = await (await fetch(URL, { method: 'POST', headers: H, body: JSON.stringify({ token: client.net.token, what, yaw: input.yaw, pitch: input.pitch }) })).json(); } catch { a = { said: 'The server didn’t answer' }; }
-    tell(a.said || a.error || ''); try { await lay(a.models); } catch (e) { console.error(e); tell('That model could not be shown'); }
+    if (a.kit !== undefined) { client.kit = a.kit; localStorage.setItem('game03.kit', String(a.kit)); for (const t of targets) { t.n = 0; t.fell = ''; t.e.textContent = `${t.m} m`; } }   // (and so it stays at the next drop)
+    tell(a.said || a.error || ''); try { aims(a.marks); await lay(a.models); } catch (e) { console.error(e); tell('That model could not be shown'); }
   };
-  const first = setInterval(() => { if (G.world && client.alive) { clearInterval(first); lay(models).catch(console.error); } }, 500);   // (what lay there before the page was loaded)
+  const first = setInterval(() => { if (G.world && client.alive) { clearInterval(first); aims(marks); lay(models).catch(console.error); } }, 500);   // (what lay there before the page was loaded)
   // while the list is open its numbers are its own: caught before the game takes them for weapons
   addEventListener('keydown', (e) => { if (!open() || e.repeat) return; const n = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1]; if (n === undefined && e.code !== 'Escape') return; e.stopImmediatePropagation(); e.preventDefault(); const t = n > 0 && lines()[n - 1]; if (t?.group) { group = t.group; draw(); } else if (t) ask(t.id); else if (n === '0' && group) { group = ''; draw(); } else if (!(n > 0)) close(); }, true);
-  return () => { if (open()) return ask(last); group = ''; draw(); show(true); };
+  return Object.assign(() => { if (open()) return ask(last); group = ''; draw(); show(true); }, { hit });
 }

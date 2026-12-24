@@ -48,7 +48,7 @@ With day, night, weather, the detailed mountains and the war at its fullest: fiv
 Decided by the owner on 2026-12-23. Each on its own branch.
 
 1. **Squads.** Four to a squad. People who join fill one squad on one side, in bots' places; the next squad of people goes to the other side. The person longest in it leads and picks the flag. Dropping in on a mate who is safe. Anyone can change to another squad of their side, beside the map they drop in on. Mates in green, also through hills, and a small list with health. Bots in a person's squad stay near, take the same flag and help mates up first. With it a small start menu: whoever starts a match picks the bots' difficulty (easy, normal, hard; enemy bots only) and, later, the mode; who joins later takes the match as it is.
-2. **Classes.** Assault: rifle and sticky bomb. Medic: light weapon, heals, helps up faster. Support: heavy weapon, hands out ammunition. Recon: long-range rifle, binoculars, calling in fire. Everyone keeps the launcher and can help up, slower than the medic. To be outlined first.
+2. **Classes.** Assault: rifle and sticky bomb. Medic: light weapon, heals, helps up faster. Support: heavy weapon, hands out ammunition. Recon: long-range rifle, binoculars, calling in fire. Everyone keeps the launcher and can help up, slower than the medic. In four steps: A, the four guns, choosing a class, binoculars for Recon only, bots (done); B, the medic's quicker help and bag, the support's ammunition box; C, the sticky bomb, and bots using it all; D, real models and clips as they come.
 3. **Breakthrough,** a second mode: the attackers take the map sector by sector (three), the defenders hold until the attackers' tickets are gone. Two rounds, the sides swap; 10 to 20 minutes in all. The attackers' first wave parachutes from the plane, which then flies along their edge; after that they drop in at their base or the last sector taken. Conquest stays.
 4. **Loose rocks** (`rock.valley`, in the workbench): placed in `shared/`, as they stop soldiers, cars and bullets.
 5. **Attack helicopter,** in three steps: kinds of vehicle, a gunner who shoots and bullets that hurt the car; flight and weapons; missiles, bots and polish.
@@ -70,8 +70,26 @@ Later: a launch menu that lists the running games (mode, map, difficulty, people
 - For jumping and calling in fire: transport plane with a cabin and ramp, parachute and pack, ground-attack jet, binoculars, flare gun; clips for free fall, diving, hanging and steering, landing, sitting in the plane, running out, raising and looking through binoculars, firing a flare, a kick. (Not sent yet.)
 - Then: the first buildings, made of parts that can break (steps 6 and 7).
 
+## Houses
+
+Step 2 of the building plan: grey houses one can walk into, on every map from the testing list (P). Breaking them is step 3, proper use by bots step 5. A map keeps the finished list of blocks, never the seed.
+
+Limits to build within, for 60 fps on the M1 Air. They are a first estimate, and become final when the grey houses have been measured on a quiet computer:
+
+- 30 to 60 houses on a map, at most 150 blocks each and 6,000 in all. (The grey generator needs 69 to 181 a house, so either it gets fewer blocks or this limit changes.)
+- Triangles a block up to 40 m: wall or corner 300, floor 150, window or door 600, stairs or roof 500, damaged half as many again. 40 to 150 m: 60, or 120 for windows, doors and damaged ones. Beyond 150 m: a whole house at most 200. In shadows 12 to 24 a block. All buildings in one picture: at most 250,000.
+- At most 150 draw calls. Two materials, solid and glass, with repeating surfaces of 1024 points per 3 m.
+- When one falls: 40 loose pieces within 40 m for 4 to 6 s, 12 clouds of dust, two houses at once.
+- Nothing inside beyond 150 m, no furniture or inner walls beyond 25 m. Soldiers are never left out.
+- At most 6 solid boxes a block, 8 when damaged. The server: 0.5 ms a tick, 2 ms when one falls. The page: 0.5 ms, 2 ms when one falls. The graphics chip: 2 ms.
+
 ## Known gaps
 
+- Houses are grey boxes without glass, doors, furniture or chimneys. Rooms are darkened by a constant, not by real light, and rain and snow come through the roof.
+- Indoors the camera has two ways to compare (V, only with --dev). Close: with his back to a wall it goes in to his eyes, and neither he nor his weapon is seen. Cut away: it shows what is behind a wall, so it is unfair against people.
+- On `valley`, bots can hang on a steep spot near (368, -251), for up to 145 s in a simulated battle. It has nothing to do with houses, and the cause is not known.
+- Bots walk round houses and out of them, and don't use them. Flags and bases are laid out without looking at houses.
+- The stair clips are made for treads of 28 cm and the houses have 26, so the sole sinks up to 2.6 cm.
 - The soil between the blades is drawn from noise until the ground textures arrive. The flowers are blades with a coloured head, seen within 15 m; there are no weeds or other plants.
 - Grass casts no shadows of its own, ends at 70 m, and is not shown in the editor.
 - Soldiers and weapons beyond 24 m use shapes the game simplifies itself when it loads. Versions made by hand in the workbench would look better for the same cost.
@@ -97,7 +115,8 @@ Later: a launch menu that lists the running games (mode, map, difficulty, people
 - Falling, hanging under the parachute, looking through the binoculars, firing the flare and the jumpmaster's kick are poses set in code, not clips. There is no pack on the back, landing is the ordinary landing clip, and someone dead in the air only goes limp by a pose. The jumpmaster looks like any other soldier.
 - The parachute doesn't meet trees, hills or other parachutes, and folds up as one stiff piece. Wind doesn't move a jumper.
 - Nobody can shoot while falling or hanging, or shoot the plane down.
-- Everyone has the binoculars: there is no recon class yet. Shells come from outside the map, not from a tank or gun that stands somewhere. They dig no holes.
+- The four class guns look alike (all the rifle's model, also in the bar) and differ in pace, recoil, spread, sound, magazine, crosshair and sight. The long rifle's sight is drawn on the screen, not a model, and its owner gives no glint. Each needs a model from the workbench, and the machine gun clips of its own. Classes look the same on the body. The light gun borrows the rifle's recording, played higher. In twelve simulated battles the medic has the fewest kills for his falls (0.88) and recon the most (1.15); helping up and healing come with step B.
+- Shells come from outside the map, not from a tank or gun that stands somewhere. They dig no holes.
 - Through the binoculars, land beyond 70 m has no grass, and far slopes look smooth.
 - Bots call in fire and jump, by a guess of how often (`server/bots.js`). In simulated battles about one in five who jump is shot before landing.
 - The launcher has no reload clip: the empty tube goes on the back and a loaded one comes off it. The pistol's slide doesn't move. Rockets and grenades, like rounds, are only filled up by dropping in again.

@@ -8,6 +8,7 @@ import { isDown, newSoldier, person, step, TICK_RATE } from '../../shared/sim.js
 import { ID } from '../../shared/clips.js';
 import { travels } from '../../shared/car.js';
 import { outside, planeAt } from '../../shared/plane.js';
+import { setHouses, unpackHouses } from '../../shared/houses.js';
 import { VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePlace, readSelf, readPlayers, readCars, readDown, readFire, readBattle, readEvent } from '../../shared/protocol.js';
 
 class Net extends Connection {
@@ -16,27 +17,30 @@ class Net extends Connection {
   readWelcome(r) { return { id: r.u8(), tick: r.u32(), token: r.str() }; }
   ackMessage(t) { return new Writer(5).u8(C.ACK).u32(t).bytes(); }
   pingMessage() { return new Writer(9).u8(C.PING).f64(performance.now()).bytes(); }
-  message(type, r) { if (type === S.MAP) this.h.map(r.str(), r.str()); else if (type === S.EVENTS) { r.u32(); for (let n = r.u16(); n > 0; n--) this.h.event(readEvent(r)); } else if (type === S.KICK) { this.h.kicked?.(r.str()); this.fail(); } }
+  message(type, r) { if (type === S.MAP) this.h.map(r.str(), r.str()); else if (type === S.HOUSES) this.h.houses(unpackHouses(r.u.subarray(r.o))); else if (type === S.EVENTS) { r.u32(); for (let n = r.u16(); n > 0; n--) this.h.event(readEvent(r)); } else if (type === S.KICK) { this.h.kicked?.(r.str()); this.fail(); } }
 }
 export class Client {
   // onMap(hash, name): load that map, then call ready(hash, map)
+  // onHouses(): other houses on the map than before (shared/houses.js)
   // onShot(bullet or grenade, soldier): the own soldier fires (predicted); onEvent(e): protocol.js EV
-  constructor({ url = null, onMap, onKick, onStatus, onShot, onEvent } = {}) {
+  constructor({ url = null, onMap, onKick, onStatus, onShot, onEvent, onHouses } = {}) {
+    this.kit = 0;   // the class he wants from the next drop on
     this.blood = 0; this.helped = 0; this.squad = null; this.onShot = onShot;
     this.s = newSoldier(); this.map = null; this.alive = false; this.id = 0; this.seq = 0; this.offset = [0, 0, 0]; this.pending = new InputQueue(180); this.last = null; this.hash = null; this.place = null; this.waits = false;   // waits: joined, but he hasn't chosen yet where to drop in; place: where to drop in when the map is ready (null: at its spawn)
     this.net = new Net({
       welcome: (w) => { this.id = this.s.id = w.id; this.seq = 0; this.alive = false; this.pending.clear(); },
       map: (hash, name) => { this.alive = false; this.pending.clear(); if (this.hash === hash && this.map) this.ready(hash, this.map); else { this.map = null; onMap(hash, name); } },
+      houses: (list) => { this.built = list; if (this.map) { setHouses(this.map, list); onHouses?.(); } },
       snapshot: (r) => this.snapshot(r), event: (e) => onEvent?.(e), kicked: onKick, status: onStatus, disconnected: () => { this.alive = false; this.pending.clear(); },
     }, url ? { url } : {});
   }
   // level: how good the enemy's bots are to be, if this starts a match (shared/squad.js)
   connect(name, level = 1) { this.net.level = level; this.net.connect(name); }
   close() { this.net.close(); }
-  ready(hash, map) { this.hash = hash; this.map = map; if (this.waits) return; this.net.send(writePlace(new Writer(32).u8(C.READY).str(hash), this.place).bytes()); this.place = null; }
+  ready(hash, map) { this.hash = hash; this.map = map; if (this.built) setHouses(map, this.built); if (this.waits) return; this.net.send(writePlace(new Writer(32).u8(C.READY).str(hash).u8(this.kit), this.place).bytes()); this.place = null; }
   // the first time: he has chosen
   land(place) { this.waits = false; this.place = place; if (this.map) this.ready(this.hash, this.map); }
-  drop(place) { if (this.alive) this.net.send(writePlace(new Writer(8).u8(C.DROP), place).bytes()); }
+  drop(place) { if (this.alive) this.net.send(writePlace(new Writer(8).u8(C.DROP).u8(this.kit), place).bytes()); }
   input(raw) {   // once a tick
     if (!this.alive || !this.map || this.net.state !== 'open') return false;
     const see = Math.round(this.seen() * 4), i = quantizeInput({ ...raw, seq: ++this.seq, see }); i.at = see / 4; step(this.map, this.s, i, this.onShot); this.pending.push(i);

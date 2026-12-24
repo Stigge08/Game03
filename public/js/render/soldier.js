@@ -3,11 +3,12 @@
 // Follows the Game Asset Workbench's integration guide (sockets, markers, additive hits, travel, LOD).
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { CLIPS, ID, clipOf, secondsIn, AIM, CARRY, DRAW, STOW } from '/shared/clips.js';
+import { CLIPS, ID, clipOf, AIM, CARRY, DRAW, STOW } from '/shared/clips.js';
 import { DOORSTEP, HOP, SEATS, hopDoor, hopPath } from '/shared/car.js';
 import { mirrored } from './mirror.js';
 import { slopes } from '/shared/prone.js';
-import { hitClip, isDown, stairAt } from '/shared/sim.js';
+import { groundAt, hitClip, isDown, stairAt } from '/shared/sim.js';
+import { FLIGHT, M as KIT, flightsBy } from '/shared/houses.js';
 import { SOLID, STAIRS } from '/shared/course.js';
 import { heightAt } from '/shared/terrain.js';
 import { clamp, wrapAngle } from '/fieldkit/core/math.js';
@@ -21,6 +22,7 @@ import { rackOf } from './rack.js';
 import { pose } from './poses.js';
 import { flareGun, glasses } from './tools.js';
 import { RECON } from '/shared/strike.js';
+import { secondsIn } from '/shared/weapons.js';
 
 const CHAR = '/assets/characters/rugged_operator/', MOVES = '/assets/animations/male_operator/', WEAPONS = [null, 'rifle_generic', 'pistol_generic', 'launcher_generic', 'grenade_generic'];
 const MOVING = ['magazine'];   // the parts of a weapon that move on their own (add the slide here when it does)
@@ -97,14 +99,24 @@ class Layer {
 //   hold   past the last step but not yet on the floor's level: that floor's height, where the planted foot is
 //   ahead  metres left to where the next flight's clip takes over
 const STAIR_PHASE = 0.8, CYCLE = STAIRS.perCycle * STAIRS.going, SYNC = 3;
-function stairPlace(map, x, z, yaw) {
-  const c = map.meta.course, out = { on: null, hold: null, ahead: null }, face = Math.cos(yaw); if (!c || Math.abs(face) < 0.5) return out; const lx = x - c.x, lz = z - c.z;
+// the same clips on the stairs of a house, which are a little shorter in the tread: the clip goes by the tread, so it is only slower
+function houseStairs(map, x, z, y, yaw, out) {
+  const cycle = 2 * FLIGHT.going, k = FLIGHT.going / STAIRS.going, fx = Math.sin(yaw), fz = Math.cos(yaw);
+  for (const f of flightsBy(map, x, z, y, SYNC + 1)) {
+    const face = fx * f.ux + fz * f.uz; if (Math.abs(face) < 0.5) continue; const up = face > 0, id = up ? ID.stairs_up : ID.stairs_down, entry = CLIPS[id - 1].entry * k, d = up ? f.up : f.down, d0 = -entry - (1 - STAIR_PHASE) * cycle, d1 = ((f.n - 1) / 2 + STAIR_PHASE - 0.5) * cycle - entry, floor = f.y + (up ? 0 : KIT.storey), dir = up ? 1 : -1;
+    if (d >= d0 && d <= d1) out.on = { id, phase: (d + entry) / cycle, y: floor + dir * f.rise * (d / f.going + 0.5), dir, ux: f.ux * dir, uz: f.uz * dir, ramp: f.on, cycle, steep: f.rise / f.going };
+    else if (d > d1 && f.on) out.hold = floor + dir * f.rise * f.n; else if (d < d0 && d > d0 - SYNC) out.ahead = Math.min(out.ahead ?? SYNC, d0 - d);
+  }
+  return out;
+}
+function stairPlace(map, x, z, yaw, y) {
+  const c = map.meta.course, out = { on: null, hold: null, ahead: null }, face = Math.cos(yaw); if (map.houses) { houseStairs(map, x, z, y, yaw, out); if (out.on || out.hold !== null || out.ahead !== null) return out; } if (!c || Math.abs(face) < 0.5) return out; const lx = x - c.x, lz = z - c.z;
   if (lz < -4 || lz > 16) return out;
   for (const f of SOLID) {
     if (!f.stairs || lx < f.x0 || lx > f.x1) continue;
     const up = face * f.stairs > 0, id = up ? ID.stairs_up : ID.stairs_down, entry = CLIPS[id - 1].entry, d = up ? (lz - f.up0) * f.stairs : (f.dn0 - lz) * f.stairs, d0 = -entry - (1 - STAIR_PHASE) * CYCLE, d1 = ((f.n - 1) / 2 + STAIR_PHASE - 0.5) * CYCLE - entry;
     const floor = c.y + (up ? Math.min(f.h0, f.h1) : Math.max(f.h0, f.h1)), dir = up ? 1 : -1;
-    if (d >= d0 && d <= d1) out.on = { id, phase: (d + entry) / CYCLE, y: floor + dir * STAIRS.rise * (d / STAIRS.going + 0.5), dir, face: Math.sign(face), ramp: lz >= f.z0 && lz <= f.z1 };
+    if (d >= d0 && d <= d1) out.on = { id, phase: (d + entry) / CYCLE, y: floor + dir * STAIRS.rise * (d / STAIRS.going + 0.5), dir, ux: 0, uz: Math.sign(face), ramp: lz >= f.z0 && lz <= f.z1, cycle: CYCLE, steep: STAIRS.rise / STAIRS.going };
     else if (d > d1 && lz >= f.z0 && lz <= f.z1) out.hold = floor + dir * STAIRS.rise * f.n;
     else if (d < d0 && d > d0 - SYNC) out.ahead = Math.min(out.ahead ?? SYNC, d0 - d);
   }
@@ -251,16 +263,16 @@ export class SoldierView {
     if (started && s.act === ID.downed && this.lastY !== null && (t < 0.35 || this.flat > 0.4 || this.act === ID.downed_recover || this.act === ID.downed_wave)) { this.limp?.restore(); this.limp?.free(); this.limp = Ragdoll.start(this, s, eye); this.lie.k = 0; }
     // where: a travelling clip moves the body itself, from where the clip began; a step is eased over
     const k = c?.travel ? c.travel * Math.min(1, t / c.dur) : 0; let y = s.y;
-    if (this.lastY !== null && s.grounded && !c?.travel) { const d = y - this.lastY; if (Math.abs(d) > 0.02 && Math.abs(d) < 0.45 && !stairAt(map, s.x, s.z)) this.lift += this.lastY - y; } this.lastY = s.y; this.lift = clamp(this.lift * Math.exp(-dt * 14), -0.5, 0.5); y += this.lift;
+    if (this.lastY !== null && s.grounded && !c?.travel) { const d = y - this.lastY; if (Math.abs(d) > 0.02 && Math.abs(d) < 0.45 && !stairAt(map, s.x, s.z, s.y)) this.lift += this.lastY - y; } this.lastY = s.y; this.lift = clamp(this.lift * Math.exp(-dt * 14), -0.5, 0.5); y += this.lift;
     const gx = s.x - Math.sin(s.yaw) * k + (off ? off[0] : 0), gz = s.z - Math.cos(s.yaw) * k + (off ? off[2] : 0), v = Math.hypot(s.vx, s.vz);
     // on stairs the body rides the clip's own line, and eases on and off it so the planted foot stays where it is
-    const st = s.air ? { on: null, hold: null, ahead: null } : stairPlace(map, gx, gz, s.yaw), stairs = s.grounded && !s.crouch && !(c && !c.upper), on = stairs && st.on && (v > 0.12 || st.on.ramp) ? st.on : null, R = this.rise, mode = on ? 'on' : stairs && st.hold !== null ? 'hold' : '';
+    const st = s.air ? { on: null, hold: null, ahead: null } : stairPlace(map, gx, gz, s.yaw, s.y), stairs = s.grounded && !s.crouch && !(c && !c.upper), on = stairs && st.on && (v > 0.12 || st.on.ramp) ? st.on : null, R = this.rise, mode = on ? 'on' : stairs && st.hold !== null ? 'hold' : '';
     // standing still on a flight: shift to the nearest place with a foot on each of two treads (0.06 or 0.56 of the cycle)
-    const rest = on && v <= 0.12 ? (Math.round((on.phase - 0.06) * 2) / 2 + 0.06 - on.phase) * CYCLE : 0; this.settle = on ? this.settle + (rest - this.settle) * (1 - Math.exp(-dt * 9)) : 0;
-    if (on) { on.phase += this.settle / CYCLE; on.y += on.dir * STAIRS.rise * this.settle / STAIRS.going; }
+    const rest = on && v <= 0.12 ? (Math.round((on.phase - 0.06) * 2) / 2 + 0.06 - on.phase) * on.cycle : 0; this.settle = on ? this.settle + (rest - this.settle) * (1 - Math.exp(-dt * 9)) : 0;
+    if (on) { on.phase += this.settle / on.cycle; on.y += on.dir * on.steep * this.settle; }
     if (mode !== R.on) { R.on = mode; R.from = R.now; R.t = 0; } R.t = Math.min(1, R.t + dt / 0.2);
     const e = R.t * R.t * (3 - 2 * R.t), to = on ? on.y - s.y : mode ? st.hold - s.y : 0; R.now = R.from + (to - R.from) * e; y += R.now;
-    this.group.position.set(gx, y + (off ? off[1] : 0), gz + (on ? on.face * this.settle : 0)); this.group.rotation.set(0, s.yaw, 0, 'XYZ');
+    this.group.position.set(gx + (on ? on.ux * this.settle : 0), y + (off ? off[1] : 0), gz + (on ? on.uz * this.settle : 0)); this.group.rotation.set(0, s.yaw, 0, 'XYZ');
     // lying with the rifle: along the ground under him, taken from a little to either end and side of the hips
     const lays = s.prone && !(s.act === ID.prone_to_crouch && t > 0.35) && !(s.act === ID.crouch_to_prone && t < 0.45); this.flat = clamp((this.flat || 0) + (lays ? dt : -dt) * 2.2, 0, 1); if (this.flat > 0) { const [rise, cant] = slopes(map, s), w = this.flat * this.flat * (3 - 2 * this.flat), T = (this.tilt ??= [rise, cant]), q = 1 - Math.exp(-dt * 10); T[0] += (rise - T[0]) * q; T[1] += (cant - T[1]) * q; this.group.quaternion.multiply(q2.setFromEuler(E1.set(-Math.atan(T[0]) * w, 0, Math.atan(T[1]) * w, 'XYZ'))); } else this.tilt = null;
     const L = this.lie; if (L.k > 0) { if (isDown(s) && s.act !== ID.downed) { const q = Math.exp(-dt * 2.4); L.x *= q; L.y *= q; L.z *= q; L.yaw *= q; }   // (as he gets up on his elbow he comes to where the server has him: helping hands go there)
@@ -338,7 +350,7 @@ export class SoldierView {
   feet(s, dt, map) {
     this.sole ??= ['l', 'r'].map((q) => ({ b: this.bones[`foot_${q}`], t: this.bones[`ball_${q}`] || this.bones[`toe_${q}`], x: 0, y: 0, z: 0, down: true, side: q === 'l' ? -1 : 1 }));
     for (const f of this.sole) {
-      if (!f.b) return; f.b.getWorldPosition(v2); const v = dt > 0 ? Math.hypot(v2.x - f.x, v2.z - f.z) / dt : 9, high = v2.y - heightAt(map, v2.x, v2.z), moved = f.px === undefined || Math.hypot(v2.x - f.px, v2.z - f.pz) > 0.12; f.x = v2.x; f.z = v2.z;
+      if (!f.b) return; f.b.getWorldPosition(v2); const v = dt > 0 ? Math.hypot(v2.x - f.x, v2.z - f.z) / dt : 9, high = v2.y - (map.houses ? groundAt(map, v2.x, v2.z, s.y) : heightAt(map, v2.x, v2.z)), moved = f.px === undefined || Math.hypot(v2.x - f.px, v2.z - f.pz) > 0.12; f.x = v2.x; f.z = v2.z;
       const on = s.grounded && high < 0.17 && v < Math.max(0.5, Math.hypot(s.vx, s.vz) * 0.35); if (on && !f.down && moved) { f.px = v2.x; f.pz = v2.z; let dir = this.group.rotation.y; if (f.t) { f.t.getWorldPosition(v3); if (Math.hypot(v3.x - v2.x, v3.z - v2.z) > 0.03) dir = Math.atan2(v3.x - v2.x, v3.z - v2.z); } this.A.step(v2.x + Math.sin(dir) * 0.07, v2.z + Math.cos(dir) * 0.07, dir, f.side, Math.hypot(s.vx, s.vz), s); } f.down = on || (f.down && high < 0.2);
     }
   }

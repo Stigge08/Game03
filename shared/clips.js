@@ -71,7 +71,6 @@ export const CLIPS = [
 ];
 export const ID = Object.fromEntries(CLIPS.map((c, i) => [c.name, i + 1]));
 export const clipOf = (id) => CLIPS[id - 1] || null;
-export const secondsIn = (s) => s.actT / 60 * (clipOf(s.act)?.rate || 1);   // where in his clip someone is, in the clip's own seconds
 // What the hands can hold, by number: 0 nothing, 1 medium (rifle), 2 light (pistol), 3 heavy (launcher), 4 the tool, 5 the binoculars.
 // A 0 below is a clip that doesn't exist yet: that slot changes hands at once, can't be aimed or isn't reloaded.
 export const DRAW = [0, ID.draw_medium, ID.draw_light, ID.draw_heavy, 0, 0];

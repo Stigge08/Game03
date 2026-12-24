@@ -27,14 +27,14 @@ The maps everyone plays are in `maps/official/`. The editor opens them but saves
 | --- | --- | --- | --- |
 | Move, look | WASD, mouse | Left stick, right stick | Left thumb, drag on the right |
 | Fire, aim | Left, right mouse button | RT, LT | Buttons; drag on Fire to look too |
-| Medium, light, heavy weapon | 1, 2, 3 or the wheel | D-pad left, up, right, or Y | The bar at the bottom |
+| Your class's gun, pistol, launcher | 1, 2, 3 or the wheel | D-pad left, up, right, or Y | The bar at the bottom |
 | Tool, grenade | 4, G | RB, LB | The bar, a button |
-| Binoculars | 5 or B | D-pad down | The bar |
+| Binoculars (Recon) | 5 or B | D-pad down | The bar |
 | Last weapon, put away | Q, X | | |
 | Reload, use (hold to help someone up) | R, E | X for both | Buttons |
 | Sprint | Shift | Click the left stick | Push the stick far up |
 | Jump (hold to vault), crouch | Space, C | A, B | Buttons |
-| Lie down, with the rifle (crouch key again: up to a crouch) | Z, or hold C | Hold B | Hold the crouch button |
+| Lie down, with your class's gun (crouch key again: up to a crouch) | Z, or hold C | Hold B | Hold the crouch button |
 | Map, menu | M, Esc | View, Menu | Top right |
 | Score | Hold Tab | In the menu | In the menu |
 
@@ -47,13 +47,26 @@ In a car:
 | Handbrake, horn | Space, left mouse button | A, none |
 | Change seat | 1–5, or Q for the next | Y |
 
-**Putting things down (testing).** With `npm run dev`, P opens a list: a patrol car in front of you, repair or blow up the car you look at, an explosion or a fire where you look, and taking your cars away again. A number chooses; P twice does the last thing again. It isn't there with `npm start`. The numbers open groups: vehicles, soldiers (a wounded mate in front of you, or yourself wounded), trees and plants, rocks, weapons and effects. Models are put down at true size to walk round; the line at the top names the one you look at, with how far off it is, which of its simpler versions is drawn and its triangles. Weapons hang at chest height, and grass lies flat round the smallest things, so that they can be seen. Nothing stops you walking through a model.
+**Putting things down (testing).** With `npm run dev`, P opens a list: a patrol car in front of you, repair or blow up the car you look at, an explosion or a fire where you look, and taking your cars away again. A number chooses; P twice does the last thing again. It isn't there with `npm start`. The numbers open groups: classes (you change at once, where you stand, with full gear; targets at 25, 50, 100 and 200 m that show what each shot did and how fast they would have gone down; full ammunition), vehicles, soldiers (an enemy 20 m in front of you, a wounded mate, or yourself wounded), trees and plants, rocks, weapons and effects. Models are put down at true size to walk round; the line at the top names the one you look at, with how far off it is, which of its simpler versions is drawn and its triangles. Weapons hang at chest height, and grass lies flat round the smallest things, so that they can be seen. Nothing stops you walking through a model.
 
 Young trees fall when the car hits them fast enough; big ones stop it.
 
-The rifle fires as long as you hold; the pistol and the launcher once a press. You carry three grenades, which go off 3.2 seconds after leaving the hand, and six rockets. Two rockets destroy a car; under 30% it burns, and soon blows up with everyone in it. Your own blasts hurt you too.
+The class guns fire as long as you hold, except Recon's long rifle; it, the pistol and the launcher fire once a press. Grenades go off 3.2 seconds after leaving the hand. Two rockets destroy a car; under 30% it burns, and soon blows up with everyone in it. Your own blasts hurt you too.
 
 On dry ground, rockets, burning wrecks and some grenades set the grass and trees alight. The fire runs with the wind, hurts whoever stands in it (about 10 a second) and cars too, burns through thin trees, and dies in rain or snow. The grass is back after five minutes.
+
+## Classes
+
+Choose one on the map before you drop in. To change, open the map again (M): the new class is yours the next time you drop in.
+
+| Class | Its gun | Rounds | Good at |
+| --- | --- | --- | --- |
+| Assault | Rifle | 30 | Every distance |
+| Medic | Light gun | 30 | Close by and on the move |
+| Support | Machine gun | 100 | Holding a place, best crouched or lying down. Slow to reload |
+| Recon | Long rifle with a sight | 10 | Far away, one shot at a time. Calls in fire. Fewer grenades and rockets |
+
+Everyone also has the pistol, the launcher and grenades, and can help others up.
 
 ## The battle
 
@@ -77,7 +90,7 @@ A transport plane crosses the map all the time, a new line each pass. Press **Ju
 
 ## Calling in fire
 
-Everyone carries binoculars and a flare gun. Take out the binoculars, look through them with aim, and press fire on a spot up to 650 m away. You fire a flare there, and its colour says what comes:
+Recon carries binoculars and a flare gun. Take out the binoculars, look through them with aim, and press fire on a spot up to 650 m away. You fire a flare there, and its colour says what comes:
 
 | Colour | Who answers | With | Wait until the next call |
 | --- | --- | --- | --- |

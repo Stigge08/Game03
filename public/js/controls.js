@@ -3,26 +3,27 @@
 import { InputDevices, PAD } from '../../fieldkit/input/devices.js';
 import { BTN, CMD, THROW, canTake, isDown } from '../../shared/sim.js';
 import { CALLS, RECON } from '../../shared/strike.js';
+import { classOf } from '../../shared/classes.js';
 import { DRAW, STOW } from '../../shared/clips.js';
 
 // what can be taken in hand, in the wheel's order (numbers: shared/clips.js)
-export const SLOTS = [{ slot: 1, name: 'Medium', key: '1', pad: 14 }, { slot: 2, name: 'Light', key: '2', pad: 12 }, { slot: 3, name: 'Heavy', key: '3', pad: 15 }, { slot: 4, name: 'Tool', key: '4', pad: 5 }, { slot: 5, name: 'Recon', key: '5', pad: 13 }];
+export const SLOTS = [{ slot: 1, name: 'Rifle', key: '1', pad: 14 }, { slot: 2, name: 'Pistol', key: '2', pad: 12 }, { slot: 3, name: 'Launcher', key: '3', pad: 15 }, { slot: 4, name: 'Tool', key: '4', pad: 5 }, { slot: 5, name: 'Binoculars', key: '5', pad: 13 }];
 const KEYS = {
   Digit1: ['take', 1], Digit2: ['take', 2], Digit3: ['take', 3], Digit4: ['take', 4], Digit5: ['take', 5], KeyX: ['take', 0], KeyQ: ['last'], KeyR: ['cmd', CMD.RELOAD], KeyG: ['cmd', CMD.GRENADE], KeyE: ['cmd', CMD.USE], KeyC: ['crouch'], KeyZ: ['lie'], KeyB: ['take', 5],
-  KeyK: ['cmd', CMD.DOWN], KeyM: ['map'], KeyT: ['weather'], KeyH: ['help'], KeyP: ['test'], KeyO: ['graphics'], KeyF: ['order'],
+  KeyK: ['cmd', CMD.DOWN], KeyM: ['map'], KeyT: ['weather'], KeyH: ['help'], KeyP: ['test'], KeyV: ['indoors'], KeyO: ['graphics'], KeyF: ['order'],
 };
 // for the help: what, on the keyboard and mouse, on a gamepad (button numbers as in PAD, or words)
 export const HELP = [
   ['Move', ['W', 'A', 'S', 'D'], ['Left stick']], ['Look', ['Mouse'], ['Right stick']], ['Fire', ['Left mouse'], [7]], ['Aim', ['Right mouse'], [6]],
-  ['Change weapon', ['Wheel'], [3]], ['Medium, light, heavy', ['1', '2', '3'], [14, 12, 15]], ['Tool', ['4'], [5]], ['Binoculars, to call in fire', ['5', 'B'], [13]], ['With them: look through, mark a spot', ['Right mouse', 'Left mouse'], [6, 7]], ['With them: tank, artillery or plane', ['Wheel', 'R'], [2]], ['Last weapon', ['Q'], null], ['Put away', ['X'], null],
+  ['Change weapon', ['Wheel'], [3]], ['Your class’s gun, pistol, launcher', ['1', '2', '3'], [14, 12, 15]], ['Tool', ['4'], [5]], ['As Recon: binoculars, to call in fire', ['5', 'B'], [13]], ['With them: look through, mark a spot', ['Right mouse', 'Left mouse'], [6, 7]], ['With them: tank, artillery or plane', ['Wheel', 'R'], [2]], ['Last weapon', ['Q'], null], ['Put away', ['X'], null],
   ['Reload', ['R'], [2]], ['Throw a grenade', ['G'], [4]], ['Use, get in or out, hold to help someone up', ['E'], [2]],
   ['Leading a squad: send it to the flag you look at', ['F'], [11]],
-  ['Sprint', ['Shift'], [10]], ['Jump, hold to vault', ['Space'], [0]], ['Crouch', ['C'], [1]], ['Lie down, with the rifle', ['Z', 'Hold C'], [1, 'hold']], ['Walk', ['Alt'], ['Left stick, a little']],
+  ['Sprint', ['Shift'], [10]], ['Jump, hold to vault', ['Space'], [0]], ['Crouch', ['C'], [1]], ['Lie down, with your class’s gun', ['Z', 'Hold C'], [1, 'hold']], ['Walk', ['Alt'], ['Left stick, a little']],
   ['In a car: drive', ['W', 'A', 'S', 'D'], [7, 6, 'Left stick']], ['Handbrake', ['Space'], [0]], ['Horn', ['Left mouse'], null], ['Change seat', ['1–5', 'Q'], [3]],
   ['In the plane or falling: jump, open the parachute', ['Space'], [0]], ['Drop in elsewhere', ['M'], [8]], ['Menu', ['Esc'], [9]], ['Score', ['Tab'], null], ['Time and weather', ['T'], null], ['Graphics', ['O'], null], ['Go down (test)', ['K'], null], ['Show or hide this', ['H'], null],
 ];
 // (only where the server lets things be put down for testing, testing.js)
-export const TESTING = ['Put things down (test)', ['P'], null];
+export const TESTING = [['Put things down (test)', ['P'], null], ['Camera indoors: close, or walls cut away (test)', ['V'], null]];
 export const helpFor = (mode, style = 'xbox') => HELP.map(([what, keys, pad]) => [what, mode === 'pad' ? pad?.map((b) => (typeof b === 'number' ? PAD[style][b] : b)) : keys]).filter((r) => r[1]);
 
 // the slot a soldier holds or is busy taking out
@@ -50,8 +51,9 @@ export class Orders {
   low() { this.lowFor = 1; this.stands = false; if (this.prone) { this.prone = false; this.lowFor = 0; } else if (this.crouch) this.stands = true; else this.crouch = true; }
   lie() { this.lowFor = 0; this.prone = !this.prone; this.crouch = true; this.asked = 0; if (this.prone && this.s.weapon !== 1) this.want = 1; }
   rise() { if (this.prone) { this.prone = false; this.crouch = true; } }
-  take(k) { if (k !== 1) this.rise(); this.want = k; }
-  turn(d) { const now = SLOTS.findIndex((q) => q.slot === (this.want ?? holding(this.s))), n = SLOTS.length; this.take(SLOTS[now < 0 ? (d > 0 ? 0 : n - 1) : (now + d + n) % n].slot); }
+  has(k) { return k !== RECON || classOf(this.s).calls; }   // (only one class has the binoculars)
+  take(k) { if (!this.has(k)) return; if (k !== 1) this.rise(); this.want = k; }
+  turn(d) { const all = SLOTS.filter((q) => this.has(q.slot)), now = all.findIndex((q) => q.slot === (this.want ?? holding(this.s))), n = all.length; this.take(all[now < 0 ? (d > 0 ? 0 : n - 1) : (now + d + n) % n].slot); }
   last() { this.take(this.prev); }   // (one that was in the hands, not one the wheel passed)
   // h: { mx, mz, jump, sprint, walk, aim, fire, use } held now, from any device
   input(h) {

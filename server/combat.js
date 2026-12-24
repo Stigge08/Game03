@@ -48,7 +48,7 @@ export class Combat {
   }
   // n: how much; way: how he falls if it is too much (in the air he dies at once: nobody could help); by: whose doing
   harm(p, by, n, way, flags = 0, from = by.s) {
-    const now = this.game.tick, head = flags & 1, stood = p.s.hp > 0; if (friends(by, p)) by = p; p.hurtAt = now; p.hurtFrom = from; p.hurtBy = by;
+    if (p.target) return this.game.practice.struck(p, by, n, flags); const now = this.game.tick, head = flags & 1, stood = p.s.hp > 0; if (friends(by, p)) by = p; p.hurtAt = now; p.hurtFrom = from; p.hurtBy = by;
     if (!this.harmless) {
       if (p.s.hp === 0) { p.blood = Math.max(0, p.blood - n); if (!p.blood) flags |= 4; } else { p.s.hp = Math.max(0, p.s.hp - n); if (!p.s.hp) flags |= head || p.s.air ? 4 : 2; }
       if (flags & 2) { knock(this.game.current.map, p.s, way); p.blood = 100; p.downAt = now; } if (flags & 6 && stood) this.game.battle?.felled(p, by); if (flags & 4) this.die(p, way); if (flags & 6) writeFell(this.game.events.push(), by.id, p.id, flags);

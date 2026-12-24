@@ -5,6 +5,7 @@ import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from './terrain.js';
 import { ID, clipOf } from './clips.js';
 import { BTN, DT, MOVE, collide, groundAt } from './sim.js';
+import { topAt as floorAt } from './houses.js';
 
 export const PRONE = { speed: 0.8, eye: 0.55, steep: 0.58, bumpy: 0.22, wet: 0.25, turn: 0.035, free: 0.7, aimed: 0.3, off: 1, up: 0.5, down: 0.28 };   // m/s; m; rise per metre he can lie on; radians a tick he turns; how far he looks aside before the body follows, and with the sights up; from where on he can't aim; how far up and down from the ground's line
 const ALONG = [-0.95, -0.5, 0, 0.5, 0.95], SIDE = 0.35, NEAR = 0.5;
@@ -40,7 +41,7 @@ export function eyeOf(map, s) {
 }
 // in the grass, as far as it can be told without drawing it (grass.js): it hides who lies still in it
 export function inGrass(map, x, z) {
-  const c = map.meta.course, h = heightAt(map, x, z); if (h > 75 || waterAt(map, x, z) !== null || (c && x > c.x - 12 && x < c.x + 12 && z > c.z - 2 && z < c.z + 20)) return false; return Math.hypot(heightAt(map, x + 2, z) - heightAt(map, x - 2, z), heightAt(map, x, z + 2) - heightAt(map, x, z - 2)) / 4 < 0.45;
+  const c = map.meta.course, h = heightAt(map, x, z); if ((map.houses && floorAt(map, x, z, h + 3, h) > h) || h > 75 || waterAt(map, x, z) !== null || (c && x > c.x - 12 && x < c.x + 12 && z > c.z - 2 && z < c.z + 20)) return false; return Math.hypot(heightAt(map, x + 2, z) - heightAt(map, x - 2, z), heightAt(map, x, z + 2) - heightAt(map, x, z - 2)) / 4 < 0.45;
 }
 
 // One tick of it, after his clip has gone on: wants to move along (dx, dz), as he looks. Leaves aim and up ready for shooting

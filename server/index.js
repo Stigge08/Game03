@@ -47,7 +47,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
       if (path === `/map/${current.hash}`) { const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || ''); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'public, max-age=31536000, immutable', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) }); return res.end(gz ? current.gz : current.bytes); }
       if (path === '/api/test/things') {   // things to put down for testing: behind the same door as the editor
         if (!editor(req)) { res.writeHead(404); return res.end(); }
-        return sendJson(res, 200, req.method === 'POST' ? { ...testing.ask(JSON.parse(Buffer.from(await body(req)).toString())), models: testing.models } : { things: testing.list(), models: testing.models });
+        return sendJson(res, 200, req.method === 'POST' ? { ...testing.ask(JSON.parse(Buffer.from(await body(req)).toString())), models: testing.models, marks: testing.marks } : { things: testing.list(), models: testing.models, marks: testing.marks });
       }
       if (path === '/api/test/strain') {   // what else this computer is busy with (?from=&to=, ms)
         if (!editor(req)) { res.writeHead(404); return res.end(); } const q = new URL(req.url, 'http://x').searchParams; return sendJson(res, 200, strain.between(Number(q.get('from')) || 0, Number(q.get('to')) || Date.now()));

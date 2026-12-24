@@ -6,10 +6,10 @@ const matches = [
   { map:'Valley', people:16, level:'Hard', left:'12:08', ping:32 },
   { map:'Valley', people:8, level:'Easy', left:'24:51', ping:46 },
 ];
-// Planned entries from Maps.md and GameModes.md, plus the requested Breakthrough preview.
+// Planned entries from Maps.md and GameModes.md.
 const upcoming = {
   Map: ['Ravine / Narrow Valley', 'Beach Assault', 'Air Assault', 'Archipelago', 'Open Hills & Villages', 'Compact City'],
-  Mode: ['Set Pieces', 'Base Destruction', 'Rush', 'Convoy Protection', 'Breakthrough']
+  Mode: ['Set Pieces', 'Base Destruction', 'Rush', 'Convoy Protection']
 };
 const setup = { Map:'Valley', Mode:'Conquest', Difficulty:'Normal' };
 const settings = { Sound:'80%', Graphics:'Auto', Sensitivity:'Normal', 'Invert look':'Off' };

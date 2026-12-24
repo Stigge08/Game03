@@ -8,7 +8,7 @@
   "assets": {
     "repo": "https://github.com/Stigge08/Game-Asset-Workbench",
     "branch": "main",
-    "commit": "c8ce8a5aa987fc6cc3e743953ce79148371f94dc",
+    "commit": "ef198b1b9e86c0137894a35bc962d23c99c525e4",
     "packages": {
       "art/characters/rugged_operator/export": "assets/characters/rugged_operator",
       "art/animations/male_operator/export": "assets/animations/male_operator",
@@ -27,7 +27,12 @@
       "art/effects/water_burst/export": "assets/effects/water_burst",
       "art/effects/fire/export": "assets/effects/fire",
       "art/effects/smoke_column/export": "assets/effects/smoke_column",
-      "art/sounds/combat/export": "assets/sounds/combat"
+      "art/sounds/combat/export": "assets/sounds/combat",
+      "art/sounds/handling/export": "assets/sounds/handling",
+      "art/sounds/car/export": "assets/sounds/car",
+      "art/sounds/weapons/export": "assets/sounds/weapons",
+      "art/sounds/world/export": "assets/sounds/world",
+      "art/sounds/ambience/export": "assets/sounds/ambience"
     }
   }
 }

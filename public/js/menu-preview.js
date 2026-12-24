@@ -1,6 +1,19 @@
 // Standalone design preview. All state lasts only until reload.
 const $ = selector => document.querySelector(selector);
 const dialog = $('dialog');
+// The server exposes testing only to local requests in development.
+fetch('/api/version', { cache:'no-store' })
+  .then(response => response.ok ? response.json() : null)
+  .then(info => {
+    if (info?.testing !== true) return;
+    const editor = document.createElement('button');
+    editor.className = 'command';
+    editor.dataset.action = 'editor';
+    editor.innerHTML = '<i data-icon="map"></i> Map editor <small>Dev</small>';
+    $('#hint').before(editor);
+    icons();
+  })
+  .catch(() => {}); // The standalone preview also runs without a game server.
 const matches = [
   { map:'Valley', people:24, level:'Normal', left:'18:42', ping:18 },
   { map:'Valley', people:16, level:'Hard', left:'12:08', ping:32 },
@@ -43,6 +56,7 @@ dialog.addEventListener('input',({target})=>{
   target.previousElementSibling.textContent = format(label);
 });
 const paths = {
+  map:'M3 5l6-3 6 3 6-3v17l-6 3-6-3-6 3z M9 2v17 M15 5v17',
   user:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21a8 7 0 0 1 16 0',
   settings:'M3 5h4m4 0h10M3 12h10m4 0h4M3 19h4m4 0h10 M7 3h4v4H7z M13 10h4v4h-4z M7 17h4v4H7z',
   flag:'M5 22V3q4-2 8 0t7 0v11q-3 2-7 0t-8 0',
@@ -109,6 +123,7 @@ function result(match, created=false) {
     <button class="primary" data-action="back">Back to menu</button>`);
 }
 function act(action,button) {
+  if (action==='editor') return location.assign('/editor.html');
   if (action==='back') return close();
   if (action==='toggle') {
     empty = !empty;

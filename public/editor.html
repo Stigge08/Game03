@@ -2,7 +2,9 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Game03 map editor</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
 <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/jsm/" } }</script></head>
 <body><canvas id="view"></canvas>
-<div id="edit" class="panel"><h1>Map editor</h1>
+<div id="edit" class="panel">
+<form class="row" action="/menu-preview.html#command"><button type="submit">← Back to menu</button></form>
+<h1>Map editor</h1>
 <div class="row"><button class="main" id="random">Randomize</button><button id="undo" disabled>Undo</button></div>
 <h2>Keep when randomizing</h2>
 <div class="lock"><input type="checkbox" id="lockLand"><span>Land</span><input type="number" id="seedLand" min="0" aria-label="Land seed"></div>

@@ -24,12 +24,20 @@ const flag = new THREE.Group(); { const p = new THREE.Mesh(new THREE.CylinderGeo
 const ring = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(64 * 3), 3)), new THREE.LineBasicMaterial({ color: 0xffd27a, depthTest: false })); ring.visible = false; ring.frustumCulled = false;
 const remember = () => { undo.push(encodeMap(map)); if (undo.length > 12) undo.shift(); $('#undo').disabled = false; };
 const worker = new Worker('/js/generate-worker.js', { type: 'module' }); let timer = 0, first = true;
-worker.onerror = () => status('The land could not be made. Reload the page to try again.', true);
+let generating = false;
+function generation(active) {
+  generating = active;
+  $('#saveLeave').disabled = active;
+  $('#saveLeave').textContent = !active && $('#name').value.trim() ? `Save ${$('#name').value.trim()} and leave` : 'Save and leave';
+  $('#leaveNote').textContent = active ? 'Generating your map… You can save when it is ready.' : 'Discarding will lose your unsaved map changes.';
+}
+function cancelGeneration() { clearTimeout(timer); job++; generation(false); }
+worker.onerror = () => { generation(false); status('The land could not be made. Reload the page to try again.', true); };
 worker.onmessage = ({ data }) => {
-  if (data.id !== job) return; if (data.text) return status(`${data.text}…`); if (map) remember(); const m = decodeMap(data.bytes); m.meta.name = map?.meta.name || 'untitled'; show(m, first); first = false; dirty = true;
+  if (data.id !== job) return; if (data.text) return status(`${data.text}…`); if (map) remember(); const m = decodeMap(data.bytes); const name = $('#name').value; m.meta.name = map?.meta.name || 'untitled'; show(m, first); $('#name').value = name; first = false; dirty = true; generation(false);
   const g = m.meta.params, n = [0, 0]; for (let i = 0; i < m.w.length; i++) if (m.w[i] > m.h[i]) n[0]++; status(`New land: ${m.size} m, ${Math.round(n[0] / m.w.length * 100)}% water.${g.lakes || g.rivers ? ' Lakes and rivers go only where the land has room.' : ''}`);
 };
-function make() { clearTimeout(timer); timer = setTimeout(() => { worker.postMessage({ id: ++job, params: { ...params } }); status('Making the land…'); }, 150); }
+function make() { clearTimeout(timer); generation(true); const id = ++job; timer = setTimeout(() => { worker.postMessage({ id, params: { ...params } }); status('Making the land…'); }, 150); }
 
 // ---- the panel ----
 for (const [k, title, lo, hi, st] of SLIDERS) { const l = document.createElement('label'); l.innerHTML = `<span>${title}</span><input type="range" id="${k}" min="${lo}" max="${hi}" step="${st}"><span></span>`; $('#sliders').append(l); const i = l.querySelector('input'); i.oninput = () => { params[k] = Number(i.value); fields(); }; i.onchange = make; }
@@ -37,7 +45,7 @@ function fields() { for (const [k, , , hi] of SLIDERS) { const i = $(`#${k}`); i
 $('#brush').oninput = $('#power').oninput = fields; $('#size').onchange = () => { params.size = Number($('#size').value); first = true; make(); };
 for (const [k] of SEEDS) $(`#${k}`).onchange = (e) => { params[k] = Math.max(0, Math.floor(Number(e.target.value) || 0)); make(); };
 $('#random').onclick = () => { let any = false; for (const [k, lock] of SEEDS) if (!$(lock).checked) { params[k] = Math.floor(Math.random() * 1e6); any = true; } if (!any) return status('Everything is kept. Untick one to randomize it.', true); fields(); make(); };
-$('#undo').onclick = () => { const b = undo.pop(); if (b) { job++; show(decodeMap(b)); dirty = true; status('Undone.'); } $('#undo').disabled = !undo.length; };
+$('#undo').onclick = () => { const b = undo.pop(); if (b) { cancelGeneration(); show(decodeMap(b)); dirty = true; status('Undone.'); } $('#undo').disabled = !undo.length; };
 function pick(t) { tool = t; for (const b of $('#tools').children) b.classList.toggle('on', b.dataset.t === t); ring.visible = !!t && t !== 'spawn'; } for (const b of $('#tools').children) b.onclick = () => pick(b.dataset.t); pick('');
 addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); $('#undo').click(); } });
 
@@ -66,19 +74,50 @@ async function list() {
 }
 const typed = () => { const n = $('#name').value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); if (!n) throw new Error('Give the map a name first.'); return n; };
 async function save() {
+  if (generating) throw new Error('Wait for the new map to finish generating.');
   const n = typed(); if (saved.official.includes(n)) { $('#name').value = free(n); throw new Error(`"${n}" is an official map and stays as it is. Press Save again to save yours as ${$('#name').value}.`); }
   if (n !== source && taken(n) && !confirm(`Replace your saved map "${n}"? The old one is kept under Earlier versions.`)) return null;
   map.meta.name = n; $('#name').value = n; await api(`maps/${n}`, { method: 'POST', body: encodeMap(map) }); dirty = false; source = n; await list(); status(`Saved as ${n}.`); return n;
 }
 const go = (f) => async () => { try { await f(); } catch (e) { status(e.message, true); } };
-const open = async (n) => { const m = decodeMap(await (await api(`maps/${n}`)).arrayBuffer()); if (map) remember(); job++; const old = n.includes('@'), official = saved.official.includes(n); source = old ? null : n; show(m, true); if (official || saved.official.includes(m.meta.name)) $('#name').value = free(m.meta.name); first = false; dirty = false; status(official ? `Opened ${n}, an official map. What you change is saved as your own, ${$('#name').value}.` : `Opened ${old ? older(n) : n}.`); };
+const open = async (n) => { const m = decodeMap(await (await api(`maps/${n}`)).arrayBuffer()); if (map) remember(); cancelGeneration(); const old = n.includes('@'), official = saved.official.includes(n); source = old ? null : n; show(m, true); if (official || saved.official.includes(m.meta.name)) $('#name').value = free(m.meta.name); first = false; dirty = false; status(official ? `Opened ${n}, an official map. What you change is saved as your own, ${$('#name').value}.` : `Opened ${old ? older(n) : n}.`); };
 $('#save').onclick = go(save); $('#load').onclick = go(() => open($('#maps').value)); $('#play').onclick = go(async () => { const n = !dirty && saved.official.includes(source) ? source : await save(); if (!n) return; await api(`play/${n}`, { method: 'POST' }); await list(); status(`Playing ${n}. The game is open in another tab.`); window.open('/', 'game03'); });
 $('#official').onclick = go(async () => {
   if (!dirty && saved.official.includes(source)) throw new Error(`${source} is official already.`); const n = await save(); if (!n) return;
   const as = prompt(`The name "${n}" gets among the official maps. Write the name of an official map to replace it: ${saved.official.join(', ')}.`, n)?.trim(); if (!as) return status(`Saved as ${n}, not made official.`);
   if (saved.official.includes(as) && !confirm(`Replace the official map "${as}" for everyone? The old one is kept under Earlier versions.`)) return; await api(`official/${n}/${encodeURIComponent(as)}`, { method: 'POST' }); await list(); await open(as); status(`${as} is official now. It reaches the others when it is committed.`);
 });
-addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+const leave = $('#leave');
+let savingToLeave = false, leaving = false;
+function toMenu() {
+  leaving = true;
+  location.assign('/menu-preview.html#command');
+}
+$('#back').onclick = () => {
+  if (!dirty && !generating) return toMenu();
+  generation(generating);
+  leave.showModal();
+};
+$('#stay').onclick = () => leave.close();
+$('#discard').onclick = toMenu;
+leave.oncancel = e => { if (savingToLeave) e.preventDefault(); };
+$('#saveLeave').onclick = async () => {
+  savingToLeave = true;
+  for (const button of leave.querySelectorAll('button')) button.disabled = true;
+  try {
+    if (await save()) toMenu();
+  } catch (error) {
+    leave.close();
+    status(error.message, true);
+    $('#name').focus();
+  } finally {
+    savingToLeave = false;
+    for (const button of leave.querySelectorAll('button')) button.disabled = false;
+  }
+};
+addEventListener('beforeunload', e => {
+  if (!leaving && (dirty || generating)) { e.preventDefault(); e.returnValue = true; }
+});
 
 // ---- the frame ----
 orbit.maxPolarAngle = 1.5; orbit.minDistance = 20; orbit.maxDistance = 2600; orbit.zoomToCursor = true; const focus = new THREE.Vector3(); let last = performance.now();

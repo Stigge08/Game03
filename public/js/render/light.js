@@ -117,13 +117,13 @@ export class Shade {
     if (job.row >= c) { this.done.set(job.key, job.out); return true; } return false;
   }
   need(p) { const k = `${p[0]}${p[1]}`; if (!this.done.has(k)) { const j = this.job?.key === k ? this.job : this.begin(p); this.work(j, this.c); if (this.job === j) this.job = null; } return this.done.get(k); }
-  update(hour, y) {
+  update(hour, y, rows = 2) {
     const [kind, f] = place(hour), i = Math.floor(f), a = [kind, i], b = after(a), key = `${kind}${i}`; SHADE.lampAt.value.set(Math.asin(Math.max(0, y)) / (Math.PI / 2), f - i);
     if (key !== this.now) {
       this.now = key; const A = this.need(a), B = this.need(b), D = this.tex.image.data, S = this.sky; for (let k = 0; k < S.length; k++) { D[k * 4] = A[k]; D[k * 4 + 1] = S[k]; D[k * 4 + 2] = B[k]; } this.tex.needsUpdate = true;
       let q = after(b); this.next = [q, after(q)]; const keep = new Set([key, `${b[0]}${b[1]}`, ...this.next.map((p) => `${p[0]}${p[1]}`)]); for (const k of this.done.keys()) if (!keep.has(k)) this.done.delete(k); if (this.job && !keep.has(this.job.key)) this.job = null;
     }
-    if (!this.job) { const p = this.next.find((q) => !this.done.has(`${q[0]}${q[1]}`)); if (p) this.job = this.begin(p); } if (this.job && this.work(this.job, 2)) this.job = null;
+    if (!this.job) { const p = this.next.find((q) => !this.done.has(`${q[0]}${q[1]}`)); if (p) this.job = this.begin(p); } if (this.job && this.work(this.job, rows)) this.job = null;
   }
 }
 

@@ -14,14 +14,18 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const FIGURES = [['Frames a second', (f) => f.fps.toFixed(0), (f) => f.fps < 58], ['In the slowest 1%', (f) => f.low.toFixed(0), (f) => f.low < 50], ['Late frames', (f) => `${f.late} of ${f.n}`, (f) => f.late > f.n * 0.02], ['Processor', (f) => `${f.cpu.toFixed(1)} ms`, (f) => f.cpu > 12], ['Graphics chip', (f) => (f.gpu === null ? 'not known' : `${f.gpu.toFixed(1)} ms`), (f) => f.gpu > 14], ['Draw calls', (f) => f.draws.toLocaleString('en'), () => false], ['Triangles', (f) => f.tris.toLocaleString('en'), () => false], ['Sharpness', (f) => `${Math.round(f.sharp * 100)}%`, (f) => f.sharp < 0.8]];
 
 export function graphics(box, { G, choice, auto, watching, log, use }) {
-  const { Q } = G, meter = new Meter(); let before = null, timer = 0, on = false;
+  const { Q } = G, meter = new Meter(G.phases); let before = null, timer = 0, on = false;
   const frame = (now, raw, cpu) => { if (!document.hidden) meter.frame(raw, cpu, G.chip.ms); };
   const read = () => { const f = meter.read(); return f && Object.assign(f, { draws: G.renderer.info.render.calls, tris: G.renderer.info.render.triangles, sharp: Q.sharp || G.pace.scale }); };
   // ---- the figures: now, and before the last change. One table in the panel, and one that may stay on the screen ----
-  const table = (old) => { const t = el('table', 'figures'), cells = FIGURES.map(([name]) => { const r = el('tr'), a = el('td', '', '…'), b = el('td'); r.append(el('td', '', name), a); if (old) r.append(b); t.append(r); return [a, b]; }); if (old) { const h = el('tr'); h.append(el('th'), el('th', '', 'now'), el('th', '', 'before')); t.prepend(h); } return { t, fill(f) { FIGURES.forEach(([, say, bad], i) => { const [a, b] = cells[i]; a.textContent = f ? say(f) : '…'; a.classList.toggle('bad', !!f && bad(f)); b.textContent = before ? say(before) : ''; }); } }; };
+  const split = (start) => (f) => f.phases.slice(start, start + 3).map((t) => t.toFixed(1)).join(' / ');
+  const rowsToShow = G.phases ? [...FIGURES, ['Sim / physics / actors (ms)', split(0), () => false],
+    ['FX / scene / draw (ms)', split(3), () => false]] : FIGURES;
+  const table = (old) => { const t = el('table', 'figures'), cells = rowsToShow.map(([name]) => { const r = el('tr'), a = el('td', '', '…'), b = el('td'); r.append(el('td', '', name), a); if (old) r.append(b); t.append(r); return [a, b]; }); if (old) { const h = el('tr'); h.append(el('th'), el('th', '', 'now'), el('th', '', 'before')); t.prepend(h); } return { t, fill(f) { rowsToShow.forEach(([, say, bad], i) => { const [a, b] = cells[i]; a.textContent = f ? say(f) : '…'; a.classList.toggle('bad', !!f && bad(f)); b.textContent = before ? say(before) : ''; }); } }; };
   const big = table(true), stay = el('div', 'panel'), little = table(false); stay.id = 'figures'; stay.hidden = true; stay.append(little.t); document.body.append(stay);
   const watch = () => { const want = !box.hidden || !stay.hidden; if (want === on) return; on = want; if (on) { meter.clear(); watching.push(frame); timer = setInterval(show, 500); } else { watching.splice(watching.indexOf(frame), 1); clearInterval(timer); } };
-  const show = () => { if (box.hidden && stay.hidden) return watch(); const f = read(); if (!stay.hidden) little.fill(f); if (!box.hidden) { big.fill(f); level(); lags(); } };
+  const show = () => { if (box.hidden && stay.hidden) return watch();
+    const f = read(); if (!stay.hidden) little.fill(f); if (!box.hidden) { big.fill(f); level(); lags(); } };
   const changed = () => { before = read() || before; meter.clear(); use(); draw(); big.fill(null); };
   // ---- what can be chosen ----
   const row = (name, names, pick, cls = '') => { const r = el('div', `row ${cls}`), s = el('div', 'steps'), b = names.map((n, i) => { const q = el('button', '', n); q.onclick = () => { pick(i); q.blur(); }; s.append(q); return q; }); s.setAttribute('role', 'group'); s.setAttribute('aria-label', name); r.append(el('span', '', name), s); return { r, mark(k) { b.forEach((q, i) => { q.classList.toggle('on', i === k); q.setAttribute('aria-pressed', i === k); }); } }; };

@@ -52,11 +52,11 @@ export const whole = (lines, head) => [head, ...lines.map((l) => `${tell(l)}\n  
 // The live figures: of the last ten seconds, or since something was changed
 const MOST = 600, SETTLE = 40;
 export class Meter {
-  constructor() { this.raw = new Float32Array(MOST); this.cpu = new Float32Array(MOST); this.gpu = new Float32Array(MOST); this.clear(); }
+  constructor(phases = null) { this.phases = phases; this.samples = phases && Array.from(phases, () => new Float32Array(MOST)); this.raw = new Float32Array(MOST); this.cpu = new Float32Array(MOST); this.gpu = new Float32Array(MOST); this.clear(); }
   clear() { this.n = 0; this.skip = SETTLE; }   // (the first frames after a change still tell of what was before)
-  frame(raw, cpu, gpu) { if (this.skip > 0) { this.skip--; return; } const i = this.n++ % MOST; this.raw[i] = raw; this.cpu[i] = cpu; this.gpu[i] = gpu ?? NaN; }
+  frame(raw, cpu, gpu) { if (this.skip > 0) { this.skip--; return; } const i = this.n++ % MOST; this.raw[i] = raw; this.cpu[i] = cpu; this.gpu[i] = gpu ?? NaN; if (this.samples) for (let j = 0; j < this.samples.length; j++) this.samples[j][i] = this.phases[j]; }
   read() {
     const n = Math.min(this.n, MOST); if (n < 20) return null; const sum = (a) => { let s = 0; for (let i = 0; i < n; i++) s += a[i]; return s / n; }, r = this.raw.slice(0, n).sort(), worst = Math.max(1, Math.ceil(n / 100)); let low = 0, late = 0; for (let i = n - worst; i < n; i++) low += r[i]; for (let i = 0; i < n; i++) if (r[i] > 19) late++;
-    const g = sum(this.gpu); return { n, fps: 1000 / sum(this.raw), low: 1000 * worst / low, late, cpu: sum(this.cpu), gpu: Number.isNaN(g) ? null : g };
+    const g = sum(this.gpu); return { ...(this.samples && { phases: this.samples.map(sum) }), n, fps: 1000 / sum(this.raw), low: 1000 * worst / low, late, cpu: sum(this.cpu), gpu: Number.isNaN(g) ? null : g };
   }
 }

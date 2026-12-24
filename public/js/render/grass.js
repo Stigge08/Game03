@@ -20,11 +20,11 @@ float grows(float y, float slope, float wet, float big, float mid){ float alt = 
 // blades: how many of a patch's list are drawn, out to `to` metres; seg: pieces along a blade
 const LEVELS = [{ to: 7, blades: 1400, seg: 3 }, { to: 15, blades: 560, seg: 2 }, { to: 32, blades: 170, seg: 1 }, { to: 70, blades: 40, seg: 1 }], END = LEVELS[LEVELS.length - 1].to, BENT = 8;
 
-function patch({ blades, seg }) {   // (an even spread that stays even when only the first part of the list is used)
+function patch({ blades, seg }, stride) {   // (an even spread that stays even when only the first part of the list is used)
   const V = seg * 2 + 1, P = new Float32Array(blades * V * 3), R = new Float32Array(blades * V * 3), I = [];
   for (let b = 0; b < blades; b++) {
     const x = (0.5 + b * 0.7548776662) % 1, z = (0.5 + b * 0.5698402910) % 1;
-    for (let v = 0; v < V; v++) { const k = b * V + v; P.set([v === V - 1 ? 0 : v % 2 ? 1 : -1, Math.floor(v / 2) / seg, 0], k * 3); R.set([x, z, b], k * 3); }
+    for (let v = 0; v < V; v++) { const k = b * V + v; P.set([v === V - 1 ? 0 : v % 2 ? stride : -stride, Math.floor(v / 2) / seg, 0], k * 3); R.set([x, z, b * stride], k * 3); }
     for (let s = 0; s < seg; s++) { const k = b * V + s * 2; I.push(k, k + 1, k + 2); if (s < seg - 1) I.push(k + 1, k + 3, k + 2); }
   }
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(R, 3));   // (its place in the patch and its number; under this name, or Three.js shades it flat)
@@ -76,9 +76,11 @@ const box = new THREE.Box3(), frustum = new THREE.Frustum(), M = new THREE.Matri
 // worked out just to vanish). So each level is split into rings, which share its blades and draw ever fewer of them.
 const RINGS = LEVELS.flatMap((l, i) => { const next = LEVELS[i + 1], from = i ? LEVELS[i - 1].to : 0; if (!next) return [{ level: i, to: l.to, blades: l.blades }]; const a = i ? from : l.to * 0.4, at = (d) => { const t = Math.min(1, Math.max(0, (d - a) / (l.to - a))); return l.blades + (next.blades - l.blades) * t * t * (3 - 2 * t); }; return [0.4, 0.65, 1].map((k) => a + (l.to - a) * k).map((to, k, all) => ({ level: i, to, blades: Math.min(l.blades, Math.ceil(at(k ? all[k - 1] : from))) })); });
 export class Grass {
-  constructor() {
+  constructor(compact = false) {
+    // At half density double blade width and space IDs to keep the shader fade in sync.
+    const stride = compact ? 2 : 1;
     this.group = new THREE.Group(); this.uniforms = { ...RANDOM, ...TRACKS, land: { value: null }, time: { value: 0 }, reach: { value: 0 }, nearer: { value: 1 }, pad: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) }, burnt: { value: Array.from({ length: 6 }, () => new THREE.Vector3(1e6, 0, 1)) }, under: { value: [new THREE.Vector4(1e6, 0, 0, 1), new THREE.Vector4(1e6, 0, 0, 1)] }, bent: { value: Array.from({ length: BENT }, () => new THREE.Vector3(0, -1e4, 0)) } }; const mat = grassMaterial(this.uniforms);
-    const lists = LEVELS.map(patch); this.levels = RINGS.map((l) => { const own = lists[l.level], g = new THREE.InstancedBufferGeometry(), size = Math.ceil(Math.PI * (l.to / CELL + 2) ** 2), cell = new THREE.InstancedBufferAttribute(new Float32Array(size * 2), 2).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', own.attributes.position); g.setAttribute('normal', own.attributes.normal); g.setIndex(own.index); g.setDrawRange(0, l.blades * (LEVELS[l.level].seg * 2 - 1) * 3); g.setAttribute('cell', cell); g.instanceCount = 0; const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = -3; this.group.add(mesh); return { to: l.to, size, cell, mesh, count: 0 }; });
+    const lists = LEVELS.map((l) => patch({ blades: Math.ceil(l.blades / stride), seg: l.seg }, stride)); this.levels = RINGS.map((l) => { const own = lists[l.level], g = new THREE.InstancedBufferGeometry(), size = Math.ceil(Math.PI * (l.to / CELL + 2) ** 2), cell = new THREE.InstancedBufferAttribute(new Float32Array(size * 2), 2).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', own.attributes.position); g.setAttribute('normal', own.attributes.normal); g.setIndex(own.index); g.setDrawRange(0, Math.ceil(l.blades / stride) * (LEVELS[l.level].seg * 2 - 1) * 3); g.setAttribute('cell', cell); g.instanceCount = 0; const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = -3; this.group.add(mesh); return { to: l.to, size, cell, mesh, count: 0 }; });
   }
   // land: the Land with this map's normals and wetness
   setMap(map, land) {

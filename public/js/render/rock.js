@@ -8,9 +8,9 @@ const DIR = '/assets/ground/rock/', blank = (...v) => { const t = new THREE.Data
 // flat grey until the textures are here
 export const ROCK = { rockColor: { value: blank(128, 128, 128, 255) }, rockBumps: { value: blank(128, 128, 255, 255) }, rockForm: { value: blank(255, 255, 128, 255) }, rockMean: { value: new THREE.Vector3(0.216, 0.216, 0.216) }, rockTile: { value: 5 } };
 let one = null;
-export const loadRock = (renderer) => (one ??= (async () => {
-  const m = await json(DIR + 'manifest.json'), T = m.files.textures, L = models(renderer).ktx2Loader, [a, n, f] = await Promise.all([T.albedo, T.normal, T.arh].map((u) => L.loadAsync(DIR + u)));
-  for (const t of [a, n, f]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; } a.colorSpace = THREE.SRGBColorSpace;
+export const loadRock = (renderer, compact = false) => (one ??= (async () => {
+  const m = await json(DIR + 'manifest.json'), T = m.files.textures, L = models(renderer).ktx2Loader, [a, n, f] = await Promise.all([T.albedo, compact ? null : T.normal, T.arh].map((u) => u ? L.loadAsync(DIR + u) : ROCK.rockBumps.value));
+  for (const t of [a, n, f]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = compact ? 1 : 4; } a.colorSpace = THREE.SRGBColorSpace;
   for (const t of [a, n, f]) renderer.initTexture(t);   // (sent to the graphics card now, not in the first frame that shows a cliff)
   ROCK.rockColor.value = a; ROCK.rockBumps.value = n; ROCK.rockForm.value = f; ROCK.rockMean.value.fromArray(m.meanAlbedoLinear); ROCK.rockTile.value = m.tileMetres;
 })());

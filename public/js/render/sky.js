@@ -46,16 +46,18 @@ void main(){
   gl_FragColor = vec4(c, sum);
 }`;
 export class Clouds {
-  constructor() {
+  constructor(tile = TILE) {
+    this.tileSize = tile;
+    const size = SIDE * tile;
     const u = { ...SHADE, lumps: { value: volume() } }; this.mat = new THREE.ShaderMaterial({ uniforms: u, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: PAINT });
     this.scene = new THREE.Scene(); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); q.frustumCulled = false; this.scene.add(q); this.camera = new THREE.Camera();
-    this.maps = [0, 1, 2].map(() => { const t = new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false }); t.scissorTest = true; return { t, at: new THREE.Vector2() }; }); this.tile = 0; this.full = true;
+    this.maps = [0, 1, 2].map(() => { const t = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false }); t.scissorTest = true; return { t, at: new THREE.Vector2() }; }); this.tile = 0; this.full = true;
     // the tiles from the horizon in: all are done in turn; those outside the circle are left out
     this.tiles = []; for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) if (Math.hypot(Math.max(0, Math.abs(i + 0.5 - SIDE / 2) - 0.5), Math.max(0, Math.abs(j + 0.5 - SIDE / 2) - 0.5)) < SIDE / 2) this.tiles.push([i, j]);
   }
   // paints the next tile; all of them when there is nothing to show yet or the weather jumped
   update(renderer, all = false) {
-    const M = this.maps, S = SHADE.cloud.value, was = renderer.getRenderTarget(), paint = () => { if (this.tile === 0) M[2].at.set(S.y, S.z); const [i, j] = this.tiles[this.tile]; M[2].t.scissor.set(i * TILE, j * TILE, TILE, TILE); renderer.setRenderTarget(M[2].t); renderer.render(this.scene, this.camera); if (++this.tile === this.tiles.length) { this.tile = 0; M.push(M.shift()); } };
+    const tile = this.tileSize, M = this.maps, S = SHADE.cloud.value, was = renderer.getRenderTarget(), paint = () => { if (this.tile === 0) M[2].at.set(S.y, S.z); const [i, j] = this.tiles[this.tile]; M[2].t.scissor.set(i * tile, j * tile, tile, tile); renderer.setRenderTarget(M[2].t); renderer.render(this.scene, this.camera); if (++this.tile === this.tiles.length) { this.tile = 0; M.push(M.shift()); } };
     if (all || this.full) { this.full = false; this.tile = 0; for (let k = 0; k < this.tiles.length * 2; k++) paint(); } else paint();
     renderer.setRenderTarget(was); const D = DOME; D.domeA.value = M[0].t.texture; D.domeB.value = M[1].t.texture; D.domeMix.value = this.tile / this.tiles.length; D.slid.value.set((S.y - M[0].at.x) / CLOUDS, (S.z - M[0].at.y) / CLOUDS, (S.y - M[1].at.x) / CLOUDS, (S.z - M[1].at.y) / CLOUDS);
   }

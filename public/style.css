@@ -108,3 +108,9 @@ body[data-mode=touch] .squad { bottom: auto; top: calc(74px + env(safe-area-inse
 @media (orientation: portrait) { #drop:has(.squads:not([hidden])) { width: min(720px, calc(100vw - 24px)); grid-template-columns: minmax(0, 1fr); grid-template-rows: none; } #drop:has(.squads:not([hidden])) > .squads { grid-column: 1; grid-row: auto; } .squads .all { grid-template-columns: 1fr 1fr; } .squads .who { grid-template-columns: 1fr; } }
 #drop .pair { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
 #menu .credit { margin-top: 14px; font-size: 12px; opacity: .75; }
+body[data-mobile][data-mode=pad] #keys { display: none; }
+body[data-mobile][data-mode=pad] #slots button { width: clamp(48px, 9vw, 72px); }
+body[data-mobile][data-mode=pad] #slots .name { display: none; }
+body[data-mobile][data-mode=pad] #slots canvas { max-width: 90%; height: auto; }
+body[data-mobile] #figures { top: 10px; right: calc(112px + env(safe-area-inset-right)); width: 218px; padding: 4px; }
+body[data-mobile] #figures .figures { font-size: 10px; }

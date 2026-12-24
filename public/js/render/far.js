@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { HAZE, SHADE, SHADED } from './light.js';
 
-const IN = 1180, OUT = 5300, ROUND = 720, RINGS = 40, smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const IN = 1180, OUT = 5300, smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const R = new Float32Array(65536); { let s = 90210; for (let i = 0; i < R.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; R[i] = ((s ^ (s >>> 15)) >>> 0) / 4294967296; } }
 function vn(x, z) { const i = Math.floor(x), j = Math.floor(z); let u = x - i, v = z - j; u *= u * (3 - 2 * u); v *= v * (3 - 2 * v); const at = (a, b) => R[((b & 255) << 8) | (a & 255)]; return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v; }
 // the height out there; low where it meets the map's own land
@@ -12,7 +12,8 @@ export function farAt(x, z) {
   for (let i = 0; i < 6; i++) { let q = 1 - Math.abs(vn(X, Z) * 2 - 1); q *= q; r += q * a * w; w = Math.min(1, q * 1.6); a *= 0.5; X = X * 2.07 + 9.1; Z = Z * 2.07 + 4.7; }
   const big = vn(x / 1500 + 30, z / 1500 + 70); return -34 * (1 - smooth(1250, 1650, d)) + 22 * vn(x / 210 + 9, z / 210) * smooth(1250, 1800, d) + up * (30 + 640 * r ** 1.35 * (0.35 + big) * (0.75 + 0.45 * smooth(2600, 4600, d)));
 }
-export function farMountains() {
+export function farMountains(compact = false) {
+  const ROUND = compact ? 360 : 720, RINGS = compact ? 24 : 40;
   const P = [], I = [], W = ROUND + 1; for (let j = 0; j <= RINGS; j++) { const d = IN * (OUT / IN) ** (j / RINGS); for (let i = 0; i <= ROUND; i++) { const a = i / ROUND * Math.PI * 2, x = Math.sin(a) * d, z = Math.cos(a) * d; P.push(x, farAt(i === ROUND ? 0 : x, z), z); } }
   for (let j = 0; j < RINGS; j++) for (let i = 0; i < ROUND; i++) { const k = j * W + i; I.push(k, k + 1, k + W, k + 1, k + W + 1, k + W); }
   // eight pieces, so those behind you are not drawn

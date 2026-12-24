@@ -27,10 +27,12 @@ const MOVING = ['magazine'];   // the parts of a weapon that move on their own (
 // levels of detail: 0 the near model, 1 the far one, 2 and 3 made from it; NEXT: metres to where each following one takes over
 const NEXT = [11, 24, 48], FAR = 3;   // (from level FAR on the fingers are part of the hand, closed as round a rifle: thirty bones fewer to work out, for three quarters of all soldiers in a battle)
 const FINGER = /^(index|middle|ring|pinky|thumb)_\d\d_[lr]$/;
-export async function loadSoldierAssets(renderer) {
+export async function loadSoldierAssets(renderer, compact = false) {
   await simplifierReady;
   const L = models(renderer), [m, moves] = await Promise.all([json(CHAR + 'manifest.json'), json(MOVES + 'manifest.json')]);
-  const [doll, lod0, lod1, anims, ...weapons] = await Promise.all([json(CHAR + m.files.ragdoll), ...m.files.lods.map((l) => L.loadAsync(CHAR + l.file)), L.loadAsync(MOVES + moves.files.animations), ...WEAPONS.slice(1).map(async (w) => { const wm = await json(`/assets/weapons/${w}/manifest.json`), g = await L.loadAsync(`/assets/weapons/${w}/${wm.files.model}`); return { id: wm.id, scene: joinPieces(g.scene, MOVING) }; })]);
+  const [doll, detail, lod1, anims, ...weapons] = await Promise.all([json(CHAR + m.files.ragdoll), ...m.files.lods.map((l, i) => compact && i === 0 ? null : L.loadAsync(CHAR + l.file)), L.loadAsync(MOVES + moves.files.animations), ...WEAPONS.slice(1).map(async (w) => { const wm = await json(`/assets/weapons/${w}/manifest.json`), g = await L.loadAsync(`/assets/weapons/${w}/${wm.files.model}`); return { id: wm.id, scene: joinPieces(g.scene, MOVING) }; })]);
+  // Both exports carry the same skeleton and attachments. Use the smaller one up close too.
+  const lod0 = detail ?? lod1;
   // each clip split at the waist, so the legs can walk while the arms reload, and the fingers by themselves
   const upper = new Set(); lod0.scene.getObjectByName('spine_01').traverse((o) => upper.add(o.name));
   const half = (n) => (FINGER.test(n) ? 'grip' : upper.has(n) ? 'up' : 'low'), part = (c, h) => new THREE.AnimationClip(`${c.name}|${h}`, c.duration, c.tracks.filter((t) => half(t.name.slice(0, t.name.lastIndexOf('.'))) === h));
@@ -40,7 +42,7 @@ export async function loadSoldierAssets(renderer) {
   for (const w of weapons) w.scene.traverse((q) => { if (q.isMesh) { q.castShadow = true; gear.set(q.geometry, weaponLevels(q.geometry)); } });
   // the far model: one mesh a material, and a shape of its own for the shadow
   const parts = [], mats = new Map(), hidden = (o) => { for (let p = o; p; p = p.parent) if (m.defaultHidden.includes(p.name)) return true; return false; }; lod1.scene.traverse((o) => { if (o.isSkinnedMesh && !hidden(o)) { parts.push(o); if (!mats.has(o.material)) mats.set(o.material, []); mats.get(o.material).push(o); } });
-  for (const s of [lod0.scene, lod1.scene, ...weapons.map((w) => w.scene)]) s.traverse((o) => { if (o.isMesh) lit(o.material, { rim: true }); });
+  for (const s of new Set([lod0.scene, lod1.scene, ...weapons.map((w) => w.scene)])) s.traverse((o) => { if (o.isMesh) lit(o.material, { rim: true }); });
   const rig = common(parts[0].skeleton); for (const s of [lod0.scene, lod1.scene]) s.traverse((o) => { if (o.isSkinnedMesh && !rig.same(o)) throw new Error(`${o.name}: not the same bones as the rest`); });
   const fist = fingersIn(lod0.scene, clips[CARRY[1] - 1].grip), near = new Map(); lod0.scene.traverse((o) => { if (o.isSkinnedMesh && !hidden(o)) { if (!near.has(o.material)) near.set(o.material, []); near.get(o.material).push(o); } });
   const far = [...mats].map(([material, list]) => { const g = joinSkins(list, rig); return { material, lods: [null, g, simpler(g, 0.4, 0.012), closed(simpler(g, 0.15, 0.03), rig, fist)] }; }), body = joinSkins(parts, rig, true), shade = [simpler(body, 0.4, 0.008), simpler(body, 0.2, 0, true), simpler(body, 0.08, 0, true)];

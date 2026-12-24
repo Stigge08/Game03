@@ -87,7 +87,20 @@ export class Controls extends InputDevices {
     if (edge(1)) this.do('crouch'); if (edge(2)) this.do('cmd', use ? CMD.USE : CMD.RELOAD); if (edge(3)) this.do('turn', 1); if (edge(4)) this.do('cmd', CMD.GRENADE); if (edge(8)) this.do('map'); if (edge(11)) this.do('order');
     for (const q of SLOTS) if (edge(q.pad)) this.do('take', q.slot);
   }
-  padGone() { Object.assign(this.pad, { jump: false, fire: false, aim: false, use: false, sprint: false }); }
+  connectPad(g) {
+    if (!g?.connected || g.mapping !== 'standard' || this.device === 'pad') return;
+    this.padStyle = !/xbox|xinput|045e/i.test(g.id) && /054c|playstation|dualsense|dualshock|wireless controller/i.test(g.id) ? 'ps' : 'xbox';
+    this.device = 'pad';
+    this.onDevice?.(this.device);
+  }
+  padGone() {
+    Object.assign(this.pad, { jump: false, fire: false, aim: false, use: false, sprint: false });
+    if (!this.mobile || this.device !== 'pad') return;
+    this.gpPrev.length = 0;
+    this.isTouch = true;
+    this.device = 'kbm';
+    this.onDevice?.(this.device);
+  }
   // either stick, for moving a marker over a map
   sticks() { const g = [...(navigator.getGamepads?.() || [])].find((p) => p?.connected), z = (v) => (Math.abs(v) < 0.18 ? 0 : v); return g ? [z(g.axes[0] || 0) || z(g.axes[2] || 0), z(g.axes[1] || 0) || z(g.axes[3] || 0), z(g.axes[2] || 0), z(g.axes[3] || 0)] : [0, 0, 0, 0]; }
   // what to send this tick (yaw and pitch included)

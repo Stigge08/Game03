@@ -5,6 +5,7 @@ import { PadMenu } from '/fieldkit/input/menu.js';
 import { reloadForUpdate } from '/fieldkit/client/pwa.js';
 import { Controls, HELP, SLOTS, TESTING, helpFor, holding } from './controls.js';
 import { touchButtons } from './touch.js';
+import { mobileProfile, mobileQuality } from './mobile.js';
 import { canFill, fill, installButton, stayAwake, worker } from './app.js';
 import { weaponIcon } from './render/icons.js';
 import { clamp, lerp } from '/fieldkit/core/math.js';
@@ -48,7 +49,12 @@ import { Sound } from './sound.js';
 import { KINDS } from '/shared/weather.js';
 
 const ADS = { mouse: 0.45, pad: 0.55, touch: 0.45 };
-const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000);
+const mobile = mobileProfile(navigator, matchMedia('(pointer: coarse)').matches);
+// Mobile comparison run. Keep server state and the animated fall path identical.
+const physicalFalls = !mobile || new URLSearchParams(location.search).get('rapier') === '1';
+// Keep a same-build comparison available on phones without changing desktop contexts.
+const antialias = !mobile || new URLSearchParams(location.search).get('msaa') === '1';
+const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas, { antialias }), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000);
 const rides = []; let plane = null, chutes = null, fight = null, world = null, assets = null, mine = null, pendingMap = null, joined = false; const others = new Map(), seen = new Set();
 const sound = new Sound(), heard = sound.rec.load(); const say = (t) => { $('#say').hidden = !t; if (t) $('#say').textContent = t; };
 
@@ -56,7 +62,7 @@ let tests = null, version = ''; fetch('/api/version').then((r) => r.json()).then
 
 async function useMap(hash) {
   const r = await fetch(`/map/${hash}`); if (!r.ok) return; const map = decodeMap(await r.arrayBuffer());
-  if (!world) { world = new World(map); world.addTrees(assets.trees); world.front.level = warLevel(); fight = new Fight(world, sound); fight.model = assets.weapons[4].scene; plane = new PlaneView(world.scene, assets); chutes = new Chutes(world.scene); world.sound = sound; assets.splash = (...a) => world.spray.splash(...a); assets.step = (...a) => world.step(...a); assets.rustle = (o, knee) => { const y = heightAt(world.map, o.x, o.z); if (knee) sound.step(o.x, o.z, 3, world.under(o.x, o.z), y); sound.rustle(o.x, y + 0.4, o.z, knee); }; world.front.on = world.life.on = (...a) => sound.happen(...a); world.onStep = (x, z, speed, on) => sound.step(x, z, speed, on, heightAt(world.map, x, z)); fight.blasts.lamp = plane.lamp; useGraphics(); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); chutes.clear(); }
+  if (!world) { world = new World(map, mobile ? { compact: true, cloudTile: 48, shadow: 512, reach: 22 } : undefined); world.addTrees(assets.trees, antialias); world.front.level = warLevel(); fight = new Fight(world, sound); fight.model = assets.weapons[4].scene; plane = new PlaneView(world.scene, assets); chutes = new Chutes(world.scene); world.sound = sound; assets.splash = (...a) => world.spray.splash(...a); assets.step = (...a) => world.step(...a); assets.rustle = (o, knee) => { const y = heightAt(world.map, o.x, o.z); if (knee) sound.step(o.x, o.z, 3, world.under(o.x, o.z), y); sound.rustle(o.x, y + 0.4, o.z, knee); }; world.front.on = world.life.on = (...a) => sound.happen(...a); world.onStep = (x, z, speed, on) => sound.step(x, z, speed, on, heightAt(world.map, x, z)); fight.blasts.lamp = plane.lamp; useGraphics(); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); chutes.clear(); }
   physics(map); mine ??= new SoldierView(assets, world.people); mine.lastY = null; input.orders.reset(); getReady(); client.ready(hash, map); input.yaw = 0; input.pitch = 0; if (client.waits) { say(''); dropMap(true); }
 }
 // one of everything, drawn once before anyone sees it. Kept, but out of the scene: its shaders go when the last one using them does
@@ -64,7 +70,7 @@ let spare = null; function getReady() {
   if (spare) return; const S = world.scene, s = new SoldierView(assets, S), car = new CarView(assets.car, world), all = [s.group, car.group, car.wreck.group, glasses(), flareGun(), makeJet()]; s.wear(2); world.raise({ flags: [{ x: 0, z: 0, owner: 0, hold: 0 }] }, 1, 0); S.add(...all); plane.group.updateMatrixWorld(true);
   world.update(camera, { x: 0, y: 0, z: 0 }, 0, []); warm(renderer, S, camera, () => world.render(renderer, camera)); S.remove(...all); spare = all;
 }
-function physics(map) { assets.physics?.free(); assets.physics = physicsReady() ? new Physics(map) : null; }
+function physics(map) { assets.physics?.free(); assets.physics = physicalFalls && physicsReady() ? new Physics(map) : null; }
 const client = new Client({
   onMap: (hash) => { pendingMap = assets ? useMap(hash) : hash; },
   onKick: (why) => { joined = false; client.waits = false; $('#drop').hidden = true; delete document.body.dataset.sheet; input.enabled = false; $('#start').hidden = false; playing(false); if (why === 'out of date' && reloadForUpdate({ key: 'game03.update' })) { $('#msg').textContent = 'The game was updated. Loading the new version…'; return; } $('#msg').textContent = why === 'out of date' ? 'The game was updated, but the new version isn’t here yet. Trying again in a moment.' : why === 'server full' ? 'The server is full. Try again in a while.' : why; },
@@ -72,7 +78,14 @@ const client = new Client({
   onStatus: (s) => { if (joined) say(s === 'open' ? '' : 'Connection lost. Reconnecting…'); },
 });
 const input = new Controls(canvas, client.s, (what) => ({ map: () => dropMap($('#drop').hidden), weather: () => weather($('#weather').hidden), graphics: () => graphics($('#graphics').hidden), help: () => help($('#keys').hidden), order: sendSquad, test: () => { if (!sheet() && client.alive) tests?.(); } })[what]?.());
-Promise.all([loadSoldierAssets(renderer), loadTrees(renderer), loadRock(renderer), loadFilms(renderer)]).then(async ([a, trees]) => { a.trees = trees; a.car = await loadCar(renderer, a.lod0); await Promise.race([heard, new Promise((r) => setTimeout(r, 8000))]); assets = a; if (pendingMap && typeof pendingMap === 'string') pendingMap = useMap(pendingMap); loadPhysics().then(() => { if (world) physics(world.map); }).catch((e) => console.error('no physics: soldiers fall by the clip instead', e)); SLOTS.forEach((q) => { const w = a.weapons[q.slot]; if (w && q.slot < 4) cells.get(q.slot).pic.replaceChildren(weaponIcon(renderer, w.scene)); }); const g = weaponIcon(renderer, a.weapons[4].scene, 40, 40); cells.get('grenade').pic.replaceChildren(g); fingers.all.grenade.replaceChildren(weaponIcon(renderer, a.weapons[4].scene, 40, 40)); $('#msg').textContent = 'Take the flags with your side and hold them.'; $('#go').disabled = $('#goPlane').disabled = false; if (new URLSearchParams(location.search).has('auto')) enter(); },
+const soldierAssets = loadSoldierAssets(renderer, !!mobile);
+const vehicles = mobile ? soldierAssets.then((a) => loadCar(renderer, a.lod0)) : null;
+Promise.all([soldierAssets, loadTrees(renderer), loadRock(renderer, !!mobile), loadFilms(renderer), vehicles]).then(async ([a, trees, , , car]) => {
+  a.trees = trees;
+  a.car = car ?? await loadCar(renderer, a.lod0);
+  await Promise.race([heard, new Promise((r) => setTimeout(r, 8000))]); assets = a; if (pendingMap && typeof pendingMap === 'string') pendingMap = useMap(pendingMap);
+  if (physicalFalls) loadPhysics().then(() => { if (world) physics(world.map); }).catch((e) => console.error('no physics: soldiers fall by the clip instead', e));
+  SLOTS.forEach((q) => { const w = a.weapons[q.slot]; if (w && q.slot < 4) cells.get(q.slot).pic.replaceChildren(weaponIcon(renderer, w.scene)); }); const g = weaponIcon(renderer, a.weapons[4].scene, 40, 40); cells.get('grenade').pic.replaceChildren(g); fingers.all.grenade.replaceChildren(weaponIcon(renderer, a.weapons[4].scene, 40, 40)); $('#msg').textContent = 'Take the flags with your side and hold them.'; $('#go').disabled = $('#goPlane').disabled = false; if (new URLSearchParams(location.search).has('auto')) enter(); },
   (e) => { console.error(e); $('#msg').textContent = 'The soldier or the woods could not be loaded. Reload the page to try again.'; });
 $('#name').value = localStorage.getItem('game03.name') || '';
 // ---- where to drop in: chosen before entering, and with M while playing ----
@@ -145,6 +158,10 @@ input.onDevice = device;
 const padMenu = new PadMenu(input, { onBack: (root) => { if (root.id === 'start') return false; show('#' + root.id, false); return true; } });
 let settled = true, onList = false;
 function pads(dt) {   // the gamepad: menus and maps while one is up, the soldier otherwise
+  if (mobile && !input.checkedPad) {
+    input.checkedPad = true;
+    input.connectPad(Array.from(navigator.getGamepads?.() || []).find((g) => g?.connected));
+  }
   const root = $('#start').hidden ? sheet() : $('#start'); input.blockGame = !!root; input.still = !joined || client.waits || root === $('#menu') || root === $('#drop') || (!!root && input.mode !== 'kbm');
   input.pollGamepad(dt, { menuKey: 'PadMenu' }); if (input.consume('PadMenu') && joined) { if (root && !(client.waits && root === $('#drop'))) show('#' + root.id, false); else menu(true); return; }
   if (input.device !== 'pad') return padMenu.update(null); const [x, y, rx, ry] = root === $('#start') || root === $('#drop') ? input.sticks() : [0, 0, 0, 0], v = 260 * dt;
@@ -167,9 +184,19 @@ function panel(open) { show('#clips', open); }
 // ---- the weather panel: for trying things out; only this page sees it ----
 function weather(open) { show('#weather', open); }
 // ---- graphics: what is chosen (render/quality.js), kept for next time. The panel itself is loaded when it is first opened ----
-const choice = readChoice(localStorage.getItem('game03.graphics')), auto = new Auto(choice.level), watching = []; let panes = null, log = null;
-function keepGraphics() { localStorage.setItem('game03.graphics', JSON.stringify(choice)); }
-function useGraphics() { choose(choice); if (world) { world.shadows(Q.shadows); world.parts(); } sound.setVolume(Q.off.sound ? 0 : sound.vol); size(); }
+
+if (mobile) {
+  document.body.dataset.mobile = '';
+  input.mobile = true;
+  addEventListener('gamepadconnected', (e) => input.connectPad(e.gamepad));
+}
+const graphicsKey = mobile ? 'game03.graphics.mobile' : 'game03.graphics';
+const savedGraphics = localStorage.getItem(graphicsKey);
+const choice = readChoice(savedGraphics);
+if (mobile && !savedGraphics) choice.level = mobile.level;
+const auto = new Auto(choice.level), watching = []; let panes = null, log = null;
+function keepGraphics() { localStorage.setItem(graphicsKey, JSON.stringify(choice)); }
+function useGraphics() { choose(choice); if (mobile && choice.ready === 'auto') mobileQuality(Q, choice.level); if (world) { world.shadows(Q.shadows); world.parts(); } sound.setVolume(Q.off.sound ? 0 : sound.vol); size(); }
 async function graphics(open) { if (!open || !joined) return show('#graphics', false); panes ??= import('./graphics.js').then((m) => m.graphics($('#graphics'), { G, choice, auto, watching, log: () => log, use() { useGraphics(); keepGraphics(); } })); (await panes).open(); show('#graphics', true); }
 // the lag log (laglog.js), from the start where the server is run for testing
 function watchLag() {
@@ -221,7 +248,12 @@ let boardAt = 0; function board(now) {
 // ---- the frame ----
 const sight = new THREE.Frustum(), PV = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 3);
 let planeNow = null; const lean = { x: 0, z: 0, x0: 0, z0: 0, down: false }, was = { x: 0, z: 0, w: 0 }, eye = new THREE.Vector3(), focus = new THREE.Vector3(); let acc = 0, last = performance.now(), aim = 0, frames = 0, fpsAt = last, fps = 0, time = 0; const pace = new Pace(), chip = new ChipClock(renderer.getContext());
-function size() { const p = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt((matchMedia('(pointer: coarse)').matches ? 1.15e6 : 2.3e6) / (innerWidth * innerHeight * p * p))); renderer.setDrawingBufferSize(innerWidth, innerHeight, p * k * (Q.sharp || pace.scale)); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function size() {
+  const pixels = mobile?.pixels ?? (matchMedia('(pointer: coarse)').matches ? 1.15e6 : 2.3e6);
+  const p = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt(pixels / (innerWidth * innerHeight * p * p)));
+  renderer.setDrawingBufferSize(innerWidth, innerHeight, p * k * (Q.sharp || pace.scale));
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+}
 addEventListener('resize', size); size();
 function look(s, off, dt) {   // over the right shoulder, pulled in before anything solid (firing brings the weapon up without coming closer)
   aim = lerp(aim, s.aim && s.buttons & BTN.AIM ? 1 : 0, 1 - Math.exp(-dt * 13)); shake *= Math.exp(-dt * 9);   // (how high and how far aside is the soldier's own: bullets start on this line)
@@ -257,13 +289,20 @@ function lookCar(s, car, dt) {
 }
 // (whoever watches the time a frame takes: the lag log, the graphics panel while it shows its figures)
 function frame(now) { requestAnimationFrame(frame); const raw = now - last, t = watching.length ? performance.now() : 0; turn(now); if (t && world) { const cpu = performance.now() - t; for (const f of watching) f(now, raw, cpu); } }
+// Elapsed time includes any waits inside WebGL. Sample only while figures are open.
+const phases = mobile ? new Float32Array(6) : null;
 function turn(now) {
+  const timing = phases && watching.length && client.map && !document.hidden;
+  const begin = timing ? performance.now() : 0;
   const raw = now - last, dt = Math.min(0.1, raw / 1000); last = now; time += dt; pads(dt); recoil(dt); acc = Math.min(acc + dt, 0.2);
   for (; acc >= 1 / TICK_RATE; acc -= 1 / TICK_RATE) {
     if (client.input(input.tick())) input.orders.sent();
   }
   client.frame(dt); input.endFrame(); if (!world || !mine || !client.map) return;
-  assets.physics?.step(dt); const s = client.s; if (was.dead && !s.dead) { fresh = true; wish = null; if (sheet() === $('#drop')) dropMap(false); } if (s.dead && !was.dead) diedAt = now; if (s.dead && now - diedAt > 1600 && diedAt > 0) { diedAt = -1; dropMap(true); } if (wish && s.dead && now - wishAt > 250) { wishAt = now; client.drop(wish); } was.dead = s.dead;
+  const simulated = timing ? performance.now() : 0;
+  assets.physics?.step(dt);
+  const stepped = timing ? performance.now() : 0;
+  const s = client.s; if (was.dead && !s.dead) { fresh = true; wish = null; if (sheet() === $('#drop')) dropMap(false); } if (s.dead && !was.dead) diedAt = now; if (s.dead && now - diedAt > 1600 && diedAt > 0) { diedAt = -1; dropMap(true); } if (wish && s.dead && now - wishAt > 250) { wishAt = now; client.drop(wish); } was.dead = s.dead;
   if (fresh && (Math.hypot(s.x - was.x, s.z - was.z) > 3 || (was.w && !s.weapon && !s.act))) { fresh = false; input.orders.reset(); mine.lastY = null; mine.lift = 0; client.offset.fill(0); } was.x = s.x; was.z = s.z; was.w = s.weapon; mine.group.visible = client.alive;
   const cars = client.cars(); while (rides.length < cars.length) rides.push(new CarView(assets.car, world, () => assets.physics)); while (rides.length > cars.length) rides.pop().dispose(); world.park(rides, cars, s.ride && !s.seat ? s.ride - 1 : -1, client.offset, dt, camera.position); world.timber(client.felled(), dt, camera.position); const P = (planeNow = planeAt(client.seen(), world.map.half)); plane.update(P, dt, world.map, camera.position, client.alive && s.air === 1 && !s.dead ? s : null); const inCar = client.alive && s.ride ? rides[s.ride - 1] : null; if (inCar?.c) { lookCar(s, inCar, dt); mine.sit(s, inCar, camera.position, dt); if (!s.seat && inCar.c.hit > 1.5) { shake = Math.min(1.5, shake + inCar.c.hit * 0.15); sound.crash(inCar.c.x, inCar.c.y, inCar.c.z, inCar.c.hit); inCar.c.hit = 0; } }
   else if (client.alive && s.air) { chase.in = 0; if (s.air === 3 && was.air === 2) { sound.canopy(s.x, s.y, s.z, true); shake = 1.6; } if (s.air === 2 && was.air === 1) shake = 0.8; once('shoved', s.air === 1 && s.ey > 0 && P.left < SHOVE + 0.1 && P.left > SHOVE - 0.4, (v) => { if (v) { shake = 2.4; sound.struck(); } }); lookSky(s, P, client.offset, dt); mine.aloft(s, dt, world.map, camera.position, client.offset, plane); }
@@ -276,6 +315,7 @@ function turn(now) {
     const n = v.shots === undefined ? 0 : (o.shots - v.shots) & 255; v.shots = o.shots; if (n && n < 4 && GUNS[o.weapon]) fight.shot(bulletOf(world.map, Object.assign({}, o, { side: 0.6, eye: o.crouch ? 1.12 : 1.58, heat: 30 }), o.shots, true), v, false, o.id);
     if ((o.act === ID.land) !== !!v.lands) { v.lands = o.act === ID.land; if (v.lands) sound.landed(o.x, o.y, o.z); }
     if (helps(o)) kneeling.push(o); v.wear(o.team); v.helped = tended(o); o.down = isDown(o); if (o.down && !o.dead && (!client.team || o.team === client.team) && toFallen(o, s.x, s.z) < REACH) client.nearDown = true; }
+  const posed = timing ? performance.now() : 0;
   if (s.air !== 3 || !client.alive) mine.hang = null; was.air = client.alive ? s.air : 0; chutes.update([mine, ...others.values()].filter((v) => v.hang).map((v) => v.hang), dt, (x, z) => Math.max(heightAt(world.map, x, z), waterAt(world.map, x, z) ?? -1e9)); once('lamp', client.alive && s.air === 1 ? P.green : null, (g) => { if (g !== null && g !== undefined) sound.buzzer(g); });
   world.burn(world.map.fire, client.net.serverTick() / TICK_RATE, dt, camera.position); fight.update(dt, world.map, bodies.filter((b) => b.air !== 1), camera.position);
   for (const [id, v] of others) if (!here.has(id)) { v.dispose(); others.delete(id); }
@@ -284,7 +324,19 @@ function turn(now) {
     once('dropText', client.battle ? 'Choose your base, a flag your side holds, or a squad mate who is safe (filled green). ' : 'Choose where you want to land. ', (t) => { $('#dropText').textContent = t; });
     once('dropping', wish ? 'Dropping in…' : client.waits || s.dead ? 'Choose where to drop in' : s.hp === 0 ? 'You are down' : 'Drop in somewhere else', (t) => { $('#dropTitle').textContent = t; }); once('home', client.waits, (w) => { $('#home').hidden = !w; $('#drop .close').hidden = w; $('#drop .nokeys').hidden = w; }); }
   board(now);
-  world.update(camera, s, time, bodies.filter((b) => !b.ride && !b.air), client.net.serverTick() / TICK_RATE); chip.begin(); world.render(renderer, camera); chip.end(); hudBattle.update(client.battle, client.team, s, bodies.filter((b) => b !== s), camera, (x, z) => heightAt(world.map, x, z), dt, client.squad); hudSquad.update(client.battle && client.team ? client.squad : null, client.id, nameOf, input.mode === 'touch' ? 'the flag button' : input.mode === 'pad' ? input.padLabel(11) : 'F'); if (!Q.off.sound) sound.update(world, camera, input.yaw, time, dt); sound.motors(rides, s.ride - 1, dt); sound.blaze(world.wild.near, dt); sound.aloft(plane, client.alive && s.air === 1 ? 1 + clamp(-s.oz / 6, 0, 1.4) : 0, client.alive && s.air > 1 ? clamp((s.air === 2 ? mine.down : mine.down * 1.6) / 72 || 0, 0, 1) : 0, client.alive && s.air === 3, dt);
+  const actors = timing ? performance.now() : 0;
+  world.update(camera, s, time, bodies.filter((b) => !b.ride && !b.air), client.net.serverTick() / TICK_RATE);
+  const prepared = timing ? performance.now() : 0;
+  chip.begin(); world.render(renderer, camera); chip.end();
+  if (timing) {
+    phases[0] = simulated - begin;
+    phases[1] = stepped - simulated;
+    phases[2] = posed - stepped;
+    phases[3] = actors - posed;
+    phases[4] = prepared - actors;
+    phases[5] = performance.now() - prepared;
+  }
+  hudBattle.update(client.battle, client.team, s, bodies.filter((b) => b !== s), camera, (x, z) => heightAt(world.map, x, z), dt, client.squad); hudSquad.update(client.battle && client.team ? client.squad : null, client.id, nameOf, input.mode === 'touch' ? 'the flag button' : input.mode === 'pad' ? input.padLabel(11) : 'F'); if (!Q.off.sound) sound.update(world, camera, input.yaw, time, dt); sound.motors(rides, s.ride - 1, dt); sound.blaze(world.wild.near, dt); sound.aloft(plane, client.alive && s.air === 1 ? 1 + clamp(-s.oz / 6, 0, 1.4) : 0, client.alive && s.air > 1 ? clamp((s.air === 2 ? mine.down : mine.down * 1.6) / 72 || 0, 0, 1) : 0, client.alive && s.air === 3, dt);
   if (!$('#weather').hidden) { const h = world.air.w.hour; $('#time').textContent = clock(h); if (fixed.hour === null) $('#hour').value = h; }
   for (const [id, b] of buttons) b.classList.toggle('now', id === s.act);
   input.adsAmount = aim; input.opt.adsLook = scoped ? { mouse: 0.86, pad: 0.86, touch: 0.86 } : ADS; hud(s); const key = (k, pad, touch) => (input.mode === 'touch' ? touch : input.mode === 'pad' ? input.padLabel(pad) : k), spot = scoped ? spotted(world.map, s) : null; hudAir.update(s, { P, up: s.air > 1 ? above(world.map, s) : 0, down: s.air ? -s.vy : 0, scoped, seen: spot && Math.hypot(spot.x - s.x, spot.y - s.y, spot.z - s.z), danger: fight.strikes.danger(s.x, s.z), mode: input.mode, keys: { jump: key('Space', 0, 'The up arrow'), fire: key('Left mouse', 7, 'Fire'), aim: key('Right mouse', 6, 'Aim'), next: key('Wheel or R', 2, 'The round arrow') } }); const gun = GUNS[s.weapon]; hudFight.update(s, { gun, gap: gun ? Math.tan(spreadOf(gun, s, !!(s.aim && s.buttons & BTN.AIM))) * innerHeight / 2 / Math.tan(camera.fov * Math.PI / 360) + 5 : 0, yaw: input.yaw, blood: client.blood, helped: client.helped, helping: s.hp > 0, dead: s.dead, hold: input.mode === 'touch' ? 'the button' : input.mode === 'pad' ? input.padLabel(2) : 'E', dt });
@@ -293,5 +345,5 @@ function turn(now) {
   frames++; if (now - fpsAt > 500) { fps = Math.round(frames * 1000 / (now - fpsAt)); frames = 0; fpsAt = now; const c = CLIPS[(s.act || mine.low.id) - 1]; $('#hud').textContent = `${fps} fps   ${Math.round(client.net.rtt)} ms   ${client.last?.players.size || 1} here\n${world.map.meta.name}   ${c ? c.name.replaceAll('_', ' ') : ''}\n${version}${sound.trouble ? `\n${sound.trouble}` : ''}`; }
 }
 device();
-export const G = { client, input, renderer, camera, get world() { return world; }, get mine() { return mine; }, others, seen, sound, get fight() { return fight; }, get free() { return input.free; }, set free(v) { input.free = v; }, do: (c) => { input.orders.cmd = c; }, crouch: (v) => { input.orders.crouch = v; }, fps: () => fps, stairAt, pace, chip, choice, Q, get log() { return log; } }; window.G3 = G;
+export const G = { phases, client, input, renderer, camera, get world() { return world; }, get mine() { return mine; }, others, seen, sound, get fight() { return fight; }, get free() { return input.free; }, set free(v) { input.free = v; }, do: (c) => { input.orders.cmd = c; }, crouch: (v) => { input.orders.crouch = v; }, fps: () => fps, stairAt, pace, chip, choice, Q, get log() { return log; } }; window.G3 = G;
 requestAnimationFrame(frame);

@@ -3,12 +3,14 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeRenderer, World } from './render/world.js';
 import { loadTrees } from './render/trees.js';
+import { loadNature } from './render/nature.js';
 import { loadRock } from './render/rock.js';
 import { plant } from '/shared/trees.js';
-import { decodeMap, encodeMap, quantize, dab, heightAt, waterAt, DEFAULTS } from '/shared/terrain.js';
+import { decodeMap, encodeMap, quantize, dab, heightAt, waterAt, DEFAULTS, NATURE } from '/shared/terrain.js';
 
 const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas), camera = new THREE.PerspectiveCamera(50, 1, 1, 8000), orbit = new OrbitControls(camera, canvas);
 const SLIDERS = [['hills', 'Hills', 0, 1, 0.05], ['mountains', 'Mountains', 0, 1, 0.05], ['peak', 'Peak height', 40, 300, 10], ['lakes', 'Lakes', 0, 6, 1], ['rivers', 'Rivers', 0, 3, 1]], SEEDS = [['seedLand', '#lockLand'], ['seedMountains', '#lockMountains'], ['seedWater', '#lockWater']];
+const AMOUNTS = [['junipers', 'Junipers'], ['ferns', 'Ferns'], ['stones', 'Stones']], nature = { ...NATURE };   // what lies and grows (shared/nature.js): changes nothing about the land
 const H = { 'x-game03-editor': '1' }, params = { ...DEFAULTS }; let map = null, world = null, tool = '', job = 0, undo = [], dirty = false;
 const status = (t, bad) => { $('#status').textContent = t; $('#status').classList.toggle('bad', !!bad); };
 const api = async (path, o = {}) => { const r = await fetch(`/api/editor/${path}`, { ...o, headers: H }); if (!r.ok) throw new Error(r.status === 404 ? 'The editor only works with "npm run dev", opened on this computer.' : (await r.json()).error); return r; };
@@ -16,9 +18,9 @@ const api = async (path, o = {}) => { const r = await fetch(`/api/editor/${path}
 // ---- the map on screen ----
 const woods = () => { map.trees = plant(map); };   // (they follow the land: trees.js)
 function show(m, look) {
-  map = m; woods(); if (!world) { world = new World(m, { shadow: 4096, reach: 330, grass: false }); loadRock(renderer); loadTrees(renderer).then((A) => { woods(); world.addTrees(A); }); } else world.setMap(m); world.thick = 0.00028; world.air.set({ hour: 10, kind: 'fair' }); flag.position.set(m.meta.spawn.x, heightAt(m, m.meta.spawn.x, m.meta.spawn.z), m.meta.spawn.z); world.scene.add(flag, ring);
+  map = m; woods(); if (!world) { world = new World(m, { shadow: 4096, reach: 330, grass: false }); loadRock(renderer); loadTrees(renderer).then((A) => { woods(); world.addTrees(A); }); loadNature(renderer).then((A) => { woods(); world.addNature(A, 3); }); } else world.setMap(m); world.thick = 0.00028; world.air.set({ hour: 10, kind: 'fair' }); flag.position.set(m.meta.spawn.x, heightAt(m, m.meta.spawn.x, m.meta.spawn.z), m.meta.spawn.z); world.scene.add(flag, ring);
   if (look) { const h = m.half; orbit.target.set(0, 10, 0); camera.position.set(-h * 0.2, h * 0.95, -h * 1.25); }
-  const q = m.meta.params; if (q) Object.assign(params, q); fields(); $('#name').value = m.meta.name === 'untitled' ? $('#name').value : m.meta.name;
+  const q = m.meta.params; if (q) Object.assign(params, q); Object.assign(nature, m.meta.nature); fields(); $('#name').value = m.meta.name === 'untitled' ? $('#name').value : m.meta.name;
 }
 const flag = new THREE.Group(); { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 26), new THREE.MeshBasicMaterial({ color: 0xf4efe2 })), f = new THREE.Mesh(new THREE.BoxGeometry(12, 7, 0.4), new THREE.MeshBasicMaterial({ color: 0xe2a33b })); p.position.y = 13; f.position.set(6, 22, 0); flag.add(p, f); }
 const ring = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(64 * 3), 3)), new THREE.LineBasicMaterial({ color: 0xffd27a, depthTest: false })); ring.visible = false; ring.frustumCulled = false;
@@ -26,17 +28,21 @@ const remember = () => { undo.push(encodeMap(map)); if (undo.length > 12) undo.s
 const worker = new Worker('/js/generate-worker.js', { type: 'module' }); let timer = 0, first = true;
 worker.onerror = () => status('The land could not be made. Reload the page to try again.', true);
 worker.onmessage = ({ data }) => {
-  if (data.id !== job) return; if (data.text) return status(`${data.text}…`); if (map) remember(); const m = decodeMap(data.bytes); m.meta.name = map?.meta.name || 'untitled'; show(m, first); first = false; dirty = true;
+  if (data.id !== job) return; if (data.text) return status(`${data.text}…`); if (map) remember(); const m = decodeMap(data.bytes); m.meta.name = map?.meta.name || 'untitled'; m.meta.nature = { ...nature }; show(m, first); first = false; dirty = true;
   const g = m.meta.params, n = [0, 0]; for (let i = 0; i < m.w.length; i++) if (m.w[i] > m.h[i]) n[0]++; status(`New land: ${m.size} m, ${Math.round(n[0] / m.w.length * 100)}% water.${g.lakes || g.rivers ? ' Lakes and rivers go only where the land has room.' : ''}`);
 };
 function make() { clearTimeout(timer); timer = setTimeout(() => { worker.postMessage({ id: ++job, params: { ...params } }); status('Making the land…'); }, 150); }
 
 // ---- the panel ----
 for (const [k, title, lo, hi, st] of SLIDERS) { const l = document.createElement('label'); l.innerHTML = `<span>${title}</span><input type="range" id="${k}" min="${lo}" max="${hi}" step="${st}"><span></span>`; $('#sliders').append(l); const i = l.querySelector('input'); i.oninput = () => { params[k] = Number(i.value); fields(); }; i.onchange = make; }
-function fields() { for (const [k, , , hi] of SLIDERS) { const i = $(`#${k}`); i.value = params[k]; i.nextElementSibling.textContent = hi === 1 ? `${Math.round(params[k] * 100)}%` : k === 'peak' ? `${params[k]} m` : params[k]; } for (const [k] of SEEDS) $(`#${k}`).value = params[k]; $('#size').value = params.size; for (const id of ['#brush', '#power']) $(id).nextElementSibling.textContent = $(id).value + (id === '#brush' ? ' m' : '%'); }
+for (const [k, title] of AMOUNTS) { const l = document.createElement('label'); l.innerHTML = `<span>${title}</span><input type="range" id="${k}" min="0" max="2" step="0.1"><span></span>`; $('#amounts').append(l); const i = l.querySelector('input'); i.oninput = () => { nature[k] = Number(i.value); fields(); }; i.onchange = grow; }
+// other rocks and plants on the same land
+function grow() { if (!map) return; remember(); map.meta.nature = { ...nature }; world.nature?.setMap(map); dirty = true; status('Not saved yet.'); }
+$('#seedNature').onchange = (e) => { nature.seed = Math.max(0, Math.floor(Number(e.target.value) || 0)); fields(); grow(); };
+function fields() { for (const [k] of AMOUNTS) { const i = $(`#${k}`); i.value = nature[k]; i.nextElementSibling.textContent = `${Math.round(nature[k] * 100)}%`; } $('#seedNature').value = nature.seed; for (const [k, , , hi] of SLIDERS) { const i = $(`#${k}`); i.value = params[k]; i.nextElementSibling.textContent = hi === 1 ? `${Math.round(params[k] * 100)}%` : k === 'peak' ? `${params[k]} m` : params[k]; } for (const [k] of SEEDS) $(`#${k}`).value = params[k]; $('#size').value = params.size; for (const id of ['#brush', '#power']) $(id).nextElementSibling.textContent = $(id).value + (id === '#brush' ? ' m' : '%'); }
 $('#brush').oninput = $('#power').oninput = fields; $('#size').onchange = () => { params.size = Number($('#size').value); first = true; make(); };
 for (const [k] of SEEDS) $(`#${k}`).onchange = (e) => { params[k] = Math.max(0, Math.floor(Number(e.target.value) || 0)); make(); };
-$('#random').onclick = () => { let any = false; for (const [k, lock] of SEEDS) if (!$(lock).checked) { params[k] = Math.floor(Math.random() * 1e6); any = true; } if (!any) return status('Everything is kept. Untick one to randomize it.', true); fields(); make(); };
+$('#random').onclick = () => { let any = false; for (const [k, lock] of SEEDS) if (!$(lock).checked) { params[k] = Math.floor(Math.random() * 1e6); any = true; } if (!$('#lockNature').checked) { nature.seed = Math.floor(Math.random() * 1e6); if (!any) { fields(); return grow(); } any = true; } if (!any) return status('Everything is kept. Untick one to randomize it.', true); fields(); make(); };
 $('#undo').onclick = () => { const b = undo.pop(); if (b) { job++; show(decodeMap(b)); dirty = true; status('Undone.'); } $('#undo').disabled = !undo.length; };
 function pick(t) { tool = t; for (const b of $('#tools').children) b.classList.toggle('on', b.dataset.t === t); ring.visible = !!t && t !== 'spawn'; } for (const b of $('#tools').children) b.onclick = () => pick(b.dataset.t); pick('');
 addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); $('#undo').click(); } });
@@ -54,7 +60,7 @@ canvas.addEventListener('pointerdown', (e) => {
   drag = { target: hit.y };
 }, { capture: true });
 canvas.addEventListener('pointermove', (e) => { over = !!tool && !!map && ground(e); if (over) circle(); ring.visible = over && tool !== 'spawn'; if (drag) e.stopImmediatePropagation(); }, { capture: true });
-addEventListener('pointerup', () => { if (!drag) return; drag = null; quantize(map); world.water.setMap(map); woods(); world.trees?.setMap(map); dirty = true; status('Not saved yet.'); });
+addEventListener('pointerup', () => { if (!drag) return; drag = null; quantize(map); world.water.setMap(map); woods(); world.trees?.setMap(map); world.nature?.setMap(map); dirty = true; status('Not saved yet.'); });
 
 // ---- files ----
 let saved = { official: [], custom: [], backups: [] }, source = null;   // source: the saved map on screen, null for an older version of one

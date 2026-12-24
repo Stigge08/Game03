@@ -20,6 +20,11 @@ export function cleanParams(p = {}) {
   return o;
 }
 
+// what lies and grows on the land (nature.js): one seed, and how much of each kind (1: as the rules have it). Kept with the
+// map but apart from what makes the land: changing it leaves the land, and any sculpting, as they are
+export const NATURE = { seed: 1, junipers: 1, ferns: 1, stones: 1 };
+export function cleanNature(p) { const o = { ...NATURE }; if (Number.isInteger(p?.seed)) o.seed = p.seed >>> 0; for (const k of ['junipers', 'ferns', 'stones']) if (Number.isFinite(p?.[k])) o[k] = clamp(p[k], 0, 2); return o; }
+
 // ---- noise ----
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
@@ -43,7 +48,7 @@ function ridged(n, x, y, oct) { let s = 0, a = 1, t = 0, w = 1; for (let i = 0; 
 // ---- a map in memory ----
 export function blankMap(size = 1024) {
   const n = size / CELL + 1;
-  return { size, n, half: size / 2, h: new Float32Array(n * n), w: new Float32Array(n * n).fill(DRY), meta: { name: 'untitled', params: null, spawn: { x: 0, z: 0 }, course: null } };
+  return { size, n, half: size / 2, h: new Float32Array(n * n), w: new Float32Array(n * n).fill(DRY), meta: { name: 'untitled', params: null, spawn: { x: 0, z: 0 }, course: null, nature: cleanNature() } };
 }
 export function heightAt(m, x, z) {   // on the drawn triangles exactly (render/terrain.js splits its cells the same way)
   const n = m.n, gx = clamp((x + m.half) / CELL, 0, n - 1.001), gz = clamp((z + m.half) / CELL, 0, n - 1.001);
@@ -256,6 +261,6 @@ export function decodeMap(buf) {   // throws on anything that isn't a sound map 
   const m = blankMap(head.size), N = m.n * m.n; if (u.length !== 8 + len + N * 4) throw new Error('map file has the wrong length');
   for (let a = 0, o = 8 + len; a < 2; a++) { const dst = a ? m.w : m.h; for (let i = 0; i < N; i++, o += 2) { const v = dv.getInt16(o, true); dst[i] = a && v === DRY ? DRY : v / Q; } }
   const point = (p, y) => { if (!p || ![p.x, p.z, ...(y ? [p.y] : [])].every(Number.isFinite) || Math.max(Math.abs(p.x), Math.abs(p.z)) > m.half - 20) throw new Error('bad point in map'); return y ? { x: p.x, y: p.y, z: p.z } : { x: p.x, z: p.z }; };
-  m.meta = { name: String(head.name || 'untitled').slice(0, 40), params: head.params ? cleanParams(head.params) : null, spawn: point(head.spawn), course: head.course ? point(head.course, true) : null };
+  m.meta = { name: String(head.name || 'untitled').slice(0, 40), params: head.params ? cleanParams(head.params) : null, spawn: point(head.spawn), course: head.course ? point(head.course, true) : null, nature: cleanNature(head.nature) };
   m.trees = plant(m); return m;
 }

@@ -8,11 +8,13 @@
 <div class="lock"><input type="checkbox" id="lockLand"><span>Land</span><input type="number" id="seedLand" min="0" aria-label="Land seed"></div>
 <div class="lock"><input type="checkbox" id="lockMountains"><span>Mountains</span><input type="number" id="seedMountains" min="0" aria-label="Mountain seed"></div>
 <div class="lock"><input type="checkbox" id="lockWater"><span>Water</span><input type="number" id="seedWater" min="0" aria-label="Water seed"></div>
+<div class="lock"><input type="checkbox" id="lockNature"><span>Rocks, plants</span><input type="number" id="seedNature" min="0" aria-label="Rock and plant seed"></div>
 <h2>Shape</h2><div id="sliders"></div>
 <label><span>Map size</span><select id="size"><option value="512">512 m</option><option value="1024">1024 m</option></select><span></span></label>
+<h2>Rocks and plants</h2><div id="amounts"></div>
 <h2>Sculpt</h2><div class="row" id="tools"><button data-t="">Look</button><button data-t="raise">Raise</button><button data-t="lower">Lower</button><button data-t="smooth">Smooth</button><button data-t="flatten">Flatten</button><button data-t="spawn">Set spawn</button></div>
 <label><span>Brush size</span><input type="range" id="brush" min="6" max="90" value="28"><span></span></label><label><span>Strength</span><input type="range" id="power" min="1" max="100" value="40"><span></span></label>
-<p>Drag turns the view, right drag moves it, wheel zooms. With a tool chosen, left drag sculpts and Shift + drag turns. Changing a slider or seed makes new land: Undo brings your sculpting back.</p>
+<p>Drag turns the view, right drag moves it, wheel zooms. With a tool chosen, left drag sculpts and Shift + drag turns. Changing a seed or a slider under Shape makes new land: Undo brings your sculpting back. Rocks and plants follow the land and show when you zoom in.</p>
 <h2>File</h2><div class="row"><input id="name" placeholder="name-of-map" aria-label="Map name" maxlength="40"><button id="save">Save</button></div><div class="row"><select id="maps" aria-label="Saved maps"></select><button id="load">Open</button></div><div class="row"><button class="main" id="play">Save and play</button><button id="official" title="Moves this map to the maps everyone plays">Make official</button></div></div>
 <div id="status" class="panel">Starting…</div>
 <script type="module" src="/js/editor.js"></script></body></html>

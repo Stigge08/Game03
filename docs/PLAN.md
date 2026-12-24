@@ -123,6 +123,7 @@ Later: a launch menu that lists the running games (mode, map, difficulty, people
 - A felled tree bends at the stump instead of splintering. The car doesn't push branches aside: it goes through them while the tree comes down. A lying trunk stops neither soldiers nor bullets, and hurts nobody it falls on. Trees stand again after ten minutes, when nobody is within 160 m.
 - Thick woods cost the graphics chip about 3.5 ms a frame standing in them alone.
 - Touch and gamepad were tried in Chrome pretending to be a phone and a pad, not on real ones. Frame rate on phones is unknown; they draw at most 1.15 million pixels.
+- Loose stones, ferns and junipers are in, with sliders in the editor. Left: their graphics time on a quiet M1 Air, warming them up in `getReady`, and boulders and outcrops one can stand on and hide behind.
 - Rocks and plants to come (spruces not counted) may together take 1 ms of graphics time and 100,000 triangles, shadows included: the owner's limit.
 - Baking the ground's noise adds about half a second to loading on the M1 Air; it could be saved as files instead.
 - A gamepad doesn't rumble and has no aim help, buttons can't be changed, and with only a gamepad the sound may wait for a click.

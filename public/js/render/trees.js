@@ -22,6 +22,7 @@ vec3 tipped(vec3 v, float bend){ if (fall.z == 0.) return v; float a = fall.z * 
 void melt(){ float d = length(vec3(tree.x, tree.y + 4. * tree.w, tree.z) - eye) * zoom; vMelt = clamp((span.xz - d) / max(span.yw, .001), 0., 1.); if (span.x <= 0.) vMelt.x = 0.; if (fall.z != 0. && span.z > 70.) vMelt.y = 1.; vTree = look.zww; }`;
 // (branches under a lying trunk are pressed flat on the ground)
 const PLACE = 'vec3 transformed = turned(position) * tree.w; if (fall.z != 0.) { vec3 hinge = vec3(0., .4 * tree.w, 0.); transformed = tipped(transformed - hinge, smoothstep(.1, .7, position.y)) + hinge; float ground = dot(transformed.xz, fall.xy) * fall.w + .03; if (position.y > .7 && transformed.y < ground) transformed.y = ground + .06 * fract(position.x * 7.3 + position.z * 3.1); } transformed += tree.xyz;';
+const HUG = 'vec3 transformed = turned(position) * tree.w; transformed.y += dot(transformed.xz, fall.xy); transformed += tree.xyz;', sway = (hug) => (hug ? SWAY.replace(' * (1. - min(1., abs(fall.z)))', '') : SWAY);
 const SWAY = `
   { vec2 at = tree.xz; float gust = vn(at * .021 - blown * .11) * .75 + vn(at * .09 - blown * .3) * .25, push = (.05 + gale * .35 + gust * gust * (.12 + gale * 1.3)) * (1. - min(1., abs(fall.z))), ph = _wind.a * 6.283 + look.w * 6.283, slow = sin(clock * (1.1 + .5 * look.w) + look.w * 40. + at.x * .1);
     transformed.xz += vec2(.83, .55) * _wind.r * _wind.r * tree.w * push * (.62 + .3 * slow); transformed.y += _wind.g * (.018 + .11 * push) * sin(clock * (1.5 + gale) + ph); transformed += _wind.b * (.004 + .02 * push) * sin(clock * 6.1 + ph * 3. + position.zxy * 5.); }`;
@@ -36,10 +37,12 @@ const SNOW = 'float white = smoothstep(-.1, .75, dot(normal, viewMatrix[1].xyz))
 const THROUGH = 'float through = pow(clamp(dot(geometryViewDir, -directionalLights[0].direction) * .5 + .5, 0., 1.), 5.); reflectedLight.directDiffuse += directionalLights[0].color * lightHere.x * diffuseColor.rgb * vec3(.9, 1.05, .6) * through * .1;';
 
 // gives: needles right before the camera give way
-export function dress(m, uniforms, span, leaves, gives = true) {
+// hug: low plants (nature.js; 'fern': as much of the sky's light as what grows under trees gets): fall holds how the ground slopes (x, z), and where it burned they are burnt
+export function dress(m, uniforms, span, leaves, gives = true, hug = false) {
+  const common = hug ? COMMON.replace('4. * tree.w', '.4 * tree.w').replace('vTree = look.zww;', 'vTree = look.zww; float burn = textureLod(ash, (tree.xz + ashSpan.x) * ashSpan.y, 0.).r; if (burn > .25) vTree.x = -min(1., burn * 1.4);').replace('uniform vec3 eye;', 'uniform sampler2D ash; uniform vec2 ashSpan; uniform vec3 eye;') : COMMON, place = hug ? HUG : PLACE;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, RANDOM, uniforms, { span: { value: span } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 _wind;${NOISE}\n${COMMON}`).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = tipped(turned(normal), smoothstep(.1, .7, position.y));').replace('#include <begin_vertex>', `${PLACE} melt();${SWAY}`);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 _wind;${NOISE}\n${common}`).replace('#include <beginnormal_vertex>', hug ? 'vec3 objectNormal = turned(normal);' : 'vec3 objectNormal = tipped(turned(normal), smoothstep(.1, .7, position.y));').replace('#include <begin_vertex>', `${place} melt();${sway(hug)}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMelt; varying vec3 vTree; uniform vec3 eye;')
       .replace('#include <alphatest_fragment>', leaves ? `${MELT}\n${EDGE} ${gives ? 'if (vViewPosition.z < 4.2) { float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (dots > smoothstep(3.3, 4.2, vViewPosition.z)) discard; }' : ''} ${BARE('vMapUv', 'vec2(110., 34.)', '.72')}` : MELT);   // (needles right before the camera give way)
     s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${leaves ? TINT : ''} ${BURNT}`);
@@ -47,9 +50,9 @@ export function dress(m, uniforms, span, leaves, gives = true) {
       .replace('#include <normal_fragment_begin>', m.normalMap ? 'float faceDirection = 1.; vec3 normal = normalize(vNormal); mat3 tbn = getTangentFrame(-vViewPosition, normal, vNormalMapUv); vec3 nonPerturbedNormal = normal;' : 'float faceDirection = 1.; vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;')   // (the crown's normals point outwards on both sides of a card)
       .replace('#include <lights_lambert_fragment>', SNOW)
       // beyond the real shadows a crown keeps part of the sun off itself, as the cards do
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${THROUGH}\nreflectedLight.indirectDiffuse *= vec3(2.2, 2.1, 1.4); { vec2 off = abs(vRay.xz + cameraPosition.xz - shadowed.xy); reflectedLight.directDiffuse *= mix(1., mix(.25, .85, vColor.r), smoothstep(shadowed.z - 6., shadowed.z, max(off.x, off.y))); }`);
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${THROUGH}\nreflectedLight.indirectDiffuse *= ${hug === 'fern' ? 'vec3(1.3, 1.25, 1.)' : 'vec3(2.2, 2.1, 1.4)'}; { vec2 off = abs(vRay.xz + cameraPosition.xz - shadowed.xy); reflectedLight.directDiffuse *= mix(1., mix(.25, .85, vColor.r), smoothstep(shadowed.z - 6., shadowed.z, max(off.x, off.y))); }`);
   };
-  m.customProgramCacheKey = () => `tree ${leaves} ${!!m.normalMap} ${gives}`; return lit(m);
+  return lit(m, { tag: `tree ${leaves} ${gives} ${hug}` });   // (the tag keeps the variants' programs apart)
 }
 export function dressCard(m, uniforms, span) {
   m.onBeforeCompile = (s) => {
@@ -64,10 +67,10 @@ export function dressCard(m, uniforms, span) {
   };
   m.customProgramCacheKey = () => 'tree card'; return lit(m);
 }
-export function shadowOf(leaves, map, uniforms) {
+export function shadowOf(leaves, map, uniforms, hug = false) {
   const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, map: leaves ? map : null, alphaTest: leaves ? 0.5 : 0 });
-  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, RANDOM, uniforms, { span: { value: new THREE.Vector4() } }); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 _wind; uniform vec2 blown; uniform float clock, gale;${NOISE}\n${COMMON}`).replace('#include <begin_vertex>', `${PLACE}${SWAY}`); Object.assign(s.uniforms, { blown: SHADE.blown, clock: SHADE.clock, gale: SHADE.gale }); };
-  m.customProgramCacheKey = () => `tree shadow ${leaves}`; return m;
+  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, RANDOM, uniforms, { span: { value: new THREE.Vector4() } }); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 _wind; uniform vec2 blown; uniform float clock, gale;${NOISE}\n${COMMON}`).replace('#include <begin_vertex>', `${hug ? HUG : PLACE}${sway(hug)}`); Object.assign(s.uniforms, { blown: SHADE.blown, clock: SHADE.clock, gale: SHADE.gale }); };
+  m.customProgramCacheKey = () => `tree shadow ${leaves} ${hug}`; return m;
 }
 
 let one = null;

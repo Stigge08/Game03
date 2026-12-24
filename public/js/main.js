@@ -12,6 +12,7 @@ import { Client } from './net.js';
 import { makeRenderer, World } from './render/world.js';
 import { loadSoldierAssets, SoldierView } from './render/soldier.js';
 import { loadTrees } from './render/trees.js';
+import { loadNature } from './render/nature.js';
 import { loadRock } from './render/rock.js';
 import { loadFilms } from './render/films.js';
 import { CarView, loadCar } from './render/car.js';
@@ -51,7 +52,7 @@ let tests = null, version = ''; fetch('/api/version').then((r) => r.json()).then
 
 async function useMap(hash) {
   const r = await fetch(`/map/${hash}`); if (!r.ok) return; const map = decodeMap(await r.arrayBuffer());
-  if (!world) { world = new World(map); world.addTrees(assets.trees); world.front.level = warLevel(); fight = new Fight(world, sound); fight.model = assets.weapons[4].scene; plane = new PlaneView(world.scene, assets); chutes = new Chutes(world.scene); world.sound = sound; assets.splash = (...a) => world.spray.splash(...a); assets.step = (...a) => world.step(...a); world.front.on = world.life.on = (...a) => sound.happen(...a); world.onStep = (x, z, speed, on) => sound.step(x, z, speed, on, heightAt(world.map, x, z)); fight.blasts.lamp = plane.lamp; } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); chutes.clear(); }
+  if (!world) { world = new World(map); world.addTrees(assets.trees); world.addNature(assets.nature); world.front.level = warLevel(); fight = new Fight(world, sound); fight.model = assets.weapons[4].scene; plane = new PlaneView(world.scene, assets); chutes = new Chutes(world.scene); world.sound = sound; assets.splash = (...a) => world.spray.splash(...a); assets.step = (...a) => world.step(...a); world.front.on = world.life.on = (...a) => sound.happen(...a); world.onStep = (x, z, speed, on) => sound.step(x, z, speed, on, heightAt(world.map, x, z)); fight.blasts.lamp = plane.lamp; } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); chutes.clear(); }
   physics(map); mine ??= new SoldierView(assets, world.scene); mine.lastY = null; input.orders.reset(); getReady(); client.ready(hash, map); input.yaw = 0; input.pitch = 0;
 }
 // one of everything, drawn once before anyone sees it. Kept, but out of the scene: its shaders go when the last one using them does
@@ -67,7 +68,7 @@ const client = new Client({
   onStatus: (s) => { if (joined) say(s === 'open' ? '' : 'Connection lost. Reconnecting…'); },
 });
 const input = new Controls(canvas, client.s, (what) => ({ map: () => dropMap($('#drop').hidden), weather: () => weather($('#weather').hidden), help: () => help($('#keys').hidden), test: () => { if (!sheet() && client.alive) tests?.(); } })[what]?.());
-Promise.all([loadSoldierAssets(renderer), loadTrees(renderer), loadRock(renderer), loadFilms(renderer)]).then(async ([a, trees]) => { a.trees = trees; a.car = await loadCar(renderer, a.lod0); assets = a; if (pendingMap && typeof pendingMap === 'string') pendingMap = useMap(pendingMap); loadPhysics().then(() => { if (world) physics(world.map); }).catch((e) => console.error('no physics: soldiers fall by the clip instead', e)); SLOTS.forEach((q) => { const w = a.weapons[q.slot]; if (w && q.slot < 4) cells.get(q.slot).pic.replaceChildren(weaponIcon(renderer, w.scene)); }); const g = weaponIcon(renderer, a.weapons[4].scene, 40, 40); cells.get('grenade').pic.replaceChildren(g); fingers.all.grenade.replaceChildren(weaponIcon(renderer, a.weapons[4].scene, 40, 40)); $('#msg').textContent = 'Take the flags with your side and hold them.'; $('#go').disabled = $('#goPlane').disabled = false; if (new URLSearchParams(location.search).has('auto')) enter(); },
+Promise.all([loadSoldierAssets(renderer), loadTrees(renderer), loadRock(renderer), loadFilms(renderer), loadNature(renderer)]).then(async ([a, trees, , , nature]) => { a.trees = trees; a.nature = nature; a.car = await loadCar(renderer, a.lod0); assets = a; if (pendingMap && typeof pendingMap === 'string') pendingMap = useMap(pendingMap); loadPhysics().then(() => { if (world) physics(world.map); }).catch((e) => console.error('no physics: soldiers fall by the clip instead', e)); SLOTS.forEach((q) => { const w = a.weapons[q.slot]; if (w && q.slot < 4) cells.get(q.slot).pic.replaceChildren(weaponIcon(renderer, w.scene)); }); const g = weaponIcon(renderer, a.weapons[4].scene, 40, 40); cells.get('grenade').pic.replaceChildren(g); fingers.all.grenade.replaceChildren(weaponIcon(renderer, a.weapons[4].scene, 40, 40)); $('#msg').textContent = 'Take the flags with your side and hold them.'; $('#go').disabled = $('#goPlane').disabled = false; if (new URLSearchParams(location.search).has('auto')) enter(); },
   (e) => { console.error(e); $('#msg').textContent = 'The soldier or the woods could not be loaded. Reload the page to try again.'; });
 $('#name').value = localStorage.getItem('game03.name') || '';
 // ---- where to drop in: chosen before entering, and with M while playing ----

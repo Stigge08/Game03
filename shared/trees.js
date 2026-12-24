@@ -7,9 +7,9 @@ import { heightAt, waterAt } from './terrain.js';
 // the spruces of assets/trees/spruce (its manifest: height, the trunk's radius, the crown's); test/trees.test.js compares
 export const KINDS = [{ id: 'a', tall: 17.55, trunk: 0.224, crown: 3.2 }, { id: 'b', tall: 13.06, trunk: 0.167, crown: 2.64 }, { id: 'c', tall: 20.55, trunk: 0.258, crown: 2.91 }];
 const STEP = 5, SEED = 7411, CELL = 8;   // one place for a tree every STEP metres; CELL: the squares they are found by
-const smooth = (a, b, v) => { const t = v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a); return t * t * (3 - 2 * t); };
+export const smooth = (a, b, v) => { const t = v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a); return t * t * (3 - 2 * t); };
 // ground kept open: round the spawn, the course, and the lane the practice soldiers stand in
-function open(map, x, z) {
+export function open(map, x, z) {
   const s = map.meta.spawn, c = map.meta.course, dx = x - s.x, dz = z - s.z; if (dx * dx + dz * dz < 1600 || (dx > -38 && dx < 38 && dz > 0 && dz < 100)) return true;
   return !!c && x > c.x - 24 && x < c.x + 24 && z > c.z - 16 && z < c.z + 34;
 }

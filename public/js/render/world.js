@@ -6,6 +6,7 @@ import { Grass, NATURE } from './grass.js';
 import { Wildfires } from './wildfire.js';
 import { Flags } from './flags.js';
 import { Trees } from './trees.js';
+import { Nature } from './nature.js';
 import { Air, HAZE, SHADE, SHADED, Shade, lit } from './light.js';
 import { NOISE, RANDOM } from './noise.js';
 import { ROCK, STONE } from './rock.js';
@@ -240,15 +241,17 @@ export class World {
     this.sky = makeSky(); this.far = farMountains(); this.scene.add(this.far); this.open = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); this.scene.add(this.sun, this.sun.target, this.open, this.sky);
     this.land = new Land(map); this.water = new Water(map, this.land); this.scene.add(this.land.group, this.water.mesh); this.spray = new Spray(this.water); this.scene.add(this.spray.group); this.rain = new Rain(this.land); this.sparks = new Sparks(); this.scene.add(this.rain.group, this.sparks.group); this.grass = grass ? new Grass() : null; if (grass) { this.scene.add(this.grass.group); this.land.cover.cover.value = 1; this.land.cover.pad = this.grass.uniforms.pad; this.land.soften(); this.scene.add(this.land.soft); this.front = new Front(this.sparks, (x, z) => (Math.hypot(x, z) > 1400 ? farAt(x, z) : heightAt(this.map || map, fold(x, map.half), fold(z, map.half)))); this.life = new Life(this.sparks); this.scene.add(this.front.group, this.life.mesh); } this.setMap(map, true); this.air.update(0, 0);
   }
-  setMap(map, first) { this.wild.setMap(map); this.life?.setMap(map); this.fight?.clear(); if (!first) { this.land.setMap(map); this.water.setMap(map); } this.map = map; this.spray.setMap(map); this.grass?.setMap(map, this.land); this.trees?.setMap(map); if (this.course) this.scene.remove(this.course); this.course = map.meta.course ? makeCourse(map.meta.course) : null; if (this.course) this.scene.add(this.course); }
+  setMap(map, first) { this.wild.setMap(map); this.life?.setMap(map); this.fight?.clear(); if (!first) { this.land.setMap(map); this.water.setMap(map); } this.map = map; this.spray.setMap(map); this.grass?.setMap(map, this.land); this.trees?.setMap(map); this.nature?.setMap(map); if (this.course) this.scene.remove(this.course); this.course = map.meta.course ? makeCourse(map.meta.course) : null; if (this.course) this.scene.add(this.course); }
   // the woods (trees.js, loadTrees): added when their models are here
   addTrees(A) { this.trees = new Trees(A, SHADOW_ONLY); this.scene.add(this.trees.group); this.trees.setMap(this.map); }
+  // ferns, junipers and stones (nature.js, loadNature)
+  addNature(A, sight = 1) { this.nature = new Nature(A, SHADOW_ONLY, sight); this.scene.add(this.nature.group); this.nature.setMap(this.map); }
   // the trees run down (shared/trees.js): they crack, fall and throw up what lies there
   timber(down, dt, eye) {
     this.trees?.timber(down, dt, { crack: (x, y, z, r) => { this.sound?.snap(x, y, z, r); this.chips(x, y, z, eye, 14, 2.6); }, thud: (x, y, z, r, at) => { this.sound?.thud(x, y, z, r); for (const [a, b, c] of at) { this.chips(a, b + 0.3, c, eye, 5, 1.6); this.dust(a, b + 0.3, c, eye); } } });
   }
   // the battle's flags; team: ours
-  raise(battle, team, dt) { if (battle || this.flags) (this.flags ??= new Flags(this.scene)).update(battle?.flags || [], team, this.map, dt); }
+  raise(battle, team, dt) { if (battle?.bases && this.nature && !(this.asks = ((this.asks || 0) + 1) % 60)) this.nature.clear([...battle.flags, ...battle.bases]); if (battle || this.flags) (this.flags ??= new Flags(this.scene)).update(battle?.flags || [], team, this.map, dt); }
   // what burns (shared/fire.js); now: the match's clock
   burn(fire, now, dt, eye) { this.wild.update(fire, now, dt, eye); }
   chips(x, y, z, eye, n, v) { const F = this.fight, r = (a, b) => a + Math.random() * (b - a); if (!F || Math.hypot(x - eye.x, z - eye.z) > 110) return; for (let i = 0; i < n; i++) F.bit({ x: x + r(-0.4, 0.4), y: y + r(-0.2, 0.4), z: z + r(-0.4, 0.4), vx: r(-v, v), vy: r(0.5, v * 1.3), vz: r(-v, v), life: r(0.8, 2.2), size: r(0.015, 0.045), c: i % 3 ? [0.05, 0.08, 0.03] : [0.34, 0.24, 0.13], a: 1, kind: 2, fall: i % 3 ? 3 : 9.8, drag: i % 3 ? 2 : 0.4 }); }
@@ -267,7 +270,7 @@ export class World {
     this.land.update(camera.position); this.water.mat.uniforms.thick.value = this.far.thick.value = this.scene.fog.density; this.water.mat.uniforms.time.value = time;
     this.sun.color.setRGB(...this.air.lampPower); this.open.color.setRGB(...this.air.amb); this.open.groundColor.setRGB(...this.air.land);
     const s = this.reach * 2 / this.sun.shadow.mapSize.x * 4, x = Math.round(focus.x / s) * s, z = Math.round(focus.z / s) * s, y = Math.round(focus.y / s) * s;   // (moved in whole steps: still shadows don't crawl)
-    this.sun.target.position.set(x, y, z); this.sun.position.set(x, y, z).addScaledVector(SHADE.lamp.value, 130); SHADE.shadowed.value.set(x, z, this.reach); this.trees?.update(camera, this.sun.target.position, this.reach, SHADE.lamp.value);
+    this.sun.target.position.set(x, y, z); this.sun.position.set(x, y, z).addScaledVector(SHADE.lamp.value, 130); SHADE.shadowed.value.set(x, z, this.reach); this.trees?.update(camera, this.sun.target.position, this.reach, SHADE.lamp.value); this.nature?.update(camera, this.sun.target.position, this.reach, SHADE.lamp.value);
   }
   // a foot came down (soldier.js)
   step(x, z, dir, side, speed, s) { const t = this.land.tracks; if (!t) return; t.add(x, z, dir, 0, 1); const on = this.under(x, z); this.life.kick(x, heightAt(this.map, x, z), z, speed, on); this.onStep?.(x, z, speed, on, s); }

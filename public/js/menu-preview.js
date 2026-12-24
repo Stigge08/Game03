@@ -75,7 +75,7 @@ function icons() {
   }
 }
 let empty = false, page = '', returnTo, draft, selected, scoreBack;
-const tickets = [[184,162],[91,126],[231,219]];
+
 function list() {
   return `<div class="bar"><h2>Running matches</h2>
     <button data-action="toggle">${empty ? 'Show matches' : 'Preview empty list'}</button></div>` +
@@ -139,17 +139,27 @@ function result(match, created=false) {
     <button class="primary" data-action="score">Scorecard</button>
     <button data-action="back">Back to menu</button>`);
 }
-function scorecard(match, from) {
+async function scorecard(match, from) {
   scoreBack = from;
-  const [blue, red] = tickets[matches.indexOf(match)] ?? [250,250];
   page = 'score';
-  modal('Scorecard', `<p>${match.map} · Conquest · ${match.level}${match.left ? ' · '+match.left+' left' : ''}</p>
-    <table class="scorecard"><caption>Conquest tickets remaining</caption>
-      <thead><tr><th scope="col">Blue team</th><th scope="col">Red team</th></tr></thead>
-      <tbody><tr><td>${blue}</td><td>${red}</td></tr></tbody>
-    </table>
-    <p>Example scores</p>
-    <button class="primary" data-action="back">Back</button>`);
+  modal('Score', `<p>${match.map} · Conquest · ${match.level}${match.left ? ' · '+match.left+' left' : ''}</p>
+    <div class="scorecard"><div class="halves"></div></div>
+    <p>Example results</p><button class="primary" data-action="back">Back</button>`,true);
+  const board = dialog.querySelector('.halves');
+  try {
+    const { BattleHud } = await import('./battlehud.js');
+    const names = ['Ranger','Atlas','Scout','Kestrel','Cedar','Sparrow','Flint','Hawk'];
+    const offset = Math.max(0,matches.indexOf(match));
+    const people = new Map(names.map((name,index) => {
+      const id = index + 1;
+      const kills = match.left ? (id * 3 + offset) % 11 : 0;
+      const falls = match.left ? (id + offset) % 7 : 0;
+      return [id,{ id, name, kills, falls, score:kills * 100, team:index < 4 ? 1 : 2, alive:true }];
+    }));
+    BattleHud.prototype.score.call({board},people,1,from==='result' ? 1 : 0);
+  } catch {
+    board.textContent = 'Scoreboard unavailable. Open the preview through Game03.';
+  }
 }
 function act(action,button) {
   if (action==='editor') return location.assign('/editor.html');

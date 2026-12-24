@@ -4,7 +4,8 @@ import { blankMap } from '../shared/terrain.js';
 import { BTN, CMD, newSoldier, step } from '../shared/sim.js';
 import { BLASTS, BOOM, FUSE, caught, fades, grenadeOf, toss } from '../shared/blast.js';
 import { GUNS, NADES } from '../shared/weapons.js';
-import { asTold, newCar } from '../shared/car.js';
+import { asTold, carHit, newCar, shellHit, toWorld } from '../shared/car.js';
+import { bulletOf, fly, lost } from '../shared/bullets.js';
 import { EV, readEvent, readSelf, writeBlast, writeSelf, writeThrown } from '../shared/protocol.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { Game } from '../server/game.js';
@@ -36,6 +37,30 @@ test('a car is hurt, burns, blows up with those inside, and another stands ready
   const { m, add, tick, events } = match(), c = newCar(m, 0, 30, 0); Object.assign(c, { idle: 0, alone: 0 }); c.box = asTold(c); m.cars.push(c); const a = add('A', 0, 0, 3), b = add('B', 1.7, 30.3); tick(1, (p) => (p === b ? { cmd: CMD.USE } : {})); assert.equal(b.s.ride, 1);
   const shoot = () => tick(260, (p, t) => (p === a ? { buttons: BTN.AIM | (t > 200 && t < 210 ? BTN.FIRE : 0), yaw: 0.018, pitch: -0.02 } : {})); shoot(); assert.ok(c.hp > 20 && c.hp < 60, `after one rocket: ${c.hp}`); assert.ok(b.s.hp > 40, `inside: ${b.s.hp}`); assert.ok(c.y < 1.5, 'back on the ground'); shoot();
   assert.equal(c.hp, 0); assert.equal(b.s.ride, 0); assert.ok(b.s.hp === 0 || b.s.dead); assert.deepEqual(events.map((e) => e[0]), [0, 0, 2]); tick(41 * 60); assert.equal(c.hp, 100); assert.ok(Math.hypot(c.x - c.home.x, c.z - c.home.z) < 1);
+});
+// a car at the middle, turned by `yaw` and driving at `v`, and what a rocket from (x, z) aimed at (tx, ty, tz) meets
+const lone = (yaw = 0, v = 0) => { const m = flat(), c = newCar(m, 0, 0, yaw); c.vx = Math.sin(yaw) * v; c.vz = Math.cos(yaw) * v; c.box = asTold(c); m.cars = [c]; return { m, c }; };
+const rocketAt = (m, x, y, z, tx, ty, tz, weapon = 3) => { const l = Math.hypot(tx - x, tz - z), s = Object.assign(newSoldier(), { x, y, z, weapon, eye: 1.6, side: 0 }); s.aimYaw = Math.atan2(tx - x, tz - z); s.aimPitch = Math.atan2(ty - y - 1.6 + 0.5 * 9.81 * GUNS[weapon].falls * (l / GUNS[weapon].speed) ** 2, l);   // (it falls a little on the way)
+  const b = bulletOf(m, s, 1, true), v = GUNS[weapon].speed; b.vx = Math.sin(s.aimYaw) * Math.cos(s.aimPitch) * v; b.vz = Math.cos(s.aimYaw) * Math.cos(s.aimPitch) * v; b.vy = Math.sin(s.aimPitch) * v; return b; };
+const goes = (m, b, move) => { for (let met = b.met; ; met = fly(m, b, 1 / 60)) { if (met) return met; if (lost(m, b)) return null; move?.(); } };
+test('a rocket bursts on the windows as on the doors, from every side; a bullet goes in', () => {
+  for (const yaw of [0, 0.7, 2.1]) for (let i = 0; i < 16; i++) for (const [h, w] of [[0.8, 0], [1.25, 0.3], [1.5, 0], [1.6, -0.3], [1.8, 0]]) for (const far of [6, 23, 70]) {
+    const { m, c } = lone(yaw), a = i / 16 * Math.PI * 2, [tx, , tz] = toWorld(c, [0, 0, -0.4]), x = tx + Math.sin(a) * far, z = tz + Math.cos(a) * far, met = goes(m, rocketAt(m, x, 0, z, tx + Math.cos(a) * w, h, tz - Math.sin(a) * w)); assert.ok(met?.car === c, `yaw ${yaw}, from ${i}/16, ${far} m, at ${h}`); assert.ok(Math.hypot(met.x - x, met.z - z) < far, 'on the near side'); }
+  const { m, c } = lone(); assert.equal(carHit(m, 6, 1.55, -0.6, -12, 0, 0), null); assert.ok(shellHit(m, 6, 1.55, -0.6, -12, 0, 0)?.car === c); assert.ok(shellHit(m, 0, 5, -0.4, 0, -5, 0).y > 2.2, 'the ring, from above'); assert.ok(shellHit(m, 0.8, 5, -0.4, 0, -5, 0).y > 1.95, 'the roof');
+  assert.equal(shellHit(m, 3, 1.9, 2, -6, 0, 0), null, 'over the bonnet'); assert.equal(shellHit(m, 3, 2.6, 0, -6, 0, 0), null, 'over the roof');
+});
+test('a rocket meets a car that drives at it, away from it and across, and leaves along the side of one he stands beside', () => {
+  for (const v of [-30, 12, 30]) for (const [x, z] of [[0, 40], [0, -40], [40, 0], [25, 25]]) for (let k = 0; k < 12; k++) {
+    let T = 0; for (let n = 0; n < 6; n++) T = Math.hypot(x, z - v * T) / GUNS[3].speed; const { m, c } = lone(0, v), b = rocketAt(m, x, 0, z, 0, 1.5, v * T + (k - 6) * 0.1), met = goes(m, b, () => { c.z += v / 60; c.box = asTold(c); }); assert.ok(met?.car === c, `${v} m/s from ${x}, ${z}`); assert.ok(Math.hypot(met.x - c.x, met.z - c.z) < 3.1); }
+  const { m } = lone(), s = Object.assign(newSoldier(), { x: 1.6, z: -1, weapon: 3, eye: 1.6, side: 0.66 }), b = bulletOf(m, s, 1, true); assert.equal(b.met, null); assert.notEqual(goes(m, b)?.what, 'metal', 'straight ahead'); const q = bulletOf(m, Object.assign(s, { aimYaw: -Math.PI / 2 }), 1, true); assert.equal(goes(m, q).what, 'metal', 'into the car');
+});
+test('a grenade bounces off the windows and stays outside; on a car that drives it is carried or struck away', () => {
+  const inside = (c, g) => { const b = c.box, r = b.r, o = [g.x - b.x, g.y - b.y, g.z - b.z], q = [0, 3, 6].map((i) => r[i] * o[0] + r[i + 1] * o[1] + r[i + 2] * o[2]); return Math.abs(q[0]) < 0.85 && q[1] > -0.4 && q[1] < 1 && q[2] > -1.2 && q[2] < 0.3; };
+  for (let i = 0; i < 24; i++) for (const pitch of [-0.25, -0.16, 0, 0.5]) for (const v of [0, 14]) { const { m, c } = lone(0.4, v), a = i / 24 * Math.PI * 2, s = Object.assign(newSoldier(), { x: Math.sin(a) * 5, z: Math.cos(a) * 5, aimYaw: a + Math.PI, aimPitch: pitch }), g = grenadeOf(m, s); for (let t = 0; t < FUSE * 60; t++) { c.x += c.vx / 60; c.z += c.vz / 60; c.box = asTold(c); toss(m, g, 1 / 60); assert.ok(!inside(c, g), `inside, thrown from ${i}/24 at ${v} m/s, tick ${t}`); assert.ok(g.y > 0.02 && Number.isFinite(g.x)); assert.ok(Math.hypot(g.vx, g.vy, g.vz) < 45); } }
+  const { m, c } = lone(0, 0), g = { nade: true, x: 0.8, y: 2.6, z: -0.4, vx: 0, vy: 0, vz: 0, t: 0, still: false, rang: 0 }; for (let t = 0; t < 90; t++) toss(m, g, 1 / 60); assert.ok(g.y > 2 && g.y < 2.2, `on the roof: ${g.y}`); for (let t = 0; t < 60; t++) { c.vz = Math.min(8, c.vz + 0.1); c.z += c.vz / 60; c.box = asTold(c); toss(m, g, 1 / 60); } assert.ok(g.z > 1, 'carried along');
+});
+test('a rocket through where the window is hurts the car as one on the door does', () => {
+  for (const [x, z] of [[0, 30], [0, -30], [30, 0], [-21, 21]]) { const { g, m, add } = match(), c = newCar(m, 0, 0, 0); Object.assign(c, { idle: 0, alone: 0 }); c.box = asTold(c); m.cars.push(c); const a = add('A', x, z, 3); g.combat.shoot(a, rocketAt(m, x, 0, z, 0, 1.55, -0.4), 0); for (let t = 0; t < 40; t++) g.update(); assert.equal(c.hp, 42, `from ${x}, ${z}`); }
 });
 test('a blast fells thin trees beside it, and thick ones only right at the trunk', () => {
   const { g, m } = match(), T = (m.trees = { n: 2, x: [2, -2], y: [0, 0], z: [0, 0], scale: [0.7, 1], turn: [0, 0], kind: [0, 0], r: [0.14, 0.28], down: new Map(), w: 128, cells: new Map([[64 * 128 + 64, [0]], [64 * 128 + 63, [1]], [63 * 128 + 64, [0]], [63 * 128 + 63, [1]]]) }); g.combat.blast(BOOM.rocket, 0, 0.3, 0, null); assert.deepEqual([...T.down.keys()], [0]); assert.ok(Math.sin(T.down.get(0) / 128 * Math.PI) > 0.9, 'away from it');

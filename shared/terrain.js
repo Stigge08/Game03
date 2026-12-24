@@ -4,6 +4,7 @@
 // can give different land in two browsers: never regenerate a map to share it.)
 import { clamp, mulberry32 } from '../fieldkit/core/math.js';
 import { PAD } from './course.js';
+import { packHouses, setHouses, unpackHouses } from './houses.js';
 import { plant } from './trees.js';
 
 export const CELL = 2, Q = 50, DRY = -32768;   // metres between points; heights are stored in 1/50 m; no water here
@@ -242,7 +243,7 @@ export function dab(m, tool, x, z, r, strength, target = 0) {
 // ---- the file: 'G3M1', the header's length, the header (JSON), then heights and water levels as int16 ----
 export function quantize(m) { for (const a of [m.h, m.w]) for (let i = 0; i < a.length; i++) if (a[i] > DRY) a[i] = Math.fround(clamp(Math.round(a[i] * Q), -32767, 32767) / Q); return m; }
 export function encodeMap(m) {
-  const head = new TextEncoder().encode(JSON.stringify({ size: m.size, ...m.meta })), N = m.n * m.n, out = new Uint8Array(8 + head.length + N * 4), dv = new DataView(out.buffer);
+  const head = new TextEncoder().encode(JSON.stringify({ size: m.size, ...m.meta, ...(m.houses ? { houses: btoa(String.fromCharCode(...packHouses(m.houses.list))) } : {}) })), N = m.n * m.n, out = new Uint8Array(8 + head.length + N * 4), dv = new DataView(out.buffer);
   out.set([71, 51, 77, 49]); dv.setUint32(4, head.length, true); out.set(head, 8);
   for (let a = 0, o = 8 + head.length; a < 2; a++) { const src = a ? m.w : m.h; for (let i = 0; i < N; i++, o += 2) dv.setInt16(o, src[i] <= DRY ? DRY : clamp(Math.round(src[i] * Q), -32767, 32767), true); }
   return out;
@@ -257,5 +258,5 @@ export function decodeMap(buf) {   // throws on anything that isn't a sound map 
   for (let a = 0, o = 8 + len; a < 2; a++) { const dst = a ? m.w : m.h; for (let i = 0; i < N; i++, o += 2) { const v = dv.getInt16(o, true); dst[i] = a && v === DRY ? DRY : v / Q; } }
   const point = (p, y) => { if (!p || ![p.x, p.z, ...(y ? [p.y] : [])].every(Number.isFinite) || Math.max(Math.abs(p.x), Math.abs(p.z)) > m.half - 20) throw new Error('bad point in map'); return y ? { x: p.x, y: p.y, z: p.z } : { x: p.x, z: p.z }; };
   m.meta = { name: String(head.name || 'untitled').slice(0, 40), params: head.params ? cleanParams(head.params) : null, spawn: point(head.spawn), course: head.course ? point(head.course, true) : null };
-  m.trees = plant(m); return m;
+  m.trees = plant(m); if (head.houses) setHouses(m, unpackHouses(Uint8Array.from(atob(String(head.houses)), (c) => c.charCodeAt(0)))); return m;
 }

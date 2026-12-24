@@ -9,7 +9,7 @@ import { DRAW, STOW } from '../../shared/clips.js';
 export const SLOTS = [{ slot: 1, name: 'Medium', key: '1', pad: 14 }, { slot: 2, name: 'Light', key: '2', pad: 12 }, { slot: 3, name: 'Heavy', key: '3', pad: 15 }, { slot: 4, name: 'Tool', key: '4', pad: 5 }, { slot: 5, name: 'Recon', key: '5', pad: 13 }];
 const KEYS = {
   Digit1: ['take', 1], Digit2: ['take', 2], Digit3: ['take', 3], Digit4: ['take', 4], Digit5: ['take', 5], KeyX: ['take', 0], KeyQ: ['last'], KeyR: ['cmd', CMD.RELOAD], KeyG: ['cmd', CMD.GRENADE], KeyE: ['cmd', CMD.USE], KeyC: ['crouch'], KeyZ: ['lie'], KeyB: ['take', 5],
-  KeyK: ['cmd', CMD.DOWN], KeyM: ['map'], KeyT: ['weather'], KeyH: ['help'], KeyP: ['test'], KeyO: ['graphics'], KeyF: ['order'],
+  KeyK: ['cmd', CMD.DOWN], KeyM: ['map'], KeyT: ['weather'], KeyH: ['help'], KeyP: ['test'], KeyV: ['indoors'], KeyO: ['graphics'], KeyF: ['order'],
 };
 // for the help: what, on the keyboard and mouse, on a gamepad (button numbers as in PAD, or words)
 export const HELP = [
@@ -22,7 +22,7 @@ export const HELP = [
   ['In the plane or falling: jump, open the parachute', ['Space'], [0]], ['Drop in elsewhere', ['M'], [8]], ['Menu', ['Esc'], [9]], ['Score', ['Tab'], null], ['Time and weather', ['T'], null], ['Graphics', ['O'], null], ['Go down (test)', ['K'], null], ['Show or hide this', ['H'], null],
 ];
 // (only where the server lets things be put down for testing, testing.js)
-export const TESTING = ['Put things down (test)', ['P'], null];
+export const TESTING = [['Put things down (test)', ['P'], null], ['Camera indoors: close, or walls cut away (test)', ['V'], null]];
 export const helpFor = (mode, style = 'xbox') => HELP.map(([what, keys, pad]) => [what, mode === 'pad' ? pad?.map((b) => (typeof b === 'number' ? PAD[style][b] : b)) : keys]).filter((r) => r[1]);
 
 // the slot a soldier holds or is busy taking out

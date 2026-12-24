@@ -9,6 +9,8 @@ import { heightAt, waterAt } from '../shared/terrain.js';
 import { knock, landing } from '../shared/sim.js';
 import { plotOf } from '../shared/fire.js';
 import { treeAt } from '../shared/trees.js';
+import { MOST_HOUSES, houseHit, toHouse } from '../shared/houses.js';
+import { OFTEN, place, village } from '../shared/build.js';
 
 export const MOST_CARS = 12;   // (what a rider sits in is told in four bits: 15 at most)
 const MOST_MODELS = 60, SPRUCE = '/assets/trees/spruce/', ROCKS = '/assets/rocks/valley/', PLANTS = '/assets/plants/valley/', ARMS = '/assets/weapons/';
@@ -29,6 +31,8 @@ const THINGS = {
   stone_a: look('Rocks', 'Stone, 16 cm', 2.5, { kind: 'rock', dir: ROCKS, variant: 'stone_a' }), stone_b: look('Rocks', 'Stone, 28 cm', 2.5, { kind: 'rock', dir: ROCKS, variant: 'stone_b' }), stone_c: look('Rocks', 'Stone, 29 cm, flat', 2.5, { kind: 'rock', dir: ROCKS, variant: 'stone_c' }), cliff: look('Rocks', 'Outcrop, 6.4 m', 12, { kind: 'rock', dir: ROCKS, variant: 'cliff_a' }),
   rifle: look('Weapons', 'Rifle', 1.6, { kind: 'weapon', dir: `${ARMS}rifle_generic/` }), rifle_close: look('Weapons', 'Rifle, close-up version', 1.6, { kind: 'weapon', dir: `${ARMS}rifle_generic/`, close: true }), pistol: look('Weapons', 'Pistol', 1.6, { kind: 'weapon', dir: `${ARMS}pistol_generic/` }), pistol_close: look('Weapons', 'Pistol, close-up version', 1.6, { kind: 'weapon', dir: `${ARMS}pistol_generic/`, close: true }),
   launcher: look('Weapons', 'Rocket launcher', 1.8, { kind: 'weapon', dir: `${ARMS}launcher_generic/` }), grenade: look('Weapons', 'Grenade', 1.6, { kind: 'weapon', dir: `${ARMS}grenade_generic/` }),
+  cottage: { group: 'Houses', name: 'Cottage', does: (t, p, l) => t.house(p, l, 'cottage') }, house: { group: 'Houses', name: 'House, two storeys', does: (t, p, l) => t.house(p, l, 'house') }, tall: { group: 'Houses', name: 'House, three storeys', does: (t, p, l) => t.house(p, l, 'tall') }, barn: { group: 'Houses', name: 'Barn', does: (t, p, l) => t.house(p, l, 'barn') },
+  random: { group: 'Houses', name: 'A random house here', does: (t, p, l) => t.house(p, l, OFTEN[Math.floor(Math.random() * OFTEN.length)]) }, village: { group: 'Houses', name: 'A small village here', does: (t, p, l) => t.village(p, l) }, another: { group: 'Houses', name: 'Another in place of the last', does: (t, p, l) => t.another(p, l) },
   blast: { group: 'Effects', name: 'Explosion where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { t.game.combat.blast(BOOM.rocket, x, y + 0.1, z, p); return YES('Explosion'); }) },
   fire: { group: 'Effects', name: 'Fire where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { const { fire } = t.game; if (fire.dry() <= 0) return NO('Too wet to burn'); return fire.light(plotOf(t.map, x, z), BLASTS[BOOM.car].heat, p) ? YES('Fire') : NO('Nothing burns there'); }) },
   undo: { name: 'Remove the last one', does: (t) => t.undo(1) },
@@ -51,6 +55,26 @@ export class Testing {
       c.idle = c.alone = 0; map.cars.push(c); this.own++; this.order.push('car'); return YES(`Patrol car, ${map.cars.length} of ${MOST_CARS}`); }
     return NO('No room in front of you');
   }
+  // Houses are the map's own: everyone gets them, and walks, shoots and drives by them. None on top of anyone, a car or a flag
+  clear(h) {
+    const { game } = this, b = game.battle, inside = (x, z, r) => { const [u, v] = toHouse(h, x, z); return Math.abs(u) < h.w * 1.5 + r && Math.abs(v) < h.d * 1.5 + r; };
+    return ![...game.players.values()].some((q) => q.alive && !q.s.air && inside(q.s.x, q.s.z, 0.8)) && !this.map.cars.some((c) => inside(c.x, c.z, 3)) && ![...(b?.places || []), ...(b?.bases || [])].some((f) => inside(f.x, f.z, 3));
+  }
+  build(more, what) { const { map } = this; if (!more.length) return NO('No room here: it needs fairly level ground without trees'); this.game.build([...(map.houses?.list || []), ...more]); this.order.push({ houses: more, what }); return YES(more.length > 1 ? `${more.length} houses` : 'House'); }
+  // in front of him, its door towards him, a little to the side of where he looks or further off if there is no room
+  house(p, { yaw }, type) {
+    const { map } = this, { s } = p; if ((map.houses?.list.length || 0) >= MOST_HOUSES) return NO(`${MOST_HOUSES} houses is the most`); const seed = Math.floor(Math.random() * 4294967296), t = Math.round((yaw + Math.PI) / (Math.PI / 8)) & 15;
+    for (let d = type === 'barn' ? 14 : 11; d < 34; d += 2) for (const a of [0, 0.25, -0.25, 0.5, -0.5]) { const h = place(map, { type, seed, x: s.x + Math.sin(yaw + a) * d, z: s.z + Math.cos(yaw + a) * d, t, face: 0 }); if (h && this.clear(h)) return this.build([h], { type, x: h.x, z: h.z, t }); } return this.build([]);
+  }
+  village(p, { yaw }) {
+    const { map } = this, { s } = p, room = MOST_HOUSES - (map.houses?.list.length || 0); if (room < 1) return NO(`${MOST_HOUSES} houses is the most`); const t = Math.round(yaw / (Math.PI / 8)) & 15, d = 34, x = s.x + Math.sin(yaw) * d, z = s.z + Math.cos(yaw) * d; return this.build(village(map, x, z, t, Math.floor(Math.random() * 4294967296), Math.min(12, room), (h) => this.clear(h)), { village: true, x, z, t });
+  }
+  // the last house or village again, from another seed, in the same place
+  another(p, l) {
+    const k = this.order.findLastIndex((o) => o.houses); if (!this.map || k < 0) return this.house(p, l, 'house'); const { houses, what } = this.order[k], left = this.map.houses.list.filter((h) => !houses.includes(h)); this.order.splice(k, 1); this.game.build(left); const seed = Math.floor(Math.random() * 4294967296);
+    if (what.village) return this.build(village(this.map, what.x, what.z, what.t, seed, 12, (h) => this.clear(h)), what); const type = OFTEN[seed % OFTEN.length];
+    for (const q of [type, what.type]) { const h = place(this.map, { type: q, seed, x: what.x, z: what.z, t: what.t, face: 0 }); if (h && this.clear(h)) return this.build([h], { ...what, type: q }); } return NO('No room for another: step outside first');
+  }
   // the nearest bot of his side, shot down where he can help it up
   fell(q, way) { knock(this.map, q.s, way); q.s.vx = q.s.vz = 0; q.blood = 100; q.downAt = this.game.tick; }
   wounded(p, { yaw }) {
@@ -64,12 +88,12 @@ export class Testing {
   }
   // takes away the last n things put down, cars and models alike
   undo(n) {
-    if (!this.map || !this.order.length) return NO('Nothing left that was put down'); const gone = this.order.slice(-Math.min(n, this.order.length)), cars = gone.filter((q) => q === 'car').length; if (cars) { const a = this.remove(cars); if (!a.ok) return a; }
+    if (!this.map || !this.order.length) return NO('Nothing left that was put down'); const gone = this.order.slice(-Math.min(n, this.order.length)), cars = gone.filter((q) => q === 'car').length; if (cars) { const a = this.remove(cars); if (!a.ok) return a; } const houses = new Set(gone.flatMap((q) => q.houses || [])); if (houses.size) this.game.build(this.map.houses.list.filter((h) => !houses.has(h)));
     this.order.length -= gone.length; this.laid = this.laid.filter((m) => !gone.includes(m.id)); return YES(gone.length > 1 ? `${gone.length} removed` : 'Removed');
   }
   // where he looks, on the land
   at(p, { yaw, pitch }, then) {
-    const { map } = this, { s } = p, k = Math.cos(pitch), dx = Math.sin(yaw) * k, dy = Math.sin(pitch), dz = Math.cos(yaw) * k, e = s.y + 1.6; for (let d = 1; d < SIGHT; d += 0.5) { const x = s.x + dx * d, y = e + dy * d, z = s.z + dz * d; if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 2) break; const h = heightAt(map, x, z); if (y <= h) return then(x, h, z); } return NO('Look at the ground');
+    const { map } = this, { s } = p, k = Math.cos(pitch), dx = Math.sin(yaw) * k, dy = Math.sin(pitch), dz = Math.cos(yaw) * k, e = s.y + 1.6, wall = houseHit(map, s.x, e, s.z, dx * SIGHT, dy * SIGHT, dz * SIGHT); for (let d = 1; d < SIGHT; d += 0.5) { const x = s.x + dx * d, y = e + dy * d, z = s.z + dz * d; if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 2) break; if (wall && d > wall.t * SIGHT) return then(wall.x + wall.nx * 0.1, wall.y + wall.ny * 0.1, wall.z + wall.nz * 0.1); const h = heightAt(map, x, z); if (y <= h) return then(x, h, z); } return NO('Look at the ground');
   }
   // the car nearest to where he looks; his own when he sits in one
   with(p, { yaw, pitch }, then) {

@@ -7,6 +7,7 @@ import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { CLIPS, ID } from './clips.js';
 import { groundAt } from './sim.js';
+import { partTop, partsBy, pushOut, toHouse, toWorld as inWorld } from './houses.js';
 import { fell, lying, near, over, toBreak, treeAt } from './trees.js';
 
 // assets/vehicles/patrol_generic, its manifest (test/car.test.js compares). COG: the middle of the mass over the root.
@@ -123,7 +124,7 @@ function sub(map, c, throttle, brake, steer, hand) {
   c.wx = R[0] * P + R[3] * Q + R[6] * S; c.wy = R[1] * P + R[4] * Q + R[7] * S; c.wz = R[2] * P + R[5] * Q + R[8] * S; c.x += c.vx * H; c.y += c.vy * H; c.z += c.vz * H;
   const hx = c.wx * H / 2, hy = c.wy * H / 2, hz = c.wz * H / 2, { qx, qy, qz, qw } = c, a = qx + hx * qw + hy * qz - hz * qy, b = qy + hy * qw + hz * qx - hx * qz, d = qz + hz * qw + hx * qy - hy * qx, e = qw - hx * qx - hy * qy - hz * qz, n = Math.hypot(a, b, d, e) || 1; c.qx = a / n; c.qy = b / n; c.qz = d / n; c.qw = e / n;
 }
-// ---- what it runs into: trunks, the course, other cars ----
+// ---- what it runs into: trunks, the course, houses, other cars ----
 function against(map, c) {
   axes(c); const l = Math.hypot(R[6], R[8]) || 1, s = R[6] / l, k = R[8] / l, foot = c.y - CAR.cog; if (R[4] < 0.2) return;
   const inside = (x, z, r) => { const dx = x - c.x, dz = z - c.z, a = dx * k - dz * s, d = dx * s + dz * k, A = clamp(a, -BOX.side, BOX.side), D = clamp(d, BOX.back, BOX.front), ea = a - A, ed = d - D, e = Math.hypot(ea, ed); if (e >= r) return null;
@@ -133,6 +134,11 @@ function against(map, c) {
     const x0 = C.x + f.x0, x1 = C.x + f.x1, z0 = C.z + f.z0, z1 = C.z + f.z1; if (C.y + f.y0 > foot + 1.9) continue;
     for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) { const p = C.y + topAt(f, z - C.z) > foot + 0.5 && inside(x, z, 0.02); if (p) hit(c, k * p[0] + s * p[1], -s * p[0] + k * p[1], k * p[2] + s * p[3], -s * p[2] + k * p[3], p[4], 0.1, null); }
     for (const [a, d] of RIM) { const x = c.x + k * a + s * d, z = c.z - s * a + k * d; if (x <= x0 || x >= x1 || z <= z0 || z >= z1 || C.y + topAt(f, z - C.z) <= foot + 0.5) continue; const o = [[x - x0, -1, 0], [x1 - x, 1, 0], [z - z0, 0, -1], [z1 - z, 0, 1]].sort((p, q) => p[0] - q[0])[0]; hit(c, k * a + s * d, -s * a + k * d, o[1], o[2], o[0], 0.1, null); }
+  }
+  if (map.houses) for (const [h, p] of partsBy(map, c.x, c.z, 3.4)) {   // walls: their corners against the car, and the car's rim against them
+    if (h.y + Math.min(p.b0, p.b1) > foot + 1.9) continue; const over = (a, b) => h.y + partTop(p, a, b) > foot + 0.5;
+    for (const [a, b] of [[p.x0, p.z0], [p.x1, p.z0], [p.x0, p.z1], [p.x1, p.z1]]) { if (!over(a, b)) continue; const [x, z] = inWorld(h, a, b), q = inside(x, z, 0.02); if (q) hit(c, k * q[0] + s * q[1], -s * q[0] + k * q[1], k * q[2] + s * q[3], -s * q[2] + k * q[3], q[4], 0.1, null); }
+    for (const [u, d] of RIM) { const rx = k * u + s * d, rz = -s * u + k * d, [a, b] = toHouse(h, c.x + rx, c.z + rz); if (a <= p.x0 || a >= p.x1 || b <= p.z0 || b >= p.z1 || !over(a, b)) continue; const o = [[a - p.x0, -1, 0], [p.x1 - a, 1, 0], [b - p.z0, 0, -1], [p.z1 - b, 0, 1]].sort((e, f) => e[0] - f[0])[0]; hit(c, rx, rz, o[1] * h.c + o[2] * h.s, -o[1] * h.s + o[2] * h.c, o[0], 0.1, null); }
   }
   for (const o of map.cars || []) { if (o === c || Math.hypot(o.x - c.x, o.z - c.z) > 6.5 || Math.abs(o.y - c.y) > 2) continue; const h = heading(o), S = Math.sin(h), Q = Math.cos(h); for (const e of [-1.65, 0, 1.6]) { const p = inside(o.x + S * e, o.z + Q * e, 1.1); if (p) hit(c, k * p[0] + s * p[1], -s * p[0] + k * p[1], k * p[2] + s * p[3], -s * p[2] + k * p[3], p[4], 0.2, o); } }
 }
@@ -241,7 +247,7 @@ function hanging(s) { if (s.actT >= HOP.in) return null; const from = hopFrom(s.
 export const outside = (s) => { if (hopping(s)) return hanging(s); const D = DOORSTEP[s.act]; return s.ride && D && s.actT >= D.from && s.actT < D.to ? D : null; };
 export const atDoor = (map, s, { car, seat }) => { const c = map.cars[car - 1]; if (seat || !upright(c) || Math.abs(speedOf(c)) > 0.6) return false; const h = heading(c), dx = s.x - c.x, dz = s.z - c.z, a = dx * Math.cos(h) - dz * Math.sin(h), d = dx * Math.sin(h) + dz * Math.cos(h); return a > 1 && Math.hypot(a - 1.8, d + 0.45) < 1.7; };
 export const canStep = (map, s) => { const c = map.cars[s.ride - 1]; return !s.seat && upright(c) && Math.abs(speedOf(c)) < 0.6 && !!room(map, c, DOORSTEP[OUT].at[0], DOORSTEP[OUT].at[2], 0.35); };
-function room(map, c, a, d, step = 1.3) { const h = heading(c), S = Math.sin(h), C = Math.cos(h), x = c.x + C * a + S * d, z = c.z - S * a + C * d, y = groundAt(map, x, z, c.y), w = waterAt(map, x, z); return Math.abs(y - (c.y - CAR.cog)) < step && !(w !== null && w - y > 1.2) && !treeAt(map, x, z, 0.35) && Math.max(Math.abs(x), Math.abs(z)) < map.half - 13 ? [x, y, z] : null; }
+function room(map, c, a, d, step = 1.3) { const h = heading(c), S = Math.sin(h), C = Math.cos(h), x = c.x + C * a + S * d, z = c.z - S * a + C * d, y = groundAt(map, x, z, c.y), w = waterAt(map, x, z); return Math.abs(y - (c.y - CAR.cog)) < step && !(w !== null && w - y > 1.2) && !treeAt(map, x, z, 0.35) && !(map.houses && pushOut(map, x, z, y + 0.4, y + 1.8, 0.3)[0] !== x) && Math.max(Math.abs(x), Math.abs(z)) < map.half - 13 ? [x, y, z] : null; }
 // where the rider is now
 export function ride(map, s) { const c = map.cars[s.ride - 1], D = outside(s), [x, y, z] = toWorld(c, D ? D.at : SEATS[s.seat].at); s.x = x; s.y = D ? y : y - HIPS; s.z = z; s.vx = c.vx; s.vy = c.vy; s.vz = c.vz; s.yaw = heading(c) + (D ? D.turn : 0); s.grounded = true; s.crouch = s.prone = s.aim = false; }
 // Out beside his door, or wherever there is room; false: nowhere

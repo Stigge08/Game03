@@ -28,7 +28,7 @@ export const SETTINGS = [
 ];
 export const READY = ['High', 'Medium', 'Low'];
 // what can be switched off for testing: its name in Q.off, and on the screen
-export const PARTS = [['land', 'Land detail'], ['grass', 'Grass'], ['trees', 'Trees'], ['soldiers', 'Soldiers'], ['weapons', 'Weapons'], ['cars', 'Cars'], ['shadows', 'Shadows'], ['water', 'Water'], ['sky', 'Sky and clouds'], ['films', 'Explosions and smoke'], ['wildfire', 'Fire in the grass'], ['prints', 'Footprints'], ['life', 'Birds and insects'], ['weather', 'Weather and distant war'], ['sound', 'Sound']];
+export const PARTS = [['land', 'Land detail'], ['grass', 'Grass'], ['trees', 'Trees'], ['houses', 'Houses'], ['soldiers', 'Soldiers'], ['weapons', 'Weapons'], ['cars', 'Cars'], ['shadows', 'Shadows'], ['water', 'Water'], ['sky', 'Sky and clouds'], ['films', 'Explosions and smoke'], ['wildfire', 'Fire in the grass'], ['prints', 'Footprints'], ['life', 'Birds and insects'], ['weather', 'Weather and distant war'], ['sound', 'Sound']];
 
 const step = (s, i) => (Number.isInteger(i) && i >= 0 && i < s.steps.length ? i : 0);
 // choice: { ready: 'auto' | 0 | 1 | 2 | 'own', level: where automatic is, own: { id: step } }

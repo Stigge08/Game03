@@ -3,6 +3,7 @@
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { ID } from './clips.js';
 import { heightAt, waterAt } from './terrain.js';
+import { topAt as floorAt } from './houses.js';
 import { CABIN, SHOVE, outside, planeAt, standAt } from './plane.js';
 import { BTN, CMD, MOVE, collide, groundAt, landing, newSoldier, settle } from './sim.js';
 
@@ -14,8 +15,8 @@ export function board(map, s, tick) {
   const P = planeAt(tick, map.half), [x, z] = standAt(s.id || 0), { id, team, hitN, shots, wait } = s;
   Object.assign(s, newSoldier(), { id, team, hitN, shots, wait, air: AIR.RIDE, ox: x, oz: z, leg: (P.left > 4 ? P.k : P.k + 1) & 255, yaw: wrapAngle(P.yaw + Math.PI) }); const o = outside(P, x, z); s.x = o.x; s.y = o.y; s.z = o.z; settle(s);
 }
-// how high over what is below: the land or the water
-export function above(map, s) { const w = waterAt(map, s.x, s.z), h = heightAt(map, s.x, s.z); return s.y - Math.max(h, w ?? -1e9); }
+// how high over what is below: the land, a roof or the water
+export function above(map, s) { const w = waterAt(map, s.x, s.z), h = floorAt(map, s.x, s.z, s.y + 0.4, heightAt(map, s.x, s.z)); return s.y - Math.max(h, w ?? -1e9); }
 export function sky(map, s, input) {
   const pressed = input.buttons & ~s.buttons, dead = s.dead || s.hp === 0; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch; s.aim = s.crouch = s.prone = false; s.eye += (1.58 - s.eye) * 0.14; s.side += (0.42 - s.side) * 0.17; s.cool = s.heat = s.ready = 0;
   const I = dead ? { mx: 0, mz: 0, jump: false } : { mx: input.mx, mz: input.mz, jump: !!(pressed & BTN.JUMP) || input.cmd === CMD.USE };
@@ -41,8 +42,8 @@ function glide(map, s, input, I, dead) {
   s.ox += (clamp(-I.mx + fast * clamp(wrapAngle(input.yaw - s.yaw) * 1.4, -1, 1), -1, 1) - s.ox) * 0.05; s.yaw = wrapAngle(s.yaw + s.ox * 0.019 * w); const k = 0.008 + 0.045 * w; s.vx += (Math.sin(s.yaw) * on - s.vx) * k; s.vz += (Math.cos(s.yaw) * on - s.vz) * k; s.vy += (-sink * (1 + Math.abs(s.ox) * 0.25) - s.vy) * (0.012 + 0.05 * w);
 }
 function down(map, s, dead) {   // moves him, and ends it when there is something to stand on
-  const H = map.half - MOVE.margin; let x = clamp(s.x + s.vx * DT, -H, H), z = clamp(s.z + s.vz * DT, -H, H); s.y += s.vy * DT; if (s.y - heightAt(map, x, z) < 14) [x, z] = collide(map, s, x, z, MOVE.tall); s.x = clamp(x, -H, H); s.z = clamp(z, -H, H);
-  const g = groundAt(map, s.x, s.z, s.y + 0.3), w = waterAt(map, s.x, s.z), deep = w !== null && w - g > MOVE.wade - 0.15;
+  const H = map.half - MOVE.margin; let x = clamp(s.x + s.vx * DT, -H, H), z = clamp(s.z + s.vz * DT, -H, H); const was = s.y; s.y += s.vy * DT; if (s.y - heightAt(map, x, z) < 14) [x, z] = collide(map, s, x, z, MOVE.tall); s.x = clamp(x, -H, H); s.z = clamp(z, -H, H);
+  const g = groundAt(map, s.x, s.z, Math.max(s.y + 0.3, was)), w = waterAt(map, s.x, s.z), deep = w !== null && w - g > MOVE.wade - 0.15;
   if (deep && s.y < w - CHEST) {   // in deep water the parachute drags him to the nearest shore, since nobody can swim yet
     s.y = Math.max(g, w - CHEST); s.vy = 0; if (!s.ex && !s.ez) { const l = landing(map, s.x, s.z); s.ex = l.x; s.ez = l.z; } const dx = s.ex - s.x, dz = s.ez - s.z, d = Math.hypot(dx, dz) || 1, v = Math.min(6, d * 2); s.vx += (dx / d * v - s.vx) * 0.06; s.vz += (dz / d * v - s.vz) * 0.06; s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(Math.atan2(dx, dz) - s.yaw), -0.03, 0.03)); if (!dead) return; s.vx = s.vz = 0;
   } else if (s.y > g) return;

@@ -1,0 +1,201 @@
+// Houses, built of blocks from a kit. A house is data: where it stands, how it is turned and which blocks it is made of
+// (kind, place, side, and whether each is whole, damaged or gone). Server and browser work out the same solid parts from
+// that list, with sums every engine rounds alike (no sin, cos or hypot). What makes a house from a seed is build.js.
+//
+// The kit. A house is a grid of cells, M.cell metres square and M.storey high. Every block is modelled round the middle of
+// its cell's floor: x along the wall, y up, z out through the wall (+z). `s` turns it that way: 0 +z, 1 +x, 2 -z, 3 -x.
+// MEASURES: change them here and nowhere else; everything below, the drawing and the tests follow.
+export const M = {
+  cell: 3, storey: 3, wall: 0.3, inner: 0.14, slab: 0.25,
+  door: { w: 1.3, h: 2.2 }, window: { w: 1.2, y0: 1, y1: 2.25 }, gate: { h: 2.7 },
+  stairs: { n: 17, going: 0.26, w: 1.3, free: 0.77, under: 0.35, lip: 0.44 },   // 17 risers, 16 treads; free: floor left before the first and after the last; lip: how far in over them the floor above reaches
+  rail: { h: 0.95, w: 0.08 }, roof: { row: 1.5, rise: 1.05, thick: 0.2, eave: 0.4 }, step: { w: 1.7, d: 1.8, drop: 0.35 },
+};
+const C = M.cell / 2, W = M.wall / 2, IN = C - W, H = M.storey, TOP = H - M.slab, S = M.stairs, RISE = H / S.n;   // TOP: the walls end under the slab
+const S0 = S.free - IN - S.going / 2, S1 = S0 + S.n * S.going, SX0 = -IN, SX1 = -IN + S.w, HOLE = S0 + S.lip;   // the line walked on: from half a tread before the first riser to half a tread after the last. HOLE: where the floor above ends
+const { row: ROW, rise: UP, thick: T } = M.roof, TILT = UP / ROW;
+
+// A part: a box whose top and underside may slope along x or z. flat: walked on, never bumped into. show: only seen. solid: only felt.
+const box = (x0, x1, z0, z1, b, t, more) => ({ x0, x1, z0, z1, b0: b, t0: t, b1: b, t1: t, axis: '', ...more });
+const slope = (axis, x0, x1, z0, z1, b0, t0, b1, t1, more) => ({ x0, x1, z0, z1, b0, t0, b1, t1, axis, ...more });
+const F = { flat: true }, wall = (x0, x1, b, t, half = W) => box(x0, x1, C - half, C + half, b, t);
+const D = M.door.w / 2, N = M.window.w / 2, I = M.inner / 2, line = (z) => (z - S0) / S.going * RISE, doorway = (half) => [wall(-IN, -D, 0, TOP, half), wall(D, IN, 0, TOP, half), wall(-D, D, M.door.h, TOP, half)];
+const treads = Array.from({ length: S.n }, (_, i) => box(SX0, SX1, S0 + (i + 0.5) * S.going, S0 + (i + (i === S.n - 1 ? 1 : 1.5)) * S.going, Math.max(0, line(S0 + i * S.going) - S.under), (i + 1) * RISE, { show: true }));
+const foot = S0 + S.under / RISE * S.going;   // (from here on the underside leaves the floor)
+// name: { parts, at, high }. at: where it goes besides its cell (spot, below). high: drawn and felt h metres high
+export const KIT = {
+  wall: { parts: [wall(-IN, IN, 0, TOP)] },
+  window: { parts: [wall(-IN, IN, 0, M.window.y0), wall(-IN, IN, M.window.y1, TOP), wall(-IN, -N, M.window.y0, M.window.y1), wall(N, IN, M.window.y0, M.window.y1)] },
+  door: { parts: doorway(W) },
+  gate: { parts: [wall(-IN, IN, M.gate.h, TOP)] },   // (wide enough for the patrol car, which is 2.24 m)
+  inner_wall: { parts: [wall(-IN, IN, 0, TOP, I)] },
+  inner_door: { parts: doorway(I) },
+  corner: { parts: [box(IN, C + W, IN, C + W, 0, H)] },
+  band: { parts: [wall(-IN, IN, -M.slab, 0)] },   // the beam at the height of the slab, between the storeys
+  floor: { parts: [box(-C, C, -C, C, -M.slab, 0, F)] },
+  floor_open: { parts: [box(SX1, C, -C, C, -M.slab, 0, F), box(-C, SX1, -C, HOLE, -M.slab, 0, F)] },
+  floor_landing: { parts: [box(SX1, C, -C, C, -M.slab, 0, F), box(-C, SX1, S1 - M.cell, C, -M.slab, 0, { ...F, solid: true }), box(-C, SX1, S1 - M.cell - S.going / 2, C, -M.slab, 0, { show: true })] },
+  stairs: { parts: [...treads, slope('z', SX0, SX1, S0, foot, 0, 0, 0, line(foot), { solid: true }), slope('z', SX0, SX1, foot, S1, 0, line(foot), H - S.under, H, { solid: true })] },
+  rail: { parts: [box(SX1, SX1 + M.rail.w, HOLE, S1 - 0.1, 0, M.rail.h)] },
+  rail_end: { parts: [box(SX0, SX1, HOLE - M.rail.w, HOLE, 0, M.rail.h)] },
+  roof: { at: 'row', parts: [slope('z', -C, C, C - ROW, C, UP, UP + T, 0, T, F)] },   // 3 m along the ridge, 1.5 m towards it
+  eaves: { parts: [slope('z', -C, C, C, C + M.roof.eave, 0, T, -M.roof.eave * TILT, T - M.roof.eave * TILT, F)] },
+  ridge: { at: 'crest', parts: [box(-C, C, -0.14, 0.14, 0.04, 0.26, { show: true })] },
+  gable_l: { at: 'end', parts: [slope('x', -ROW / 2, ROW / 2, IN, C + W, 0, 0, 0, UP)] }, gable_r: { at: 'end', parts: [slope('x', -ROW / 2, ROW / 2, IN, C + W, 0, UP, 0, 0)] },
+  gable_fill: { at: 'end', parts: [box(-ROW / 2, ROW / 2, IN, C + W, 0, UP)] },
+  base: { high: true, parts: [wall(-IN, IN, -1, -0.01)] },   // down to sloping land
+  base_corner: { high: true, parts: [box(IN, C + W, IN, C + W, -1, -0.01)] },
+  doorstep: { high: true, parts: [slope('z', -M.step.w / 2, M.step.w / 2, C + W, C + W + M.step.d, -1.3, 0, -1.3, -1)] },
+  gatestep: { high: true, parts: [slope('z', -IN, IN, C + W, C + W + M.step.d * 1.5, -1.3, 0, -1.3, -1)] },
+};
+export const KINDS = Object.keys(KIT), K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
+export const WHOLE = 0, DAMAGED = 1, GONE = 2, MOST_BLOCKS = 255, MOST_HOUSES = 60;
+
+// sixteen ways to turn a house, written out so that everyone has the same numbers: [cos, sin]
+const A = 0.9238795325112867, B = 0.7071067811865476, E = 0.3826834323650898;
+export const TURNS = [[1, 0], [A, E], [B, B], [E, A], [0, 1], [-E, A], [-B, B], [-A, E], [-1, 0], [-A, -E], [-B, -B], [-E, -A], [0, -1], [E, -A], [B, -B], [A, -E]];
+export const yawOf = (h) => h.t * Math.PI / 8;
+export const toWorld = (h, x, z) => [h.x + x * h.c + z * h.s, h.z - x * h.s + z * h.c];
+export const toHouse = (h, x, z) => { const a = x - h.x, b = z - h.z; return [a * h.c - b * h.s, a * h.s + b * h.c]; };
+// a direction or place in a block's own frame, turned into the house's
+export const quarter = (s, x, z) => (s === 0 ? [x, z] : s === 1 ? [z, -x] : s === 2 ? [-x, -z] : [-z, x]);
+export const cellAt = (h, b) => [(b.i + 0.5) * M.cell - h.w * C, (b.j + 0.5) * M.cell - h.d * C];
+// Where a block goes, in the house's frame. In the roof `h` says where: for a row of the roof how many rows up from the eaves,
+// in a gable the column from the left + the row / 8 (both 1.5 m wide and 1.05 m high)
+export function spot(h, b) {
+  const [x, z] = cellAt(h, b), y = b.f * H, at = KIT[KINDS[b.k]].at; if (!at) return [x, y, z];
+  if (at === 'crest') return [x, y + h.d * UP, 0]; if (at === 'row') { const [a, c] = quarter(b.s, 0, -b.h * ROW); return [x + a, y + b.h * UP, z + c]; }
+  const col = Math.floor(b.h), [a, c] = quarter(b.s, (col + 0.5) * ROW - h.d * C, 0); return [x + a, y + (b.h - col) * 8 * UP, c];
+}
+
+// one part of a block, in the house's frame
+function placed(h, b, p) {
+  const [cx, y, cz] = spot(h, b), k = KIT[KINDS[b.k]].high ? b.h : 1, [ax, az] = quarter(b.s, p.x0, p.z0), [bx, bz] = quarter(b.s, p.x1, p.z1), swap = b.s & 1, axis = p.axis && (swap ? (p.axis === 'x' ? 'z' : 'x') : p.axis);
+  const back = p.axis === 'x' ? b.s === 1 || b.s === 2 : b.s === 2 || b.s === 3, u = [y + p.b0 * k, y + p.t0 * k], v = [y + p.b1 * k, y + p.t1 * k], [lo, hi] = back ? [v, u] : [u, v];
+  return { x0: cx + Math.min(ax, bx), x1: cx + Math.max(ax, bx), z0: cz + Math.min(az, bz), z1: cz + Math.max(az, bz), b0: lo[0], t0: lo[1], b1: hi[0], t1: hi[1], axis, flat: !!p.flat, block: b };
+}
+// Everything a house is asked for, worked out once. solids: its parts; cols: which of them stand in each cell, with a ring
+// of cells round the house for what sticks out (eaves, steps); flights: its stairs
+export function raise(o) {
+  const [c, s] = TURNS[o.t], h = { ...o, c, s, solids: [], cols: [], flights: [] }, nw = h.w + 2; h.nw = nw; h.nd = h.d + 2;
+  for (const b of h.b) {
+    if (b.st === GONE) continue; const kit = KIT[KINDS[b.k]]; for (const p of kit.parts) if (!p.show) h.solids.push(placed(h, b, p));
+    if (b.k === K.stairs) { const [cx, cz] = cellAt(h, b), [ux, uz] = quarter(b.s, 0, 1), [rx, rz] = quarter(b.s, 1, 0); h.flights.push({ cx, cz, ux, uz, rx, rz, y: b.f * H }); }
+  }
+  h.top = Math.max(0, ...h.solids.map((p) => Math.max(p.t0, p.t1))); h.low = Math.min(0, ...h.solids.map((p) => Math.min(p.b0, p.b1)));
+  for (let k = 0; k < nw * h.nd; k++) h.cols.push([]);
+  const at = (v, n) => Math.min(n + 1, Math.max(0, Math.floor(v / M.cell + n / 2) + 1));
+  for (const p of h.solids) for (let j = at(p.z0, h.d); j <= at(p.z1, h.d); j++) for (let i = at(p.x0, h.w); i <= at(p.x1, h.w); i++) h.cols[j * nw + i].push(p);
+  h.hx = h.w * C + M.cell; h.hz = h.d * C + M.cell; h.r = Math.sqrt(h.hx * h.hx + h.hz * h.hz); return h;
+}
+
+// ---- the houses of a map ----  map.houses: { list, cells, n }, or nothing at all, and then none of this costs anything
+const SQ = 16, NONE = [];
+export function setHouses(map, list) {
+  if (!list?.length) { map.houses = null; return null; }
+  const V = { list: list.map((h) => (h.solids ? h : raise(h))), cells: new Map(), w: Math.ceil(map.size / SQ), half: map.half }, at = (v) => Math.min(V.w - 1, Math.max(0, Math.floor((v + map.half) / SQ)));
+  for (const h of V.list) for (let j = at(h.z - h.r); j <= at(h.z + h.r); j++) for (let i = at(h.x - h.r); i <= at(h.x + h.r); i++) { const q = j * V.w + i; if (V.cells.has(q)) V.cells.get(q).push(h); else V.cells.set(q, [h]); }
+  map.houses = V; return V;
+}
+export function housesAt(map, x, z) { const V = map.houses; return V ? V.cells.get(Math.floor((z + V.half) / SQ) * V.w + Math.floor((x + V.half) / SQ)) || NONE : NONE; }
+const column = (h, x, z) => { const i = Math.floor(x / M.cell + h.w / 2) + 1, j = Math.floor(z / M.cell + h.d / 2) + 1; return i < 0 || j < 0 || i >= h.nw || j >= h.nd ? NONE : h.cols[j * h.nw + i]; };
+const along = (p, x, z) => { if (!p.axis) return 0; const k = p.axis === 'x' ? (x - p.x0) / (p.x1 - p.x0) : (z - p.z0) / (p.z1 - p.z0); return k < 0 ? 0 : k > 1 ? 1 : k; };
+export const partTop = (p, x, z) => p.t0 + (p.t1 - p.t0) * along(p, x, z);
+const topOf = partTop, underOf = (p, x, z) => p.b0 + (p.b1 - p.b0) * along(p, x, z);
+
+// the highest top under (x, z) that is no higher than `most`, or `g` if none is higher than that
+export function topAt(map, x, z, most, g) {
+  for (const h of housesAt(map, x, z)) { const [a, b] = toHouse(h, x, z); for (const p of column(h, a, b)) if (a >= p.x0 && a <= p.x1 && b >= p.z0 && b <= p.z1) { const t = h.y + topOf(p, a, b); if (t > g && t <= most) g = t; } } return g;
+}
+// the lowest underside over (x, z) that is higher than `from`
+export function ceiling(map, x, z, from) {
+  let best = Infinity; for (const h of housesAt(map, x, z)) { const [a, b] = toHouse(h, x, z); for (const p of column(h, a, b)) if (a >= p.x0 && a <= p.x1 && b >= p.z0 && b <= p.z1) { const u = h.y + underOf(p, a, b); if (u >= from && u < best) best = u; } } return best;
+}
+// a standing circle of radius R between the heights y0 and y1, moved out of the walls: first off the faces it stands before,
+// then off corners, so that it slides along a row of blocks as along one wall
+const four = (h, x, z, R) => { const a = column(h, x - R, z - R), b = column(h, x + R, z - R), c = column(h, x - R, z + R), d = column(h, x + R, z + R), out = [a]; for (const q of [b, c, d]) if (!out.includes(q)) out.push(q); return out; };
+export function pushOut(map, x, z, y0, y1, R) {
+  if (!map.houses) return [x, z];
+  for (const h of housesAt(map, x, z)) {
+    let [a, b] = toHouse(h, x, z), moved = false; if (a < -h.hx || a > h.hx || b < -h.hz || b > h.hz) continue; const lists = four(h, a, b, R);
+    for (let pass = 0; pass < 3; pass++) for (const list of lists) for (const p of list) {
+      if (p.flat || a <= p.x0 - R || a >= p.x1 + R || b <= p.z0 - R || b >= p.z1 + R) continue;
+      const nx = a < p.x0 ? p.x0 : a > p.x1 ? p.x1 : a, nz = b < p.z0 ? p.z0 : b > p.z1 ? p.z1 : b, face = nx === a || nz === b; if (pass === 0 && !face) continue;
+      if (h.y + topOf(p, nx, nz) <= y0 || h.y + underOf(p, nx, nz) >= y1) continue; const dx = a - nx, dz = b - nz, d2 = dx * dx + dz * dz; if (d2 >= R * R) continue; moved = true;
+      if (d2 > 1e-10) { const d = Math.sqrt(d2); a = nx + dx / d * R; b = nz + dz / d * R; continue; }
+      const l = a - p.x0, r = p.x1 - a, n = b - p.z0, f = p.z1 - b, m = Math.min(l, r, n, f); if (m === l) a = p.x0 - R; else if (m === r) a = p.x1 + R; else if (m === n) b = p.z0 - R; else b = p.z1 + R;   // (right inside: out the shortest way)
+    }
+    if (moved) [x, z] = toWorld(h, a, b);
+  }
+  return [x, z];
+}
+// what one bumps into within r metres of a place, each with its house (for what isn't a standing circle: cars, loose things)
+export function* partsBy(map, x, z, r, flat = false) {
+  for (const h of housesAt(map, x, z)) { const [a, b] = toHouse(h, x, z); for (const p of h.solids) if ((flat || !p.flat) && p.x0 < a + r && p.x1 > a - r && p.z0 < b + r && p.z1 > b - r) yield [h, p]; }
+}
+// is there anything over (x, z), within R, between the heights y0 and y1? (room to stand up)
+export function overhead(map, x, z, y0, y1, R) {
+  for (const h of housesAt(map, x, z)) { const [a, b] = toHouse(h, x, z); for (const list of four(h, a, b, R)) for (const p of list) if (a > p.x0 - R && a < p.x1 + R && b > p.z0 - R && b < p.z1 + R) { const u = h.y + underOf(p, a, b); if (u > y0 && u < y1) return true; } } return false;
+}
+// under a roof? (rain, the camera)
+export const indoors = (map, x, y, z) => !!map.houses && ceiling(map, x, z, y + 1) < Infinity;
+
+// The first part of a house on the way from a along d: { t (0..1), x, y, z, nx, ny, nz, what, house, block } or null.
+// skip(part): leave this one out (what the camera has cut away)
+export function houseHit(map, ax, ay, az, dx, dy, dz, skip = null) {
+  if (!map.houses) return null; const l2 = dx * dx + dz * dz; let best = null, of = null;
+  for (const h of map.houses.list) {
+    const ox = h.x - ax, oz = h.z - az; let m = l2 > 1e-12 ? (ox * dx + oz * dz) / l2 : 0; m = m < 0 ? 0 : m > 1 ? 1 : m; const ex = ox - dx * m, ez = oz - dz * m; if (ex * ex + ez * ez > h.r * h.r) continue;
+    const oy = ay - h.y; if (Math.min(oy, oy + dy) > h.top || Math.max(oy, oy + dy) < h.low) continue;
+    const [x, z] = toHouse(h, ax, az), vx = dx * h.c - dz * h.s, vz = dx * h.s + dz * h.c;
+    // from cell to cell along the way, the ring round the house included
+    let t0 = 0, t1 = best ? best.t : 1; for (const [o, d, e] of [[x, vx, h.hx], [z, vz, h.hz]]) { if (Math.abs(d) < 1e-9) { if (o < -e || o > e) t1 = -1; continue; } let p = (-e - o) / d, q = (e - o) / d; if (p > q) [p, q] = [q, p]; if (p > t0) t0 = p; if (q < t1) t1 = q; } if (t0 > t1) continue;
+    const at = (v, n) => Math.min(n + 1, Math.max(0, Math.floor(v / M.cell + n / 2) + 1)); let i = at(x + vx * (t0 + 1e-7), h.w), j = at(z + vz * (t0 + 1e-7), h.d); const sx = vx > 0 ? 1 : -1, sz = vz > 0 ? 1 : -1, edge = (k, s, n) => (k - 1 - n / 2 + (s > 0 ? 1 : 0)) * M.cell;
+    for (let from = t0; i >= 0 && j >= 0 && i < h.nw && j < h.nd;) {
+      for (const p of h.cols[j * h.nw + i]) { if (skip?.(p)) continue; const t = cross(p, x, oy, z, vx, dy, vz, best ? best.t : 1); if (t !== null && (!best || t < best.t)) { best = { t, nx: NX, ny: NY, nz: NZ, part: p }; of = h; } }
+      const tx = Math.abs(vx) < 1e-9 ? 9 : (edge(i, sx, h.w) - x) / vx, tz = Math.abs(vz) < 1e-9 ? 9 : (edge(j, sz, h.d) - z) / vz; from = Math.min(tx, tz); if (from > t1 || (best && best.t < from) || from >= 9) break; if (tx < tz) i += sx; else j += sz;
+    }
+  }
+  if (!best) return null; const { t, nx, ny, nz, part } = best, h = of; return { t, x: ax + dx * t, y: ay + dy * t, z: az + dz * t, nx: nx * h.c + nz * h.s, ny, nz: -nx * h.s + nz * h.c, what: 'solid', house: h, block: part.block };
+}
+// where a line enters a part, or null; the side it came in by is left in NX, NY, NZ
+let NX = 0, NY = 0, NZ = 0;
+function cross(p, x, y, z, dx, dy, dz, most) {
+  let t0 = 0, t1 = most, n = -1;
+  const cut = (k, side, over, speed) => { if (speed === 0) { if (over > 0) t1 = -1; return; } const t = -over / speed; if (speed < 0) { if (t > t0) { t0 = t; n = side; } } else if (t < t1) t1 = t; };   // over: how far outside this side it begins; speed: how fast that grows
+  cut(0, 0, p.x0 - x, -dx); if (t0 > t1) return null; cut(0, 1, x - p.x1, dx); if (t0 > t1) return null; cut(0, 2, p.z0 - z, -dz); if (t0 > t1) return null; cut(0, 3, z - p.z1, dz); if (t0 > t1) return null;
+  const e = p.axis === 'x' ? (p.t1 - p.t0) / (p.x1 - p.x0) : p.axis ? (p.t1 - p.t0) / (p.z1 - p.z0) : 0, u = p.axis === 'x' ? (p.b1 - p.b0) / (p.x1 - p.x0) : p.axis ? (p.b1 - p.b0) / (p.z1 - p.z0) : 0, a = p.axis === 'x' ? x - p.x0 : z - p.z0, d = p.axis === 'x' ? dx : dz;
+  cut(0, 4, y - p.t0 - e * a, dy - e * d); if (t0 > t1) return null; cut(0, 5, p.b0 + u * a - y, u * d - dy); if (t0 > t1) return null;
+  NX = NY = NZ = 0; if (n === 0) NX = -1; else if (n === 1) NX = 1; else if (n === 2) NZ = -1; else if (n === 3) NZ = 1;
+  else if (n === 4 || n < 0) { const l = 1 / Math.sqrt(1 + e * e); NY = l; if (p.axis === 'x') NX = -e * l; else if (p.axis) NZ = -e * l; }
+  else { const l = 1 / Math.sqrt(1 + u * u); NY = -l; if (p.axis === 'x') NX = u * l; else if (p.axis) NZ = u * l; }
+  return t0;
+}
+
+// The flights of stairs beside or under a place, whichever floor they are on. up, down: metres past the first riser, or the
+// first nosing, going that way; ux, uz: which way is up, in the world; on: on the flight itself; y: the floor it starts from
+export const FLIGHT = { rise: RISE, going: S.going, n: S.n };
+export function flightsBy(map, x, z, y, reach = 3) {
+  const out = []; for (const h of housesAt(map, x, z)) { if (!h.flights.length) continue; const [a, b] = toHouse(h, x, z);
+    for (const f of h.flights) { const lx = (a - f.cx) * f.rx + (b - f.cz) * f.rz, lz = (a - f.cx) * f.ux + (b - f.cz) * f.uz, base = h.y + f.y; if (lx < SX0 - 0.1 || lx > SX1 || lz < S0 - reach || lz > S1 + reach || y < base - 0.3 || y > base + H + 0.3) continue;
+      const on = lz >= S0 && lz <= S1, at = lz < S0 ? 0 : lz > S1 ? H : line(lz); if (Math.abs(y - base - at) > 0.45) continue;
+      out.push({ up: lz - S0 - S.going / 2, down: S1 - S.going / 2 - lz, ux: f.ux * h.c + f.uz * h.s, uz: -f.ux * h.s + f.uz * h.c, on, y: base, rise: RISE, going: S.going, n: S.n }); } } return out;
+}
+
+// ---- as bytes, for the map file and the wire ----  11 a house and 4 a block; what a place is rounded to is what it is
+const Q = 32;
+export function snap(h) { h.x = Math.round(h.x * Q) / Q; h.z = Math.round(h.z * Q) / Q; h.y = Math.round(h.y * Q) / Q; for (const b of h.b) b.h = Math.min(255, Math.round((b.h || 0) * Q)) / Q; return h; }
+export function packHouses(list) {
+  const out = new Uint8Array(1 + list.reduce((n, h) => n + 11 + h.b.length * 4, 0)), dv = new DataView(out.buffer); let o = 0; out[o++] = list.length;
+  for (const h of list) { dv.setInt16(o, h.x * Q, true); dv.setInt16(o + 2, h.z * Q, true); dv.setInt16(o + 4, h.y * Q, true); out[o + 6] = h.t; out[o + 7] = h.w; out[o + 8] = h.d; out[o + 9] = h.n; out[o + 10] = h.b.length; o += 11; for (const b of h.b) { out[o] = b.k; out[o + 1] = b.i | b.j << 4; out[o + 2] = b.f | b.s << 3 | b.st << 5; out[o + 3] = Math.round(b.h * Q); o += 4; } }
+  return out;
+}
+export function unpackHouses(u) {   // throws on anything that isn't sound (a map file may come from an editor)
+  const bad = () => { throw new Error('bad houses'); }, dv = new DataView(u.buffer, u.byteOffset, u.byteLength), list = []; let o = 1; if (!u.length || u[0] > MOST_HOUSES) bad();
+  for (let n = u[0]; n > 0; n--) {
+    if (o + 11 > u.length) bad(); const h = { x: dv.getInt16(o, true) / Q, z: dv.getInt16(o + 2, true) / Q, y: dv.getInt16(o + 4, true) / Q, t: u[o + 6], w: u[o + 7], d: u[o + 8], n: u[o + 9], b: [] }, m = u[o + 10]; o += 11; if (h.t > 15 || h.w < 1 || h.w > 15 || h.d < 1 || h.d > 15 || h.n < 1 || h.n > 6 || o + m * 4 > u.length) bad();
+    for (let k = 0; k < m; k++, o += 4) { const b = { k: u[o], i: u[o + 1] & 15, j: u[o + 1] >> 4, f: u[o + 2] & 7, s: u[o + 2] >> 3 & 3, st: u[o + 2] >> 5, h: u[o + 3] / Q }; if (b.k >= KINDS.length || b.i >= h.w || b.j >= h.d || b.st > GONE) bad(); h.b.push(b); } list.push(h);
+  }
+  if (o !== u.length) bad(); return list;
+}
+export const sameHouse = (a, b) => a.x === b.x && a.z === b.z && a.t === b.t && a.b.length === b.b.length;

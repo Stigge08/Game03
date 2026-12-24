@@ -27,3 +27,6 @@ test('with the binoculars in hand, reload and the wheel choose what a flare call
   ask('cmd', CMD.RELOAD); assert.equal(s.call, 2); s.aim = true; ask('turn', -1); s.aim = true; ask('turn', -1); assert.equal(s.call, 4, 'round past the first'); s.aim = true; ask('take', 3); assert.equal(s.call, 3); assert.equal(s.weapon, 5);
   s.aim = false; Controls.prototype.do.call(c, 'take', 1); play(o, s, 120); assert.equal(s.weapon, 1, 'not looking through: the numbers are weapons again');
 });
+test('sending the squad is asked of the page, on foot as in a car', () => {
+  const s = newSoldier(), said = [], c = { orders: new Orders(s), still: false, on: (n) => said.push(n) }; Controls.prototype.do.call(c, 'order'); s.ride = 1; Controls.prototype.do.call(c, 'order'); assert.deepEqual(said, ['order', 'order']); assert.equal(c.orders.cmd, 0); assert.ok(helpFor('pad').some(([w, k]) => w.includes('squad') && k[0] === 'RS'));
+});

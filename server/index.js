@@ -42,7 +42,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
     try {
       if (path === '/healthz') return sendJson(res, 200, { ok: true });
       if (path === '/api/version') return sendJson(res, 200, { version: VERSION_LABEL, ...(dev && fromLoopback(req) ? { testing: true } : {}) });
-      if (path === '/api/stats') return sendJson(res, 200, { tick: game.tick, players: game.players.size, map: current.map.meta.name, battle: !!game.battle, loop: loop.live() });
+      if (path === '/api/stats') return sendJson(res, 200, { tick: game.tick, players: game.players.size, ...(game.battle ? { people: game.battle.people(), level: game.battle.level } : {}), map: current.map.meta.name, battle: !!game.battle, loop: loop.live() });
       if (path === '/map/current') { res.writeHead(302, { Location: `/map/${current.hash}`, 'Cache-Control': 'no-store' }); return res.end(); }   // (the benchmark page)
       if (path === `/map/${current.hash}`) { const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || ''); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'public, max-age=31536000, immutable', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) }); return res.end(gz ? current.gz : current.bytes); }
       if (path === '/api/test/things') {   // things to put down for testing: behind the same door as the editor

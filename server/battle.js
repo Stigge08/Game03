@@ -29,7 +29,7 @@ export class Battle {
   enlist(p) { this.squads.enlist(p); p.s.team = p.team; this.clean(p); }
   // where p lands: near the place of his side's that is nearest to the one he asked for
   where(p, place) {
-    const { map } = this.game.current, mate = place?.mate && this.game.players.get(place.mate); if (place?.mate) { if (this.squads.mates(p, mate)) { const at = this.squads.state(mate) === MATE.READY && this.squads.behind(mate); if (at) return at; place = { x: mate.s.x, z: mate.s.z }; } else place = null; }   // (not safe by him any more: the nearest place that is ours)
+    const { map } = this.game.current, mate = place?.mate && this.game.players.get(place.mate); if (place?.mate) { if (this.squads.mates(p, mate)) { const at = !this.squads.wait(p) && this.squads.state(mate) === MATE.READY && this.squads.behind(mate); if (at) return at; place = { x: mate.s.x, z: mate.s.z }; } else place = null; }   // (not safe by him any more: the nearest place that is ours)
     const to = place ? nearest(drops(this, p.team), place) : this.bases[p.team - 1]; let best = null, most = -1;
     for (let k = 0; k < 6; k++) { const a = this.luck() * Math.PI * 2, r = 8 + this.luck() * 14, q = landing(map, to.x + Math.sin(a) * r, to.z + Math.cos(a) * r); if (!this.nav.open(q.x, q.z)) continue; let d = 60; for (const e of this.game.players.values()) if (e.alive && !e.s.dead && e.team !== p.team) d = Math.min(d, Math.hypot(e.s.x - q.x, e.s.z - q.z)); for (const e of this.game.players.values()) if (e.alive && e !== p && !e.s.dead && Math.hypot(e.s.x - q.x, e.s.z - q.z) < 1.5) d -= 40; if (d > most) { most = d; best = q; } }
     return best || landing(map, to.x, to.z);

@@ -21,7 +21,7 @@ import { WAIT } from './combat.js';
 import { Motor } from './motor.js';
 
 const NAMES = 'Alba Berg Costa Dahl Eriksen Falk Garcia Hale Ito Jansen Kaya Lund Moreau Novak Okoye Petrov Quist Rossi Silva Tanaka Ueda Varga Weber Xu Yilmaz Zeller Adler Brandt Cruz Duval Engel Foss Grant Hossain Ivers Joshi Kovac Leclerc Mbeki Nilsen Ortega Park Reyes Sato Tran Vik Wolf Zhou'.split(' ');
-const SKILL = [0.5, 1, 1.5], PAUSE = [1.7, 1, 0.7];   // by difficulty (LEVELS in shared/squad.js): how sharp they are, how long they rest between bursts
+const SKILL = [0.68, 1, 1.5], PAUSE = [1.35, 1, 0.7];   // by difficulty (LEVELS in shared/squad.js): how sharp they are, how long they rest between bursts
 const THINK = 10, SIGHT = 115, KEEP = 7 * TICK_RATE, ANSWER = 95, WHIZ = 2.4;   // ticks between thoughts; metres; how long someone out of sight is remembered; how far off it shoots back; how near a bullet must pass to be noticed
 export class Bots {
   constructor(game, battle, luck) { this.game = game; this.battle = battle; this.luck = luck; this.motor = new Motor(game, battle, luck); this.fresh(); }

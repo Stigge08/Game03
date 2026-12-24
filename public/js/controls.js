@@ -9,13 +9,14 @@ import { DRAW, STOW } from '../../shared/clips.js';
 export const SLOTS = [{ slot: 1, name: 'Medium', key: '1', pad: 14 }, { slot: 2, name: 'Light', key: '2', pad: 12 }, { slot: 3, name: 'Heavy', key: '3', pad: 15 }, { slot: 4, name: 'Tool', key: '4', pad: 5 }, { slot: 5, name: 'Recon', key: '5', pad: 13 }];
 const KEYS = {
   Digit1: ['take', 1], Digit2: ['take', 2], Digit3: ['take', 3], Digit4: ['take', 4], Digit5: ['take', 5], KeyX: ['take', 0], KeyQ: ['last'], KeyR: ['cmd', CMD.RELOAD], KeyG: ['cmd', CMD.GRENADE], KeyE: ['cmd', CMD.USE], KeyC: ['crouch'], KeyB: ['take', 5],
-  KeyK: ['cmd', CMD.DOWN], KeyM: ['map'], KeyT: ['weather'], KeyH: ['help'], KeyP: ['test'], KeyO: ['graphics'],
+  KeyK: ['cmd', CMD.DOWN], KeyM: ['map'], KeyT: ['weather'], KeyH: ['help'], KeyP: ['test'], KeyO: ['graphics'], KeyF: ['order'],
 };
 // for the help: what, on the keyboard and mouse, on a gamepad (button numbers as in PAD, or words)
 export const HELP = [
   ['Move', ['W', 'A', 'S', 'D'], ['Left stick']], ['Look', ['Mouse'], ['Right stick']], ['Fire', ['Left mouse'], [7]], ['Aim', ['Right mouse'], [6]],
   ['Change weapon', ['Wheel'], [3]], ['Medium, light, heavy', ['1', '2', '3'], [14, 12, 15]], ['Tool', ['4'], [5]], ['Binoculars, to call in fire', ['5', 'B'], [13]], ['With them: look through, mark a spot', ['Right mouse', 'Left mouse'], [6, 7]], ['With them: tank, artillery or plane', ['Wheel', 'R'], [2]], ['Last weapon', ['Q'], null], ['Put away', ['X'], null],
   ['Reload', ['R'], [2]], ['Throw a grenade', ['G'], [4]], ['Use, get in or out, hold to help someone up', ['E'], [2]],
+  ['Leading a squad: send it to the flag you look at', ['F'], [11]],
   ['Sprint', ['Shift'], [10]], ['Jump, hold to vault', ['Space'], [0]], ['Crouch', ['C'], [1]], ['Walk', ['Alt'], ['Left stick, a little']],
   ['In a car: drive', ['W', 'A', 'S', 'D'], [7, 6, 'Left stick']], ['Handbrake', ['Space'], [0]], ['Horn', ['Left mouse'], null], ['Change seat', ['1–5', 'Q'], [3]],
   ['In the plane or falling: jump, open the parachute', ['Space'], [0]], ['Drop in elsewhere', ['M'], [8]], ['Menu', ['Esc'], [9]], ['Score', ['Tab'], null], ['Time and weather', ['T'], null], ['Graphics', ['O'], null], ['Go down (test)', ['K'], null], ['Show or hide this', ['H'], null],
@@ -60,7 +61,7 @@ export class Orders {
 }
 
 export class Controls extends InputDevices {
-  // s: the player's soldier; on(name): the things that aren't the soldier's: map, weather, graphics, help
+  // s: the player's soldier; on(name): the things that aren't the soldier's: map, weather, graphics, help, order (the squad's flag)
   constructor(canvas, s, on) {
     super(canvas, { sensKey: 'game03.sens', invertKey: 'game03.invert', preventKeys: ['Tab', 'Space', 'AltLeft', 'ArrowUp', 'ArrowDown'], pitchLimit: 1.35, adsLook: { mouse: 0.45, pad: 0.55, touch: 0.45 } });
     this.orders = new Orders(s); this.on = on; this.wheelSteps = new WheelSteps(); this.free = false;   // free: mouse buttons count without a captured mouse (tests)
@@ -83,7 +84,7 @@ export class Controls extends InputDevices {
     const p = this.pad, use = this.near || isDown(this.orders.s) || this.orders.s.ride > 0; if (!this.enabled) return;
     for (const [k, i] of [['jump', 0], ['fire', 7], ['aim', 6], ['use', 2]]) p[k] = b(i) && (p[k] || edge(i));   // (a button still down from a menu doesn't count)
     if (edge(10)) p.sprint = !p.sprint; if (Math.hypot(this.gp.mx, this.gp.mz) < 0.4 || p.aim || p.fire) p.sprint = false;
-    if (edge(1)) this.do('crouch'); if (edge(2)) this.do('cmd', use ? CMD.USE : CMD.RELOAD); if (edge(3)) this.do('turn', 1); if (edge(4)) this.do('cmd', CMD.GRENADE); if (edge(8)) this.do('map');
+    if (edge(1)) this.do('crouch'); if (edge(2)) this.do('cmd', use ? CMD.USE : CMD.RELOAD); if (edge(3)) this.do('turn', 1); if (edge(4)) this.do('cmd', CMD.GRENADE); if (edge(8)) this.do('map'); if (edge(11)) this.do('order');
     for (const q of SLOTS) if (edge(q.pad)) this.do('take', q.slot);
   }
   padGone() { Object.assign(this.pad, { jump: false, fire: false, aim: false, use: false, sprint: false }); }

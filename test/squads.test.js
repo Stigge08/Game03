@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blankMap } from '../shared/terrain.js';
-import { MATE, readSquad, writeSquad } from '../shared/squad.js';
+import { MATE, SETTLE, readSquad, taken, writeSquad } from '../shared/squad.js';
 import { readPlace, writePlace } from '../shared/protocol.js';
 import { knock } from '../shared/sim.js';
 import { newCar, toWorld } from '../shared/car.js';
@@ -46,4 +46,22 @@ test('his own squad has the first right to the seats, and stays in while he does
 test('difficulty is the enemy’s; with people on both sides all bots are alike; the first person starts the match', () => {
   const { b, join, run } = match(); run(1.1); b.tickets[1] = 9; b.start(2); assert.equal(b.tickets[1], 250); const p = join('A'); run(1.1); assert.equal(b.levelOf(p.team), 1); assert.equal(b.levelOf(3 - p.team), 2); const skill = (t) => [...b.bots.all()].filter((q) => q.team === t).reduce((s, q) => s + q.bot.skill / q.bot.gift, 0) / b.count(t, true); assert.ok(Math.abs(skill(p.team) - 1) < 1e-9); assert.ok(skill(3 - p.team) > 1.3); for (let i = 0; i < 4; i++) join(`B${i}`); run(1.1); assert.equal(b.levelOf(1), 2); assert.equal(b.levelOf(2), 2); b.start(9); assert.equal(b.level, 1);
 });
-test('over the wire', () => { for (const q of [null, { no: 3, lead: 9, flag: -1, picked: false, mates: [] }, { no: 1, lead: 0, flag: 4, picked: true, mates: [{ id: 3, hp: 55, state: 2 }, { id: 200, hp: 0, state: 1 }] }]) { const w = new Writer(40); writeSquad(w, q); assert.deepEqual(readSquad(new Reader(w.bytes())), q); } });
+const count16 = (b) => { for (const t of [1, 2]) { assert.equal(b.count(t), 16); assert.deepEqual(b.squads.sizes(t).all.slice(0, 4), [4, 4, 4, 4]); } };
+test('changing squad: a bot gives way, every squad stays as large, and he himself is as he was', () => {
+  const { g, b, join, run } = match(); run(1.1); const p = join('A'); run(1.1); const q = join('B'); run(1.1); const S = b.squads, old = p.squad, to = 2; assert.equal(S.lead(q), p); p.s.hp = 37; p.blood = 5; const was = JSON.stringify(p.s), at = p.alive; S.order(p, 3);
+  assert.ok(S.change(p, to)); assert.equal(JSON.stringify(p.s), was); assert.equal(p.alive, at); assert.equal(p.squad, to); count16(b); assert.equal(S.lead(p), p, 'only bots there: he leads'); assert.equal(S.lead(q), q, 'the next one leads where he was'); assert.equal(S.ordered(q), 3, 'and the flag stands'); assert.equal(S.ordered(p), -1); run(3); count16(b); assert.equal(p.squad, to); assert.equal(q.squad, old);
+  for (const k of [to, 4, 7, 200]) assert.equal(S.change(p, k), false); const bot = [...b.bots.all()][0]; assert.equal(S.change(bot, (bot.squad + 1) % 4), false);
+  S.order(q, 1); assert.equal(S.ordered(q), 1); assert.ok(S.change(q, to)); assert.equal(S.lead(q), p, 'the newest does not lead'); assert.equal(S.orders.size, 0, 'nobody is left to have picked it');
+});
+test('the last place goes to whoever asks first, and a full squad takes nobody', () => {
+  const { b, join, run } = match(); run(1.1); const a = Array.from({ length: 9 }, (_, i) => { const p = join(`P${i}`); run(0.2); return p; }), S = b.squads, side = a.filter((p) => p.team === a[0].team); assert.equal(side.length, 5); const lone = side.find((p) => p.squad !== a[0].squad); assert.equal(S.change(lone, a[0].squad), false, 'full'); assert.ok(S.change(a[1], 3)); assert.ok(S.change(lone, a[0].squad)); assert.equal(S.change(a[1], a[0].squad), false); run(7); count16(b); assert.equal(S.sizes(a[0].team).people[a[0].squad], 4); const T = S.told(lone); assert.equal(taken(T, a[0].squad), 4); assert.equal(T.open, 4); assert.equal(T.side.length, 16); assert.equal(T.side.filter((m) => m.lead).length, 2);
+});
+test('after a change he waits, before the next and before he drops in beside a mate; not before his first drop', () => {
+  const { g, b, map, join, run } = match({ battle: 16 }); run(1.1); const p = join('A'); run(1); const q = join('B'); run(1); assert.ok(b.squads.change(p, 1 - p.squad)); assert.equal(b.squads.told(p).wait, SETTLE); assert.equal(b.squads.change(p, 1 - p.squad), false); q.settled = 0; assert.ok(b.squads.change(q, p.squad)); q.settled = 0;
+  for (const o of [...b.bots.all()]) if (o.team !== p.team) g.players.delete(o.id); b.fill = () => {}; safe(p); safe(q); Object.assign(q.s, { x: 100, z: 100 }); q.hurtAt = q.shotAt = -1e9; const off = () => { const at = b.where(p, { mate: q.id }); return Math.hypot(at.x - 100, at.z - 100); }; assert.ok(off() > 60, 'too soon'); p.settled = g.tick; assert.equal(b.squads.state(q), MATE.READY); assert.ok(off() < 13);
+  const n = g.add('New', null); b.enlist(n); assert.equal(n.dropAt, undefined); assert.ok(b.squads.change(n, 1 - n.squad)); assert.equal(b.squads.wait(n), 0); assert.equal(b.squads.change(n, 1 - n.squad), false, 'but not many times a second');
+});
+test('people spread over many squads do not draw everyone who joins to their side', () => {
+  const { b, join, run } = match(); run(1.1); const a = Array.from({ length: 4 }, (_, i) => join(`P${i}`)); a.slice(1).forEach((p, i) => assert.ok(b.squads.change(p, i + (i >= a[0].squad ? 1 : 0)))); for (let i = 0; i < 12; i++) join(`Q${i}`); assert.ok(Math.abs(b.count(1, false) - b.count(2, false)) <= 4); run(12); count16(b);
+});
+test('over the wire', () => { for (const q of [null, { no: 3, lead: 9, flag: -1, picked: false, mates: [], wait: 0, open: 4, side: [] }, { no: 1, lead: 0, flag: 4, picked: true, mates: [{ id: 3, hp: 55, state: 2 }, { id: 200, hp: 0, state: 1 }], wait: 15, open: 4, side: [{ id: 3, squad: 0, bot: false, lead: true }, { id: 200, squad: 7, bot: true, lead: false }] }]) { const w = new Writer(60); writeSquad(w, q); assert.deepEqual(readSquad(new Reader(w.bytes())), q); } });

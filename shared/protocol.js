@@ -5,12 +5,12 @@ export { readBattle, writeBattle } from './battle.js';
 import { readSquad, writeSquad } from './squad.js';
 import { EXACT as CAR_EXACT, fromTold, travels } from './car.js';
 
-export const VERSION = 15, SNAPSHOT_EVERY = 3;
-export const C = { HELLO: 1, INPUT: 2, ACK: 3, PING: 4, READY: 5, DROP: 6, ORDER: 7 };
+export const VERSION = 16, SNAPSHOT_EVERY = 3;
+export const C = { HELLO: 1, INPUT: 2, ACK: 3, PING: 4, READY: 5, DROP: 6, ORDER: 7, SQUAD: 8 };
 export const S = { WELCOME: 10, SNAPSHOT: 11, DELTA: 12, EVENTS: 13, PONG: 14, KICK: 15, MAP: 16 };
 
 // READY: hash, then where to drop in; DROP: where. A place is a flag (0: at the map's own spawn, 2: aboard the plane, 3: by a mate, then his id), x and z.
-// HELLO: version, token, name, and the difficulty wanted if this starts a match (squad.js). ORDER: the flag the leader picks for his squad.
+// HELLO: version, token, name, and the difficulty wanted if this starts a match (squad.js). ORDER: the flag the leader picks for his squad. SQUAD: the squad he would rather be in, 0 to 7.
 export const writePlace = (w, p) => { w.u8(p ? (p.plane ? 2 : p.mate ? 3 : 1) : 0); if (p?.mate) w.u8(p.mate); else if (p && !p.plane) w.pos(p.x).pos(p.z); return w; }, readPlace = (r) => { const k = r.u8(); return k === 2 ? { plane: true } : k === 3 ? { mate: r.u8() } : k ? { x: r.pos(), z: r.pos() } : null; };
 
 // what is told once (S.EVENTS). HIT: a shot of yours hit; HURT: you were hit, from there; FELL: someone went down or died; THROWN: a grenade; BLAST: something went off (blast.js); FLAG: a flag was taken (team) or lost (team 0, by); FLARE: someone marked a spot (strike.js); SHELL: one is on its way there, from so many degrees, and lands in so many ticks

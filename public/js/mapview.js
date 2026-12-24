@@ -2,6 +2,7 @@
 import { DRY } from '/shared/terrain.js';
 import { landing } from '/shared/sim.js';
 import { drops, letter, nearest } from '/shared/battle.js';
+import { MATE } from '/shared/squad.js';
 
 const mixed = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), step = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 function paint(canvas, { n, h, w, trees, size, half }) {
@@ -31,11 +32,14 @@ export class MapView {
     this.b = b; this.team = team; this.pins ??= []; const list = b ? [...b.flags.map((f, i) => ({ f, text: letter(i), cls: !f.owner ? '' : f.owner === team ? 'us' : 'them' })), ...(team ? [{ f: b.bases[team - 1], text: '▲', cls: 'us base' }] : [])] : []; this.spawn.hidden = !!b;
     while (this.pins.length < list.length) this.pins.push(this.dot('place')); this.pins.forEach((d, i) => { const q = list[i]; this.put(d, q?.f || null); if (!q) return; const c = `place ${q.cls}`; if (d.className !== c) d.className = c; if (d.textContent !== q.text) d.textContent = q.text; });
   }
-  pick(x, z) { if (this.b) { if (!this.team) return; const p = nearest(drops(this.b, this.team), { x, z }); this.cursor = p; this.put(this.mark, p); return this.onPick(p, false); } const p = landing(this.map, x, z); this.cursor = p; this.put(this.mark, p); this.onPick(p, Math.hypot(p.x - x, p.z - z) > 1.5); }
+  pick(x, z) { if (this.b) { if (!this.team) return; const p = nearest([...drops(this.b, this.team), ...(this.safe || [])], { x, z }); this.cursor = p; this.put(this.mark, p); return this.onPick(p, false); } const p = landing(this.map, x, z); this.cursor = p; this.put(this.mark, p); this.onPick(p, Math.hypot(p.x - x, p.z - z) > 1.5); }
   // by gamepad: a stick moves the marker (metres right and down the page), then take() picks the place
   nudge(right, down) { if (!this.map || (!right && !down)) return; const c = this.cursor || this.from, H = this.map.half - 14; this.cursor = { x: Math.max(-H, Math.min(H, c.x - right)), z: Math.max(-H, Math.min(H, c.z - down)) }; this.put(this.mark, this.cursor); }
   // the transport plane, on its way over
   plane(P) { if (!this.map) return; const H = this.map.half * 1.02; this.put(this.wing, Math.abs(P.x) < H && Math.abs(P.z) < H ? P : null); this.wing.firstChild.style.transform = `rotate(${-P.yaw}rad)`; }
   take() { const c = this.cursor || this.from; if (c) this.pick(c.x, c.z); }
-  people(me, others, team = 0) { this.put(this.me, me); while (this.dots.length < others.length) this.dots.push(this.dot('other')); this.dots.forEach((d, i) => { this.put(d, others[i]); d.classList.toggle('us', !!team); }); }
+  // squad: ours, as told: mates are green with their names, and those who are safe are places to drop in by
+  people(me, others, team = 0, squad = null) {
+    const mates = new Map(squad?.mates.map((m) => [m.id, m.state === MATE.READY && squad.wait ? MATE.NEAR : m.state])); this.safe = others.filter((o) => mates.get(o.id) === MATE.READY).map((o) => ({ x: o.x, z: o.z, mate: o.id }));
+    this.put(this.me, me); while (this.dots.length < others.length) this.dots.push(this.dot('other')); this.dots.forEach((d, i) => { const o = others[i], state = o && mates.get(o.id); this.put(d, o); d.classList.toggle('us', !!team); d.classList.toggle('mate', state !== undefined); d.classList.toggle('ready', state === MATE.READY); const name = state !== undefined ? o.name : ''; if ((d.dataset.name || '') !== name) d.dataset.name = name; }); }
 }

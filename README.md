@@ -56,11 +56,13 @@ On dry ground, rockets, burning wrecks and some grenades set the grass and trees
 
 ## The battle
 
-Two sides of 16 fight over five flags, A to E. You join the side with fewer people, and a bot makes room for you. Your side is always blue on the screen, the enemy red.
+Two sides of 16 fight over five flags, A to E. People who join fill one squad of four after another, in turn on either side, and bots make room for them. Whoever starts a match chooses how good the enemy's bots are: easy, normal or hard. Who joins later takes the match as it is. Your side is always blue on the screen, the enemy red.
 
 - **Take a flag** by standing within 14 m of it. More of you makes it faster; an enemy there holds it up.
 - **Tickets:** each side starts with 250. Every death costs one, and the side with fewer flags keeps losing them. At zero the battle is lost, and a new one starts after 15 seconds, with the sides at each other's base.
-- **Drop in** at your base or at a flag your side holds: pick it on the map. Or jump from the plane.
+- **Your squad** is green: marks you see through hills, a small list with health, and names on the map. The person longest in it leads (★) and sends it to a flag: look at the flag and press F (right stick on a gamepad, the flag button on a phone), and the same again to let it go. Bots in your squad stay near you, help you up first and ride in your car.
+- **Change squad** from the map you drop in on: before you drop in the first time, while you wait to drop in again, or with M during the match (on a gamepad the cross goes to the list). It shows everyone on your side. Bots give up their places; four people make a squad full. After a change you wait 15 s before you can change again or drop in beside a mate.
+- **Drop in** at your base, at a flag your side holds, or beside a squad mate who is safe (on foot, not shot at for a while, no enemy near): pick it on the map. Or jump from the plane.
 - **Ammunition** comes back at flags your side holds.
 - You can't shoot your own side, but your own grenade still hurts you, and fire hurts everyone.
 

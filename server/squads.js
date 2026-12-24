@@ -1,6 +1,6 @@
 // Who is in which squad (shared/squad.js), who leads it and which flag it goes for. People fill one squad after another,
-// in turn on either side, in the places of its bots; nobody is moved after that. The one who has been in it longest leads.
-import { MATE, SQUAD } from '../shared/squad.js';
+// in turn on either side, in the places of its bots; only they themselves can change that (change). The one who has been in it longest leads.
+import { MATE, SETTLE, SQUAD } from '../shared/squad.js';
 import { AIR } from '../shared/sky.js';
 import { other } from '../shared/battle.js';
 import { TICK_RATE, landing } from '../shared/sim.js';
@@ -17,11 +17,22 @@ export class Squads {
   lead(p) { let best = null; for (const q of this.members(p)) if (!q.bot && (!best || q.since < best.since || (q.since === best.since && q.id < best.id))) best = q; return best; }
   // how many are in each squad of a side: all, and people
   sizes(team) { const all = new Array(MOST).fill(0), people = new Array(MOST).fill(0); for (const q of this.game.players.values()) if (q.team === team && q.squad !== undefined) { all[q.squad]++; if (!q.bot) people[q.squad]++; } return { all, people }; }
-  // someone new: into the squad of people that has room and is oldest; none, and a new one begins on the side with fewer
+  // how many squads a side has
+  get open() { return Math.min(MOST, Math.ceil(this.battle.size / 2 / SQUAD)); }
+  // someone new: into the squad of people that has room and is oldest, unless its side is already a squad of people ahead; none, and a new one begins on the side with fewer
   enlist(p) {
-    const begun = [1, 2].flatMap((team) => this.sizes(team).people.map((n, squad) => ({ team, squad, n, since: Math.min(...[...this.members({ team, squad })].filter((q) => !q.bot).map((q) => q.since)) })).filter((q) => q.n)), room = begun.filter((q) => q.n < SQUAD).sort((a, b) => a.since - b.since)[0]; p.since = this.game.tick; if (room) { p.team = room.team; p.squad = room.squad; return; }
-    const { tickets } = this.battle, n = (team) => begun.filter((q) => q.team === team).length, people = (team) => begun.reduce((s, q) => s + (q.team === team ? q.n : 0), 0), a = n(1) - n(2) || people(1) - people(2) || tickets[1] - tickets[2]; p.team = a <= 0 ? 1 : 2; p.squad = Math.max(0, this.sizes(p.team).people.indexOf(0));
+    const begun = [1, 2].flatMap((team) => this.sizes(team).people.map((n, squad) => ({ team, squad, n, since: Math.min(...[...this.members({ team, squad })].filter((q) => !q.bot).map((q) => q.since)) })).filter((q) => q.n)), people = (team) => begun.reduce((s, q) => s + (q.team === team ? q.n : 0), 0), room = begun.filter((q) => q.n < SQUAD && people(q.team) - people(other(q.team)) < SQUAD).sort((a, b) => a.since - b.since)[0]; p.since = this.game.tick; if (room) { p.team = room.team; p.squad = room.squad; return; }
+    const { tickets } = this.battle, a = people(1) - people(2) || tickets[1] - tickets[2]; p.team = a <= 0 ? 1 : 2; p.squad = Math.max(0, this.sizes(p.team).people.indexOf(0));
   }
+  // p would rather be in another squad of his side. Whoever asks first has the last place. A bot there gives way and takes the place he
+  // leaves, so every squad stays as large; nothing else about him changes. He is its newest, so he leads only where there were bots alone
+  change(p, k) {
+    const { all, people } = this.sizes(p.team), now = this.game.tick; if (!p.team || p.bot || !(k < this.open) || k === p.squad || people[k] >= SQUAD || this.wait(p) || now - (p.changed ?? -99) < 20) return false;
+    if (all[k] >= SQUAD) { let best = null, most = -1; for (const q of this.members({ team: p.team, squad: k })) { const v = !q.bot ? -1 : (q.s.dead ? 4 : 0) + (q.s.ride ? 0 : 2) + (q.s.hp > 0 ? 1 : 0); if (v > most) { most = v; best = q; } } if (!best) return false; best.squad = p.squad; best.bot.with = null; }
+    const was = this.key(p); if (people[p.squad] <= 1) this.orders.delete(was); p.squad = k; p.since = p.changed = now; if (p.dropAt !== undefined) p.settled = now + SETTLE * TICK_RATE; return true;   // (the last person out takes the squad's flag with him; otherwise it stands until the next leader picks another)
+  }
+  // seconds until p can change again, or drop in beside a mate. Before he has dropped in at all there is nothing to wait for
+  wait(p) { return Math.max(0, Math.ceil(((p.settled ?? 0) - this.game.tick) / TICK_RATE)); }
   // where a new bot goes: the first squad with room
   place(team) { const { all } = this.sizes(team), k = all.findIndex((n) => n < SQUAD); return k < 0 ? MOST - 1 : k; }
   // the leader picks a flag; the same again: as they see fit
@@ -46,5 +57,7 @@ export class Squads {
   // where in the squad's order he walks: a place beside and behind the leader, as he goes: [ahead, left]
   slot(p, lead) { const n = [...this.members(p)].filter((q) => q !== lead).sort((a, b) => a.id - b.id).indexOf(p); return [[-2.5, 5], [-2.5, -5], [-7, 1.5]][n % 3]; }
   // what p is told of his squad
-  told(p) { if (!p.team) return null; const lead = this.lead(p), k = this.ordered(p), auto = lead ? this.battle.bots.squads.get(this.key(p))?.flag ?? -1 : -1; return { no: p.squad + 1, lead: lead?.id || 0, flag: k >= 0 ? k : auto, picked: k >= 0, mates: [...this.members(p)].filter((q) => q !== p).slice(0, 7).map((q) => ({ id: q.id, hp: q.alive && !q.s.dead ? q.s.hp : 0, state: this.state(q) })) }; }
+  told(p) { if (!p.team) return null; const lead = this.lead(p), k = this.ordered(p), auto = lead ? this.battle.bots.squads.get(this.key(p))?.flag ?? -1 : -1; return { no: p.squad + 1, lead: lead?.id || 0, flag: k >= 0 ? k : auto, picked: k >= 0, mates: [...this.members(p)].filter((q) => q !== p).slice(0, 7).map((q) => ({ id: q.id, hp: q.alive && !q.s.dead ? q.s.hp : 0, state: this.state(q) })), wait: this.wait(p), open: this.open, side: this.side(p.team) }; }
+  // everyone on a side and the squad they are in
+  side(team) { const out = []; for (const q of this.game.players.values()) if (q.team === team && q.squad !== undefined) out.push({ id: q.id, squad: q.squad, bot: !!q.bot, lead: !q.bot && this.lead(q) === q }); return out; }
 }

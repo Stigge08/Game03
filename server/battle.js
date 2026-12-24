@@ -17,6 +17,8 @@ export class Battle {
   open() {
     const { map } = this.game.current; this.nav = new Nav(map); const at = lay(map, this.nav); if (!at) throw new Error(`no room for a battle on ${map.meta.name}`); this.bases = at.bases; this.places = at.flags; this.ways = at.flags.map((f) => this.nav.field(f.x, f.z)); this.nav.rescue(this.ways[0]); this.bots.open(); this.park(); this.fresh();
   }
+  // houses were put up or taken away: the squares under them, and every way worked out anew
+  rebuilt() { if (!this.nav) return; this.nav.around(); this.ways = this.places.map((f) => this.nav.field(f.x, f.z)); this.nav.rescue(this.ways[0]); this.bots.motor.open(); }
   fresh() { this.flags = this.places.map((f) => ({ ...f, owner: 0, hold: 0 })); this.tickets = [0, TICKETS, TICKETS]; this.winner = 0; this.left = 0; this.bled = 0; this.bots.fresh(); this.squads.fresh(); for (const p of this.game.players.values()) this.clean(p); }
   clean(p) { p.kills = p.falls = p.score = 0; }
   count(team, bots) { let n = 0; for (const p of this.game.players.values()) if (p.team === team && (bots === undefined || !!p.bot === bots)) n++; return n; }

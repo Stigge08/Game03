@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { EventQueue, SnapshotSession, createNetStats } from '../fieldkit/server/session.js';
+import { packHouses, setHouses } from '../shared/houses.js';
 import { landing, newSoldier, person, spawnSoldier, step, TICK_RATE } from '../shared/sim.js';
 import { Garage } from './garage.js';
 import { Battle } from './battle.js';
@@ -22,10 +23,13 @@ export class Game {
     }
   setMap(current) {   // everyone loads it and starts again at its spawn
     this.current = current; this.log(`[game] map ${current.map.meta.name} (${current.hash})`);
-    for (const p of this.players.values()) { p.alive = false; p.conn?.send(this.mapMessage()); }
+    for (const p of this.players.values()) { p.alive = false; p.conn?.send(this.mapMessage()); p.conn?.send(this.housesMessage()); }
     this.combat.bullets = []; this.combat.nades = []; this.strikes.clear(); for (const p of this.players.values()) p.s.ride = p.s.air = 0; this.garage.open(); this.fire.open(); current.map.teamOf = this.teamOf; current.map.people = this.people; this.battle?.open(); if (this.battle) for (const p of this.players.values()) if (p.bot) p.alive = false;
   }
   mapMessage() { return new Writer(64).u8(S.MAP).str(this.current.hash).str(this.current.map.meta.name).bytes(); }
+  housesMessage() { return new Writer(64).u8(S.HOUSES).raw(packHouses(this.current.map.houses?.list || [])).bytes(); }
+  // other houses on the map than before: everyone is told, and the bots find their ways round them
+  build(list) { setHouses(this.current.map, list); this.battle?.rebuilt(); for (const p of this.players.values()) p.conn?.send(this.housesMessage()); }
   // place: where the player asked to drop in; null: at the map's spawn, a little apart from the others
   spawn(p, place) {
     p.dropAt = this.tick; this.combat.fresh(p); if (place?.plane) { const c = p.s.ride && this.current.map.cars?.[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; board(this.current.map, p.s, this.tick); p.alive = true; return; } if (this.battle) place = this.battle.where(p, place); else if (place?.mate) place = null; if (place) { spawnSoldier(p.s, this.current.map, [0, 0], landing(this.current.map, place.x, place.z)); p.alive = true; return; }
@@ -73,7 +77,7 @@ export class Game {
         else if ([...this.players.values()].filter((q) => !q.bot).length >= MAX_PLAYERS) { conn.send(new Writer(32).u8(S.KICK).str('server full').bytes()); return conn.close(4004, 'full'); }
         else { p = this.add(name, conn); if (this.battle && this.battle.people() === 1) this.battle.start(level); this.battle?.enlist(p); this.log(`[game] ${name} joined (${this.players.size})`); }
         p.lastSeq = 0; clearTimeout(hello);
-        conn.send(new Writer(64).u8(S.WELCOME).u8(p.id).u32(this.tick).str(p.token).bytes()); conn.send(this.mapMessage());
+        conn.send(new Writer(64).u8(S.WELCOME).u8(p.id).u32(this.tick).str(p.token).bytes()); conn.send(this.mapMessage()); conn.send(this.housesMessage());
       } catch { conn.close(4000, 'bad message'); }
     });
     conn.on('close', () => {   // ten seconds to come back

@@ -1,10 +1,11 @@
-// Where bullets start, how they fly and what they meet: the land, water, trunks, cars, the course's fixtures and soldiers. The server
+// Where bullets start, how they fly and what they meet: the land, water, trunks, cars, houses, the course's fixtures and soldiers. The server
 // decides hits with this; the browser draws the same flight without waiting for it.
 import { clamp } from '../fieldkit/core/math.js';
 import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { CLIPS, ID, secondsIn } from './clips.js';
 import { trunkHit } from './trees.js';
+import { houseHit } from './houses.js';
 import { slopes } from './prone.js';
 import { carHit, outside, shellHit } from './car.js';
 import { GUNS, scatter, spreadOf } from './weapons.js';
@@ -35,6 +36,7 @@ export function struck(map, x, y, z, far = 0.6) { let best = null; for (const [a
 // the first thing between two points. whole: for what bursts or bounces, a car's windows are as closed as its doors
 export function meet(map, ax, ay, az, bx, by, bz, whole = false) {
   const dx = bx - ax, dy = by - ay, dz = bz - az, len = Math.hypot(dx, dy, dz); let best = fixture(map, ax, ay, az, dx, dy, dz, len); const trunk = trunkHit(map, ax, ay, az, dx, dy, dz); if (trunk && (!best || trunk.t < best.t)) best = trunk; if (map.cars) { const car = (whole ? shellHit : carHit)(map, ax, ay, az, dx, dy, dz); if (car && (!best || car.t < best.t)) best = car; }
+  if (map.houses) { const wall = houseHit(map, ax, ay, az, dx, dy, dz); if (wall && (!best || wall.t < best.t)) best = wall; }
   const n = Math.max(1, Math.ceil(len / 1.5)); let t0 = 0;
   for (let i = 1; i <= n; i++) {
     const t = i / n; if (best && t0 > best.t) break; const x = ax + dx * t, z = az + dz * t, y = ay + dy * t, w = waterAt(map, x, z), h = heightAt(map, x, z), wet = w !== null && w > h && y < w;

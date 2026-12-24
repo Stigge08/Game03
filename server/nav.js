@@ -4,17 +4,25 @@ import { MOVE } from '../shared/sim.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
 import { near, toBreak } from '../shared/trees.js';
 import { CAR } from '../shared/car.js';
+import { K, M, ceiling, houseHit, spot, toHouse, toWorld } from '../shared/houses.js';
 
 export const SQUARE = 4;
 const AROUND = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
 export class Nav {
   constructor(map, wheels = false) {   // wheels: for a car, which needs more room between the trunks and gentler ground
-    this.map = map; const n = (this.n = Math.floor(map.size / SQUARE)), c = map.meta.course; this.y = new Float32Array(n * n); this.cost = new Float32Array(n * n);   // cost: how much slower than open ground; 0: no way
+    this.wheels = wheels; this.map = map; const n = (this.n = Math.floor(map.size / SQUARE)), c = map.meta.course; this.y = new Float32Array(n * n); this.cost = new Float32Array(n * n);   // cost: how much slower than open ground; 0: no way
     for (let k = 0; k < n * n; k++) {
       const [x, z] = this.mid(k), y = (this.y[k] = heightAt(map, x, z)), w = waterAt(map, x, z), deep = w === null ? 0 : w - y, gx = (heightAt(map, x + 2, z) - heightAt(map, x - 2, z)) / 4, gz = (heightAt(map, x, z + 2) - heightAt(map, x, z - 2)) / 4, g = Math.sqrt(gx * gx + gz * gz);
       const out = Math.max(Math.abs(x), Math.abs(z)) > map.half - MOVE.margin - 4, course = c && x > c.x - 14 && x < c.x + 14 && z > c.z - 4 && z < c.z + 22; this.cost[k] = out || course || deep > (wheels ? 0.45 : 0.95) || g > (wheels ? 0.5 : 0.9) ? 0 : 1 + g * 1.2 + Math.max(0, deep - 0.2) * 3;
       if (wheels && this.cost[k]) for (const i of near(map, x, z, 4)) { const T = map.trees, d = Math.hypot(T.x[i] - x, T.z[i] - z) - T.r[i]; if (d < 2.1 && toBreak(T, i) > CAR.mass * 7) { this.cost[k] = 0; break; } if (d < 3.4) this.cost[k] += 2; }   // (thin ones it runs down)
     }
+    if (map.houses) this.around();
+  }
+  // no way through houses (bots walk round them for now): the squares they stand on are closed
+  around() {
+    const { map } = this; if (this.bare) this.cost.set(this.bare); else this.bare = this.cost.slice(); const more = this.wheels ? 2.2 : 1.2;
+    for (const h of map.houses?.list || []) { const X = h.w * M.cell / 2 + more, Z = h.d * M.cell / 2 + more, r = Math.hypot(X, Z), a = this.at(h.x - r, h.z - r), b = this.at(h.x + r, h.z + r); if (a < 0 || b < 0) continue;
+      for (let j = Math.floor(a / this.n); j <= Math.floor(b / this.n); j++) for (let i = a % this.n; i <= b % this.n; i++) { const k = j * this.n + i, [u, v] = toHouse(h, ...this.mid(k)); if (Math.abs(u) < X && Math.abs(v) < Z) this.cost[k] = 0; } }
   }
   mid(k) { return [((k % this.n) + 0.5) * SQUARE - this.map.half, (Math.floor(k / this.n) + 0.5) * SQUARE - this.map.half]; }
   at(x, z) { const { n } = this, i = Math.floor((x + this.map.half) / SQUARE), j = Math.floor((z + this.map.half) / SQUARE); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; }
@@ -51,6 +59,14 @@ export class Nav {
     const { n } = this; let k = this.at(x, z); if (k < 0) return null; if (!(field[k] < Infinity)) { if (this.out?.[k] >= 0) return this.mid(this.out[k]); let best = -1; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const m = k + b * n + a; if (m >= 0 && m < field.length && field[m] < (best < 0 ? Infinity : field[best])) best = m; } return best < 0 ? null : this.mid(best); }
     if (field[k] < SQUARE) return null; for (let s = 0; s < steps; s++) { let best = k; const i = k % n, j = (k - i) / n; for (let q = 0; q < 8; q++) { const a = i + AROUND[q][0], b = j + AROUND[q][1]; if (a < 0 || b < 0 || a >= n || b >= n) continue; if (q > 3 && (!this.cost[j * n + a] || !this.cost[b * n + i])) continue; const m = b * n + a; if (field[m] < field[best]) best = m; } if (best === k || (s && !this.free(x, z, ...this.mid(best)))) break; k = best; } return this.mid(k);
   }
+}
+// Someone has got into a house and has nowhere to go in it: the doorway he sees that is nearest, and then the ground outside
+export function wayOut(map, s) {
+  if (!map.houses || ceiling(map, s.x, s.z, s.y + 1) === Infinity) return null; let best = null, least = Infinity;
+  for (const h of map.houses.list) { const [a, b] = toHouse(h, s.x, s.z); if (Math.abs(a) > h.w * M.cell / 2 || Math.abs(b) > h.d * M.cell / 2) continue;
+    for (const q of h.b) { if (q.f || (q.k !== K.door && q.k !== K.gate && q.k !== K.inner_door)) continue; const [cx, , cz] = spot(h, q), [ux, uz] = [[0, 1], [1, 0], [0, -1], [-1, 0]][q.s], dx = cx + ux * 1.5 - a, dz = cz + uz * 1.5 - b, inner = q.k === K.inner_door, side = inner && dx * ux + dz * uz < 0 ? -1 : 1, d = Math.hypot(dx, dz) + (inner ? 30 : 0), to = toWorld(h, a + dx, b + dz); if (d >= least || houseHit(map, s.x, s.y + 1, s.z, to[0] - s.x, 0, to[1] - s.z)) continue;
+      least = d; best = toWorld(h, a + dx + ux * side * 1.6, b + dz + uz * side * 1.6); if (Math.abs(dx * uz - dz * ux) > 0.3 && Math.hypot(dx, dz) > 0.7) best = toWorld(h, a + dx - ux * side * 0.6, b + dz - uz * side * 0.6); } }
+  return best;
 }
 // Flags and bases for a map that has none of its own (meta.battle): along the line through the spawn where the ground
 // is best, the two bases about 380 m apart and five flags between them.

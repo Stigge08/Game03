@@ -17,6 +17,7 @@ import { loadRock } from './render/rock.js';
 import { loadFilms } from './render/films.js';
 import { CarView, loadCar } from './render/car.js';
 import { carHit, heading, seatFor, SEATS } from '/shared/car.js';
+import { houseHit, indoors, topAt as floorAt } from '/shared/houses.js';
 import { PRONE } from '/shared/prone.js';
 import { wrapAngle } from '/fieldkit/core/math.js';
 import { decodeMap, heightAt, waterAt } from '/shared/terrain.js';
@@ -59,11 +60,11 @@ const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = make
 const rides = []; let plane = null, chutes = null, fight = null, world = null, assets = null, mine = null, pendingMap = null, joined = false; const others = new Map(), seen = new Set();
 const sound = new Sound(), heard = sound.rec.load(); const say = (t) => { $('#say').hidden = !t; if (t) $('#say').textContent = t; };
 
-let tests = null, version = ''; fetch('/api/version').then((r) => r.json()).then((v) => { version = v.version; $('#version').textContent = version; if (v.testing) { G.testing = true; watchLag(); import('./testing.js').then((m) => m.testing(client, input, G)).then((f) => { if (f) { tests = f; HELP.push(TESTING); device(); } }); } }).catch(() => {});   // which game this is (server/version.js)
+let tests = null, version = ''; fetch('/api/version').then((r) => r.json()).then((v) => { version = v.version; $('#version').textContent = version; if (v.testing) { G.testing = true; watchLag(); import('./testing.js').then((m) => m.testing(client, input, G)).then((f) => { if (f) { tests = f; HELP.push(...TESTING); device(); } }); } }).catch(() => {});   // which game this is (server/version.js)
 
 async function useMap(hash) {
   const r = await fetch(`/map/${hash}`); if (!r.ok) return; const map = decodeMap(await r.arrayBuffer());
-  if (!world) { world = new World(map, mobile ? { compact: true, cloudTile: 48, shadow: 512, reach: 22 } : undefined); world.addTrees(assets.trees, antialias); world.front.level = warLevel(); fight = new Fight(world, sound); fight.model = assets.weapons[4].scene; plane = new PlaneView(world.scene, assets); chutes = new Chutes(world.scene); world.sound = sound; assets.splash = (...a) => world.spray.splash(...a); assets.step = (...a) => world.step(...a); assets.rustle = (o, knee) => { const y = heightAt(world.map, o.x, o.z); if (knee) sound.step(o.x, o.z, 3, world.under(o.x, o.z), y); sound.rustle(o.x, y + 0.4, o.z, knee); }; world.front.on = world.life.on = (...a) => sound.happen(...a); world.onStep = (x, z, speed, on) => sound.step(x, z, speed, on, heightAt(world.map, x, z)); fight.blasts.lamp = plane.lamp; useGraphics(); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); chutes.clear(); }
+  if (!world) { world = new World(map, mobile ? { compact: true, cloudTile: 48, shadow: 512, reach: 22 } : undefined); world.addTrees(assets.trees, antialias); world.front.level = warLevel(); fight = new Fight(world, sound); fight.model = assets.weapons[4].scene; plane = new PlaneView(world.scene, assets); chutes = new Chutes(world.scene); world.sound = sound; assets.splash = (...a) => world.spray.splash(...a); assets.step = (...a) => world.step(...a); assets.rustle = (o, knee) => { const y = heightAt(world.map, o.x, o.z); if (knee) sound.step(o.x, o.z, 3, world.under(o.x, o.z), y); sound.rustle(o.x, y + 0.4, o.z, knee); }; world.front.on = world.life.on = (...a) => sound.happen(...a); world.onStep = (x, z, speed, on, s, y) => sound.step(x, z, speed, on, y ?? heightAt(world.map, x, z)); fight.blasts.lamp = plane.lamp; useGraphics(); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); chutes.clear(); }
   physics(map); mine ??= new SoldierView(assets, world.people); mine.lastY = null; input.orders.reset(); getReady(); client.ready(hash, map); input.yaw = 0; input.pitch = 0; if (client.waits) { say(''); dropMap(true); }
 }
 // one of everything, drawn once before anyone sees it. Kept, but out of the scene: its shaders go when the last one using them does
@@ -73,12 +74,13 @@ let spare = null; function getReady() {
 }
 function physics(map) { assets.physics?.free(); assets.physics = physicalFalls && physicsReady() ? new Physics(map) : null; }
 const client = new Client({
+  onHouses: () => { world?.built(); },
   onMap: (hash) => { pendingMap = assets ? useMap(hash) : hash; },
   onKick: (why) => { joined = false; client.waits = false; $('#drop').hidden = true; delete document.body.dataset.sheet; input.enabled = false; $('#start').hidden = false; playing(false); if (why === 'out of date' && reloadForUpdate({ key: 'game03.update' })) { $('#msg').textContent = 'The game was updated. Loading the new version…'; return; } $('#msg').textContent = why === 'out of date' ? 'The game was updated, but the new version isn’t here yet. Trying again in a moment.' : why === 'server full' ? 'The server is full. Try again in a while.' : why; },
   onShot: (b, s) => { if (b.flare) { fight?.strikes.flare(b, client.team, client.battle?.bases[client.team - 1]); return; } if (b.nade) { fight?.nade(b, true, client.id); return; } fight?.shot(b, mine, true, client.id); kick(GUNS[s.weapon]); }, onEvent: happened,
   onStatus: (s) => { if (joined) say(s === 'open' ? '' : 'Connection lost. Reconnecting…'); },
 });
-const input = new Controls(canvas, client.s, (what) => ({ map: () => dropMap($('#drop').hidden), weather: () => weather($('#weather').hidden), graphics: () => graphics($('#graphics').hidden), help: () => help($('#keys').hidden), order: sendSquad, test: () => { if (!sheet() && client.alive) tests?.(); } })[what]?.());
+const input = new Controls(canvas, client.s, (what) => ({ map: () => dropMap($('#drop').hidden), weather: () => weather($('#weather').hidden), graphics: () => graphics($('#graphics').hidden), help: () => help($('#keys').hidden), order: sendSquad, indoors: cutAway, test: () => { if (!sheet() && client.alive) tests?.(); } })[what]?.());
 const soldierAssets = loadSoldierAssets(renderer, !!mobile);
 const vehicles = mobile ? soldierAssets.then((a) => loadCar(renderer, a.lod0)) : null;
 Promise.all([soldierAssets, loadTrees(renderer), loadRock(renderer, !!mobile), loadFilms(renderer), vehicles]).then(async ([a, trees, , , car]) => {
@@ -256,6 +258,17 @@ function size() {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
 addEventListener('resize', size); size();
+// Houses and the camera, in two ways to compare (V, only where things may be put down for testing). Close: walls stop it as
+// anything solid does, and under a roof it comes in behind the shoulder. Cut away: it keeps its distance, and the blocks
+// between it and the soldier are not drawn. That one shows what is behind a wall, so it is unfair against people.
+const room = { d: 9, cut: false, in: 0 }, corner = new THREE.Vector3();
+function walls(s, d, fx, fy, fz, dt) {
+  const { map } = world; if (!map.houses) return d; if (room.cut) { world.houses.open(map, corner.set(focus.x - fx * d, focus.y - fy * d, focus.z - fz * d), s, [-Math.cos(input.yaw), Math.sin(input.yaw)]); return d; } world.houses.open(null);
+  room.in = clamp(room.in + (indoors(map, s.x, s.y, s.z) ? dt : -dt) / 0.35, 0, 1); d = lerp(d, Math.min(d, 1.3), room.in * room.in * (3 - 2 * room.in)); const rx = -Math.cos(input.yaw), rz = Math.sin(input.yaw), l = d + 0.2; let most = d;
+  for (const [a, b] of [[0, 0], [0.16, 0.1], [-0.16, 0.1], [0.16, -0.1], [-0.16, -0.1]]) { const m = houseHit(map, focus.x, focus.y, focus.z, -fx * l + rx * a, -fy * l + b, -fz * l + rz * a); if (m) most = Math.min(most, Math.max(0.12, m.t * l - 0.2)); }
+  room.d = most < d ? (most < room.d ? most : lerp(room.d, most, 1 - Math.exp(-dt * 7))) : lerp(room.d, 9, 1 - Math.exp(-dt * 5)); return Math.min(d, room.d);
+}
+function cutAway() { if (!G.testing || !world) return; room.cut = !room.cut; room.d = 9; say(room.cut ? 'Camera indoors: walls cut away (unfair in a match: you see what is behind a wall)' : 'Camera indoors: close behind the shoulder'); setTimeout(() => say(''), 2600); }
 function look(s, off, dt) {   // over the right shoulder, pulled in before anything solid (firing brings the weapon up without coming closer)
   aim = lerp(aim, s.aim && s.buttons & BTN.AIM ? 1 : 0, 1 - Math.exp(-dt * 13)); shake *= Math.exp(-dt * 9);   // (how high and how far aside is the soldier's own: bullets start on this line)
   const y = input.yaw, p = input.pitch, fx = Math.sin(y) * Math.cos(p), fy = Math.sin(p), fz = Math.cos(y) * Math.cos(p), side = s.side, glass = s.weapon === RECON && !s.air, dist = glass ? lerp(3.3, 0.05, clamp(aim * 1.3, 0, 1)) : Math.max(lerp(3.3, 1.55, aim), sail.d); sail.d *= Math.exp(-dt * 3.5); sail.in = 0; scoped = glass && s.aim && aim > 0.72; mine.group.visible = !(glass && aim > 0.5);
@@ -265,7 +278,8 @@ function look(s, off, dt) {   // over the right shoulder, pulled in before anyth
   focus.set(s.x + lean.x + off[0] - Math.cos(y) * side, s.y + off[1] + mine.lift + s.eye, s.z + lean.z + off[2] + Math.sin(y) * side); let d = dist;
   for (let t = 0.3; t <= dist; t += 0.15) { const x = focus.x - fx * t, z = focus.z - fz * t, w = waterAt(world.map, x, z), floor = Math.max(heightAt(world.map, x, z) + 0.25, w === null ? -1e9 : w + 0.2); if (focus.y - fy * t < floor || treeAt(world.map, x, z, 0.12)) { d = Math.max(0.3, t - 0.15); break; } }
   const metal = carHit(world.map, focus.x, focus.y, focus.z, -fx * (d + 0.2), -fy * (d + 0.2), -fz * (d + 0.2)); if (metal) d = Math.max(0.3, Math.min(d, metal.t * (d + 0.2) - 0.2));
-  lean.near = s.prone && d < (lean.near ? 0.95 : 0.85); if (lean.near) mine.group.visible = false;   // (lying down and looking up, the ground pushes the view in against his back: then we see through his eyes)
+  d = walls(s, d, fx, fy, fz, dt);
+  lean.near = s.prone && d < (lean.near ? 0.95 : 0.85); if (lean.near || d < 0.55) mine.group.visible = false;   // (lying down and looking up, the ground pushes the view in against his back: then we see through his eyes)
   eye.set(focus.x - fx * d, focus.y - fy * d, focus.z - fz * d); camera.position.copy(eye); camera.lookAt(eye.x + fx, eye.y + fy, eye.z + fz); if (shake > 0.01) camera.rotateZ(Math.sin(time * 47) * shake * 0.022); const f = scoped ? 11 : glass ? 62 : lerp(62, 46, aim); if (Math.abs(f - camera.fov) > 0.05) { camera.fov = f; camera.updateProjectionMatrix(); }
 }
 // in the plane, falling, under the parachute
@@ -286,6 +300,7 @@ function lookCar(s, car, dt) {
   if (chase.idle > 1.1 && v > 2.5) { const k = 1 - Math.exp(-dt * 2.6); input.yaw += wrapAngle(h - input.yaw) * k; input.pitch += (-0.05 - input.pitch) * k * 0.6; } chase.yaw = input.yaw;
   chase.y = chase.y === null || Math.abs(chase.y - g.y) > 3 ? g.y : lerp(chase.y, g.y, 1 - Math.exp(-dt * 11)); const y = input.yaw, p = clamp(input.pitch - 0.13, -1.2, 0.6), fx = Math.sin(y) * Math.cos(p), fy = Math.sin(p), fz = Math.cos(y) * Math.cos(p), dist = 6.6 + Math.min(1.6, Math.abs(v) * 0.05); focus.set(g.x, chase.y + 2.05, g.z); let d = dist;
   for (let t = 2.2; t <= dist; t += 0.2) { const x = focus.x - fx * t, z = focus.z - fz * t, w = waterAt(world.map, x, z), floor = Math.max(heightAt(world.map, x, z) + 0.3, w === null ? -1e9 : w + 0.25); if (focus.y - fy * t < floor || treeAt(world.map, x, z, 0.2)) { d = Math.max(2.2, t - 0.2); break; } }
+  const wall = houseHit(world.map, focus.x, focus.y, focus.z, -fx * (d + 0.3), -fy * (d + 0.3), -fz * (d + 0.3)); if (wall) d = Math.max(1.2, Math.min(d, wall.t * (d + 0.3) - 0.3));
   chase.d = chase.d === undefined || d < chase.d ? d : lerp(chase.d, d, 1 - Math.exp(-dt * 4)); eye.set(focus.x - fx * chase.d, focus.y - fy * chase.d, focus.z - fz * chase.d); if (shake > 0.01) eye.y += Math.sin(time * 51) * shake * 0.05; shake *= Math.exp(-dt * 7); camera.position.copy(eye); camera.lookAt(eye.x + fx, eye.y + fy, eye.z + fz);
   const f = 62 + Math.min(12, Math.abs(v) * 0.42); if (Math.abs(f - camera.fov) > 0.05) { camera.fov = lerp(camera.fov, f, 1 - Math.exp(-dt * 5)); camera.updateProjectionMatrix(); }
 }
@@ -305,7 +320,7 @@ function turn(now) {
   assets.physics?.step(dt);
   const stepped = timing ? performance.now() : 0;
   const s = client.s; if (was.dead && !s.dead) { fresh = true; wish = null; if (sheet() === $('#drop')) dropMap(false); } if (s.dead && !was.dead) diedAt = now; if (s.dead && now - diedAt > 1600 && diedAt > 0) { diedAt = -1; dropMap(true); } if (wish && s.dead && now - wishAt > 250) { wishAt = now; client.drop(wish); } was.dead = s.dead;
-  if (fresh && (Math.hypot(s.x - was.x, s.z - was.z) > 3 || (was.w && !s.weapon && !s.act))) { fresh = false; input.orders.reset(); mine.lastY = null; mine.lift = 0; client.offset.fill(0); } was.x = s.x; was.z = s.z; was.w = s.weapon; mine.group.visible = client.alive;
+  if (fresh && (Math.hypot(s.x - was.x, s.z - was.z) > 3 || (was.w && !s.weapon && !s.act))) { fresh = false; input.orders.reset(); mine.lastY = null; mine.lift = 0; client.offset.fill(0); } was.x = s.x; was.z = s.z; was.w = s.weapon; mine.group.visible = client.alive; if (!client.alive || s.ride || s.air) world.houses.open(null);
   const cars = client.cars(); while (rides.length < cars.length) rides.push(new CarView(assets.car, world, () => assets.physics)); while (rides.length > cars.length) rides.pop().dispose(); world.park(rides, cars, s.ride && !s.seat ? s.ride - 1 : -1, client.offset, dt, camera.position); world.timber(client.felled(), dt, camera.position); const P = (planeNow = planeAt(client.seen(), world.map.half)); plane.update(P, dt, world.map, camera.position, client.alive && s.air === 1 && !s.dead ? s : null); const inCar = client.alive && s.ride ? rides[s.ride - 1] : null; if (inCar?.c) { lookCar(s, inCar, dt); mine.sit(s, inCar, camera.position, dt); if (!s.seat && inCar.c.hit > 1.5) { shake = Math.min(1.5, shake + inCar.c.hit * 0.15); sound.crash(inCar.c.x, inCar.c.y, inCar.c.z, inCar.c.hit); inCar.c.hit = 0; } }
   else if (client.alive && s.air) { chase.in = 0; if (s.air === 3 && was.air === 2) { sound.canopy(s.x, s.y, s.z, true); shake = 1.6; } if (s.air === 2 && was.air === 1) shake = 0.8; once('shoved', s.air === 1 && s.ey > 0 && P.left < SHOVE + 0.1 && P.left > SHOVE - 0.4, (v) => { if (v) { shake = 2.4; sound.struck(); } }); lookSky(s, P, client.offset, dt); mine.aloft(s, dt, world.map, camera.position, client.offset, plane); }
   else if (client.alive) { chase.in = 0; look(s, client.offset, dt); mine.update(s, dt, world.map, camera.position, client.offset); mark(s.act); if (mine.low.id) mark(mine.low.id); if (mine.up.id) mark(mine.up.id); if (s.hit && s.hitN) mark(CLIPS.findIndex((c) => c.name === 'hit_head') + s.hit); }
@@ -318,7 +333,7 @@ function turn(now) {
     if ((o.act === ID.land) !== !!v.lands) { v.lands = o.act === ID.land; if (v.lands) sound.landed(o.x, o.y, o.z); }
     if (helps(o)) kneeling.push(o); v.wear(o.team); v.helped = tended(o); o.down = isDown(o); if (o.down && !o.dead && (!client.team || o.team === client.team) && toFallen(o, s.x, s.z) < REACH) client.nearDown = true; }
   const posed = timing ? performance.now() : 0;
-  if (s.air !== 3 || !client.alive) mine.hang = null; was.air = client.alive ? s.air : 0; chutes.update([mine, ...others.values()].filter((v) => v.hang).map((v) => v.hang), dt, (x, z) => Math.max(heightAt(world.map, x, z), waterAt(world.map, x, z) ?? -1e9)); once('lamp', client.alive && s.air === 1 ? P.green : null, (g) => { if (g !== null && g !== undefined) sound.buzzer(g); });
+  if (s.air !== 3 || !client.alive) mine.hang = null; was.air = client.alive ? s.air : 0; chutes.update([mine, ...others.values()].filter((v) => v.hang).map((v) => v.hang), dt, (x, z) => Math.max(floorAt(world.map, x, z, 1e4, heightAt(world.map, x, z)), waterAt(world.map, x, z) ?? -1e9)); once('lamp', client.alive && s.air === 1 ? P.green : null, (g) => { if (g !== null && g !== undefined) sound.buzzer(g); });
   world.burn(world.map.fire, client.net.serverTick() / TICK_RATE, dt, camera.position); fight.update(dt, world.map, bodies.filter((b) => b.air !== 1), camera.position);
   for (const [id, v] of others) if (!here.has(id)) { v.dispose(); others.delete(id); }
   mine.wear(client.team); world.raise(client.battle, client.team, dt);

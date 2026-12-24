@@ -3,12 +3,13 @@
 // The soldier faces +Z at yaw 0 and a growing yaw turns it left, as the asset contract has it.
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { CLIPS, ID, clipOf, DRAW, STOW, RELOAD, reloads, AIM } from './clips.js';
-import { SOLID, topAt } from './course.js';
+import { SOLID, STAIRS, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { GUNS, HOT, MAG, NADES, SPARE } from './weapons.js';
 import { grenadeOf } from './blast.js';
 import { bulletOf, kneels, meet } from './bullets.js';
 import { around, treeAt } from './trees.js';
+import { FLIGHT, ceiling, flightsBy, houseHit, overhead, pushOut, topAt as floorAt } from './houses.js';
 import { AIR, sky } from './sky.js';
 import { eyeOf, lying, roomToLie } from './prone.js';
 import { CALLS, LOWERED, RAISED, RECON, flareOf, spotted } from './strike.js';
@@ -50,7 +51,7 @@ export function spawnSoldier(s, map, offset = [0, 0], from = map.meta.spawn) {
 export function landing(map, x, z) {
   const most = map.half - MOVE.margin - 2, cx = clamp(x, -most, most), cz = clamp(z, -most, most);
   const good = (a, b) => {
-    if (Math.abs(a) > most || Math.abs(b) > most) return false; const y = heightAt(map, a, b), w = waterAt(map, a, b); if ((w !== null && w - y > 0.4) || treeAt(map, a, b, 0.7) || besides(map, { y }, a, b, MOVE.tall, 0.6)[0] !== a) return false;
+    if (Math.abs(a) > most || Math.abs(b) > most) return false; const y = heightAt(map, a, b); if (map.houses && groundAt(map, a, b, 1e4) > y) return false; const w = waterAt(map, a, b); if ((w !== null && w - y > 0.4) || treeAt(map, a, b, 0.7) || besides(map, { y }, a, b, MOVE.tall, 0.6)[0] !== a) return false;
     for (const [p, q] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (Math.abs(heightAt(map, a + p, b + q) - y) > 0.6 || groundAt(map, a + p * 0.6, b + q * 0.6, 1e4) > heightAt(map, a + p * 0.6, b + q * 0.6) + 0.05) return false; return true;
   };
   for (let r = 0; r < map.size; r += 2) for (let k = 0, n = Math.max(1, Math.round(r * 1.6)); k < n; k++) { const t = k / n * Math.PI * 2, a = cx + Math.sin(t) * r, b = cz + Math.cos(t) * r; if (good(a, b)) return { x: a, z: b }; }
@@ -58,27 +59,29 @@ export function landing(map, x, z) {
 }
 
 // ---- the world underfoot ----
-// The surface under (x, z) that feet at height y can stand on: the land, or a course fixture no more than a step up.
+// The surface under (x, z) that feet at height y can stand on: the land, or a floor, stairs or course fixture no more than a step up.
 export function groundAt(map, x, z, y) {
-  let g = heightAt(map, x, z); const c = map.meta.course; if (!c) return g;
+  let g = heightAt(map, x, z); if (map.houses) g = floorAt(map, x, z, y + MOVE.step, g); const c = map.meta.course; if (!c) return g;
   const lx = x - c.x, lz = z - c.z;
   if (lx > -12 && lx < 12 && lz > -2 && lz < 20) for (const f of SOLID) if (lx >= f.x0 && lx <= f.x1 && lz >= f.z0 && lz <= f.z1) { const t = c.y + topAt(f, lz); if (t > g && t <= y + MOVE.step) g = t; }
   return g;
 }
 // the standard stair at a place: { f, up: metres from the first riser going up, down: metres from the first nosing going down }
-export function stairAt(map, x, z) {
+export function stairAt(map, x, z, y = 0) {
+  if (map.houses) { const f = flightsBy(map, x, z, y, 0).find((q) => q.on); if (f) return { f, up: f.up, down: f.down }; }
   const c = map.meta.course; if (!c) return null; const lx = x - c.x, lz = z - c.z;
   for (const f of SOLID) if (f.stairs && lx >= f.x0 && lx <= f.x1 && lz >= f.z0 && lz <= f.z1) return { f, up: (lz - f.up0) * f.stairs, down: (f.dn0 - lz) * f.stairs };
   return null;
 }
 // Is this on a standard stair, or about to step on one going (dx, dz)? A sprinter needs the last 0.7 m to slow down,
 // because the stair clips take over a third of a metre before the first step.
-function slowedByStairs(map, x, z, dx, dz) {
-  if (stairAt(map, x, z)) return true; const c = map.meta.course; if (!c || Math.abs(dz) < 0.7) return false; const lx = x - c.x, lz = z - c.z;
-  return SOLID.some((f) => f.stairs && lx >= f.x0 && lx <= f.x1 && (dz > 0 ? lz < f.z0 && lz > f.z0 - 0.7 : lz > f.z1 && lz < f.z1 + 0.7));
+function slowedByStairs(map, x, z, dx, dz, y) {
+  if (map.houses) for (const f of flightsBy(map, x, z, y, 0.7)) { const up = f.ux * dx + f.uz * dz; if (f.on || (f.up < 0 && up > 0.7) || (f.down < 0 && up < -0.7)) return MOVE.stairs * FLIGHT.going / STAIRS.going; }
+  const c = map.meta.course; if (!c) return 0; if (stairAt(map, x, z, y)) return MOVE.stairs; if (Math.abs(dz) < 0.7) return 0; const lx = x - c.x, lz = z - c.z;
+  return SOLID.some((f) => f.stairs && lx >= f.x0 && lx <= f.x1 && (dz > 0 ? lz < f.z0 && lz > f.z0 - 0.7 : lz > f.z1 && lz < f.z1 + 0.7)) ? MOVE.stairs : 0;
 }
 export function collide(map, s, x, z, tall) {   // push a standing circle out of the trunks and the fixtures
-  [x, z] = around(map, x, z, MOVE.radius); if (map.cars) [x, z] = besides(map, s, x, z, tall, MOVE.radius); const c = map.meta.course; if (!c) return [x, z]; const R = MOVE.radius; let lx = x - c.x, lz = z - c.z;
+  [x, z] = around(map, x, z, MOVE.radius); if (map.cars) [x, z] = besides(map, s, x, z, tall, MOVE.radius); if (map.houses) [x, z] = pushOut(map, x, z, s.y + MOVE.step, s.y + tall, MOVE.radius); const c = map.meta.course; if (!c) return [x, z]; const R = MOVE.radius; let lx = x - c.x, lz = z - c.z;
   if (lx < -12 || lx > 12 || lz < -2 || lz > 20) return [x, z];
   for (const f of SOLID) {
     if (lx <= f.x0 - R || lx >= f.x1 + R || lz <= f.z0 - R || lz >= f.z1 + R) continue;
@@ -89,6 +92,7 @@ export function collide(map, s, x, z, tall) {   // push a standing circle out of
   return [lx + c.x, lz + c.z];
 }
 function headroom(map, s) {   // is there room to stand up?
+  if (map.houses && overhead(map, s.x, s.z, s.y + 0.5, s.y + MOVE.tall, MOVE.radius)) return false;
   const c = map.meta.course; if (!c) return true; const lx = s.x - c.x, lz = s.z - c.z, R = MOVE.radius;
   return !SOLID.some((f) => lx > f.x0 - R && lx < f.x1 + R && lz > f.z0 - R && lz < f.z1 + R && c.y + f.y0 < s.y + MOVE.tall && c.y + f.y0 > s.y + 0.5);
 }
@@ -267,6 +271,7 @@ function letGo(s) {
   else if (stowing(s)) { if (s.next > THROW) s.next -= THROW; } else rearm(s);
 }
 
+function besideWall(map, s, side) { const w = side + 0.3, h = houseHit(map, s.x, s.y + s.eye, s.z, -Math.cos(s.aimYaw) * w, 0, Math.sin(s.aimYaw) * w); return h ? Math.max(0, h.t * w - 0.3) : side; }
 // ---- a tick ----
 // shot(bullet, soldier): called when this tick fires one
 // In a car: the driver's input drives it, everyone else goes along
@@ -288,7 +293,7 @@ export function step(map, s, input, shot) {
   if (s.aid || input.buttons & BTN.USE) input = helping(map, s, input);
   if (input.cmd) command(map, s, input.cmd); if (s.grab && !s.ride && !s.aid) { s.grab--; board(map, s); } if (s.ride) return settle(s);
   if (s.cool) s.cool--; s.heat = Math.max(0, s.heat - COOLING); s.pull = pressed & BTN.FIRE ? 20 : s.pull && s.pull - 1; const trigger = !!(input.buttons & BTN.FIRE), sights = !!(input.buttons & BTN.AIM); s.ready = trigger ? READY : input.buttons & BTN.SPRINT ? 0 : Math.max(0, s.ready - 1);
-  s.eye += ((isDown(s) || (getsUp(s) && s.actT < UP_KNEE / 2) ? EYE.down : s.prone && !(s.act === ID.crouch_to_prone && s.actT < 24) && !(s.act === ID.prone_to_crouch && s.actT > 40) ? eyeOf(map, s) : s.crouch || kneels(s) || (getsUp(s) && s.actT < UP_KNEE) ? EYE.crouch : EYE.stand) - s.eye) * 0.14; let side = s.aim && sights ? EYE.aim : EYE.hip; if (map.cars?.length) { const w = side + 0.3, h = carHit(map, s.x, s.y + s.eye, s.z, -Math.cos(s.aimYaw) * w, 0, Math.sin(s.aimYaw) * w); if (h) side = Math.max(0, h.t * w - 0.3); } s.side += (side - s.side) * 0.17;   // (the view keeps out of a car beside him)
+  s.eye += ((isDown(s) || (getsUp(s) && s.actT < UP_KNEE / 2) ? EYE.down : s.prone && !(s.act === ID.crouch_to_prone && s.actT < 24) && !(s.act === ID.prone_to_crouch && s.actT > 40) ? eyeOf(map, s) : s.crouch || kneels(s) || (getsUp(s) && s.actT < UP_KNEE) ? EYE.crouch : EYE.stand) - s.eye) * 0.14; let side = s.aim && sights ? EYE.aim : EYE.hip; if (map.cars?.length) { const w = side + 0.3, h = carHit(map, s.x, s.y + s.eye, s.z, -Math.cos(s.aimYaw) * w, 0, Math.sin(s.aimYaw) * w); if (h) side = Math.max(0, h.t * w - 0.3); } if (map.houses) side = besideWall(map, s, side); s.side += (side - s.side) * 0.17;   // (the view keeps out of a car or wall beside him)
   let mx = input.mx, mz = input.mz; const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
   const wants = len > 0.1;
   let c = clipOf(s.act);
@@ -339,7 +344,7 @@ export function step(map, s, input, shot) {
   const water = waterAt(map, s.x, s.z), depth = water === null ? 0 : water - s.y;
   let speed = s.crouch ? MOVE.crouch : (s.aim && sights) || s.flare || (input.buttons & BTN.WALK) ? MOVE.walk : s.aim ? MOVE.hip : input.buttons & BTN.SPRINT ? MOVE.sprint : MOVE.run;
   if (speed === MOVE.walk && s.aim && mz < 0.5) speed = MOVE.aside;
-  if (s.grounded && slowedByStairs(map, s.x, s.z, dx, dz)) speed = Math.min(speed, MOVE.stairs);
+  const treads = s.grounded && slowedByStairs(map, s.x, s.z, dx, dz, s.y); if (treads) speed = Math.min(speed, treads);
   if (depth > 0.25) speed *= 1 - 0.6 * clamp((depth - 0.25) / 0.9, 0, 1);
   if (locked) speed = 0;
   const k = s.grounded ? 0.17 : 0.03, go = wants || s.grounded ? 1 : 0;
@@ -359,7 +364,8 @@ export function step(map, s, input, shot) {
   const g = groundAt(map, x, z, s.y);
   if (s.grounded) { if (g < s.y - 0.2) { s.grounded = false; s.vy = 0; } else s.y = g; }
   else {
-    s.vy -= MOVE.gravity * DT; s.y += s.vy * DT;
+    s.vy -= MOVE.gravity * DT; const was = s.y; s.y += s.vy * DT;
+    if (map.houses && s.vy > 0) { const over = ceiling(map, x, z, was + 0.9) - tall; if (s.y > over) { s.y = Math.max(was, over); s.vy = 0; } }   // (his head against the ceiling)
     if (s.y <= g) { const hard = -s.vy; s.y = g; s.vy = 0; s.grounded = true; if (hard > 2.4 && !wants && !busy(s)) begin(s, ID.land); }
   }
   // facing: the way it goes. While aiming the body keeps to the aim: straight aside he steps sideways, back he walks

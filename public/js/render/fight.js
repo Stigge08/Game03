@@ -5,6 +5,7 @@ import { Q } from './quality.js';
 import * as THREE from 'three';
 import { fly, lost, strike } from '/shared/bullets.js';
 import { heightAt } from '/shared/terrain.js';
+import { topAt as floorAt } from '/shared/houses.js';
 import { FUSE, toss } from '/shared/blast.js';
 import { GUNS } from '/shared/weapons.js';
 import { SHADE, lit } from './light.js';
@@ -82,7 +83,7 @@ export class Fight {
     this.strikes.update(dt, eye); this.blasts.update(dt, eye); for (const f of this.flashes) f.t += dt; this.flashes = this.flashes.filter((f) => f.t < 0.05);
     let live = 0; for (const o of this.bits) { o.t += dt; if (o.t >= o.life) continue; if (o.t < 0) { this.bits[live++] = o; continue; } if (o.lift) o.vy += o.lift * dt; const k = Math.exp(-(o.drag || 0) * dt), w = o.wind; o.vx = (w ? w[0] : 0) + (o.vx - (w ? w[0] : 0)) * k; o.vz = (w ? w[1] : 0) + (o.vz - (w ? w[1] : 0)) * k; o.vy = o.vy * k - (o.fall || 0) * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; this.bits[live++] = o; } this.bits.length = live;
     if (this.cases.length) {
-      this.cases = this.cases.filter((c) => { c.t += dt; if (c.t > 6 || this.cases.length > CASES && c.t > 1) { this.brass.setMatrixAt(c.i, NONE); return false; } if (!c.still) { c.vy -= 9.8 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; const y = heightAt(map, c.x, c.z) + 0.007; if (c.y < y) { c.y = y; if (c.vy < -1.4) { if (!c.rang) { c.rang = true; if (c.own) this.sound?.casing(c.x, c.y, c.z, this.world.under(c.x, c.z)); } c.vy *= -0.3; c.vx *= 0.5; c.vz *= 0.5; c.spin *= 0.6; } else c.still = true; } if (c.still) c.q.setFromAxisAngle(v1.set(Math.cos(c.spin), 0, Math.sin(c.spin)), Math.PI / 2); else c.q.premultiply(q2.setFromAxisAngle(c.w, c.spin * dt)); } this.brass.setMatrixAt(c.i, m1.compose(v1.set(c.x, c.y, c.z), c.q, ONE)); return true; });
+      this.cases = this.cases.filter((c) => { c.t += dt; if (c.t > 6 || this.cases.length > CASES && c.t > 1) { this.brass.setMatrixAt(c.i, NONE); return false; } if (!c.still) { c.vy -= 9.8 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; const y = floorAt(map, c.x, c.z, c.y + 0.3, heightAt(map, c.x, c.z)) + 0.007; if (c.y < y) { c.y = y; if (c.vy < -1.4) { if (!c.rang) { c.rang = true; if (c.own) this.sound?.casing(c.x, c.y, c.z, this.world.under(c.x, c.z)); } c.vy *= -0.3; c.vx *= 0.5; c.vz *= 0.5; c.spin *= 0.6; } else c.still = true; } if (c.still) c.q.setFromAxisAngle(v1.set(Math.cos(c.spin), 0, Math.sin(c.spin)), Math.PI / 2); else c.q.premultiply(q2.setFromAxisAngle(c.w, c.spin * dt)); } this.brass.setMatrixAt(c.i, m1.compose(v1.set(c.x, c.y, c.z), c.q, ONE)); return true; });
       this.brass.visible = this.cases.length > 0; this.brass.instanceMatrix.needsUpdate = true;
     }
   }

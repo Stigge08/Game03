@@ -70,8 +70,26 @@ Later: a launch menu that lists the running games (mode, map, difficulty, people
 - For jumping and calling in fire: transport plane with a cabin and ramp, parachute and pack, ground-attack jet, binoculars, flare gun; clips for free fall, diving, hanging and steering, landing, sitting in the plane, running out, raising and looking through binoculars, firing a flare, a kick. (Not sent yet.)
 - Then: the first buildings, made of parts that can break (steps 6 and 7).
 
+## Houses
+
+Step 2 of the building plan: grey houses one can walk into, on every map from the testing list (P). Breaking them is step 3, proper use by bots step 5. A map keeps the finished list of blocks, never the seed.
+
+Limits to build within, for 60 fps on the M1 Air. They are a first estimate, and become final when the grey houses have been measured on a quiet computer:
+
+- 30 to 60 houses on a map, at most 150 blocks each and 6,000 in all. (The grey generator needs 69 to 181 a house, so either it gets fewer blocks or this limit changes.)
+- Triangles a block up to 40 m: wall or corner 300, floor 150, window or door 600, stairs or roof 500, damaged half as many again. 40 to 150 m: 60, or 120 for windows, doors and damaged ones. Beyond 150 m: a whole house at most 200. In shadows 12 to 24 a block. All buildings in one picture: at most 250,000.
+- At most 150 draw calls. Two materials, solid and glass, with repeating surfaces of 1024 points per 3 m.
+- When one falls: 40 loose pieces within 40 m for 4 to 6 s, 12 clouds of dust, two houses at once.
+- Nothing inside beyond 150 m, no furniture or inner walls beyond 25 m. Soldiers are never left out.
+- At most 6 solid boxes a block, 8 when damaged. The server: 0.5 ms a tick, 2 ms when one falls. The page: 0.5 ms, 2 ms when one falls. The graphics chip: 2 ms.
+
 ## Known gaps
 
+- Houses are grey boxes without glass, doors, furniture or chimneys. Rooms are darkened by a constant, not by real light, and rain and snow come through the roof.
+- Indoors the camera has two ways to compare (V, only with --dev). Close: with his back to a wall it goes in to his eyes, and neither he nor his weapon is seen. Cut away: it shows what is behind a wall, so it is unfair against people.
+- On `valley`, bots can hang on a steep spot near (368, -251), for up to 145 s in a simulated battle. It has nothing to do with houses, and the cause is not known.
+- Bots walk round houses and out of them, and don't use them. Flags and bases are laid out without looking at houses.
+- The stair clips are made for treads of 28 cm and the houses have 26, so the sole sinks up to 2.6 cm.
 - The soil between the blades is drawn from noise until the ground textures arrive. The flowers are blades with a coloured head, seen within 15 m; there are no weeds or other plants.
 - Grass casts no shadows of its own, ends at 70 m, and is not shown in the editor.
 - Soldiers and weapons beyond 24 m use shapes the game simplifies itself when it loads. Versions made by hand in the workbench would look better for the same cost.

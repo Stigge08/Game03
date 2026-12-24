@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Game03 · Menu preview</title>
+  <link rel="stylesheet" href="css/menu.css">
+  <script type="module" src="js/menu-preview.js"></script>
+</head>
+<body>
+  <header>
+    <strong class="brand">GAME<span>03</span></strong>
+    <nav aria-label="Preview design">
+      <button data-layout="field">01 &nbsp; Field</button>
+      <button data-layout="command">02 &nbsp; Command</button>
+    </nav>
+    <div class="profile">
+      <button data-action="name"><i data-icon="user"></i><span id="name">Ranger</span></button>
+      <button data-action="settings" aria-label="Settings"><i data-icon="settings"></i></button>
+    </div>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="map">
+        <small><i data-icon="flag"></i> Conquest <b>/</b> 32 players</small>
+        <h1>Valley</h1>
+        <p>Capture and hold the flags to drain enemy tickets.</p>
+      </div>
+      <div class="actions">
+        <small class="command">Multiplayer</small>
+        <button class="primary" data-action="play"><i data-icon="play"></i> Play <i data-icon="arrow"></i></button>
+        <button class="command" data-action="browse"><i data-icon="list"></i> Running matches</button>
+        <button data-action="create"><i data-icon="plus"></i> Start a match</button>
+        <button class="command" data-action="settings"><i data-icon="settings"></i> Settings</button>
+        <p id="hint"></p>
+      </div>
+    </section>
+    <section id="matches" class="panel"></section>
+  </main>
+  <footer>
+    <span id="keys">↑ ↓ ← → &nbsp; Navigate　 Enter &nbsp; Select　 Esc &nbsp; Back</span>
+    <span>Some of the sounds: Powered by Stability AI</span>
+    <span>Preview &nbsp; / &nbsp; v0.1.0</span>
+  </footer>
+  <dialog aria-labelledby="title"></dialog>
+</body>
+</html>

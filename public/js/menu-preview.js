@@ -1,0 +1,204 @@
+// Standalone design preview. All state lasts only until reload.
+const $ = selector => document.querySelector(selector);
+const dialog = $('dialog');
+const matches = [
+  { map:'Valley', people:24, level:'Normal', left:'18:42', ping:18 },
+  { map:'Valley', people:16, level:'Hard', left:'12:08', ping:32 },
+  { map:'Valley', people:8, level:'Easy', left:'24:51', ping:46 },
+];
+// Planned entries from Maps.md and GameModes.md, plus the requested Breakthrough preview.
+const upcoming = {
+  Map: ['Ravine / Narrow Valley', 'Beach Assault', 'Air Assault', 'Archipelago', 'Open Hills & Villages', 'Compact City'],
+  Mode: ['Set Pieces', 'Base Destruction', 'Rush', 'Convoy Protection', 'Breakthrough']
+};
+const setup = { Map:'Valley', Mode:'Conquest', Difficulty:'Normal' };
+const settings = { Sound:'80%', Graphics:'Auto', Sensitivity:'Normal', 'Invert look':'Off' };
+const paths = {
+  user:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21a8 7 0 0 1 16 0',
+  settings:'M3 5h4m4 0h10M3 12h10m4 0h4M3 19h4m4 0h10 M7 3h4v4H7z M13 10h4v4h-4z M7 17h4v4H7z',
+  flag:'M5 22V3q4-2 8 0t7 0v11q-3 2-7 0t-8 0',
+  play:'M6 3l14 9-14 9z', arrow:'M3 12h18m-7-7 7 7-7 7',
+  plus:'M4 12h16M12 4v16', list:'M4 5h16M4 12h16M4 19h16',
+  ping:'M3 20v-3m5 3v-7m5 7V9m5 11V5', close:'M5 5l14 14M5 19 19 5'
+};
+function icons() {
+  for (const i of document.querySelectorAll('i[data-icon]:empty')) {
+    i.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[i.dataset.icon]}"/></svg>`;
+  }
+}
+let empty = false, page = '', returnTo, draft;
+function list() {
+  return `<div class="bar"><h2>Running matches</h2>
+    <button data-action="toggle">${empty ? 'Show matches' : 'Preview empty list'}</button></div>` +
+    (empty ? '<p class="empty">No matches running. Press Play to start a new Conquest match on Valley.</p>' :
+    `<div class="row labels"><span>Map</span><span>Mode</span><span>People / Bots</span><span>Difficulty</span><span>Time left</span><span>Ping</span></div>` +
+    matches.map(({map,people,level,left,ping},i) => `
+      <div class="row">
+        <strong>${map}</strong><span>Conquest</span>
+        <span>${people} people <em>· ${32-people} bots</em></span>
+        <span>${level}</span><span>${left}</span>
+        <span class="ping"><i data-icon="ping"></i>${ping} ms</span>
+        <button data-action="join" data-index="${i}" aria-label="Join ${map}">Join</button>
+      </div>`).join(''));
+}
+function home(layout) {
+  document.body.classList.toggle('alt',layout === 'command');
+  for (const button of document.querySelectorAll('[data-layout]')) {
+    button.setAttribute('aria-pressed',button.dataset.layout === layout);
+  }
+  $('#hint').textContent = empty ? 'Start a fresh match on Valley' : 'Best match  ·  24 people  ·  18 ms';
+  $('#matches').innerHTML = list();
+  icons();
+}
+function modal(title, content, wide=false) {
+  if (!dialog.open) returnTo = document.activeElement===document.body ? $('[data-action=play]') : document.activeElement;
+  dialog.classList.toggle('wide',wide);
+  dialog.innerHTML = `<div class="bar"><h2 id="title">${title}</h2>
+    <button data-action="back" aria-label="Back"><i data-icon="close"></i></button></div>${content}`;
+  icons();
+  if (!dialog.open) dialog.showModal();
+  dialog.querySelector('input, [aria-pressed=true], button.primary, [data-action=toggle]')?.focus();
+}
+function close() {
+  page = '';
+  dialog.close();
+  (returnTo?.isConnected ? returnTo : $('[data-action=play]')).focus();
+}
+function choices(label, options) {
+  const planned = upcoming[label];
+  return `<fieldset><legend>${label}</legend><div class="choices">` +
+    options.map(value => `<button data-choice="${label}" aria-pressed="${draft[label]===value}">${value}</button>`).join('') +
+    '</div>' + (planned ? `<div class="later">Coming later</div><div class="planned">${planned.map(value=>
+      `<button disabled>${value}</button>`).join('')}</div>` : '') + '</fieldset>';
+}
+function result(match, created=false) {
+  page = 'result';
+  modal(created?'Match started':'Match joined',
+    `<p>${match.map} · Conquest · ${match.level}</p>
+    <h3>${created?'1 person · 31 bots':(match.people+1)+' people · '+(31-match.people)+' bots'}</h3>
+    <p>Preview only. No game session was opened.</p>
+    <button class="primary" data-action="back">Back to menu</button>`);
+}
+function act(action,button) {
+  if (action==='back') return close();
+  if (action==='toggle') {
+    empty = !empty;
+    home(location.hash.slice(1));
+    if (page==='browse') act('browse');
+    (dialog.open ? dialog : $('#matches')).querySelector('[data-action=toggle]').focus();
+    return;
+  }
+  if (action==='join') return result(matches[button.dataset.index]);
+  if (action==='play') return result(matches[0],empty);
+  if (action==='start') {
+    Object.assign(setup,draft);
+    return result({map:setup.Map,level:setup.Difficulty},true);
+  }
+  if (action==='save') { Object.assign(settings,draft); return close(); }
+  page = action;
+  if (page==='browse') modal('Match browser',list(),true);
+  if (page==='create') {
+    draft = {...setup};
+    modal('Start a match',choices('Map',['Valley']) +
+      choices('Mode',['Conquest']) + choices('Difficulty',['Easy','Normal','Hard']) +
+      '<button class="primary" data-action="start">Start match</button>');
+  }
+  if (page==='settings') {
+    draft = {...settings};
+    modal('Settings',choices('Sound',['Off','40%','80%','100%']) +
+      choices('Graphics',['Auto','Low','Medium','High']) +
+      '<h3>Controls</h3>' + choices('Sensitivity',['Low','Normal','High']) +
+      choices('Invert look',['Off','On']) + '<button class="primary" data-action="save">Apply settings</button>');
+  }
+  if (page==='name') {
+    modal('Your name',`<form><input aria-label="Player name" maxlength="16" required autocomplete="off">
+      <div class="pad">${[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',' ','⌫'].map(k=>
+        `<button type="button" data-char="${k}">${k===' '?'␣':k}</button>`).join('')}</div>
+      <button class="primary">Save name</button></form>`);
+    const field = dialog.querySelector('input');
+    field.value = $('#name').textContent;
+    field.select();
+    dialog.querySelector('form').onsubmit = event => {
+      event.preventDefault();
+      if (!field.value.trim()) return field.focus();
+      $('#name').textContent = field.value.trim();
+      close();
+    };
+  }
+}
+document.addEventListener('click',event=>{
+  const button = event.target.closest('button');
+  if (!button) return;
+  const {layout,action,choice,char} = button.dataset;
+  if (layout) location.hash = layout;
+  if (action) act(action,button);
+  if (choice) {
+    draft[choice] = button.textContent;
+    for (const sibling of button.parentElement.children) sibling.setAttribute('aria-pressed',sibling===button);
+  }
+  if (char) {
+    const field = dialog.querySelector('input');
+    const end = field.selectionEnd;
+    const start = field.selectionStart;
+    if (char==='⌫') field.setRangeText('',start===end ? Math.max(0,start-1) : start,end,'end');
+    else if (field.value.length-(end-start)<16) field.setRangeText(char,start,end,'end');
+  }
+});
+dialog.oncancel = e=>{ e.preventDefault(); close(); };
+function layout() { home(location.hash==='#command'?'command':'field'); }
+window.addEventListener('hashchange',layout);
+layout();
+
+// Prefer the closest control in the same row or column, even after reflow.
+function move(dx,dy) {
+  const active = document.activeElement;
+  const controls = [...(dialog.open?dialog:document).querySelectorAll('button:enabled,input')].filter(el=>el.offsetWidth);
+  if (!controls.includes(active)) return (dialog.open ? controls[0] : $('[data-action=play]')).focus();
+  const a = active.getBoundingClientRect();
+  let best, score = Infinity;
+  for (const el of controls) {
+    const b = el.getBoundingClientRect();
+    const x = (b.left+b.right-a.left-a.right)/2, y = (b.top+b.bottom-a.top-a.bottom)/2;
+    const forward = x*dx+y*dy, across = Math.abs(x*dy-y*dx);
+    if (forward<2) continue;
+    const cost = forward + across*2 + (across>forward*4 ? 5000 : 0);
+    if (cost<score) { best=el; score=cost; }
+  }
+  best?.focus();
+}
+const arrows = { ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowDown:[0,1],ArrowUp:[0,-1] };
+document.addEventListener('keydown',e=>{
+  if (e.target.matches('input') && ['ArrowLeft','ArrowRight'].includes(e.key)) return;
+  if (arrows[e.key]) { e.preventDefault(); move(...arrows[e.key]); }
+  if (e.key==='Enter' && e.target===document.body) act('play');
+});
+let previous = [], controller = false;
+function poll() {
+  const pad = Array.from(navigator.getGamepads?.() || []).find(p=>p?.connected);
+  if (!!pad!==controller) {
+    controller = !!pad;
+    $('#keys').textContent = controller ? 'D-pad   Navigate　 A   Select　 B   Back' : '↑ ↓ ← →   Navigate　 Enter   Select　 Esc   Back';
+  }
+  if (pad) {
+    const down = i=>pad.buttons[i]?.pressed;
+    const [x,y] = pad.axes;
+    const now = [down(14)||x<-.6,down(15)||x>.6,down(13)||y>.6,down(12)||y<-.6,down(0),down(1),down(4),down(5)];
+    const edge = now.findIndex((v,i)=>v&&!previous[i]);
+    if (edge>=0) document.body.classList.add('controller');
+    if (edge===6 || edge===7) {
+      const items = [...(dialog.open?dialog:document).querySelectorAll('button:enabled,input')].filter(el=>el.offsetWidth);
+      const index = items.indexOf(document.activeElement);
+      items[(index+items.length+(edge===6?-1:1))%items.length].focus();
+    }
+    if (edge>=0 && edge<4) move(...Object.values(arrows)[edge]);
+    if (edge===4) {
+      if (document.activeElement===document.body) act('play');
+      else document.activeElement.click();
+    }
+    if (edge===5 && dialog.open) close();
+    previous = now;
+  } else previous = [];
+  requestAnimationFrame(poll);
+}
+document.addEventListener('pointerdown',()=>document.body.classList.remove('controller'));
+poll();

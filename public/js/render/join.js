@@ -1,7 +1,6 @@
 // Makes models cheaper to draw, when they load.
 // Joins the pieces of a model into as few meshes as it can be drawn with. A weapon is made of up to 21 pieces, and every
 // piece costs a draw call for the picture and one for its shadow, for every soldier who carries it.
-import { Q } from './quality.js';
 import * as THREE from 'three';
 import { lit } from './light.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -60,14 +59,4 @@ export function simpler(g, keep, off, rough = false) {
   const p = g.attributes.position.array, n = g.attributes.normal.array, I = new Uint32Array(g.index.array), scale = MeshoptSimplifier.getScale(p, 3), out = new THREE.BufferGeometry();
   const most = Math.floor(I.length * keep / 3) * 3, [index] = rough ? MeshoptSimplifier.simplifySloppy(I, p, 3, null, most, 1) : MeshoptSimplifier.simplifyWithAttributes(I, p, 3, n, 3, [0.3, 0.3, 0.3], null, most, off / scale, ['Prune']);
   for (const [k, a] of Object.entries(g.attributes)) out.setAttribute(k, a); out.setIndex(new THREE.BufferAttribute(p.length / 3 < 65536 ? new Uint16Array(index) : index, 1)); return out;
-}
-
-// Whatever hangs on bones (weapons, a magazine) is drawn from a list beside them: a stand-in that shares its place with
-// the real one. The bones are then left out when three.js looks for what to draw, twice a frame, a hundred for each
-// soldier. Call follow() when something was shown, hidden or swapped for a simpler model.
-const DARK = new THREE.MeshDepthMaterial();   // (three.js has one shadow material for all, and looks its shader up again whenever something with bones follows something without: 0.5 ms a frame in a battle)
-export function besideBones(root, to) {
-  const list = [], bones = []; root.traverse((o) => { if (o.isBone && !o.parent.isBone) bones.push(o); });
-  for (const b of bones) { b.traverse((o) => { if (!o.isMesh || o.isSkinnedMesh) return; const d = new o.constructor(o.geometry, o.material); d.castShadow = o.castShadow; d.customDepthMaterial = DARK; d.receiveShadow = o.receiveShadow; d.renderOrder = o.renderOrder; d.matrixAutoUpdate = d.matrixWorldAutoUpdate = false; d.matrixWorld = o.matrixWorld; d.updateMatrixWorld = () => {}; to.add(d); list.push([d, o]); }); b.visible = false; }
-  return { follow() { for (const [d, o] of list) { d.geometry = o.geometry; let on = true; for (let p = o; on && p && !p.isBone; p = p.parent) on = p.visible; d.visible = on && !Q.off.weapons; } } };
 }

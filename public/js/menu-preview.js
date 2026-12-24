@@ -24,7 +24,7 @@ const upcoming = {
   Map: ['Ravine / Narrow Valley', 'Beach Assault', 'Air Assault', 'Archipelago', 'Open Hills & Villages', 'Compact City'],
   Mode: ['Set Pieces', 'Base Destruction', 'Rush', 'Convoy Protection']
 };
-const setup = { Map:'Valley', Mode:'Conquest', Difficulty:'Normal' };
+const setup = { Map:'Valley', Mode:'Conquest', Difficulty:'Normal', 'Max players':'32' };
 // Preview copies of the player-facing choices in render/quality.js.
 const quality = ['High','Medium','Low'];
 const detail = {
@@ -115,10 +115,12 @@ function choices(label, options) {
       `<button disabled>${value}</button>`).join('')}</div>` : '') + '</fieldset>';
 }
 function result(match, created=false) {
+  const capacity = match.capacity ?? 32;
+  const people = created ? 1 : match.people + 1;
   page = 'result';
   modal(created?'Match started':'Match joined',
     `<p>${match.map} · Conquest · ${match.level}</p>
-    <h3>${created?'1 person · 31 bots':(match.people+1)+' people · '+(31-match.people)+' bots'}</h3>
+    <h3>${people} ${people===1?'person':'people'} · ${capacity-people} bots · ${capacity} max</h3>
     <p>Preview only. No game session was opened.</p>
     <button class="primary" data-action="back">Back to menu</button>`);
 }
@@ -136,7 +138,7 @@ function act(action,button) {
   if (action==='play') return result(matches[0],empty);
   if (action==='start') {
     Object.assign(setup,draft);
-    return result({map:setup.Map,level:setup.Difficulty},true);
+    return result({map:setup.Map,level:setup.Difficulty,capacity:Number(setup['Max players'])},true);
   }
   if (action==='save') { Object.assign(settings,draft); return close(); }
   page = action;
@@ -145,6 +147,8 @@ function act(action,button) {
     draft = {...setup};
     modal('Start a match',choices('Map',['Valley']) +
       choices('Mode',['Conquest']) + choices('Difficulty',['Easy','Normal','Hard']) +
+      choices('Max players',['8','16','24','32']) +
+      '<p>Bots fill empty slots until players join.</p>' +
       '<button class="primary" data-action="start">Start match</button>');
   }
   if (page==='settings') {

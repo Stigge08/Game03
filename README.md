@@ -34,6 +34,7 @@ The maps everyone plays are in `maps/official/`. The editor opens them but saves
 | Reload, use (hold to help someone up) | R, E | X for both | Buttons |
 | Sprint | Shift | Click the left stick | Push the stick far up |
 | Jump (hold to vault), crouch | Space, C | A, B | Buttons |
+| Lie down, with the rifle (crouch key again: up to a crouch) | Z, or hold C | Hold B | Hold the crouch button |
 | Map, menu | M, Esc | View, Menu | Top right |
 | Score | Hold Tab | In the menu | In the menu |
 

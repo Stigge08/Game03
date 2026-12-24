@@ -94,7 +94,7 @@ export class Grass {
   // bodies: [{ x, y, z }] whoever stands in it; the nearest few press it down
   update(camera, time, bodies) {
     const { n, h, half } = this.map, e = camera.position, G = this.grows, L = this.levels, near1 = (this.uniforms.nearer.value = Q.grass), R = END / near1; this.uniforms.time.value = time;   // (nearer: every distance counts as so much longer)
-    const near = bodies.map((p) => ({ p, d: (p.x - e.x) ** 2 + (p.z - e.z) ** 2 })).sort((a, b) => a.d - b.d); this.uniforms.bent.value.forEach((v, i) => { const p = near[i]?.p; if (p) v.set(p.x, p.y, p.z); else v.set(0, -1e4, 0); });
+    const near = bodies.flatMap((p) => (p.prone ? [-0.6, 0, 0.6].map((k) => ({ x: p.x + Math.sin(p.yaw) * k, y: p.y, z: p.z + Math.cos(p.yaw) * k })) : [p])).map((p) => ({ p, d: (p.x - e.x) ** 2 + (p.z - e.z) ** 2 })).sort((a, b) => a.d - b.d); this.uniforms.bent.value.forEach((v, i) => { const p = near[i]?.p; if (p) v.set(p.x, p.y, p.z); else v.set(0, -1e4, 0); });
     camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const l of L) l.count = 0;
     const lo = (v) => Math.max(0, Math.floor((v - R + half) / CELL)), hi = (v) => Math.min(n - 2, Math.floor((v + R + half) / CELL));
     for (let j = lo(e.z), j1 = hi(e.z); j <= j1; j++) for (let i = lo(e.x), i1 = hi(e.x); i <= i1; i++) {

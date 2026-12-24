@@ -73,7 +73,7 @@ export class Fight {
   update(dt, map, bodies, eye) {
     this.eye = eye; const steps = Math.max(1, Math.ceil(dt * 60 - 0.01)), h = dt / steps;
     this.shots = this.shots.filter((q) => { const b = q.b; for (let i = 0; i < steps; i++) {
-      const ax = b.x, ay = b.y, az = b.z, met = fly(map, b, h), ex = met ? met.x : b.x, ey = met ? met.y : b.y, ez = met ? met.z : b.z; let hit = null; for (const s of bodies) { if (s.id === q.id || s.dead) continue; const k = strike(s, ax, ay, az, ex, ey, ez); if (k && (!hit || k.t < hit.t)) hit = k; }
+      const ax = b.x, ay = b.y, az = b.z, met = fly(map, b, h), ex = met ? met.x : b.x, ey = met ? met.y : b.y, ez = met ? met.z : b.z; let hit = null; for (const s of bodies) { if (s.id === q.id || s.dead) continue; const k = strike(s, ax, ay, az, ex, ey, ez, map); if (k && (!hit || k.t < hit.t)) hit = k; }
       if (q.o) { this.trail(q, ax, ay, az, ex, ey, ez); if (!hit && !met && !lost(map, b)) continue; this.group.remove(q.o); if (this.alone && (hit || met)) { const t = hit ? hit.t : 0.97; q.o = null; this.blasts.boom(0, ax + (ex - ax) * t, ay + (ey - ay) * t, az + (ez - az) * t, eye); } return false; }
       if (!q.passed) { const dx = ex - ax, dy = ey - ay, dz = ez - az, t = Math.min(1, Math.max(0, ((eye.x - ax) * dx + (eye.y - ay) * dy + (eye.z - az) * dz) / (dx * dx + dy * dy + dz * dz || 1))), px = ax + dx * t, py = ay + dy * t, pz = az + dz * t, d = Math.hypot(px - eye.x, py - eye.y, pz - eye.z); if (t > 0 && t < 1) { q.passed = true; if (d < 9 && b.gone > 12) this.sound?.crack(px, py, pz, d); } }
       if (hit) { this.flesh(ax + (ex - ax) * hit.t, ay + (ey - ay) * hit.t, az + (ez - az) * hit.t, q.d); return false; } if (met) { this.land(met, b, q.own); return false; } if (lost(map, b)) return false;

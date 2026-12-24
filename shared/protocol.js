@@ -28,8 +28,8 @@ export function quantizeInput(i) { return { seq: i.seq >>> 0, mx: Math.round(cla
 export function writeInput(w, i) { w.u32(i.seq).i8(i.mx * 127).i8(i.mz * 127).u16(ang(i.yaw)).i16(i.pitch * PITCH).u8(i.buttons).u8(i.cmd).u16(i.see); }
 export function readInput(r) { return { seq: r.u32(), mx: clamp(r.i8() / 127, -1, 1), mz: clamp(r.i8() / 127, -1, 1), yaw: unang(r.u16()), pitch: r.i16() / PITCH, buttons: r.u8(), cmd: r.u8(), see: r.u16() }; }
 
-const flags = (s) => (s.grounded ? 1 : 0) | (s.crouch ? 2 : 0) | (s.aim ? 4 : 0) | (s.dead ? 16 : 0);
-const unflag = (s, f) => { s.grounded = !!(f & 1); s.crouch = !!(f & 2); s.aim = !!(f & 4); s.dead = !!(f & 16); };
+const flags = (s) => (s.grounded ? 1 : 0) | (s.crouch ? 2 : 0) | (s.aim ? 4 : 0) | (s.dead ? 16 : 0) | (s.prone ? 128 : 0);
+const unflag = (s, f) => { s.grounded = !!(f & 1); s.crouch = !!(f & 2); s.aim = !!(f & 4); s.dead = !!(f & 16); s.prone = !!(f & 128); };
 // the receiving player's own part: all the simulation needs, exactly
 export function writeSelf(w, p) {
   const s = p.s; w.u32(p.lastSeq).u8(p.id).u8(p.alive ? 1 : 0); for (const k of EXACT) w.f32(s[k]);

@@ -6,6 +6,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { CLIPS, ID, clipOf, AIM, CARRY, DRAW, STOW } from '/shared/clips.js';
 import { DOORSTEP, HOP, SEATS, hopDoor, hopPath } from '/shared/car.js';
 import { mirrored } from './mirror.js';
+import { slopes } from '/shared/prone.js';
 import { hitClip, isDown, stairAt } from '/shared/sim.js';
 import { SOLID, STAIRS } from '/shared/course.js';
 import { heightAt } from '/shared/terrain.js';
@@ -247,7 +248,7 @@ export class SoldierView {
     // dropped in again: nothing left of how he lay. Going down, or dying as he sat: limp, from the pose on the screen (not
     // if he lay there already when we first saw him)
     let anew = left; if (this.dead && !s.dead) { if (this.limp) { this.limp.restore(); this.limp.free(); this.limp = null; } this.lie.k = 0; this.aimW = 0; anew = true; } this.dead = s.dead;
-    if (started && s.act === ID.downed && this.lastY !== null && (t < 0.35 || this.act === ID.downed_recover || this.act === ID.downed_wave)) { this.limp?.restore(); this.limp?.free(); this.limp = Ragdoll.start(this, s, eye); this.lie.k = 0; }
+    if (started && s.act === ID.downed && this.lastY !== null && (t < 0.35 || this.flat > 0.4 || this.act === ID.downed_recover || this.act === ID.downed_wave)) { this.limp?.restore(); this.limp?.free(); this.limp = Ragdoll.start(this, s, eye); this.lie.k = 0; }
     // where: a travelling clip moves the body itself, from where the clip began; a step is eased over
     const k = c?.travel ? c.travel * Math.min(1, t / c.dur) : 0; let y = s.y;
     if (this.lastY !== null && s.grounded && !c?.travel) { const d = y - this.lastY; if (Math.abs(d) > 0.02 && Math.abs(d) < 0.45 && !stairAt(map, s.x, s.z)) this.lift += this.lastY - y; } this.lastY = s.y; this.lift = clamp(this.lift * Math.exp(-dt * 14), -0.5, 0.5); y += this.lift;
@@ -260,6 +261,8 @@ export class SoldierView {
     if (mode !== R.on) { R.on = mode; R.from = R.now; R.t = 0; } R.t = Math.min(1, R.t + dt / 0.2);
     const e = R.t * R.t * (3 - 2 * R.t), to = on ? on.y - s.y : mode ? st.hold - s.y : 0; R.now = R.from + (to - R.from) * e; y += R.now;
     this.group.position.set(gx, y + (off ? off[1] : 0), gz + (on ? on.face * this.settle : 0)); this.group.rotation.set(0, s.yaw, 0, 'XYZ');
+    // lying with the rifle: along the ground under him, taken from a little to either end and side of the hips
+    const lays = s.prone && !(s.act === ID.prone_to_crouch && t > 0.35) && !(s.act === ID.crouch_to_prone && t < 0.45); this.flat = clamp((this.flat || 0) + (lays ? dt : -dt) * 2.2, 0, 1); if (this.flat > 0) { const [rise, cant] = slopes(map, s), w = this.flat * this.flat * (3 - 2 * this.flat), T = (this.tilt ??= [rise, cant]), q = 1 - Math.exp(-dt * 10); T[0] += (rise - T[0]) * q; T[1] += (cant - T[1]) * q; this.group.quaternion.multiply(q2.setFromEuler(E1.set(-Math.atan(T[0]) * w, 0, Math.atan(T[1]) * w, 'XYZ'))); } else this.tilt = null;
     const L = this.lie; if (L.k > 0) { if (isDown(s) && s.act !== ID.downed) { const q = Math.exp(-dt * 2.4); L.x *= q; L.y *= q; L.z *= q; L.yaw *= q; }   // (as he gets up on his elbow he comes to where the server has him: helping hands go there)
       if (!isDown(s)) L.k = Math.max(0, L.k - dt / 0.5); const w = L.k * L.k * (3 - 2 * L.k); this.group.position.x += L.x * w; this.group.position.y += L.y * w; this.group.position.z += L.z * w; this.group.rotation.y += L.yaw * w; }   // (where a limp body came to lie)
     const away = this.group.position.distanceTo(eye) / this.zoom * Q.soldiers; this.setLod(this.level(away));
@@ -270,6 +273,9 @@ export class SoldierView {
     if (full && this.helped && (s.act === ID.downed_wave || (s.act === ID.downed_recover && t > ELBOW))) { low = ID.downed_recover; lo = { time: ELBOW, fade: 0.35 }; }   // (someone is at work on him: no more waving)
     else if (full) { low = s.act; lo = c.loop ? {} : { time: t, fade: s.act === ID.downed_recover ? 0.4 : s.act === ID.revive_other_enter || s.act === ID.revive_other_exit ? 0.2 : 0.14 }; }
     else if (this.air > 0.12 || (this.air && this.low.id === ID.fall)) low = ID.fall;
+    else if (s.prone) {   // (all of him by one clip: his arms carry him, too)
+      const turn = dt > 0 ? wrapAngle(s.yaw - (this.faced ?? s.yaw)) / dt : 0; this.turning = (this.turning || 0) + (Math.abs(turn) - (this.turning || 0)) * (1 - Math.exp(-dt * 9)); const crawls = v > 0.1 || (this.turning > 0.35 && !s.aim); low = s.aim ? ID.aim_prone_medium : crawls ? ID.prone_crawl : ID.prone_idle; if (crawls) lo.rate = v > 0.1 ? back * v / CLIPS[low - 1].ref : 0.9; lo.fade = 0.22;
+    }
     else if (s.crouch) { low = v > 0.12 ? ID.crouch_walk : ID.crouch_idle; lo.rate = v > 0.12 ? back * v / CLIPS[low - 1].ref : 1; }
     else if (on) {   // one tread per step, so either foot may begin: the one the walk is on
       low = on.id; if (this.low.id !== low) this.half = GAITS.has(this.low.id) && Math.abs(frac(this.low.phase() - on.phase + 0.5) - 0.5) > 0.25 ? 0.5 : 0; lo.time = frac(on.phase + this.half) * CLIPS[low - 1].dur;
@@ -287,17 +293,18 @@ export class SoldierView {
     let up = low, uo = { ...lo }; if (on && low === on.id && v <= 0.12) { up = ID.idle; uo = {}; }
     if (c?.turn && s.aim && AIM[s.weapon]) { up = AIM[s.weapon]; uo = {}; }
     else if (c?.upper) { up = s.act; uo = c.loop ? {} : { time: t }; }
-    else if (!full && AIM[s.weapon] && low !== ID.fall) { up = (s.aim ? AIM : CARRY)[s.weapon]; uo = {}; }
+    else if (!full && !s.prone && AIM[s.weapon] && low !== ID.fall) { up = (s.aim ? AIM : CARRY)[s.weapon]; uo = {}; }
     if (cut !== null || this.limp || anew) lo.fade = uo.fade = cut ?? 0;   // (from limp, the ragdoll does the easing)
     if (started && !c?.hold && (this.act === ID.downed_wave || this.act === ID.downed_recover) && !isDown(s) && !this.limp) this.gets = 0.45; if (this.gets > 0) { this.gets -= dt; lo.fade = uo.fade = 0.4; }   // (on his feet from the ground: not in a jump, whatever he does next)
     this.low.play(low, lo); this.up.play(up, uo); this.grasp(up, uo, dt); this.low.blend(dt); this.up.blend(dt);
     if (this.hitN === null) this.hitN = s.hitN; if (s.hitN !== this.hitN) { this.hitN = s.hitN; const id = hitClip(s.hit); if (id) { const a = this.mixer.clipAction(this.A.clips[id - 1].add, undefined, THREE.AdditiveAnimationBlendMode); a.setLoop(THREE.LoopOnce, 1); a.reset().play(); } }
     if (this.A.rustle && !started && (s.act === ID.revive_other_enter || s.act === ID.revive_other_loop)) { const m = s.act === ID.revive_other_enter ? KNEE : 0.5 + Math.floor(t / 0.8) * 0.8; if (t >= m && this.heard < m) this.A.rustle(s, s.act === ID.revive_other_enter); this.heard = t; } else this.heard = t;   // (a knee on the ground, hands at work)
-    this.began = started; this.act = s.act;
+    this.began = started; this.act = s.act; this.faced = s.yaw;
+    if (this.A.rustle && s.prone) { const down = s.act === ID.crouch_to_prone && t >= 1.06, half = low === ID.prone_crawl ? Math.floor(this.low.phase() * 2) : -1; if ((down && !this.landed) || (half >= 0 && half !== this.elbow)) this.A.rustle(s, down); this.landed = down; this.elbow = half; }   // (his chest on the ground, an elbow at a time)
 
     for (const p of this.spine) if (p.set) { p.b.quaternion.copy(p.q); p.set = false; }   // (the mixer writes only what changed: take last frame's twist out first)
     this.unbend(); this.limp?.restore(); this.mixer.update(dt); if (this.limp) { this.aimW = 0; if (!this.limp.apply(s, dt, map, s.act === ID.downed)) this.limp = null; }
-    this.carry(s, t, dt); this.point(s, dt); this.recon(s, dt); if (!this.limp && !s.air && this.lod < 3 && this.A.step) this.feet(s, dt, map); this.drawn.follow();
+    this.carry(s, t, dt); this.point(s, dt); this.recon(s, dt); if (!this.limp && !s.air && !s.prone && this.lod < 3 && this.A.step) this.feet(s, dt, map); this.drawn.follow();
     const F = this.posed; F.x = s.x; F.y = s.y; F.z = s.z; F.held = !!(c?.travel || this.limp || L.k > 0 || mode);
   }
   // ---- poses made here (poses.js), over whatever clip plays ----
@@ -314,7 +321,7 @@ export class SoldierView {
   // Not on the ground: in the plane (plane: its PlaneView), falling, or under a parachute, which hangs from this.hang.
   // kick: how far the jumpmaster's leg is out
   aloft(s, dt, map, eye, off, plane, kick = 0) {
-    const ride = s.air === 1, q = Object.assign({}, s, { act: 0, actT: 0, dead: false, aim: false, crouch: false, grounded: ride, weapon: 0, next: 0, flare: 0 }); this.update(q, dt, map, eye, off); this.dead = false; const G = this.group; if (this.glass) this.glass.visible = this.gun.visible = false;
+    const ride = s.air === 1, q = Object.assign({}, s, { act: 0, actT: 0, dead: false, aim: false, crouch: false, prone: false, grounded: ride, weapon: 0, next: 0, flare: 0 }); this.update(q, dt, map, eye, off); this.dead = false; const G = this.group; if (this.glass) this.glass.visible = this.gun.visible = false;
     if (ride) { this.hang = null; this.fly = null; plane?.hold(G, s.ox, s.oz, s.yaw); this.bend(kick ? { kick } : {}, G.quaternion, dt, 30); return; }
     // how he moves, from where he was: velocities aren't told of the others
     const F = (this.fly ??= { x: s.x, y: s.y, z: s.z, yaw: s.yaw, vx: s.vx || 0, vz: s.vz || 0, vy: -4, turn: 0, side: 0, on: 0, open: 0, up: s.air === 3 ? 0 : Math.PI / 2 * 0, t: 0 }), k = 1 - Math.exp(-dt * 6); F.t += dt; if (dt > 0) { const lx = (s.x - F.x) / dt, ly = (s.y - F.y) / dt, lz = (s.z - F.z) / dt; if (Math.hypot(lx, ly, lz) < 160) { F.vx += (lx - F.vx) * k; F.vy += (ly - F.vy) * k; F.vz += (lz - F.vz) * k; } F.turn += (wrapAngle(s.yaw - F.yaw) / dt / 1.14 - F.turn) * k; } F.x = s.x; F.y = s.y; F.z = s.z; F.yaw = s.yaw;
@@ -342,7 +349,7 @@ export class SoldierView {
     // the barrel's direction: the weapon's axis its muzzle lies along (+X in the packages)
     it.o.updateWorldMatrix(true, false); const m = it.muzzle.position; it.o.position.copy(m).multiplyScalar(-0.05 * push); it.o.getWorldQuaternion(q1); v3.set(Math.abs(m.x) > Math.abs(m.z) ? Math.sign(m.x) : 0, 0, Math.abs(m.x) > Math.abs(m.z) ? 0 : Math.sign(m.z)).applyQuaternion(q1);
     const e = this.aimW * (3 - 2 * this.aimW) * this.aimW, yaw = wrapAngle(s.aimYaw - Math.atan2(v3.x, v3.z)) * e, pitch = (s.aimPitch + push * 0.022 - Math.asin(clamp(v3.y, -1, 1))) * e;
-    this.twist(UP, clamp(yaw, -2.2, 2.2)); this.twist(v2.set(-Math.cos(s.aimYaw), 0, Math.sin(s.aimYaw)), clamp(pitch, -1.2, 1.2));
+    this.twist(UP, clamp(yaw, -2.2, 2.2)); this.twist(v2.set(-Math.cos(s.aimYaw), 0, Math.sin(s.aimYaw)), clamp(pitch, s.prone ? -0.17 : -1.2, 1.2));
   }
   twist(axis, a) {   // about a world axis, a third in each of the spine's joints
     q2.setFromAxisAngle(axis, a / 3); for (const { b } of this.spine) { b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(q1); b.quaternion.premultiply(q3.copy(q1).invert().multiply(q2).multiply(q1)); }

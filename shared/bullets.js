@@ -5,6 +5,7 @@ import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { CLIPS, ID } from './clips.js';
 import { trunkHit } from './trees.js';
+import { slopes } from './prone.js';
 import { carHit, outside, shellHit } from './car.js';
 import { GUNS, scatter, spreadOf } from './weapons.js';
 
@@ -74,18 +75,21 @@ const BODY = {
   kneel: [['head', 0.53, 1.09, -0.02, 0.49, 1, -0.02, 0.13], ['body', 0.33, 0.84, -0.02, 0.05, 0.54, -0.02, 0.23], ['legs', 0.02, 0.4, 0, 0.18, 0.16, -0.05, 0.27]],
   ride: [['head', 0.02, 1.3, 0, 0, 1.2, 0, 0.13], ['body', -0.03, 0.95, 0, 0.02, 0.6, 0, 0.21], ['legs', 0.05, 0.5, 0, 0.5, 0.42, 0, 0.19]],
 };
-const FALLEN = Math.round(CLIPS[ID.downed - 1].marks.downed_ground * 45);   // (lying from about here on, in ticks)
+// Lying with the rifle (measured likewise, forward of the hips; the ground's slope is put under it below)
+BODY.prone = [['head', 0.72, 0.5, -0.29, 0.6, 0.45, -0.28, 0.13], ['body', 0.45, 0.33, -0.2, 0, 0.2, 0, 0.2], ['legs', -0.08, 0.18, 0.06, -0.76, 0.12, 0.5, 0.12], ['legs', -0.08, 0.18, -0.06, -0.93, 0.12, 0, 0.12]];
+const lies = (s) => !!s.prone && !(s.act === ID.crouch_to_prone && s.actT < 50) && !(s.act === ID.prone_to_crouch && s.actT > 25);
+const LEVEL = [0, 0], FALLEN = Math.round(CLIPS[ID.downed - 1].marks.downed_ground * 45);   // (lying from about here on, in ticks)
 // down on one knee to help someone up: on the way down, there, and on the way up again
 const KNEELS = { [ID.revive_other_enter]: [0.35, 1e9], [ID.revive_other_loop]: [-1, 1e9], [ID.revive_other_exit]: [-1, 0.5] };   // (seconds of the clip)
 export const kneels = (s) => { const k = KNEELS[s.act]; return !!k && s.actT > k[0] * 60 && s.actT < k[1] * 60; };
-const stance = (s) => (s.ride && !outside(s) ? 'ride' : s.act === ID.downed ? (s.actT > FALLEN ? 'down' : 'stand') : s.act === ID.downed_recover || s.act === ID.downed_wave ? 'prop' : kneels(s) ? 'kneel' : s.crouch ? 'crouch' : Math.hypot(s.vx, s.vz) > 2.5 ? 'run' : Math.hypot(s.vx, s.vz) > 0.4 ? 'walk' : 'stand');
+const stance = (s) => (s.ride && !outside(s) ? 'ride' : s.act === ID.downed ? (s.actT > FALLEN ? 'down' : 'stand') : s.act === ID.downed_recover || s.act === ID.downed_wave ? 'prop' : lies(s) ? 'prone' : kneels(s) ? 'kneel' : s.crouch ? 'crouch' : Math.hypot(s.vx, s.vz) > 2.5 ? 'run' : Math.hypot(s.vx, s.vz) > 0.4 ? 'walk' : 'stand');
 // Where the way from a to b enters soldier s: { t, part, arm (-1 right, 1 left, 0) } or null
-export function strike(s, ax, ay, az, bx, by, bz) {
+export function strike(s, ax, ay, az, bx, by, bz, map = null) {
   const dx = bx - ax, dy = by - ay, dz = bz - az, l2 = dx * dx + dy * dy + dz * dz || 1e-9, m = clamp(((s.x - ax) * dx + (s.y + 0.9 - ay) * dy + (s.z - az) * dz) / l2, 0, 1);
   if ((ax + dx * m - s.x) ** 2 + (ay + dy * m - s.y - 0.9) ** 2 + (az + dz * m - s.z) ** 2 > 5) return null;
-  const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw), len = Math.sqrt(l2); let best = null;
-  for (const [part, f0, u0, l0, f1, u1, l1, r] of BODY[stance(s)]) {
-    const px = s.x + sy * f0 + cy * l0, py = s.y + u0, pz = s.z + cy * f0 - sy * l0, ex = sy * (f1 - f0) + cy * (l1 - l0), ey = u1 - u0, ez = cy * (f1 - f0) - sy * (l1 - l0), rx = ax - px, ry = ay - py, rz = az - pz;
+  const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw), len = Math.sqrt(l2), as = stance(s), [rise, cant] = as === 'prone' && map ? slopes(map, s) : LEVEL; let best = null;
+  for (const [part, f0, u0, l0, f1, u1, l1, r] of BODY[as]) {
+    const px = s.x + sy * f0 + cy * l0, py = s.y + u0 + rise * f0 + cant * l0, pz = s.z + cy * f0 - sy * l0, ex = sy * (f1 - f0) + cy * (l1 - l0), ey = u1 - u0 + rise * (f1 - f0) + cant * (l1 - l0), ez = cy * (f1 - f0) - sy * (l1 - l0), rx = ax - px, ry = ay - py, rz = az - pz;
     // the nearest points of the two lines
     const e = ex * ex + ey * ey + ez * ez, b = dx * ex + dy * ey + dz * ez, c = dx * rx + dy * ry + dz * rz, f = ex * rx + ey * ry + ez * rz, den = l2 * e - b * b; let t = den > 1e-9 ? clamp((b * f - c * e) / den, 0, 1) : 0, u = (b * t + f) / e; if (u < 0) { u = 0; t = clamp(-c / l2, 0, 1); } else if (u > 1) { u = 1; t = clamp((b - c) / l2, 0, 1); }
     const qx = ax + dx * t - px - ex * u, qy = ay + dy * t - py - ey * u, qz = az + dz * t - pz - ez * u, d2 = qx * qx + qy * qy + qz * qz; if (d2 > r * r) continue;

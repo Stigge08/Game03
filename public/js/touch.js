@@ -18,15 +18,15 @@ export function touchButtons(root, input, { menu }) {
     aim: () => { input.finger.aim = !input.finger.aim; }, crouch: () => input.do('crouch'), reload: () => input.do('cmd', CMD.RELOAD), grenade: () => input.do('cmd', CMD.GRENADE),
     menu, map: () => input.do('map'), use: () => input.do('cmd', CMD.USE), order: () => input.do('order'),
   };
-  const names = { fire: 'Fire', aim: 'Aim', jump: 'Jump, hold to vault', crouch: 'Crouch', reload: 'Reload', grenade: 'Throw a grenade', menu: 'Menu', map: 'Map', use: 'Use', order: 'Send the squad to the flag you look at' }, all = {};
+  const names = { fire: 'Fire', aim: 'Aim', jump: 'Jump, hold to vault', crouch: 'Crouch, hold to lie down', reload: 'Reload', grenade: 'Throw a grenade', menu: 'Menu', map: 'Map', use: 'Use', order: 'Send the squad to the flag you look at' }, all = {};
   for (const k in names) {
     const b = (all[k] = document.createElement('button')); b.type = 'button'; b.className = `t ${k}`; b.setAttribute('aria-label', names[k]); b.innerHTML = ICONS[k] || ''; root.append(b); if (k === 'use' || k === 'order') b.hidden = true;
-    b.addEventListener('touchstart', (e) => { e.preventDefault(); b.classList.add('down'); if (HOLD.includes(k)) input.finger[k] = true; else if (k !== 'menu' && k !== 'map') act[k](); if (k === 'use') act.use(); if (k === 'fire') input.startTouchLook({ changedTouches: e.targetTouches }); }, { passive: false });
-    const up = (e) => { b.classList.remove('down'); if (HOLD.includes(k)) input.finger[k] = false; else if (e.type === 'touchend' && (k === 'menu' || k === 'map')) act[k](); };   // (a menu opens as the finger leaves: it shouldn't land on something in it)
+    b.addEventListener('touchstart', (e) => { e.preventDefault(); b.classList.add('down'); if (HOLD.includes(k)) input.finger[k] = true; else if (k !== 'menu' && k !== 'map') act[k](); if (k === 'crouch') input.finger.low = true; if (k === 'use') act.use(); if (k === 'fire') input.startTouchLook({ changedTouches: e.targetTouches }); }, { passive: false });
+    const up = (e) => { b.classList.remove('down'); if (k === 'crouch') input.finger.low = false; if (HOLD.includes(k)) input.finger[k] = false; else if (e.type === 'touchend' && (k === 'menu' || k === 'map')) act[k](); };   // (a menu opens as the finger leaves: it shouldn't land on something in it)
     b.addEventListener('touchend', (e) => { e.preventDefault(); up(e); }); b.addEventListener('touchcancel', up); b.addEventListener('contextmenu', (e) => e.preventDefault());
   }
   all.grenade.onclick = act.grenade;
   input.setupTouch(root); input.canvas.addEventListener('touchend', (e) => e.preventDefault());   // (no made-up mouse click after a tap)
   const was = {};
-  return { all, show(state) { for (const k in state) if (was[k] !== state[k]) { was[k] = state[k]; if (k === 'use') { all.use.hidden = !state.use; all.use.textContent = state.use || ''; } else if (k === 'order') all.order.hidden = !state.order; else all[k].classList.toggle('on', state[k]); } }, let: () => { Object.assign(input.finger, { jump: false, fire: false, aim: false, use: false }); } };
+  return { all, show(state) { for (const k in state) if (was[k] !== state[k]) { was[k] = state[k]; if (k === 'use') { all.use.hidden = !state.use; all.use.textContent = state.use || ''; } else if (k === 'order') all.order.hidden = !state.order; else all[k].classList.toggle('on', state[k]); } }, let: () => { Object.assign(input.finger, { jump: false, fire: false, aim: false, use: false, low: false }); } };
 }

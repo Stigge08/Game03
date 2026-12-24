@@ -1,4 +1,4 @@
-// Every clip of animations.male_operator 1.3.0, in a fixed order: a clip's number (its index + 1) is its action id on
+// Every clip of animations.male_operator 1.4.0, in a fixed order: a clip's number (its index + 1) is its action id on
 // the wire. Durations come from the GLB, the rest from its manifest; test/clips.test.js checks this table against both,
 // so a new asset version that changes something fails a test instead of drifting.
 //   dur     seconds                        loop    repeats until something ends it
@@ -60,6 +60,12 @@ export const CLIPS = [
   { name: 'revive_other_enter', dur: 0.9, marks: { knee_down: 0.6, hands_on: 0.87 } },
   { name: 'revive_other_loop', dur: 2.4, loop: true },
   { name: 'revive_other_exit', dur: 1.1, marks: { hands_off: 0.08 } },
+  { name: 'prone_idle', dur: 4, loop: true, soft: true },
+  { name: 'aim_prone_medium', dur: 3, loop: true, soft: true },
+  { name: 'prone_crawl', dur: 1, loop: true, soft: true, ref: 0.5, marks: { elbow_r_down: 0, elbow_l_down: 0.5 } },
+  { name: 'crouch_to_prone', dur: 1.4, marks: { hand_l_down: 0.4, prone_down: 1.06 } },
+  { name: 'prone_to_crouch', dur: 1.33, marks: { hand_l_down: 0.24, foot_l_down: 1.05 } },
+  { name: 'reload_prone_medium', dur: 2.7, slot: 1, marks: { mag_out: 0.5, mag_in: 2.05 } },
 ];
 export const ID = Object.fromEntries(CLIPS.map((c, i) => [c.name, i + 1]));
 export const clipOf = (id) => CLIPS[id - 1] || null;
@@ -68,5 +74,6 @@ export const clipOf = (id) => CLIPS[id - 1] || null;
 export const DRAW = [0, ID.draw_medium, ID.draw_light, ID.draw_heavy, 0, 0];
 export const STOW = [0, ID.stow_medium, ID.stow_light, ID.stow_heavy, 0, 0];
 export const RELOAD = [0, ID.reload_medium, ID.reload_light, 0, 0, 0];
+export const reloads = (id) => !!id && (RELOAD.includes(id) || id === ID.reload_prone_medium);
 export const CARRY = [0, ID.ready_medium, ID.ready_light, ID.aim_heavy, 0, 0];   // in hand, but not aimed
 export const AIM = [0, ID.aim_medium, ID.aim_light, ID.aim_heavy, 0, 0];

@@ -31,11 +31,11 @@ export class Combat {
   }
   update() {
     const ends = [], { game } = this, map = game.current.map, now = game.tick, cars = map.cars || [], boxes = cars.map((c) => c.box); this.boxes ??= []; this.boxes[now % KEEP] = boxes;   // (cars too are met where the shooter saw them)
-    for (const p of game.players.values()) { if (!p.alive) continue; const q = p.past[now % KEEP], s = p.s; q.tick = now; q.x = s.x; q.y = s.y; q.z = s.z; q.yaw = s.yaw; q.vx = s.vx; q.vz = s.vz; q.crouch = s.crouch; q.act = s.act; q.actT = s.actT; q.ride = s.ride; }
+    for (const p of game.players.values()) { if (!p.alive) continue; const q = p.past[now % KEEP], s = p.s; q.tick = now; q.x = s.x; q.y = s.y; q.z = s.z; q.yaw = s.yaw; q.vx = s.vx; q.vz = s.vz; q.crouch = s.crouch; q.prone = s.prone; q.act = s.act; q.actT = s.actT; q.ride = s.ride; }
     this.nades = this.nades.filter((g) => { toss(map, g, DT); if (g.t < FUSE) return true; this.blast(BOOM.grenade, g.x, g.y + 0.05, g.z, g.by); return false; });
     this.bullets = this.bullets.filter((b) => {
       const then = b.back > 0 && this.boxes[(now - Math.round(b.back) + KEEP) % KEEP]; if (then && then.length === cars.length) cars.forEach((c, i) => { c.box = then[i]; }); const ax = b.x, ay = b.y, az = b.z, from = b.gone, met = fly(map, b, DT), bx = met ? met.x : b.x, by = met ? met.y : b.y, bz = met ? met.z : b.z; let hit = null, who = null;
-      for (const p of game.players.values()) { if (p === b.by || !p.alive || p.s.dead || p.s.air === AIR.RIDE || friends(b.by, p)) continue; const h = strike(this.at(p, now - b.back), ax, ay, az, bx, by, bz); if (h && (!hit || h.t < hit.t)) { hit = h; who = p; } }
+      for (const p of game.players.values()) { if (p === b.by || !p.alive || p.s.dead || p.s.air === AIR.RIDE || friends(b.by, p)) continue; const h = strike(this.at(p, now - b.back), ax, ay, az, bx, by, bz, map); if (h && (!hit || h.t < hit.t)) { hit = h; who = p; } }
       const kind = GUNS[b.gun].blast; if (kind !== undefined && (hit || met)) { const t = hit ? Math.max(0, hit.t - 0.02) : 1, v = Math.hypot(b.vx, b.vy, b.vz) || 1, off = hit ? 0 : 0.15; ends.push([kind, ax + (bx - ax) * t - b.vx / v * off, ay + (by - ay) * t - b.vy / v * off, az + (bz - az) * t - b.vz / v * off, b.by, !hit && met.what === 'metal']); return false; }
       if (hit) this.wound(who, b.by, GUNS[b.gun], from + (b.gone - from) * hit.t, hit, b); return !hit && !met && !lost(map, b);
     }); cars.forEach((c, i) => { c.box = boxes[i]; }); for (const e of ends) this.blast(...e);

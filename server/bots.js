@@ -15,12 +15,14 @@ import { KINDS, near, treeAt } from '../shared/trees.js';
 import { GUNS } from '../shared/weapons.js';
 import { MATE, SQUAD } from '../shared/squad.js';
 import { ZONE, friends, inZone, other } from '../shared/battle.js';
+import { inGrass } from '../shared/prone.js';
 import { sunAt, weatherAt } from '../shared/weather.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { WAIT } from './combat.js';
 import { Motor } from './motor.js';
 
 const NAMES = 'Alba Berg Costa Dahl Eriksen Falk Garcia Hale Ito Jansen Kaya Lund Moreau Novak Okoye Petrov Quist Rossi Silva Tanaka Ueda Varga Weber Xu Yilmaz Zeller Adler Brandt Cruz Duval Engel Foss Grant Hossain Ivers Joshi Kovac Leclerc Mbeki Nilsen Ortega Park Reyes Sato Tran Vik Wolf Zhou'.split(' ');
+const hid = (s, map) => !s.act && Math.hypot(s.vx, s.vz) < 0.1 && inGrass(map, s.x, s.z);   // lying still in the grass
 const SKILL = [0.68, 1, 1.5], PAUSE = [1.35, 1, 0.7];   // by difficulty (LEVELS in shared/squad.js): how sharp they are, how long they rest between bursts
 const THINK = 10, SIGHT = 115, KEEP = 7 * TICK_RATE, ANSWER = 95, WHIZ = 2.4;   // ticks between thoughts; metres; how long someone out of sight is remembered; how far off it shoots back; how near a bullet must pass to be noticed
 export class Bots {
@@ -106,12 +108,12 @@ export class Bots {
   // who is in sight: the nearest first, at most four looks
   see(p, now) {
     const { game } = this, { map } = game.current, b = p.bot, s = p.s, list = []; for (const q of game.players.values()) {
-      if (!q.alive || q === p || q.s.air === AIR.RIDE || friends(p, q) || q.s.dead || q.s.hp === 0) continue; const x = q.s.x - s.x, z = q.s.z - s.z, d = Math.hypot(x, z), loud = now - (q.fired ?? -999) < 45; if (d > (loud ? this.sight * 1.15 : this.sight * (q.s.air ? 0.6 : q.s.crouch && !q.s.ride ? 0.45 : 1))) continue; const front = (x * Math.sin(b.yaw) + z * Math.cos(b.yaw)) / (d || 1); if (front < 0.2 && d > 9 && !(loud && d < 70) && q !== b.foe) continue; list.push([d * (q === b.foe ? 0.6 : 1), d, q]);
+      if (!q.alive || q === p || q.s.air === AIR.RIDE || friends(p, q) || q.s.dead || q.s.hp === 0) continue; const x = q.s.x - s.x, z = q.s.z - s.z, d = Math.hypot(x, z), loud = now - (q.fired ?? -999) < 45; if (d > (loud ? this.sight * 1.15 : this.sight * (q.s.air ? 0.6 : q.s.prone ? (hid(q.s, map) ? 0.2 : 0.32) : q.s.crouch && !q.s.ride ? 0.45 : 1))) continue; const front = (x * Math.sin(b.yaw) + z * Math.cos(b.yaw)) / (d || 1); if (front < 0.2 && d > 9 && !(loud && d < 70) && q !== b.foe) continue; list.push([d * (q === b.foe ? 0.6 : 1), d, q]);
     }
     list.sort((a, c) => a[0] - c[0]); let foe = null, far = 0; const y = s.y + s.eye; for (const [, d, q] of list.slice(0, 4)) {
-      const m = q.s, h = m.ride ? 1 : m.crouch ? 0.9 : 1.35, hit = meet(map, s.x, y, s.z, m.x, m.y + h, m.z); if (hit && !(m.ride && hit.what === 'metal')) continue; const clear = this.clear(map, s, m, d, y, m.y + h); if (clear < 0.3) continue;
+      const m = q.s, h = m.ride ? 1 : m.prone ? 0.4 : m.crouch ? 0.9 : 1.35, hit = meet(map, s.x, y, s.z, m.x, m.y + h, m.z); if (hit && !(m.ride && hit.what === 'metal')) continue; const clear = this.clear(map, s, m, d, y, m.y + h); if (clear < 0.3) continue;
       // not at once: someone far off, still, low or half behind branches takes a while to make out; someone he just saw doesn't
-      if (q !== b.foe && !(b.seen?.who === q && !b.seen.rough && now - b.seen.at < 3 * TICK_RATE) && d > 9) { if (b.notice?.who !== q || now - b.notice.at > 90) b.notice = { who: q, n: 0, at: now }; b.notice.at = now; b.notice.n += clamp(1.15 - d / 125, 0.15, 1) * (Math.hypot(m.vx, m.vz) > 2.5 ? 1.2 : 0.7) * (m.crouch && !m.ride ? 0.6 : 1) * (now - (q.fired ?? -999) < 45 ? 2 : 1) * clear * b.skill; if (b.notice.n < 1) continue; }
+      if (q !== b.foe && !(b.seen?.who === q && !b.seen.rough && now - b.seen.at < 3 * TICK_RATE) && d > 9) { if (b.notice?.who !== q || now - b.notice.at > 90) b.notice = { who: q, n: 0, at: now }; b.notice.at = now; b.notice.n += clamp(1.15 - d / 125, 0.15, 1) * (Math.hypot(m.vx, m.vz) > 2.5 ? 1.2 : 0.7) * (m.prone ? (hid(m, map) ? 0.25 : 0.45) : m.crouch && !m.ride ? 0.6 : 1) * (now - (q.fired ?? -999) < 45 ? 2 : 1) * clear * b.skill; if (b.notice.n < 1) continue; }
       foe = q; far = d; break; }
     if (foe && foe !== b.foe) { b.track = 0; b.react = now + (13 + far * 0.13 + this.luck() * 16) / b.skill * (b.seen?.who === foe ? 0.4 : 1); } b.foe = foe; if (foe) b.seen = { who: foe, x: foe.s.x, y: foe.s.y, z: foe.s.z, at: now }; else if (b.seen && (now - b.seen.at > KEEP || b.seen.who.s.dead)) b.seen = null; b.far = far;
     if (now - p.hurtAt < THINK + 1 && p.hurtFrom && p.hurtBy !== p && p.hurtAt !== b.felt) { b.felt = p.hurtAt; this.shotAt(p, p.hurtBy, p.hurtFrom, 1.1, now); }
@@ -158,7 +160,7 @@ export class Bots {
     const past = foe && b.far > 62 && go && !b.cover && now > b.under && b.bold > 0.15;   // (too far to bother: on to the flag)
     if (past) { fast = !b.spot; look = [Math.atan2(go[0], go[1]), 0]; }
     if (foe && s.weapon === slot && !past && !cold && !(b.run && b.far > 20)) {   // ---- fighting ----
-      const g = GUNS[s.weapon], q = foe.s, [x, y, z] = shoulder(s), h = q.ride ? 0.9 : q.crouch ? 0.75 : 1.15, ax = q.x - x, az = q.z - z, d = Math.hypot(ax, az), t = d / (g.speed * 0.95), fall = 0.5 * GRAVITY * (g.falls ?? 1) * t * t, aim = Math.atan2(ax + q.vx * t, az + q.vz * t), up = Math.atan2(q.y + h + fall - y, d);
+      const g = GUNS[s.weapon], q = foe.s, [x, y, z] = shoulder(s), h = q.ride ? 0.9 : q.prone ? 0.25 : q.crouch ? 0.75 : 1.15, ax = q.x - x, az = q.z - z, d = Math.hypot(ax, az), t = d / (g.speed * 0.95), fall = 0.5 * GRAVITY * (g.falls ?? 1) * t * t, aim = Math.atan2(ax + q.vx * t, az + q.vz * t), up = Math.atan2(q.y + h + fall - y, d);
       b.track++; const wide = (0.0052 + Math.max(0, d - 25) * 0.00024 + 0.034 * Math.exp(-b.track / (55 / b.skill)) + 0.0011 * Math.hypot(q.vx, q.vz) + 0.0007 * Math.hypot(s.vx, s.vz)) * (q.air ? 2.6 : slot === 3 ? 1.9 : 1) / b.skill,   // (someone under a parachute is hard to judge)
         k = now * 0.05 + b.off, ex = (Math.sin(k) + Math.sin(k * 2.3 + 1)) * wide * 0.7, ey = (Math.sin(k * 1.3 + 2) + Math.sin(k * 2.9)) * wide * 0.5; this.turn(b, aim + ex, up + ey, 0.11); look = null;
       const off = Math.abs(wrapAngle(aim - b.yaw)); if (d > 24 || !go) i.buttons |= BTN.AIM; if (now > b.react && off < 0.02 + 0.5 / Math.max(d, 4)) { if (b.burst > 0 || now > b.rest) { if (b.burst <= 0) b.burst = d < 18 ? 60 : 14 + this.luck() * 20; b.burst--; if (g.once ? now % 12 < 6 : true) i.buttons |= BTN.FIRE; if (b.burst <= 0) b.rest = now + (d < 18 ? 8 : 16 + this.luck() * 34 + d * 0.12) * b.pause; } }

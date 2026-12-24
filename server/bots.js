@@ -90,7 +90,7 @@ export class Bots {
     // the way on: with the leader, if he is a person; else to the flag, and round about it
     b.with = this.beside(p, lead, flag); if (b.with) { b.spot = null; b.way = b.with.way; }
     else if (inZone(flag, s) || Math.hypot(flag.x - s.x, flag.z - s.z) < ZONE * 0.8) { if (!b.spot || b.spotAt !== f || now > b.spotTill) { const a = this.luck() * Math.PI * 2, r = 3 + this.luck() * 9, x = flag.x + Math.sin(a) * r, z = flag.z + Math.cos(a) * r; if (battle.nav.open(x, z)) { b.spot = [x, z]; b.spotAt = f; b.spotTill = now + (5 + this.luck() * 9) * TICK_RATE; } } b.way = b.spot; }
-    else { b.spot = null; const w = battle.nav.next(battle.ways[f], s.x, s.z, 3); b.way = w && [w[0] + Math.sin(b.off + now * 0.002) * 2.6, w[1] + Math.cos(b.off * 1.7 + now * 0.0017) * 2.6]; if (b.way && !battle.nav.open(...b.way)) b.way = w;
+    else { b.spot = null; const w = battle.nav.next(battle.ways[f], s.x, s.z, 3); b.way = w && [w[0] + Math.sin(b.off + now * 0.002) * 2.6, w[1] + Math.cos(b.off * 1.7 + now * 0.0017) * 2.6]; if (b.way && !battle.nav.free(s.x, s.z, ...b.way)) b.way = w;
       if (now < b.flank && b.seen && b.way) { const x = b.seen.x - s.x, z = b.seen.z - s.z, l = Math.hypot(x, z), a = Math.atan2(x, z) + b.round * 1.05, X = s.x + Math.sin(a) * 9, Z = s.z + Math.cos(a) * 9; if (l > 22 && battle.nav.open(X, Z)) b.way = [X, Z]; } }
     // stuck: something the squares don't know of
     if (b.moving && Math.hypot(s.x - b.px, s.z - b.pz) < 0.12) { if (++b.stuck > 4) { b.dodge = this.luck() < 0.5 ? -1.6 : 1.6; b.dodgeTill = now + 45; b.stuck = 0; b.hop = true; } } else b.stuck = 0; b.px = s.x; b.pz = s.z;

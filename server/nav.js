@@ -18,6 +18,8 @@ export class Nav {
   }
   mid(k) { return [((k % this.n) + 0.5) * SQUARE - this.map.half, (Math.floor(k / this.n) + 0.5) * SQUARE - this.map.half]; }
   at(x, z) { const { n } = this, i = Math.floor((x + this.map.half) / SQUARE), j = Math.floor((z + this.map.half) / SQUARE); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; }
+  // is it open all the way, straight from one place to the other?
+  free(x, z, X, Z) { const l = Math.hypot(X - x, Z - z); for (let d = 2; d < l; d += 2) if (!this.open(x + (X - x) * d / l, z + (Z - z) * d / l)) return false; return this.open(X, Z); }
   open(x, z) { const k = this.at(x, z); return k >= 0 && this.cost[k] > 0; }
   // metres (roughly) to (x, z) from every square: Infinity where there is no way, or it is further than `reach`
   field(x, z, reach = Infinity) {
@@ -32,10 +34,22 @@ export class Nav {
     }
     return d;
   }
-  // some steps along the way from (x, z): a place to head for, or null when there is no way or he is there
+  // The way out of where there is no way (a steep stream bed under a parachute, a river's edge): for each such square the one
+  // beside it to go to, until one is back on `field`. Asks the ground what sim.js asks: nobody climbs what is too steep, or wades deeper
+  rescue(field) {
+    const { n } = this, out = (this.out = new Int32Array(n * n).fill(-1)); let ring = []; for (let k = 0; k < n * n; k++) if (field[k] < Infinity) ring.push(k);
+    while (ring.length) { const more = []; for (const k of ring) { const i = k % n, j = (k - i) / n; for (const [a, b] of AROUND) { const m = k + b * n + a; if (i + a < 0 || i + a >= n || j + b < 0 || j + b >= n || field[m] < Infinity || out[m] >= 0 || !this.walks(m, k)) continue; out[m] = k; more.push(m); } } ring = more; }
+  }
+  walks(from, to) {
+    const { map } = this, [x, z] = this.mid(from), [X, Z] = this.mid(to), l = Math.hypot(X - x, Z - z), dx = (X - x) / l, dz = (Z - z) / l, e = 0.8, deep = (a, b) => { const w = waterAt(map, a, b); return w === null ? 0 : w - heightAt(map, a, b); }; let was = deep(x, z);
+    if (Math.max(Math.abs(x), Math.abs(z)) > map.half - MOVE.margin) return false;
+    for (let d = 0; d <= l; d += 1) { const a = x + dx * d, b = z + dz * d, gx = (heightAt(map, a + e, b) - heightAt(map, a - e, b)) / (2 * e), gz = (heightAt(map, a, b + e) - heightAt(map, a, b - e)) / (2 * e), w = deep(a, b); if (gx * dx + gz * dz > 0 && Math.hypot(gx, gz) > MOVE.slope * 0.97) return false; if (w > MOVE.wade && w > was + 0.01) return false; was = w; }
+    return true;
+  }
+  // some steps along the way from (x, z), as far as it is open straight ahead (or he cuts a corner through deep water, turns back, and so on for ever): a place to head for, or null when there is no way or he is there
   next(field, x, z, steps = 3) {
-    const { n } = this; let k = this.at(x, z); if (k < 0) return null; if (!(field[k] < Infinity)) { let best = -1; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const m = k + b * n + a; if (m >= 0 && m < field.length && field[m] < (best < 0 ? Infinity : field[best])) best = m; } return best < 0 ? null : this.mid(best); }
-    if (field[k] < SQUARE) return null; for (let s = 0; s < steps; s++) { let best = k; const i = k % n, j = (k - i) / n; for (let q = 0; q < 8; q++) { const a = i + AROUND[q][0], b = j + AROUND[q][1]; if (a < 0 || b < 0 || a >= n || b >= n) continue; if (q > 3 && (!this.cost[j * n + a] || !this.cost[b * n + i])) continue; const m = b * n + a; if (field[m] < field[best]) best = m; } if (best === k) break; k = best; } return this.mid(k);
+    const { n } = this; let k = this.at(x, z); if (k < 0) return null; if (!(field[k] < Infinity)) { if (this.out?.[k] >= 0) return this.mid(this.out[k]); let best = -1; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const m = k + b * n + a; if (m >= 0 && m < field.length && field[m] < (best < 0 ? Infinity : field[best])) best = m; } return best < 0 ? null : this.mid(best); }
+    if (field[k] < SQUARE) return null; for (let s = 0; s < steps; s++) { let best = k; const i = k % n, j = (k - i) / n; for (let q = 0; q < 8; q++) { const a = i + AROUND[q][0], b = j + AROUND[q][1]; if (a < 0 || b < 0 || a >= n || b >= n) continue; if (q > 3 && (!this.cost[j * n + a] || !this.cost[b * n + i])) continue; const m = b * n + a; if (field[m] < field[best]) best = m; } if (best === k || (s && !this.free(x, z, ...this.mid(best)))) break; k = best; } return this.mid(k);
   }
 }
 // Flags and bases for a map that has none of its own (meta.battle): along the line through the spawn where the ground

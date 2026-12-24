@@ -15,7 +15,7 @@ export class Battle {
   // size: soldiers in all; bots take the places nobody has
   constructor(game, size, luck = Math.random) { this.game = game; this.size = size; this.luck = luck; this.level = 1; this.squads = new Squads(game, this); this.bots = new Bots(game, this, luck); }
   open() {
-    const { map } = this.game.current; this.nav = new Nav(map); const at = lay(map, this.nav); if (!at) throw new Error(`no room for a battle on ${map.meta.name}`); this.bases = at.bases; this.places = at.flags; this.ways = at.flags.map((f) => this.nav.field(f.x, f.z)); this.bots.open(); this.park(); this.fresh();
+    const { map } = this.game.current; this.nav = new Nav(map); const at = lay(map, this.nav); if (!at) throw new Error(`no room for a battle on ${map.meta.name}`); this.bases = at.bases; this.places = at.flags; this.ways = at.flags.map((f) => this.nav.field(f.x, f.z)); this.nav.rescue(this.ways[0]); this.bots.open(); this.park(); this.fresh();
   }
   fresh() { this.flags = this.places.map((f) => ({ ...f, owner: 0, hold: 0 })); this.tickets = [0, TICKETS, TICKETS]; this.winner = 0; this.left = 0; this.bled = 0; this.bots.fresh(); this.squads.fresh(); for (const p of this.game.players.values()) this.clean(p); }
   clean(p) { p.kills = p.falls = p.score = 0; }

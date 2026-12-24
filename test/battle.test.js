@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blankMap } from '../shared/terrain.js';
+import { readFileSync } from 'node:fs';
+import { blankMap, decodeMap } from '../shared/terrain.js';
 import { TICKETS, drops, friends, readBattle, writeBattle } from '../shared/battle.js';
-import { knock } from '../shared/sim.js';
+import { knock, spawnSoldier } from '../shared/sim.js';
 import { asTold, newCar, seatFor } from '../shared/car.js';
 import { EV, readEvent, writeFlag } from '../shared/protocol.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
@@ -40,4 +41,13 @@ test('the enemy’s car is shut; over the wire', () => {
     c.box = asTold(c); assert.ok(seatFor(m, s)); c.seats[0] = 7; assert.equal(seatFor(m, s), null); c.seats[0] = 5; assert.ok(seatFor(m, s));
     const b = { winner: 2, left: 9, tickets: [0, 250, 3], bases: [{ x: 1, z: 2 }, { x: 3, z: 4 }], flags: [{ x: 8, z: -8, owner: 1, hold: -100 }] }, w = new Writer(99); writeBattle(w, b); assert.deepEqual(readBattle(new Reader(w.bytes())), b); assert.equal(readBattle(new Reader(writeBattle(new Writer(4), null).bytes())), null);
     const e = new Writer(9); writeFlag(e, 2, 0, 1); assert.deepEqual(readEvent(new Reader(e.bytes())), { type: EV.FLAG, flag: 2, team: 0, by: 1 });
+});
+
+test('bots who land in a mountain stream or on a river bank find the way back', async () => {
+  let a = 5; const luck = () => { a = (a * 16807) % 2147483647; return a / 2147483647; }, b = readFileSync(new URL('../maps/official/valley.g3map', import.meta.url)), map = await decodeMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), g = new Game({ hash: 'x', map }, { battle: 8, luck }), { nav, ways } = g.battle;
+  for (let t = 0; t < 70; t++) g.update();
+  const spots = [[368, -251], [372, -248], [270, -303], [-43, -258]], who = [...g.players.values()].slice(0, 8); assert.equal(who.length, 8);
+  who.forEach((p, i) => { const [x, z] = spots[i % 4]; g.spawn(p, null); spawnSoldier(p.s, map, [0, 0], { x, z, yaw: 0 }); });
+  for (let t = 0; t < 2400; t++) { g.update(); who.forEach((p, i) => { const [x, z] = spots[i % 4]; if (Math.hypot(p.s.x - x, p.s.z - z) > 25 && ways[0][nav.at(p.s.x, p.s.z)] < Infinity) p.out = true; }); }
+  who.forEach((p, i) => assert.ok(p.out, `one is still near ${spots[i % 4]}: ${p.s.x.toFixed(0)} ${p.s.z.toFixed(0)}`));
 });

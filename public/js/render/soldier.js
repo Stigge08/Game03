@@ -3,7 +3,7 @@
 // Follows the Game Asset Workbench's integration guide (sockets, markers, additive hits, travel, LOD).
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { CLIPS, ID, clipOf, AIM, CARRY, DRAW, STOW } from '/shared/clips.js';
+import { CLIPS, ID, clipOf, secondsIn, AIM, CARRY, DRAW, STOW } from '/shared/clips.js';
 import { DOORSTEP, HOP, SEATS, hopDoor, hopPath } from '/shared/car.js';
 import { mirrored } from './mirror.js';
 import { slopes } from '/shared/prone.js';
@@ -117,7 +117,7 @@ const v4 = new THREE.Vector3(), v5 = new THREE.Vector3(), q3 = new THREE.Quatern
 const TURNS = new Set([ID.turn_l_90, ID.turn_r_90]);
 
 const SAND = new THREE.Color(3.3, 2.75, 2);
-const ELBOW = clipOf(ID.downed_recover).marks.downed_elbow, KNEE = clipOf(ID.revive_other_enter).marks.knee_down;
+const ELBOW = clipOf(ID.downed_recover).marks.downed_elbow, KNEE = clipOf(ID.revive_other_enter).marks.knee_down, UPS = [clipOf(ID.downed_get_up).marks.hand_l_down, clipOf(ID.downed_get_up).marks.knee_down];
 export class SoldierView {
   constructor(A, scene) {
     this.A = A; this.scene = scene; this.group = new THREE.Group(); this.root = clone(A.lod0); this.group.add(this.root); scene.add(this.group); this.near = []; this.far = [];
@@ -243,7 +243,7 @@ export class SoldierView {
   // s: a soldier's state (its own or a snapshot's); off: the visual correction; map: the ground
   update(s, dt, map, eye, off = null) {
     this.still = false; const left = this.sat === 'wheel' || this.sat === 'hop'; this.leap = null; if (this.sat !== undefined) this.rise_();
-    const c = clipOf(s.act), t = s.actT / 60, prev = clipOf(this.act), started = s.act !== this.act, B = this.bones;
+    const c = clipOf(s.act), t = secondsIn(s), prev = clipOf(this.act), started = s.act !== this.act, B = this.bones;
     if (started && c && !c.loop && s.act && this.low.id === s.act) this.low.id = this.up.id = this.hands.id = 0;   // the same one-shot again
     // dropped in again: nothing left of how he lay. Going down, or dying as he sat: limp, from the pose on the screen (not
     // if he lay there already when we first saw him)
@@ -271,7 +271,7 @@ export class SoldierView {
     const back = v > 0.2 && s.vx * Math.sin(s.yaw) + s.vz * Math.cos(s.yaw) < -0.1 ? -1 : 1, cut = (prev?.travel || prev?.turn) && started ? 0 : null;
     this.air = s.grounded ? 0 : (this.air || 0) + dt; const full = c && !c.upper; let low, lo = {};
     if (full && this.helped && (s.act === ID.downed_wave || (s.act === ID.downed_recover && t > ELBOW))) { low = ID.downed_recover; lo = { time: ELBOW, fade: 0.35 }; }   // (someone is at work on him: no more waving)
-    else if (full) { low = s.act; lo = c.loop ? {} : { time: t, fade: s.act === ID.downed_recover ? 0.4 : s.act === ID.revive_other_enter || s.act === ID.revive_other_exit ? 0.2 : 0.14 }; }
+    else if (full) { low = s.act; lo = c.loop ? {} : { time: t, fade: s.act === ID.downed_recover ? 0.4 : s.act === ID.revive_other_enter || s.act === ID.revive_other_exit ? 0.2 : s.act === ID.downed_get_up ? 0.25 : 0.14 }; }
     else if (this.air > 0.12 || (this.air && this.low.id === ID.fall)) low = ID.fall;
     else if (s.prone) {   // (all of him by one clip: his arms carry him, too)
       const turn = dt > 0 ? wrapAngle(s.yaw - (this.faced ?? s.yaw)) / dt : 0; this.turning = (this.turning || 0) + (Math.abs(turn) - (this.turning || 0)) * (1 - Math.exp(-dt * 9)); const crawls = v > 0.1 || (this.turning > 0.35 && !s.aim); low = s.aim ? ID.aim_prone_medium : crawls ? ID.prone_crawl : ID.prone_idle; if (crawls) lo.rate = v > 0.1 ? back * v / CLIPS[low - 1].ref : 0.9; lo.fade = 0.22;
@@ -295,10 +295,10 @@ export class SoldierView {
     else if (c?.upper) { up = s.act; uo = c.loop ? {} : { time: t }; }
     else if (!full && !s.prone && AIM[s.weapon] && low !== ID.fall) { up = (s.aim ? AIM : CARRY)[s.weapon]; uo = {}; }
     if (cut !== null || this.limp || anew) lo.fade = uo.fade = cut ?? 0;   // (from limp, the ragdoll does the easing)
-    if (started && !c?.hold && (this.act === ID.downed_wave || this.act === ID.downed_recover) && !isDown(s) && !this.limp) this.gets = 0.45; if (this.gets > 0) { this.gets -= dt; lo.fade = uo.fade = 0.4; }   // (on his feet from the ground: not in a jump, whatever he does next)
+    if (started && !c?.hold && (this.act === ID.downed_wave || this.act === ID.downed_recover) && !isDown(s) && s.act !== ID.downed_get_up && !this.limp) this.gets = 0.45; if (started && this.act === ID.downed_get_up) this.gets = 0.4; if (this.gets > 0) { this.gets -= dt; lo.fade = uo.fade = 0.4; }   // (on his feet from the ground: not in a jump, whatever he does next)
     this.low.play(low, lo); this.up.play(up, uo); this.grasp(up, uo, dt); this.low.blend(dt); this.up.blend(dt);
     if (this.hitN === null) this.hitN = s.hitN; if (s.hitN !== this.hitN) { this.hitN = s.hitN; const id = hitClip(s.hit); if (id) { const a = this.mixer.clipAction(this.A.clips[id - 1].add, undefined, THREE.AdditiveAnimationBlendMode); a.setLoop(THREE.LoopOnce, 1); a.reset().play(); } }
-    if (this.A.rustle && !started && (s.act === ID.revive_other_enter || s.act === ID.revive_other_loop)) { const m = s.act === ID.revive_other_enter ? KNEE : 0.5 + Math.floor(t / 0.8) * 0.8; if (t >= m && this.heard < m) this.A.rustle(s, s.act === ID.revive_other_enter); this.heard = t; } else this.heard = t;   // (a knee on the ground, hands at work)
+    if (this.A.rustle && !started && (s.act === ID.revive_other_enter || s.act === ID.revive_other_loop)) { const m = s.act === ID.revive_other_enter ? KNEE : 0.5 + Math.floor(t / 0.8) * 0.8; if (t >= m && this.heard < m) this.A.rustle(s, s.act === ID.revive_other_enter); this.heard = t; } else if (this.A.rustle && !started && s.act === ID.downed_get_up) { for (const m of UPS) if (t >= m && this.heard < m) this.A.rustle(s, false); this.heard = t; } else this.heard = t;   // (a knee on the ground, hands at work; a hand and a knee as he gets up)
     this.began = started; this.act = s.act; this.faced = s.yaw;
     if (this.A.rustle && s.prone) { const down = s.act === ID.crouch_to_prone && t >= 1.06, half = low === ID.prone_crawl ? Math.floor(this.low.phase() * 2) : -1; if ((down && !this.landed) || (half >= 0 && half !== this.elbow)) this.A.rustle(s, down); this.landed = down; this.elbow = half; }   // (his chest on the ground, an elbow at a time)
 

@@ -12,7 +12,36 @@ const upcoming = {
   Mode: ['Set Pieces', 'Base Destruction', 'Rush', 'Convoy Protection']
 };
 const setup = { Map:'Valley', Mode:'Conquest', Difficulty:'Normal' };
-const settings = { Sound:'80%', Graphics:'Auto', Sensitivity:'Normal', 'Invert look':'Off' };
+// Preview copies of the player-facing choices in render/quality.js.
+const quality = ['High','Medium','Low'];
+const detail = {
+  Sharpness:['Auto','Full','85%','70%'],
+  Grass:['Far','Medium','Near'],
+  'Trees in detail':['Far','Medium','Near'],
+  'Birds, insects and leaves':['All','Some','None'],
+  Shadows:quality, 'Fire, smoke and splinters':quality,
+  'Soldiers and cars':quality, 'Weather and distant war':quality,
+  Footprints:['On','Off']
+};
+const settings = { Volume:80, 'Look speed':1, Graphics:'Auto', 'Invert look':'Off', 'Performance overlay':'Off' };
+function preset(target, level) {
+  const index = Math.max(0,quality.indexOf(level));
+  for (const [label,values] of Object.entries(detail)) {
+    target[label] = values[label==='Sharpness' ? 0 : label==='Footprints' ? Number(index===2) : index];
+  }
+}
+preset(settings,'Auto');
+function slider(label,min,max,step) {
+  return `<label class="slider">${label}<output>${format(label)}</output>
+    <input type="range" min="${min}" max="${max}" step="${step}" data-slider="${label}" value="${draft[label]}"></label>`;
+}
+function format(label) { return label==='Volume' ? draft[label]+'%' : draft[label].toFixed(2); }
+dialog.addEventListener('input',({target})=>{
+  const label = target.dataset.slider;
+  if (!label) return;
+  draft[label] = Number(target.value);
+  target.previousElementSibling.textContent = format(label);
+});
 const paths = {
   user:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21a8 7 0 0 1 16 0',
   settings:'M3 5h4m4 0h10M3 12h10m4 0h4M3 19h4m4 0h10 M7 3h4v4H7z M13 10h4v4h-4z M7 17h4v4H7z',
@@ -83,7 +112,7 @@ function act(action,button) {
   if (action==='back') return close();
   if (action==='toggle') {
     empty = !empty;
-    home(location.hash.slice(1));
+    layout();
     if (page==='browse') act('browse');
     (dialog.open ? dialog : $('#matches')).querySelector('[data-action=toggle]').focus();
     return;
@@ -105,10 +134,19 @@ function act(action,button) {
   }
   if (page==='settings') {
     draft = {...settings};
-    modal('Settings',choices('Sound',['Off','40%','80%','100%']) +
-      choices('Graphics',['Auto','Low','Medium','High']) +
-      '<h3>Controls</h3>' + choices('Sensitivity',['Low','Normal','High']) +
-      choices('Invert look',['Off','On']) + '<button class="primary" data-action="save">Apply settings</button>');
+    modal('Settings',`<p>Preview only · Changes last until you reload.</p>
+      <div class="preferences">
+        <section><h3>Sound & controls</h3>
+          ${slider('Volume',0,100,5)}${slider('Look speed',0.2,3,0.05)}
+          ${choices('Invert look',['Off','On'])}
+          ${choices('Performance overlay',['Off','On'])}
+        </section>
+        <section><h3>Graphics</h3>
+          ${choices('Graphics',['Auto',...quality])}
+          <p id="preset">${draft.Graphics==='Custom'?'Custom settings':''}</p>
+          ${Object.entries(detail).map(([label,options])=>choices(label,options)).join('')}
+        </section>
+      </div><button class="primary" data-action="save">Apply settings</button>`,true);
   }
   if (page==='name') {
     modal('Your name',`<form><input aria-label="Player name" maxlength="16" required autocomplete="off">
@@ -134,7 +172,12 @@ document.addEventListener('click',event=>{
   if (action) act(action,button);
   if (choice) {
     draft[choice] = button.textContent;
-    for (const sibling of button.parentElement.children) sibling.setAttribute('aria-pressed',sibling===button);
+    if (choice==='Graphics') preset(draft,draft.Graphics);
+    if (choice in detail) draft.Graphics='Custom';
+    if (page==='settings') $('#preset').textContent = draft.Graphics==='Custom'?'Custom settings':'';
+    for (const item of dialog.querySelectorAll('[data-choice]')) {
+      item.setAttribute('aria-pressed',draft[item.dataset.choice]===item.textContent);
+    }
   }
   if (char) {
     const field = dialog.querySelector('input');
@@ -145,7 +188,7 @@ document.addEventListener('click',event=>{
   }
 });
 dialog.oncancel = e=>{ e.preventDefault(); close(); };
-function layout() { home(location.hash==='#command'?'command':'field'); }
+function layout() { home(location.hash==='#field'?'field':'command'); }
 window.addEventListener('hashchange',layout);
 layout();
 
@@ -190,7 +233,11 @@ function poll() {
       const index = items.indexOf(document.activeElement);
       items[(index+items.length+(edge===6?-1:1))%items.length].focus();
     }
-    if (edge>=0 && edge<4) move(...Object.values(arrows)[edge]);
+    const active = document.activeElement;
+    if ((edge===0 || edge===1) && active.type==='range') {
+      if (edge===0) active.stepDown(); else active.stepUp();
+      active.dispatchEvent(new Event('input',{bubbles:true}));
+    } else if (edge>=0 && edge<4) move(...Object.values(arrows)[edge]);
     if (edge===4) {
       if (document.activeElement===document.body) act('play');
       else document.activeElement.click();

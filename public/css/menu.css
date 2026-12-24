@@ -156,3 +156,16 @@ dialog:has([data-action=start]) { width:min(660px,94%) }
   .preferences { grid-template-columns:100%; gap:10px }
   .preferences legend { width:100% }
 }
+.row:not(.labels) { grid-template-columns:1.3fr 1.15fr 1.55fr 1fr 1fr 1fr 155px }
+.match-actions { display:flex; gap:5px }
+.match-actions button { flex:1; padding-inline:8px }
+.scorecard { width:100%; margin:20px 0; border-collapse:collapse; text-align:center }
+.scorecard caption { padding:8px; color:var(--dim) }
+.scorecard th,.scorecard td { padding:12px; border:1px solid var(--line) }
+.scorecard td { font-size:32px; font-weight:750 }
+.scorecard td:first-child { color:#9dc8ee }
+.scorecard td:last-child { color:#f3a5a0 }
+@media(max-width:740px) {
+  .row:not(.labels) { grid-template-columns:repeat(3,1fr) }
+  .match-actions { grid-column:1/-1 }
+}

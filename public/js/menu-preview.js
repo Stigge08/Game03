@@ -74,7 +74,8 @@ function icons() {
     i.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[i.dataset.icon]}"/></svg>`;
   }
 }
-let empty = false, page = '', returnTo, draft;
+let empty = false, page = '', returnTo, draft, selected, scoreBack;
+const tickets = [[184,162],[91,126],[231,219]];
 function list() {
   return `<div class="bar"><h2>Running matches</h2>
     <button data-action="toggle">${empty ? 'Show matches' : 'Preview empty list'}</button></div>` +
@@ -86,7 +87,10 @@ function list() {
         <span>${people} people <em>· ${32-people} bots</em></span>
         <span>${level}</span><span>${left}</span>
         <span class="ping"><i data-icon="ping"></i>${ping} ms</span>
-        <button data-action="join" data-index="${i}" aria-label="Join ${map}">Join</button>
+        <div class="match-actions">
+          <button data-action="score" data-index="${i}" aria-label="Scorecard for ${map}, ${level}">Scorecard</button>
+          <button data-action="join" data-index="${i}" aria-label="Join ${map}, ${level}">Join</button>
+        </div>
       </div>`).join(''));
 }
 function home(layout) {
@@ -120,6 +124,7 @@ function choices(label, options) {
       `<button disabled>${value}</button>`).join('')}</div>` : '') + '</fieldset>';
 }
 function result(match, created=false) {
+  selected = { match, created };
   const capacity = match.capacity ?? 32;
   const spectating = match.players==='Bots only';
   const humansOnly = match.players==='Humans only';
@@ -131,11 +136,33 @@ function result(match, created=false) {
     <h3>${people} ${people===1?'person':'people'} · ${bots} bots · ${capacity} max</h3>
     ${spectating?'<p>You are spectating.</p>':''}
     <p>Preview only. No game session was opened.</p>
-    <button class="primary" data-action="back">Back to menu</button>`);
+    <button class="primary" data-action="score">Scorecard</button>
+    <button data-action="back">Back to menu</button>`);
+}
+function scorecard(match, from) {
+  scoreBack = from;
+  const [blue, red] = tickets[matches.indexOf(match)] ?? [250,250];
+  page = 'score';
+  modal('Scorecard', `<p>${match.map} · Conquest · ${match.level}${match.left ? ' · '+match.left+' left' : ''}</p>
+    <table class="scorecard"><caption>Conquest tickets remaining</caption>
+      <thead><tr><th scope="col">Blue team</th><th scope="col">Red team</th></tr></thead>
+      <tbody><tr><td>${blue}</td><td>${red}</td></tr></tbody>
+    </table>
+    <p>Example scores</p>
+    <button class="primary" data-action="back">Back</button>`);
 }
 function act(action,button) {
   if (action==='editor') return location.assign('/editor.html');
+  if (action==='back' && page==='score') {
+    if (scoreBack==='result') return result(selected.match,selected.created);
+    if (scoreBack==='browse') return act('browse');
+  }
   if (action==='back') return close();
+  if (action==='score') {
+    const from = page;
+    return scorecard(from==='result' && selected.created ? {...selected.match} :
+      from==='result' ? selected.match : matches[button.dataset.index],from);
+  }
   if (action==='toggle') {
     empty = !empty;
     layout();
@@ -222,7 +249,7 @@ document.addEventListener('click',event=>{
     else if (field.value.length-(end-start)<16) field.setRangeText(char,start,end,'end');
   }
 });
-dialog.oncancel = e=>{ e.preventDefault(); close(); };
+dialog.oncancel = e=>{ e.preventDefault(); act('back'); };
 function layout() { home(location.hash==='#field'?'field':'command'); }
 window.addEventListener('hashchange',layout);
 layout();
@@ -277,7 +304,7 @@ function poll() {
       if (document.activeElement===document.body) act('play');
       else document.activeElement.click();
     }
-    if (edge===5 && dialog.open) close();
+    if (edge===5 && dialog.open) act('back');
     previous = now;
   } else previous = [];
   requestAnimationFrame(poll);

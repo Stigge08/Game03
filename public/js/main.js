@@ -82,7 +82,7 @@ const hudFight = new FightHud($('#fight')), names = () => client.last?.players, 
 const hudAir = new AirHud($('#aloft'));
 const again = new MapView($('#drop'), (p) => land(p)); $('#drop').append($('#drop .pair')); $('#home').onclick = () => land(null); $('#jump').onclick = () => land({ plane: true });
 // our side's squads, beside that map. The server decides; asked for says which one we wait to hear about
-const squadList = new SquadList((k) => { sound.click('in'); client.joinSquad(k); }); $('#drop').append(squadList.box);
+const squadList = new SquadList((k) => { sound.click('pick'); client.joinSquad(k); }); $('#drop').append(squadList.box);
 function land(p) {
   if (client.waits) { client.land(p); fresh = true; dropMap(false); return; }
   if (client.s.dead) { wish = p; return; } if (performance.now() - hurtAt < 6000 || client.s.hp === 0) { say('You can’t leave in the middle of a fight.'); setTimeout(() => say(''), 2500); dropMap(false); return; }
@@ -92,7 +92,7 @@ function land(p) {
 function sendSquad() {
   const q = client.squad, b = client.battle, s = client.s; if (!q || !b || !client.alive || sheet()) return; if (q.lead !== client.id) { hudBattle.say(`${nameOf(q.lead)} leads the squad and picks the flag`, 'mate', 2.5); return; }
   let best = -1, least = 0.45; b.flags.forEach((f, i) => { const off = Math.abs(wrapAngle(Math.atan2(f.x - s.x, f.z - s.z) - input.yaw)); if (!inZone(f, s) && off < least) { least = off; best = i; } }); const at = b.flags.findIndex((f) => inZone(f, s)); if (at >= 0 && least > 0.2) best = at;
-  if (best < 0) hudBattle.say('Look at a flag to send the squad there', 'mate', 2.5); else { client.order(best); sound.click('in'); }
+  if (best < 0) hudBattle.say('Look at a flag to send the squad there', 'mate', 2.5); else { client.order(best); sound.click('pick'); }
 }
 function happened(e) {   // told by the server
   if (e.type === EV.HIT) { hudFight.hit(e.flags); sound.marked(e.flags); } else if (e.type === EV.HURT) { hurtAt = performance.now(); hudFight.hurt(e); sound.struck(); shake = Math.min(1, shake + 0.6); } else if (e.type === EV.THROWN) { if (e.id !== client.id) fight?.nade({ nade: true, x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, t: 0, still: false, rang: 0 }, false, e.id); } else if (e.type === EV.BLAST) { const B = BLASTS[e.kind], d = Math.hypot(e.x - eye.x, e.y - eye.y, e.z - eye.z); fight?.boom(e.kind, e.x, e.y, e.z, e.by, camera.position); if (assets) assets.blown = { x: e.x, z: e.z, reach: B.reach, at: performance.now() }; shake = Math.min(2.6, shake + 3 * B.wide / (1 + (d / 9) ** 1.6)); sound.ring(d, B.wide); } else if (e.type === EV.FLARE) { if (e.id !== client.id) fight?.strikes.flare(e, teamOf(e.id), client.battle?.bases[teamOf(e.id) - 1]); } else if (e.type === EV.SHELL) fight?.strikes.shell(e); else if (e.type === EV.FELL) { const o = e.id === client.id ? client.s : names()?.get(e.id); if (o && (e.flags & 2 || !isDown(o)) && !o.ride && !(o.air)) setTimeout(() => sound.fall(o.x, o.y + 0.2, o.z), 520); hudFight.fell(nameOf(e.by), nameOf(e.id), e.flags, e.by === client.id || e.id === client.id, client.battle ? [whose(client.team, teamOf(e.by)), whose(client.team, teamOf(e.id))] : []); } else if (e.type === EV.FLAG) { hudBattle.flag(e, client.team); sound.flag(e.team === client.team || (!e.team && e.by === client.team)); }

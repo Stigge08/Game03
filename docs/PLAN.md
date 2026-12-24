@@ -39,6 +39,8 @@ Slower computers than ours, 2026-12-23: a player reported drops to 19 fps. A bat
 
 What did it: footprints redrawn a few a frame, everything drawn once while loading, distant and unseen soldiers posed less often, weapons drawn beside the bones. What is left there is mostly three.js drawing.
 
+Soldiers far away (measured on the M1, 31 soldiers at the distances of a real battle, where 78% are beyond 48 m): weapons of all soldiers are drawn together, the near model has one mesh a material, fingers are left out from 48 m, shadows out of view are skipped, and far soldiers are posed less often but slid along between. Draw calls 359 -> 204 (open ground in the bench 634 -> 296), drawing 2.3 -> 2.0 ms of the processor. A fourth and simpler model was not made: only a handful of far soldiers are in view at once, and land hides only a tenth of them. What costs most now with a slow processor is falling bodies (about 10 of 45 ms, slowed four times).
+
 With day, night, weather, the detailed mountains and the war at its fullest: five minutes in snow on 2026-12-23 held 60 fps from the first minute to the last, with no late frames (2020x1138, Chrome 159; graphics chip 11.4 ms, 15.4 in the slowest 1%, of the 16.7 there are; at most 593 draw calls and 1,123,222 triangles). In 8-second runs the chip took 9.9 ms in fair weather, 11.0 in a storm or a rainy night and 11.7 in a blizzard. The war is about 0.1 of that. `/bench.html?hour=9&weather=snow&war=1` tests one of them. The ten-minute run is still to be done.
 
 ## Next, in this order

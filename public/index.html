@@ -1,26 +1,50 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"><title>Game03</title>
-<meta name="description" content="Browser multiplayer combined-arms game"><meta name="theme-color" content="#161c18"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Game03">
-<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/apple-180.png"><link rel="stylesheet" href="/style.css">
-<script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/jsm/", "@dimforge/rapier3d-compat": "/vendor/rapier/rapier.js" } }</script></head>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Game03</title>
+  <script>if (new URLSearchParams(location.search).has('auto')) location.replace('/play.html' + location.search);</script>
+  <meta name="description" content="Browser multiplayer combined-arms game"><meta name="theme-color" content="#161c18">
+  <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Game03">
+  <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/apple-180.png">
+  <link rel="stylesheet" href="/css/menu.css">
+  <script type="module" src="/js/menu.js"></script>
+</head>
 <body>
-<script>if (new URLSearchParams(location.search).has('deploy')) document.body.classList.add('loading');</script>
-<section id="loading">
-  <strong>GAME<span>03</span></strong>
-  <div role="status">Loading equipment and terrain…</div>
-  <progress aria-label="Loading"></progress>
-  <a href="/">Back to menu</a>
-</section>
-<canvas id="view"></canvas>
-<div id="dot" hidden></div><div id="hud" class="panel" hidden></div><div id="say" class="panel" hidden></div>
-<div id="click" class="panel" hidden>Click to take control</div><div id="use" class="panel" hidden><kbd data-pad="2">E</kbd> <span></span></div>
-<div id="keys" class="panel" hidden></div><div id="slots" hidden></div><div id="ride" hidden><div><p><b>0</b> km/h</p><strong></strong><small></small></div><div class="car"><span class="seats"></span></div></div><div id="battle" hidden></div><div id="fight" hidden></div><div id="aloft" hidden></div><div id="touch"><div class="stick"><div class="knob"></div></div></div><div id="turn"><p>Turn your phone sideways to play.</p></div><button type="button" id="news" hidden>A new version is ready. Reload</button>
-<div id="menu" class="panel" hidden><h1>Game03</h1><div class="cols"><div class="col"><button type="button" class="main" id="resume">Back to the game</button><button type="button" id="leaveMatch">Leave match</button><button type="button" id="toBoard">Score</button><button type="button" id="toMap">Map and squads</button><button type="button" id="toWeather">Time, weather and sound</button><button type="button" id="toGraphics">Graphics</button><button type="button" id="toClips">All animations</button><button type="button" id="fill">Full screen</button><button type="button" id="install" hidden>Install the game</button><p id="installNote" hidden></p>
-<label for="sens">Look speed <output id="sensOut"></output></label><input type="range" id="sens" min="0.2" max="3" step="0.05"><label class="check"><input type="checkbox" id="invert"> Look up by pushing down</label></div><div class="col"><h2>Controls</h2><div id="controls" class="keylist"></div></div></div><p class="credit">Some of the sounds: Powered by Stability AI</p></div>
-<div id="clips" class="panel" hidden><h1>Animations</h1><button type="button" class="close" aria-label="Close">✕</button><div id="count"></div><div id="list"></div></div>
-<div id="drop" class="panel" hidden><h1 id="dropTitle">Drop in somewhere else</h1><button type="button" class="close" aria-label="Close">✕</button><p><span id="dropText"></span><span class="nokeys"><kbd data-pad="1">M</kbd> closes the map.</span></p><div class="pair"><button type="button" class="main" id="home" hidden>Drop in at your base</button><button type="button" id="jump">Jump from the plane</button></div></div>
-<div id="board" class="panel" hidden><h1>Score</h1><button type="button" class="close" aria-label="Close">✕</button><div class="halves"></div></div>
-<div id="weather" class="panel" hidden><h1>Time and weather</h1><button type="button" class="close" aria-label="Close">✕</button><p>Only you see and hear what you change here. <span class="nokeys"><kbd data-pad="1">T</kbd> closes this.</span></p><label for="hour">Hour <output id="time"></output></label><input type="range" id="hour" min="0" max="23.99" step="0.05"><button type="button" id="follow" disabled>Let the hours pass</button><h2>Weather</h2><div id="kinds"></div><h2>War in the distance</h2><label for="war">How much <output id="warOut"></output></label><input type="range" id="war" min="0" max="1" step="0.05"><label for="warsound">Its sound <output id="warsoundOut"></output></label><input type="range" id="warsound" min="0" max="1" step="0.05"><h2>Sound</h2><label for="volume">Volume of everything</label><input type="range" id="volume" min="0" max="1" step="0.05"></div>
-<div id="graphics" class="panel" hidden><h1>Graphics</h1><button type="button" class="close" aria-label="Close">✕</button><p class="nokeys"><kbd>O</kbd> closes this.</p></div>
-<div id="start"><form class="panel"><h1>Game03 <small id="version"></small></h1><p id="msg">Loading the soldier and the map…</p><div id="where"></div><p id="place">Choose on the map where you drop in.</p><div id="levels" hidden><span id="levelsName">The enemy’s bots</span><div class="three" role="group" aria-labelledby="levelsName"></div></div><p id="under" hidden></p><input id="name" enterkeyhint="go" maxlength="16" placeholder="Your name" autocomplete="off" aria-label="Your name"><div class="pair"><button class="main" id="go" disabled>Drop in</button><button type="submit" id="goPlane" disabled>Jump from the plane</button></div></form></div>
-<script type="module" src="/js/main.js"></script></body></html>
+  <header>
+    <strong class="brand">GAME<span>03</span></strong>
+    <nav aria-label="Layout">
+      <button data-layout="field">01 &nbsp; Field</button>
+      <button data-layout="command">02 &nbsp; Command</button>
+    </nav>
+    <div class="profile">
+      <button data-action="name"><i data-icon="user"></i><span id="name">Soldier</span></button>
+      <button data-action="settings" aria-label="Settings"><i data-icon="settings"></i></button>
+    </div>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="map">
+        <small><i data-icon="flag"></i> <span id="mode">Conquest</span> <b>/</b> <span id="size">32 soldiers</span></small>
+        <h1 id="map">Valley</h1>
+        <p id="goal">Capture and hold the flags to drain enemy tickets.</p>
+      </div>
+      <div class="actions">
+        <small class="command">Multiplayer</small>
+        <button class="primary" data-action="play"><i data-icon="play"></i> Play <i data-icon="arrow"></i></button>
+        <button class="command" data-action="browse"><i data-icon="list"></i> Running matches</button>
+        <button data-action="create"><i data-icon="plus"></i> Start a match</button>
+        <p id="hint" role="status"></p>
+      </div>
+    </section>
+    <section id="matches" class="panel"></section>
+  </main>
+  <footer>
+    <span id="keys">↑ ↓ ← → &nbsp; Navigate　 Enter &nbsp; Select　 Esc &nbsp; Back</span>
+    <span>Some of the sounds: Powered by Stability AI</span>
+    <span id="version"></span>
+  </footer>
+  <dialog aria-labelledby="title"></dialog>
+</body>
+</html>

@@ -11,7 +11,7 @@ import { CALM, Combat, WAIT, ticksBack } from './combat.js';
 import { Strikes } from './strikes.js';
 import { board } from '../shared/sky.js';
 import { Practice } from './practice.js';
-import { VERSION, SNAPSHOT_EVERY, C, S, readInput, readPlace, writeSelf, writePlayer, writeCars, writeDown, writeFire, writeBattle } from '../shared/protocol.js';
+import { LEFT, VERSION, SNAPSHOT_EVERY, C, S, readInput, readPlace, writeSelf, writePlayer, writeCars, writeDown, writeFire, writeBattle } from '../shared/protocol.js';
 
 const TYPES = { events: S.EVENTS, snapshot: S.SNAPSHOT, delta: S.DELTA };
 export const MAX_PLAYERS = 32;
@@ -81,9 +81,9 @@ export class Game {
         conn.send(new Writer(64).u8(S.WELCOME).u8(p.id).u32(this.tick).str(p.token).bytes()); conn.send(this.mapMessage()); conn.send(this.housesMessage());
       } catch { conn.close(4000, 'bad message'); }
     });
-    conn.on('close', () => {   // ten seconds to come back
+    conn.on('close', (code) => {   // ten seconds to come back, unless he left for good
       clearTimeout(hello); if (!p || p.conn !== conn) return; const gone = p;
-      setTimeout(() => { if (gone.conn === conn) { this.garage.out(gone); this.players.delete(gone.id); this.log(`[game] ${gone.name} left (${this.players.size})`); } }, 10000).unref?.();
+      const out = () => { if (gone.conn === conn && this.players.get(gone.id) === gone) { this.garage.out(gone); this.players.delete(gone.id); this.log(`[game] ${gone.name} left (${this.players.size})`); } }; if (code === LEFT) out(); else setTimeout(out, 10000).unref?.();
     });
   }
 }

@@ -79,6 +79,7 @@ export class CarView {
   }
   // what the wheels throw up and leave behind
   effects(dt, eye) {
+    if (this.secret) return;   // (an enemy's, while the map is looked at)
     const c = this.c, W = this.world, F = W.fight, v = Math.hypot(c.vx, c.vz), far = this.group.position.distanceTo(eye); this.skid = v < 0.5 ? 0 : skids(c); const skid = this.skid, slide = skid > 0.15; if (!slide) this.torn = []; else this.on = W.under(c.x, c.z); if (v < 0.5 || far > 260 || !F) return; this.laid += v * dt; this.next -= dt * v * (1 + skid * 2.2);
     const mark = this.laid > 0.14, puff = this.next < 0; if (mark) this.laid = 0; if (puff) this.next = 0.8; if (!mark && !puff && !slide) return; const wide = 0.15 / v, side = Math.abs(this.speed) < v * 0.97;   // side: it goes sideways, so the front wheels tear the ground too
     CAR.wheels.forEach((w, i) => {

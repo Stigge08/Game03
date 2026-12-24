@@ -7,11 +7,10 @@ h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 13px; margin: 16px 0 6p
 button, input, select { font: inherit; color: inherit; background: rgba(255, 255, 255, .07); border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; } button { cursor: pointer; } button:hover { background: rgba(255, 255, 255, .15); } button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--act); outline-offset: 1px; }
 select option { color: #111; background: #fff; } button.main { background: var(--act); color: #1d1606; border-color: transparent; font-weight: 600; } button.on { background: var(--act); color: #1d1606; }
 kbd { font: 600 12px/1 inherit; font-family: inherit; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 6px; background: rgba(255, 255, 255, .08); }
-#start { position: fixed; inset: 0; display: grid; place-items: center; } #start .panel { width: min(520px, calc(100vw - 24px), calc(100vh - 230px)); min-width: 300px; display: grid; gap: 10px; } #start p, #drop p { margin: 0; color: var(--dim); }
+#drop p { margin: 0; color: var(--dim); }
 #drop { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(720px, calc(100vw - 24px), calc(100vh - 110px)); display: grid; gap: 10px; }
 .map { position: relative; aspect-ratio: 1; border-radius: 4px; overflow: hidden; cursor: crosshair; background: #26302a; } .map canvas { width: 100%; height: 100%; display: block; } .map:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
 .map i { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: #fff; border: 2px solid #1b211d; pointer-events: none; } .map i.spawn { background: transparent; border-color: #fff; box-shadow: 0 0 0 1px #1b211d; } .map i.pick { width: 18px; height: 18px; margin: -9px; background: var(--act); border-width: 3px; } .map i.me { background: var(--act); width: 14px; height: 14px; margin: -7px; }
-#version { display: block; font-size: 12px; line-height: 1.4; font-weight: 400; opacity: 0.7; }
 #hud { position: fixed; left: 12px; top: 12px; padding: 6px 10px; font-variant-numeric: tabular-nums; pointer-events: none; white-space: pre; font-size: 13px; }
 #keys { position: fixed; left: 12px; bottom: 12px; pointer-events: none; font-size: 13px; line-height: 1.9; padding: 8px 12px; }
 #dot { position: fixed; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55); pointer-events: none; }
@@ -45,7 +44,6 @@ body[data-mode=touch] #keys, body[data-mode=touch] .nokeys, body[data-mode=touch
 body[data-mode=touch] #slots { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(6px + env(safe-area-inset-bottom)); } body[data-mode=touch] #slots .pic { margin: 2px 0 0; } body[data-mode=touch] #slots button { width: 62px; height: 44px; pointer-events: auto; touch-action: manipulation; } body[data-mode=touch] #slots canvas { width: 52px; height: 21.6px; } body[data-mode=touch] #hud { left: calc(12px + env(safe-area-inset-left)); font-size: 11px; padding: 4px 8px; opacity: .8; }
 body[data-mode=touch] #weather, body[data-mode=touch] #graphics, body[data-mode=touch] #clips { right: calc(12px + env(safe-area-inset-right)); touch-action: pan-y; } #menu { touch-action: pan-y; } body[data-mode=touch] .panel button:not(.close) { min-height: 40px; } body[data-mode=touch] input[type=range] { min-height: 32px; }
 /* a low window or a phone on its side: the map beside the words */
-@media (max-height: 860px) and (orientation: landscape) { #start .panel { width: min(900px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))); grid-template-columns: min(480px, calc(100dvh - 60px)) 1fr; grid-auto-rows: min-content; column-gap: 18px; } #start #where { grid-column: 1; grid-row: 1 / span 8; } #start .panel > :not(#where) { grid-column: 2; } }
 @media (max-height: 560px) and (orientation: landscape) { #drop { width: calc(100dvh - 90px); } #menu .col:first-child:has(+ .col[hidden]) { grid-template-columns: 1fr 1fr; column-gap: 14px; } #menu #installNote { grid-column: 1 / -1; } #drop p { font-size: 12px; } #drop h1 { font-size: 17px; } #keys { display: none; } }
 @media (orientation: portrait) { body.playing[data-mode=touch] #turn { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(16, 21, 18, .86); font-size: 18px; z-index: 2; } #menu .cols { grid-template-columns: 1fr; } }
 /* ---- a fight ---- */
@@ -98,7 +96,7 @@ body.scoped #slots, body.scoped .marks .tag, body.scoped .vital { visibility: hi
 body[data-mode]:not([data-mode=touch]):has(#keys:not([hidden])) .squad { left: 486px; } @media (max-width: 1290px) { body[data-mode]:not([data-mode=touch]):has(#keys:not([hidden])) .squad { left: auto; right: calc(12px + env(safe-area-inset-right)); bottom: 172px; } }
 body[data-mode=touch] .squad { bottom: auto; top: calc(74px + env(safe-area-inset-top)); width: 148px; padding: 4px 7px 5px; font-size: 11px; } body[data-mode=touch] .squad .doing { font-size: 10px; } body[data-mode=touch] .squad .mate { margin-top: 1px; } #touch .order { --s: 46px; --x: 222px; --y: 112px; color: var(--mate); }
 .map i.other.mate { z-index: 2; width: 14px; height: 14px; margin: -7px; background: transparent; border: 3px solid var(--mate); box-shadow: 0 0 0 1px #1b211d; } .map i.other.mate.ready { background: var(--mate); border-color: #1b211d; box-shadow: 0 0 0 2px var(--mate); } .map i.mate::after { content: attr(data-name); position: absolute; left: 50%; bottom: 11px; transform: translateX(-50%); font: 600 11px/1.2 "Segoe UI", system-ui, sans-serif; color: var(--mate); text-shadow: 0 0 3px #000, 0 1px 2px #000; white-space: nowrap; }
-#levels { display: grid; gap: 5px; color: var(--dim); } .three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; } .three button { color: var(--ink); } .three button.on { color: #1d1606; }
+
 /* ---- the squads one can change to, beside the map to drop in on ---- */
 #drop:has(.squads:not([hidden])) { width: min(1010px, calc(100vw - 24px), calc(100dvh + 112px)); max-height: calc(100dvh - 16px); overflow: auto; grid-template-columns: minmax(0, 1fr) 262px; grid-template-rows: auto auto auto auto 1fr; column-gap: 18px; align-items: start; } #drop:has(.squads:not([hidden])) > * { grid-column: 1; } #drop:has(.squads:not([hidden])) > .squads { grid-column: 2; grid-row: 3 / -1; } #drop:has(.squads:not([hidden])) > :is(h1, p) { grid-column: 1 / -1; }
 .squads { display: grid; gap: 8px; align-content: start; } .squads h2 { margin: 0; } .squads .all { display: grid; gap: 6px; } #drop .squads p { font-size: 12.5px; min-height: 3em; }
@@ -192,7 +190,7 @@ body[data-sheet=drop] #view { background:#0b100f }
 #drop .deploy-mates .unavailable .deploy-status { color:#ffc2ac }
 #drop .deploy-mates .unavailable .deploy-name { color:var(--dim) }
 
-#loading, body.loading #start { display:none }
+#loading { display:none }
 body.loading #loading {
   position:fixed; inset:0; z-index:9999; display:grid; justify-items:center;
   align-content:center; gap:18px; background:radial-gradient(ellipse at 50% 36%,#23312c,#090f0e 74%);
@@ -200,7 +198,7 @@ body.loading #loading {
 #loading strong { font-size:clamp(44px,7vw,100px); font-weight:950; letter-spacing:-.06em; transform:skew(-8deg) }
 #loading span { color:var(--act) }
 #loading progress { width:min(340px,78vw); height:7px; accent-color:var(--act) }
-#loading a { color:var(--dim); margin-top:24px }
+#loading #toStart { margin-top:24px; padding:9px 18px } #loading.over progress { display:none }
 #drop .map i.selected { width:42px; height:42px; margin:-21px; border:3px solid var(--act); background:transparent; box-shadow:0 0 0 2px #151811; z-index:4 }
 #drop #home:disabled { background:#252e29; border:1px solid var(--line); color:var(--dim); cursor:default; opacity:1 }
 #drop #home { font-weight:750; min-height:40px }

@@ -53,7 +53,10 @@ Decided by the owner on 2026-12-23. Each on its own branch.
 4. **Loose rocks** (`rock.valley`, in the workbench): placed in `shared/`, as they stop soldiers, cars and bullets.
 5. **Attack helicopter,** in three steps: kinds of vehicle, a gunner who shoots and bullets that hurt the car; flight and weapons; missiles, bots and polish.
 
-Later: a launch menu that lists the running games (mode, map, difficulty, people and places), to join one or start a new one. So settings belong to a match, not to the server, and nothing new may assume there is only one match.
+**The launch page and the map to drop in on** are in, made in another workshop and finished here.
+
+- Done: name, settings, the running match with people, difficulty and tickets, starting one with a difficulty; a loading screen; a map drawn live from above that moves and zooms, with flags, our side, squad mates and why one can't be joined, signs of fighting; choosing and then confirming; the camera coming down to where one drops in, or a short fade for those who want less movement; keyboard, gamepad and touch.
+- Left: several matches at once, to list and choose between (settings belong to a match, so nothing new may assume there is only one); other maps, modes and numbers of players (shown as "Coming later"); the score of a match from outside it; roads and houses on the map; trying it on a real phone and with a real gamepad; how fast people find their way after landing.
 
 ## To decide before it gets expensive
 

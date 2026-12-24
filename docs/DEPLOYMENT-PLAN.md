@@ -1,7 +1,0 @@
-# In-game menu and deployment map
-
-1. Carry Command's typography, colors and focus states into the pause and deployment screens. Keep Resume, Map and squads, Score, Settings and Leave match within one action of the pause screen.
-2. Build the overhead view from the exact selected map file. Cache shaded terrain, contour lines, roads, water and buildings per map revision. Keep a north marker and scale, and support pan, zoom and recenter with mouse, keyboard and controller. Reuse the current server-approved spawn choices.
-3. Put objectives, their state, friendly units and squadmates on separate layers. Add brief explosion rings and a recent fighting overlay from events players are already allowed to receive. Aggregate and expire markers, with no persistent enemy tracking. Identify blocked spawn choices and keep the last selected point visible.
-4. After the server confirms the spawn, lift the map into an angled terrain view and fly the camera toward the selected location. Blend into the existing player camera facing the server-confirmed heading. Keep the chosen objective or squad marker visible through the handoff so the player can orient. Use a short fade for reduced motion. Cancel or retarget if the spawn is rejected or changes.
-5. Prototype on Valley and a custom map. Test first spawn, redeploy, squad spawn, and rejected spawns with controller and keyboard. Measure frame pacing during the dive on the MacBook Air M1 and check how quickly players recognize the selected destination after landing.

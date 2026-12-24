@@ -43,7 +43,8 @@ test('for others to join the game is an app: manifest, icons and a worker; in de
   let t = await setup(true); try { assert.equal((await fetch(`${t.base}/sw.js`)).status, 404); } finally { await t.end(); }
   t = await setup(false); try {
     const m = await (await fetch(`${t.base}/manifest.webmanifest`)).json(); for (const i of m.icons) { const r = await fetch(t.base + i.src); assert.equal(r.status, 200, i.src); assert.equal(r.headers.get('content-type'), 'image/png'); }
-    const sw = await (await fetch(`${t.base}/sw.js`)).text(); for (const u of ['/index.html', '/js/controls.js', '/fieldkit/client/pwa.js']) assert.ok(sw.includes(`"${u}"`), u); assert.ok(/"bypass":\["\/ws","\/api","\/healthz","\/map\/"/.test(sw));
+    const sw = await (await fetch(`${t.base}/sw.js`)).text(); for (const u of ['/index.html', '/js/controls.js', '/fieldkit/client/pwa.js']) assert.ok(sw.includes(`"${u}"`), u); assert.ok(/"bypass":\["\/ws","\/api","\/healthz","\/map\/"/.test(sw)); assert.match(sw, /"bypass":\[[^\]]*"\/play\.html"/, 'the worker must not answer it with the launch page');
+    const page = async (u) => (await fetch(t.base + u)).text(); assert.match(await page('/'), /js\/menu\.js/); assert.match(await page('/play.html'), /js\/main\.js/);
   } finally { await t.end(); }
 });
 test('the game says which version it is, also where there is no git', async () => {
@@ -105,4 +106,8 @@ test('models to look at: put down in front of whoever asks, told to every page, 
     const f = (await ask('fern')).models.at(-1); assert.ok(Math.abs(Math.hypot(f.x - p.s.x, f.z - p.s.z) - Math.hypot(3, 1.3)) < 0.05 && (f.x - p.s.x) * Math.sin(0.5) + (f.z - p.s.z) * Math.cos(0.5) > 2.9); assert.equal(f.yaw, 0.5); assert.equal(m.cars.length, cars);
     assert.equal((await ask('undo')).models.length, 19); assert.equal((await (await fetch(url, { headers: H })).json()).models.length, 19); assert.equal((await ask('clear')).models.length, 0); assert.equal((await ask('undo')).ok, false);
   } finally { await t.end(a); }
+});
+test('who leaves for good is gone at once; who only loses the connection keeps his place a while', async () => {
+  const t = await setup(true), a = await t.join1('Ada'), b = await t.join1('Bo'), { players } = t.srv.game;
+  try { assert.equal(players.size, 2); await new Promise((done) => a.leave(done)); await until(() => players.size === 1, 1500); b.close(); await wait(400); assert.equal(players.size, 1); } finally { await t.end(a, b); }
 });

@@ -136,6 +136,7 @@ form label { margin-block:14px; gap:12px }
 .planned { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px }
 .planned button:disabled { background:#ffffff08; color:var(--dim); opacity:1; font-size:13px; font-weight:400; padding:6px; cursor:not-allowed }
 dialog:has([data-action=start]) { width:min(660px,94%) }
+:is([data-action=start],[data-action=save]).primary { position:sticky; bottom:0; z-index:1; box-shadow:0 0 0 24px #131b19 }
 @media(min-width:650px) { .planned { grid-template-columns:repeat(3,1fr) } }
 
 

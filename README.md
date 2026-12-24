@@ -68,9 +68,15 @@ Choose one on the map before you drop in. To change, open the map again (M): the
 
 Everyone also has the pistol, the launcher and grenades, and can help others up.
 
+## Starting and joining
+
+The launch page shows the match that runs on this server. **Play** joins it; if nobody is in it, Play starts one with the difficulty you chose last. **Start a match** lets you choose how good the enemy's bots are: easy, normal or hard. That holds for everyone who joins, and can only be chosen while no match is running. Your name and settings are there too, and on this computer the map editor (`npm run dev`).
+
+Then you choose where to drop in: click a base, a flag or a squad mate and confirm, or jump from the plane. Drag the map to move it, and zoom with the wheel or + and −. It shows your own side and explosions, never the enemy. `/?auto` skips the choice, for testing.
+
 ## The battle
 
-Two sides of 16 fight over five flags, A to E. People who join fill one squad of four after another, in turn on either side, and bots make room for them. Whoever starts a match chooses how good the enemy's bots are: easy, normal or hard. Who joins later takes the match as it is. Your side is always blue on the screen, the enemy red.
+Two sides of 16 fight over five flags, A to E. People who join fill one squad of four after another, in turn on either side, and bots make room for them. Your side is always blue on the screen, the enemy red.
 
 - **Take a flag** by standing within 14 m of it. More of you makes it faster; an enemy there holds it up.
 - **Tickets:** each side starts with 250. Every death costs one, and the side with fewer flags keeps losing them. At zero the battle is lost, and a new one starts after 15 seconds, with the sides at each other's base.

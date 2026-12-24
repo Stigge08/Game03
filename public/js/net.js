@@ -9,7 +9,7 @@ import { ID } from '../../shared/clips.js';
 import { travels } from '../../shared/car.js';
 import { outside, planeAt } from '../../shared/plane.js';
 import { setHouses, unpackHouses } from '../../shared/houses.js';
-import { VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePlace, readSelf, readPlayers, readCars, readDown, readFire, readBattle, readEvent } from '../../shared/protocol.js';
+import { LEFT, VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePlace, readSelf, readPlayers, readCars, readDown, readFire, readBattle, readEvent } from '../../shared/protocol.js';
 
 class Net extends Connection {
   constructor(h, o) { super(h, { types: { welcome: S.WELCOME, snapshot: S.SNAPSHOT, delta: S.DELTA, pong: S.PONG }, tickMs: 1000 / TICK_RATE, snapshotEvery: SNAPSHOT_EVERY, tokenKey: 'game03.token', ...o }); }
@@ -37,6 +37,8 @@ export class Client {
   // level: how good the enemy's bots are to be, if this starts a match (shared/squad.js)
   connect(name, level = 1) { this.net.level = level; this.net.connect(name); }
   close() { this.net.close(); }
+  // for good: his place is free at once, instead of kept a while for him to come back. then(): the server knows, or it takes too long
+  leave(then) { const { ws } = this.net; let gone = false; const go = () => { if (!gone) { gone = true; then(); } }; if (!ws || ws.readyState !== 1) return go(); ws.onclose = go; setTimeout(go, 600); ws.close(LEFT, 'left'); }
   ready(hash, map) { this.hash = hash; this.map = map; if (this.built) setHouses(map, this.built); if (this.waits) return; this.net.send(writePlace(new Writer(32).u8(C.READY).str(hash).u8(this.kit), this.place).bytes()); this.place = null; }
   // the first time: he has chosen
   land(place) { this.waits = false; this.place = place; if (this.map) this.ready(this.hash, this.map); }

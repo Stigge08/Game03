@@ -31,7 +31,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
     mounts: [...dirs(['core', 'wire', 'client', 'input', 'quality', 'gfx', 'audio', 'devtools'], 'fieldkit'), ...dirs(['shared', 'assets', 'vendor']), ['/', join(ROOT, 'public')]],
     dev, log, cacheDir: join(ROOT, '.static-cache'),
     // the worker that makes it an app (public/js/app.js); in dev there is none, so files are always fresh
-    sw: dev ? null : { name: 'game03', lazy: ['/assets/'], bypass: ['/ws', '/api', '/healthz', '/map/', '/editor.html', '/bench.html'] },
+    sw: dev ? null : { name: 'game03', lazy: ['/assets/'], bypass: ['/ws', '/api', '/healthz', '/map/', '/editor.html', '/bench.html', '/play.html'] },   // (the worker answers every page it knows with the launch page, so the game's own must go past it)
     headers: { 'X-Content-Type-Options': 'nosniff' },
   });
   // The editor's calls: only in dev, only from this machine, and only from our own page (another site can't send the header)
@@ -42,7 +42,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
     try {
       if (path === '/healthz') return sendJson(res, 200, { ok: true });
       if (path === '/api/version') return sendJson(res, 200, { version: VERSION_LABEL, ...(dev && fromLoopback(req) ? { testing: true } : {}) });
-      if (path === '/api/stats') return sendJson(res, 200, { tick: game.tick, players: game.players.size, ...(game.battle ? { people: game.battle.people(), level: game.battle.level } : {}), map: current.map.meta.name, battle: !!game.battle, loop: loop.live() });
+      if (path === '/api/stats') return sendJson(res, 200, { tick: game.tick, players: game.players.size, ...(game.battle ? { people: game.battle.people(), level: game.battle.level, tickets: game.battle.tickets.slice(1) } : {}), map: current.map.meta.name, battle: !!game.battle, loop: loop.live() });
       if (path === '/map/current') { res.writeHead(302, { Location: `/map/${current.hash}`, 'Cache-Control': 'no-store' }); return res.end(); }   // (the benchmark page)
       if (path === `/map/${current.hash}`) { const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || ''); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'public, max-age=31536000, immutable', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) }); return res.end(gz ? current.gz : current.bytes); }
       if (path === '/api/test/things') {   // things to put down for testing: behind the same door as the editor
@@ -63,7 +63,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
         res.writeHead(404); return res.end();
       }
     } catch (e) { return sendJson(res, 400, { ok: false, error: e.code === 'ENOENT' ? 'no such map' : String(e.message || e) }); }
-    statics.serve(req, res, path === '/' ? '/menu-preview.html' : path);
+    statics.serve(req, res, path);
   });
   const sockets = attachWebSockets(server, { path: '/ws', maxPerIp, trustProxy, maxPayload: 4096, onConnection: (ws) => game.connect(ws) });
   const loop = startLoop({ rate: TICK_RATE, step: () => game.update(), bytes: () => game.stats.bytesTotal, log });

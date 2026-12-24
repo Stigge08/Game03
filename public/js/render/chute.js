@@ -23,7 +23,9 @@ export class Chutes {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPart; uniform vec3 one, two;').replace('#include <color_fragment>', 'diffuseColor.rgb = mix(one, two, step(.5, vPart.y)) * vPart.x;').replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * lampCol * lightHere.x * (.25 + .75 * max(lamp.y, 0.)) * (gl_FrontFacing ? .08 : 1.5);   // (the sun shines through it)'); }; return lit(m, { tag: `chute${i ? '' : 0}` }); });
     const warm = this.make(1); warm.g.visible = false;   // (one is there from the start, so its shader is ready)
   }
-  make(team) { const g = new THREE.Group(), c = new THREE.Mesh(this.cloth, this.sorts[team || 1]), l = new THREE.LineSegments(this.cords, this.cord); c.castShadow = true; g.add(c, l); this.scene.add(g); return { g, c, l, t: 0, lean: 0, up: 0 }; }
+  make(team) { const g = new THREE.Group(), c = new THREE.Mesh(this.cloth, this.sorts[team || 1]), l = new THREE.LineSegments(this.cords, this.cord); c.castShadow = true; g.add(c, l); this.scene.add(g); return { g, c, l, team, t: 0, lean: 0, up: 0 }; }
+  // only that side's are seen; 0: everyone's
+  only(team) { for (const q of [...this.list.values(), ...this.falling]) q.g.visible = !team || q.team === team; }
   // under: those who hang now, [{ id, team, at: shoulders (Vector3), yaw, turn, fast, dead }]
   update(under, dt, ground) {
     this.time += dt; this.wake.value = this.time; const here = new Set(); for (const u of under) {

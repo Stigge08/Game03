@@ -7,22 +7,30 @@ import { GUNS, NADES, SPARE } from '../shared/weapons.js';
 import { stand } from '../shared/car.js';
 import { Nav, lay } from './nav.js';
 import { Bots } from './bots.js';
+import { Squads } from './squads.js';
+import { LEVELS, MATE } from '../shared/squad.js';
 
 const LOOK = 10;   // ticks between two looks at the flags
 export class Battle {
   // size: soldiers in all; bots take the places nobody has
-  constructor(game, size, luck = Math.random) { this.game = game; this.size = size; this.luck = luck; this.bots = new Bots(game, this, luck); }
+  constructor(game, size, luck = Math.random) { this.game = game; this.size = size; this.luck = luck; this.level = 1; this.squads = new Squads(game, this); this.bots = new Bots(game, this, luck); }
   open() {
     const { map } = this.game.current; this.nav = new Nav(map); const at = lay(map, this.nav); if (!at) throw new Error(`no room for a battle on ${map.meta.name}`); this.bases = at.bases; this.places = at.flags; this.ways = at.flags.map((f) => this.nav.field(f.x, f.z)); this.bots.open(); this.park(); this.fresh();
   }
-  fresh() { this.flags = this.places.map((f) => ({ ...f, owner: 0, hold: 0 })); this.tickets = [0, TICKETS, TICKETS]; this.winner = 0; this.left = 0; this.bled = 0; this.bots.fresh(); for (const p of this.game.players.values()) this.clean(p); }
+  fresh() { this.flags = this.places.map((f) => ({ ...f, owner: 0, hold: 0 })); this.tickets = [0, TICKETS, TICKETS]; this.winner = 0; this.left = 0; this.bled = 0; this.bots.fresh(); this.squads.fresh(); for (const p of this.game.players.values()) this.clean(p); }
   clean(p) { p.kills = p.falls = p.score = 0; }
   count(team, bots) { let n = 0; for (const p of this.game.players.values()) if (p.team === team && (bots === undefined || !!p.bot === bots)) n++; return n; }
-  // someone new: the side with fewer people, or the one that is losing
-  enlist(p) { const a = this.count(1, false), b = this.count(2, false); p.team = a !== b ? (a < b ? 1 : 2) : this.tickets[1] <= this.tickets[2] ? 1 : 2; p.s.team = p.team; this.clean(p); }
+  people() { let n = 0; for (const p of this.game.players.values()) if (!p.bot) n++; return n; }
+  // The first person here starts a match: a new battle, against bots as good as he asked for. It stays so until all have left
+  start(level) { this.level = LEVELS[level] ? level : 1; this.game.log(`[game] a new match, ${LEVELS[this.level].toLowerCase()}`); this.begin(); }
+  // how good the bots of a side are, as an index of LEVELS: the choice is for the enemy's; with people on both sides all bots are alike
+  levelOf(team) { return this.count(other(team), false) ? this.level : 1; }
+  // someone new: which squad, and so which side
+  enlist(p) { this.squads.enlist(p); p.s.team = p.team; this.clean(p); }
   // where p lands: near the place of his side's that is nearest to the one he asked for
   where(p, place) {
-    const { map } = this.game.current, to = place ? nearest(drops(this, p.team), place) : this.bases[p.team - 1]; let best = null, most = -1;
+    const { map } = this.game.current, mate = place?.mate && this.game.players.get(place.mate); if (place?.mate) { if (this.squads.mates(p, mate)) { const at = this.squads.state(mate) === MATE.READY && this.squads.behind(mate); if (at) return at; place = { x: mate.s.x, z: mate.s.z }; } else place = null; }   // (not safe by him any more: the nearest place that is ours)
+    const to = place ? nearest(drops(this, p.team), place) : this.bases[p.team - 1]; let best = null, most = -1;
     for (let k = 0; k < 6; k++) { const a = this.luck() * Math.PI * 2, r = 8 + this.luck() * 14, q = landing(map, to.x + Math.sin(a) * r, to.z + Math.cos(a) * r); if (!this.nav.open(q.x, q.z)) continue; let d = 60; for (const e of this.game.players.values()) if (e.alive && !e.s.dead && e.team !== p.team) d = Math.min(d, Math.hypot(e.s.x - q.x, e.s.z - q.z)); for (const e of this.game.players.values()) if (e.alive && e !== p && !e.s.dead && Math.hypot(e.s.x - q.x, e.s.z - q.z) < 1.5) d -= 40; if (d > most) { most = d; best = q; } }
     return best || landing(map, to.x, to.z);
   }
@@ -32,7 +40,7 @@ export class Battle {
   gain(p, n) { p.score = Math.min(65535, p.score + n); }
   update() {
     const { game } = this, now = game.tick; if (this.winner) { if (now % TICK_RATE === 0 && --this.left <= 0) this.again(); this.bots.update(); return; }
-    if (now % LOOK === 0) this.look(now); if (now % TICK_RATE === 0) this.fill(); this.bots.update();
+    if (now % LOOK === 0) this.look(now); if (now % TICK_RATE === 0) this.fill(); this.squads.update(now); this.bots.update();
     const held = [0, 0, 0]; for (const f of this.flags) held[f.owner]++; const most = held[1] > held[2] ? 1 : held[2] > held[1] ? 2 : 0;   // (the side with fewer flags bleeds, faster the fewer it has)
     if (most && (this.bled += (held[most] - held[other(most)]) / TICK_RATE / 12) >= 1) { this.bled--; this.tickets[other(most)] = Math.max(0, this.tickets[other(most)] - 1); }
     for (const t of [1, 2]) if (!this.tickets[t] && !this.winner) { this.winner = other(t); this.left = OVER; game.log(`[game] ${SIDES[this.winner]} won`); }
@@ -53,7 +61,8 @@ export class Battle {
     this.bases.forEach((q, i) => { let at = null, least = Infinity; for (let b = -44; b <= 44; b += 4) for (let a = -44; a <= 44; a += 4) { const x = q.x + a, z = q.z + b, d = Math.abs(Math.hypot(a, b) - 26); if (d >= least || !nav.open(x, z) || Math.min(...this.bots.motor.ways.map((w) => w?.[nav.at(x, z)] ?? Infinity)) > 1e5) continue; least = d; at = [x, z]; } if (!at) return; const c = map.cars[2 + i], yaw = Math.atan2(-q.x, -q.z); c.home = { x: at[0], z: at[1], yaw }; stand(map, c, at[0], at[1], yaw); });
   }
   // the sides change ends: one base is always a little better than the other
-  again() { this.bases = [this.bases[1], this.bases[0]]; this.fresh(); const { game } = this; game.combat.bullets = []; game.combat.nades = []; game.strikes.clear(); game.garage.open(); this.park(); game.fire.open(); for (const p of game.players.values()) { p.s.ride = 0; if (p.alive) game.spawn(p, null); } }
+  again() { this.bases = [this.bases[1], this.bases[0]]; this.begin(); }
+  begin() { this.fresh(); const { game } = this; game.combat.bullets = []; game.combat.nades = []; game.strikes.clear(); game.garage.open(); this.park(); game.fire.open(); for (const p of game.players.values()) { p.s.ride = 0; if (p.alive) game.spawn(p, null); } }
   // as many bots as there are empty places, evenly
   fill() {
     const side = Math.floor(this.size / 2); for (const t of [1, 2]) { const want = Math.max(0, side - this.count(t, false)); let have = this.count(t, true); while (have < want && this.game.players.size < 250) { this.bots.add(t); have++; } if (have > want) this.bots.drop(t); }

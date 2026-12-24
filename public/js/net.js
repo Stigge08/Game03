@@ -12,7 +12,7 @@ import { VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePlace, r
 
 class Net extends Connection {
   constructor(h, o) { super(h, { types: { welcome: S.WELCOME, snapshot: S.SNAPSHOT, delta: S.DELTA, pong: S.PONG }, tickMs: 1000 / TICK_RATE, snapshotEvery: SNAPSHOT_EVERY, tokenKey: 'game03.token', ...o }); }
-  hello() { return new Writer(64).u8(C.HELLO).u8(VERSION).str(this.token).str(this.name).bytes(); }
+  hello() { return new Writer(64).u8(C.HELLO).u8(VERSION).str(this.token).str(this.name).u8(this.level ?? 1).bytes(); }
   readWelcome(r) { return { id: r.u8(), tick: r.u32(), token: r.str() }; }
   ackMessage(t) { return new Writer(5).u8(C.ACK).u32(t).bytes(); }
   pingMessage() { return new Writer(9).u8(C.PING).f64(performance.now()).bytes(); }
@@ -22,7 +22,7 @@ export class Client {
   // onMap(hash, name): load that map, then call ready(hash, map)
   // onShot(bullet or grenade, soldier): the own soldier fires (predicted); onEvent(e): protocol.js EV
   constructor({ url = null, onMap, onKick, onStatus, onShot, onEvent } = {}) {
-    this.blood = 0; this.helped = 0; this.onShot = onShot;
+    this.blood = 0; this.helped = 0; this.squad = null; this.onShot = onShot;
     this.s = newSoldier(); this.map = null; this.alive = false; this.id = 0; this.seq = 0; this.offset = [0, 0, 0]; this.pending = new InputQueue(180); this.last = null; this.hash = null; this.place = null;   // place: where to drop in when the map is ready (null: at its spawn)
     this.net = new Net({
       welcome: (w) => { this.id = this.s.id = w.id; this.seq = 0; this.alive = false; this.pending.clear(); },
@@ -30,7 +30,8 @@ export class Client {
       snapshot: (r) => this.snapshot(r), event: (e) => onEvent?.(e), kicked: onKick, status: onStatus, disconnected: () => { this.alive = false; this.pending.clear(); },
     }, url ? { url } : {});
   }
-  connect(name) { this.net.connect(name); }
+  // level: how good the enemy's bots are to be, if this starts a match (shared/squad.js)
+  connect(name, level = 1) { this.net.level = level; this.net.connect(name); }
   close() { this.net.close(); }
   ready(hash, map) { this.hash = hash; this.map = map; this.net.send(writePlace(new Writer(32).u8(C.READY).str(hash), this.place).bytes()); this.place = null; }
   drop(place) { if (this.alive) this.net.send(writePlace(new Writer(8).u8(C.DROP), place).bytes()); }
@@ -39,12 +40,13 @@ export class Client {
     const see = Math.round(this.seen() * 4), i = quantizeInput({ ...raw, seq: ++this.seq, see }); i.at = see / 4; step(this.map, this.s, i, this.onShot); this.pending.push(i);
     const l = this.pending.list.slice(-3), w = new Writer(40).u8(C.INPUT).u8(l.length); for (const q of l) writeInput(w, q); this.net.send(w.bytes()); return true;
   }
+  order(flag) { if (this.alive) this.net.send(new Writer(2).u8(C.ORDER).u8(flag).bytes()); }   // (leading the squad: that flag)
   seen() { return Math.max(0, this.net.serverTick() - this.net.interpDelay()); }   // the tick the others are drawn at
   snapshot(r) {
     const tick = r.u32(), me = readSelf(r), players = readPlayers(r), cars = readCars(r), down = readDown(r), fire = readFire(r), battle = readBattle(r); this.last = { tick, players, cars, down, battle }; this.battle = battle; this.team = this.s.team = players.get(this.id)?.team || 0; this.net.pushSnapshot(this.last);
     if (!this.map) return; this.map.cars = cars.map((c) => ({ ...c, seats: [...c.seats], load: [...c.load] })); if (this.map.trees) this.map.trees.down = new Map(down); this.map.fire = fire; this.map.teamOf = (id) => players.get(id)?.team || 0; const near = [...players.values()].filter((p) => p.alive && !p.dead && !p.air && !p.ride).map((p) => person(p.id, p.team, p, isDown(p))); this.map.people = () => near;   // (to walk into, and to drive on from here)
     const was = this.alive, { x, y, z } = this.s; this.alive = me.alive; if (!me.alive) { this.pending.clear(); return; }
-    this.pending.ack(me.lastSeq); this.blood = me.blood; this.helped = me.helped; Object.assign(this.s, me.s); if (me.car) Object.assign(this.map.cars[me.s.ride - 1], me.car); this.pending.replay((i) => step(this.map, this.s, i));
+    this.pending.ack(me.lastSeq); this.blood = me.blood; this.helped = me.helped; this.squad = me.squad; Object.assign(this.s, me.s); if (me.car) Object.assign(this.map.cars[me.s.ride - 1], me.car); this.pending.replay((i) => step(this.map, this.s, i));
     if (was) { absorbError(this.offset, x - this.s.x, y - this.s.y, z - this.s.z, 3); this.error = Math.hypot(x - this.s.x, y - this.s.y, z - this.s.z); } else this.offset.fill(0);
   }
   frame(dt) { decayError(this.offset, Math.exp(-dt * 12)); }

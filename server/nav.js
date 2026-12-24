@@ -19,8 +19,8 @@ export class Nav {
   mid(k) { return [((k % this.n) + 0.5) * SQUARE - this.map.half, (Math.floor(k / this.n) + 0.5) * SQUARE - this.map.half]; }
   at(x, z) { const { n } = this, i = Math.floor((x + this.map.half) / SQUARE), j = Math.floor((z + this.map.half) / SQUARE); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; }
   open(x, z) { const k = this.at(x, z); return k >= 0 && this.cost[k] > 0; }
-  // metres (roughly) to (x, z) from every square: Infinity where there is no way
-  field(x, z) {
+  // metres (roughly) to (x, z) from every square: Infinity where there is no way, or it is further than `reach`
+  field(x, z, reach = Infinity) {
     const { n, cost, y } = this, d = new Float32Array(n * n).fill(Infinity); const from = this.at(x, z); if (from < 0) return d; d[from] = 0; const dist = [0], items = [from];
     const push = (v, k) => { let i = items.length; items.push(k); dist.push(v); while (i) { const p = (i - 1) >> 1; if (dist[p] <= v) break; items[i] = items[p]; dist[i] = dist[p]; i = p; } items[i] = k; dist[i] = v; };
     const pop = () => { const k = items[0], v = dist[0], lk = items.pop(), lv = dist.pop(), m = items.length; if (m) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= m) break; if (c + 1 < m && dist[c + 1] < dist[c]) c++; if (dist[c] >= lv) break; items[i] = items[c]; dist[i] = dist[c]; i = c; } items[i] = lk; dist[i] = lv; } return [v, k]; };
@@ -28,7 +28,7 @@ export class Nav {
       const [v, k] = pop(); if (v > d[k]) continue; const i = k % n, j = (k - i) / n;
       for (let q = 0; q < 8; q++) { const a = i + AROUND[q][0], b = j + AROUND[q][1]; if (a < 0 || b < 0 || a >= n || b >= n) continue; const m = b * n + a; if (!cost[m]) continue; if (q > 3 && (!cost[j * n + a] || !cost[b * n + i])) continue;
         const l = q > 3 ? SQUARE * Math.SQRT2 : SQUARE; if (Math.abs(y[m] - y[k]) > l * 0.95) continue; const t = Math.fround(v + l * (cost[m] + cost[k] || 1) / 2);   // (as it is kept: a finer number would look shorter than itself, for ever)
-         if (t < d[m]) { d[m] = t; push(t, m); } }
+         if (t < d[m] && t < reach) { d[m] = t; push(t, m); } }
     }
     return d;
   }

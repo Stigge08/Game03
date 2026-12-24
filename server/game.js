@@ -28,7 +28,7 @@ export class Game {
   mapMessage() { return new Writer(64).u8(S.MAP).str(this.current.hash).str(this.current.map.meta.name).bytes(); }
   // place: where the player asked to drop in; null: at the map's spawn, a little apart from the others
   spawn(p, place) {
-    p.dropAt = this.tick; this.combat.fresh(p); if (place?.plane) { const c = p.s.ride && this.current.map.cars?.[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; board(this.current.map, p.s, this.tick); p.alive = true; return; } if (this.battle) place = this.battle.where(p, place); if (place) { spawnSoldier(p.s, this.current.map, [0, 0], landing(this.current.map, place.x, place.z)); p.alive = true; return; }
+    p.dropAt = this.tick; this.combat.fresh(p); if (place?.plane) { const c = p.s.ride && this.current.map.cars?.[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; board(this.current.map, p.s, this.tick); p.alive = true; return; } if (this.battle) place = this.battle.where(p, place); else if (place?.mate) place = null; if (place) { spawnSoldier(p.s, this.current.map, [0, 0], landing(this.current.map, place.x, place.z)); p.alive = true; return; }
     const a = p.id * 2.4, r = p.id === 1 ? 0 : 1.2 + (p.id % 5) * 0.35; spawnSoldier(p.s, this.current.map, [Math.sin(a) * r, Math.cos(a) * r * 0.6]); p.alive = true;
   }
   add(name, conn) {
@@ -43,7 +43,7 @@ export class Game {
     if (this.tick % SNAPSHOT_EVERY) return;
     const common = new Writer(1024).u8(this.players.size); for (const p of this.players.values()) writePlayer(common, p); this.garage.told(); writeCars(common, this.current.map.cars); writeDown(common, this.current.map.trees); writeFire(common, this.current.map.fire); writeBattle(common, this.battle);
     const body = common.bytes();
-    for (const p of this.players.values()) if (p.conn) p.session.flush(this.tick, this.events, p.events, (w) => { p.car = this.current.map.cars[p.s.ride - 1]; writeSelf(w, p); }, body);
+    for (const p of this.players.values()) if (p.conn) p.session.flush(this.tick, this.events, p.events, (w) => { p.told = this.battle?.squads.told(p); p.car = this.current.map.cars[p.s.ride - 1]; writeSelf(w, p); }, body);
     this.events.reset();
   }
   message(p, data) {
@@ -53,6 +53,7 @@ export class Game {
     } else if (type === C.ACK) p.session.ack(r.u32());
     else if (type === C.PING) p.conn.send(new Writer(17).u8(S.PONG).f64(r.f64()).f64(this.tick).bytes());
     else if (type === C.READY && r.str() === this.current.hash && !p.alive) this.spawn(p, readPlace(r));
+    else if (type === C.ORDER) this.battle?.squads.order(p, r.u8());
     else if (type === C.DROP && p.alive && (!p.s.air || p.s.dead) && this.tick - p.dropAt >= TICK_RATE / 2 && (p.s.dead ? this.tick - p.deadAt >= WAIT : p.s.hp > 0 && this.tick - p.hurtAt > CALM)) this.spawn(p, readPlace(r));   // (alive too, for trying the map, but not to get out of a fight)
   }
   connect(conn) {
@@ -65,11 +66,11 @@ export class Game {
         const r = new Reader(data);
         if (r.u8() !== C.HELLO) return conn.close(4001, 'expected hello');
         if (r.u8() !== VERSION) { conn.send(new Writer(32).u8(S.KICK).str('out of date').bytes()); return conn.close(4002, 'version'); }
-        const token = r.str(), name = r.str().replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 16) || 'Soldier';
+        const token = r.str(), name = r.str().replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 16) || 'Soldier', level = r.u8();
         p = (token && [...this.players.values()].find((q) => q.token === token)) || null;
         if (p) { const old = p.conn; p.conn = conn; p.session = new SnapshotSession(conn, { types: TYPES, stats: this.stats }); p.alive = false; if (old && old !== conn) old.close(4003, 'resumed elsewhere'); }
         else if ([...this.players.values()].filter((q) => !q.bot).length >= MAX_PLAYERS) { conn.send(new Writer(32).u8(S.KICK).str('server full').bytes()); return conn.close(4004, 'full'); }
-        else { p = this.add(name, conn); this.battle?.enlist(p); this.log(`[game] ${name} joined (${this.players.size})`); }
+        else { p = this.add(name, conn); if (this.battle && this.battle.people() === 1) this.battle.start(level); this.battle?.enlist(p); this.log(`[game] ${name} joined (${this.players.size})`); }
         p.lastSeq = 0; clearTimeout(hello);
         conn.send(new Writer(64).u8(S.WELCOME).u8(p.id).u32(this.tick).str(p.token).bytes()); conn.send(this.mapMessage());
       } catch { conn.close(4000, 'bad message'); }

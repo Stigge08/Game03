@@ -139,7 +139,7 @@ export class SoldierView {
   // when he comes into view or begins something. seen: in view; zoom: how much closer it looks
   due(s, dt, eye, seen, zoom, busy) {
     const d = Math.hypot(s.x - eye.x, s.y - eye.y, s.z - eye.z) / zoom * Math.max(busy ? 1.8 : 1, Q.soldiers), lies = this.limp?.still && !this.limp.rising, now = seen && (!this.wasSeen || s.act !== this.act); this.wasSeen = seen; this.zoom = zoom;
-    const every = now || this.limp && !lies || this.lastY === null || d < 14 ? 1 : seen ? (d < 45 ? 1 : d < 90 ? 2 : d < 160 ? 3 : 4) : d < 50 ? 2 : this.shaded ? 4 : 12;   // (within 50 m behind us his steps are still heard)
+    const every = now || this.lastY === null || d < 14 ? 1 : this.limp && !lies ? (seen ? (d < 45 ? 1 : 2) : 3) : seen ? (d < 45 ? 1 : d < 90 ? 2 : d < 160 ? 3 : 4) : d < 50 ? 2 : this.shaded ? 4 : 12;   // (within 50 m behind us his steps are still heard)
     this.owed += dt; this.still = ++this.wait < every; if (this.still) { this.glide(s); return 0; } this.wait = 0; const t = this.owed; this.owed = 0; return Math.min(every > 4 ? 0.25 : 0.1, t);
   }
   glide(s) {

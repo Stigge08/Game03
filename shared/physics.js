@@ -21,8 +21,11 @@ export const qTurn = (q, v) => { const r = qMul(qMul(q, { ...v, w: 0 }), qInv(q)
 const less = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 
 export class Physics {
-  constructor(map) {   // after loadPhysics()
-    this.map = map; this.world = new R.World({ x: 0, y: -GRAVITY, z: 0 }); this.world.timestep = STEP / 2; this.world.numSolverIterations = 6; this.acc = 0; this.moving = new Set(); this.falling = 0;
+  // after loadPhysics(). light: a second world with the same ground, for bodies falling far away or out of sight: one step
+  // where the other takes two, and fewer rounds. A body costs a quarter there. Its joints come a few cm apart at worst,
+  // which is not seen: what is drawn takes the hips' place from it, and only the directions of the rest.
+  constructor(map, light = false) {
+    this.light = light; this.far = light ? null : new Physics(map, true); this.map = map; this.world = new R.World({ x: 0, y: -GRAVITY, z: 0 }); this.world.timestep = light ? STEP : STEP / 2; this.world.numSolverIterations = light ? 4 : 6; this.acc = 0; this.moving = new Set(); this.falling = 0;
     // the land: the same grid and the same triangles as heightAt(), which Rapier wants column by column
     const n = map.n, h = new Float32Array(n * n); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) h[i * n + j] = map.h[j * n + i];
     const solid = (d) => this.world.createCollider(d.setFriction(0.9).setRestitution(0.1).setCollisionGroups(groups(G.WORLD, ALL)));
@@ -37,8 +40,9 @@ export class Physics {
   }
   // Runs as many fixed steps as dt holds, each in two halves (or a limb caught on the stairs is bent too far); read() then gives places between the last two, so any frame rate looks smooth.
   step(dt) {
+    this.far?.step(dt);
     this.acc = Math.min(this.acc + dt, STEP * 2 + 1e-6);   // (after a late frame they fall a little slower: catching up would make the next one late too)
-    for (; this.acc >= STEP - 1e-9; this.acc -= STEP) { for (const m of this.moving) { m.p = m.body.translation(); m.q = m.body.rotation(); } if (this.moving.size) { this.world.step(); this.world.step(); } }
+    for (; this.acc >= STEP - 1e-9; this.acc -= STEP) { for (const m of this.moving) { m.p = m.body.translation(); m.q = m.body.rotation(); } if (this.moving.size) { this.world.step(); if (!this.light) this.world.step(); } }
   }
   read(m) {
     const k = Math.max(0, Math.min(1, this.acc / STEP)), p = m.body.translation(), q = m.body.rotation(), a = m.p, b = m.q, s = b.x * q.x + b.y * q.y + b.z * q.z + b.w * q.w < 0 ? -k : k, j = 1 - k;
@@ -101,5 +105,5 @@ export class Physics {
       b.setLinvel({ x: v.x + (x - v.x) * k, y: v.y, z: v.z + (z - v.z) * k }, false);
     }
   }
-  free() { this.moving.clear(); this.world?.free(); this.world = null; }
+  free() { this.far?.free(); this.moving.clear(); this.world?.free(); this.world = null; }
 }

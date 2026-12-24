@@ -48,6 +48,16 @@ test('a falling body is led to where the match has it lying, and off its knees',
   for (const vz of [0, 2.6]) { const P = new Physics(course()), doll = drop(P, 0, 0.02, 0, { x: 0, y: 0, z: vz }); for (let i = 0; i < 240; i++) { if (i < LEAD.time * 60) P.lead(doll, { x: 0, z: LIE }, 0, 1 / 60); P.step(1 / 60); } const h = doll.parts.pelvis.body.translation(), n = doll.parts.neck_01.body.translation(); assert.ok(Math.hypot(h.x, h.z - LIE) < 0.4 && n.z - h.z > 0.3, `hips ${h.x}, ${h.z}, neck ${n.z}`); assert.ok(h.y < 0.38, `hips up at ${h.y}`); P.free(); }
 });
 
+test('far bodies fall in a lighter world: flat, led to the same place, held together well enough, and cheaper', () => {
+  const near = new Physics(course()), P = near.far, cost = {}; assert.ok(P.light && !P.far);
+  for (const vz of [0, 2.6]) {
+    const doll = drop(P, 0, 0.02, 0, { x: 0, y: 0, z: vz }); let gap = 0; for (let i = 0; i < 240; i++) { if (i < LEAD.time * 60) P.lead(doll, { x: 0, z: LIE }, 0, 1 / 60); near.step(1 / 60); for (const j of doll.joints) { const A = doll.parts[j.parent].body, a = A.translation(), b = doll.parts[j.child].body.translation(), t = qTurn(A.rotation(), j.a1); gap = Math.max(gap, Math.hypot(a.x + t.x - b.x, a.y + t.y - b.y, a.z + t.z - b.z)); } }
+    const h = doll.parts.pelvis.body.translation(), all = Object.values(doll.parts).map((m) => m.body.translation().y); assert.ok(Math.hypot(h.x, h.z - LIE) < 0.4, `hips ${h.x}, ${h.z}`); assert.ok(Math.max(...all) < 0.55 && Math.min(...all) > -0.05, `between ${Math.min(...all)} and ${Math.max(...all)}`); assert.ok(gap < 0.12, `joints came ${gap} m apart`); for (const m of Object.values(doll.parts)) P.remove(m);
+  }
+  assert.equal(P.moving.size, 0); for (const [k, W, fine] of [['near', near, true], ['far', P, false]]) { const all = []; for (let i = 0; i < 6; i++) { const { pose, links } = standing(i * 2 - 6, 0.02, -60); all.push(W.ragdoll(data, pose, links, { x: 0, y: 0, z: 0 }, null, fine)); } const t = performance.now(); for (let i = 0; i < 90; i++) W.step(1 / 60); cost[k] = performance.now() - t; for (const r of all) for (const m of Object.values(r.parts)) W.remove(m); }
+  console.log(`# far ${(cost.far / 540).toFixed(2)} ms a body, near ${(cost.near / 540).toFixed(2)}`); assert.ok(cost.far < cost.near * 0.7); near.free();
+});
+
 test('a wheel and a door torn off fly, land on the ground and come to rest', async () => {
   const read = (n) => JSON.parse(readFileSync(new URL(`../assets/vehicles/${n}/manifest.json`, import.meta.url))), m = read('patrol_generic_wreck'), car = read('patrol_generic');
   assert.equal(m.wreck.of, car.id); assert.equal(m.vehicle.wheelbase, car.vehicle.wheelbase); for (const n of ['engine', 'cab', 'tyre_front_left', 'tyre_rear_right']) assert.ok(m.wreck.effects.some((e) => e.name === n), n);

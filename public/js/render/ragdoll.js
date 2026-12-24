@@ -7,7 +7,7 @@ import { LIE, groundAt } from '/shared/sim.js';
 import { LEAD } from '/shared/physics.js';
 import { clamp, wrapAngle } from '/fieldkit/core/math.js';
 
-const RISE = 0.7, MOST = 8, FAR = 80, STILL = 0.12, LONGEST = 5, FASTEST = 2.6, CLOSE = 14, OFF = 0.1;   // s to ease into the clip; bodies falling at once; m from the camera; m/s that counts as lying still; s until it is made to; m/s it starts with at most; m within which it is solved with full care; m his hips may lie from where the server has them
+const RISE = 0.7, MOST = 8, FAR = 80, STILL = 0.12, NEAR = 18, MANY = 4, LONGEST = 5, FASTEST = 2.6, CLOSE = 14, OFF = 0.1;   // s to ease into the clip; bodies falling at once; m from the camera; m/s that counts as lying still (three times that far away); m within which a body in view falls in the careful world (shared/physics.js), and after how many of them only within half of that; s until it is made to; m/s it starts with at most; m within which it is solved with full care; m his hips may lie from where the server has them
 const p1 = new THREE.Vector3(), p2 = new THREE.Vector3(), p3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
 const heading = (a, b) => Math.hypot(b.x - a.x, b.z - a.z) > 0.15 ? Math.atan2(b.x - a.x, b.z - a.z) : null;
 
@@ -16,7 +16,10 @@ export function ragdollRig(data, scene) { const rest = {}; for (const b of data.
 
 export class Ragdoll {
   // null if it shouldn't: too far away to matter, or too many already
-  static start(view, s, eye) { const { physics: P, ragdoll: rig } = view.A; return P && rig && P.falling < MOST && view.group.position.distanceTo(eye) < FAR ? new Ragdoll(view, s, P, rig, eye) : null; }
+  static start(view, s, eye) {
+    const { physics: P, ragdoll: rig } = view.A; if (!P || !rig || P.falling + P.far.falling >= MOST) return null; const d = view.group.position.distanceTo(eye); if (d >= FAR) return null;
+    return new Ragdoll(view, s, d < NEAR / 2 || d < NEAR && view.wasSeen !== false && P.falling < MANY ? P : P.far, rig, eye);
+  }
   constructor(view, s, P, rig, eye) {   // from the pose on the screen
     this.view = view; this.P = P; this.t = 0; this.rising = false; this.w = 0; const B = view.bones, pose = {}, links = {}; view.group.updateMatrixWorld(true);
     const at = (o) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(); o.matrixWorld.decompose(p, q, p3); return { p, q }; };
@@ -55,7 +58,7 @@ export class Ragdoll {
       const hips = this.parts.pelvis.body.translation(); if (!(Math.abs(hips.y - s.y) < 4) || !(Math.hypot(hips.x - this.to.x, hips.z - this.to.z) < 4)) return false;   // (fell through or flew off: never seen, but the clip takes over)
       if (this.t < LEAD.time) P.lead(this, this.to, this.way, dt);
       else { if (Math.hypot(hips.x - this.to.x, hips.z - this.to.z) > OFF) P.lead(this, this.to, this.way, dt * 0.4); let fast = 0;   // (lightly held after that, or he rolls away down a slope)
-        for (const m of Object.values(this.parts)) { const v = m.body.linvel(); fast = Math.max(fast, Math.hypot(v.x, v.y, v.z)); } this.calm = fast < STILL ? this.calm + dt : 0; }
+        for (const m of Object.values(this.parts)) { const v = m.body.linvel(); fast = Math.max(fast, Math.hypot(v.x, v.y, v.z)); } this.calm = fast < (P.light ? STILL * 3 : STILL) ? this.calm + dt : 0; }
       for (const d of this.driven) if (d.m) d.at = P.read(d.m);
       if (this.calm > 0.25 || this.t > LONGEST) { this.still = true; this.free(); }
     }

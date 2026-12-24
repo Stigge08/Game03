@@ -33,10 +33,10 @@ export class Blasts {
   }
   // where: what is under it (World.under), or 'air' when it goes off high up
   boom(kind, x, y, z, eye) {
-    const B = BLASTS[kind], k = B.wide, F = this.fight, { map } = this.world, wind = F.wind(), far = Math.hypot(x - eye.x, y - eye.y, z - eye.z), ground = heightAt(map, x, z), w = waterAt(map, x, z), wet = w !== null && w > ground + 0.15 && y < w + 0.5; this.sound?.boom(x, y, z, k, far);
-    this.lights.push({ x, y: y + 0.6 * k, z, t: 0, life: 0.55 * k, p: 26 * k * k }); if (far > 900) return;
+    const B = BLASTS[kind], k = B.wide, F = this.fight, { map } = this.world, wind = F.wind(), far = Math.hypot(x - eye.x, y - eye.y, z - eye.z), ground = heightAt(map, x, z), w = waterAt(map, x, z), wet = w !== null && w > ground + 0.15 && y < w + 0.5;
+    this.lights.push({ x, y: y + 0.6 * k, z, t: 0, life: 0.55 * k, p: 26 * k * k }); if (far > 900) { this.sound?.boom(x, y, z, k, far, false); return; }
     // what it struck: the ground throws up earth and is scorched; a car, a wall, a trunk or a soldier throws off its own pieces, where it was hit
-    const on = wet || kind === BOOM.car ? null : struck(map, x, y, z), low = !wet && (on ? on.what === 'land' : y - ground < (kind === BOOM.car ? 1.6 : 0.6));
+    const on = wet || kind === BOOM.car ? null : struck(map, x, y, z), low = !wet && (on ? on.what === 'land' : y - ground < (kind === BOOM.car ? 1.6 : 0.6)); this.sound?.boom(x, y, z, k, far, low);   // (earth rains down only where the ground was struck)
     const near = far < 130 ? 1 : far < 300 ? 0.6 : 0.35, many = (n) => Math.ceil(n * near), [dust, clod] = EARTH[low ? this.world.under(x, z) : 'rock'] || EARTH.grass;
     if (!wet && !low) { this.burst(k, x, y, z, on, { wind, near: many, far }); return; }
     if (wet) { for (let i = 0; i < many(9); i++) this.world.spray.splash(x + rnd(-1, 1) * k, w, z + rnd(-1, 1) * k, rnd(1.4, 2.6) * k, rnd(-1.5, 1.5), rnd(-1.5, 1.5)); for (let i = 0; i < many(12); i++) F.bit({ x, y: w + 0.2, z, vx: rnd(-1.6, 1.6), vy: rnd(4, 12) * k, vz: rnd(-1.6, 1.6), wind, life: rnd(0.9, 1.8), size: 0.4 * k, grow: rnd(1, 1.9) * k, c: [0.78, 0.83, 0.87], a: 0.5, drag: 1.4, fall: 5 }); }

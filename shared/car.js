@@ -160,6 +160,32 @@ export function carHit(map, ax, ay, az, dx, dy, dz) {
   return best;
 }
 
+// What bursts or bounces meets the whole closed car instead, windows and all: rockets, grenades. Each part as flat sides,
+// [x, y, z outward, how far out], in metres from the root, measured on the model: the body with its sloping bonnet, the cab
+// leaning in towards the roof, the gunner's ring, what is strapped on behind, and the wheels
+const slope = (...v) => { const l = Math.hypot(v[0], v[1], v[2]); return v.map((q) => q / l); }, block = (a, b, c, A, B, C) => [[1, 0, 0, A], [-1, 0, 0, -a], [0, 1, 0, B], [0, -1, 0, -b], [0, 0, 1, C], [0, 0, -1, -c]];
+const SHELL = [
+  [...block(-1.12, 0.4, -2.7, 1.12, 1.44, 2.66), slope(0, 1, 0.21, 1.7)],
+  [...block(-1.12, 1.2, -1.3, 1.12, 2.03, 1.05), slope(0, 0.67, 0.61, 1.62), slope(1, 0.24, 0, 1.408), slope(-1, 0.24, 0, 1.408)],
+  block(-0.55, 1.9, -0.93, 0.55, 2.38, 0.12), block(-0.73, 1.4, -2.22, 0.73, 1.7, -1.48), ...CAR.wheels.map(([a, , d]) => block(Math.min(a * 0.83, a * 1.17), 0, d - CAR.r, Math.max(a * 0.83, a * 1.17), CAR.r * 2, d + CAR.r)),
+];
+// when a line from o along d is inside a part: [in, out, the side it comes in by]; in > out: never
+function through(part, o, d) {
+  let t0 = -Infinity, t1 = Infinity, by = null; for (const p of part) { const off = p[0] * o[0] + p[1] * o[1] + p[2] * o[2] - p[3], v = p[0] * d[0] + p[1] * d[1] + p[2] * d[2]; if (Math.abs(v) < 1e-9) { if (off > 0) return [1, 0, null]; continue; } const t = -off / v; if (v < 0) { if (t > t0) { t0 = t; by = p; } } else if (t < t1) t1 = t; } return [t0, t1, by];
+}
+// As carHit, and car: which. One that begins inside was driven into: it is put back on the side where the car met it (t 0).
+export function shellHit(map, ax, ay, az, dx, dy, dz) {
+  let best = null; for (const c of map.cars || []) {
+    const b = c.box, r = b.r, ox = ax - b.x, oy = ay - b.y, oz = az - b.z, l2 = dx * dx + dy * dy + dz * dz || 1e-9, m = clamp(-(ox * dx + oy * dy + oz * dz) / l2, 0, 1); if ((ox + dx * m) ** 2 + (oy + dy * m) ** 2 + (oz + dz * m) ** 2 > 11) continue;
+    const into = (x, y, z) => [0, 3, 6].map((i) => r[i] * x + r[i + 1] * y + r[i + 2] * z), o = into(ox, oy, oz), d = into(dx, dy, dz); o[1] += CAR.cog; let by = null, t = 2, back = 0, inside = null;
+    for (const part of SHELL) { const [t0, t1, p] = through(part, o, d); if (t0 > t1 || t1 < 0 || t0 > 1 || !p) continue; if (t0 >= 0) { if (t0 < t) { t = t0; by = p; } continue; }
+      const e = into(dx - c.vx / 60, dy - c.vy / 60, dz - c.vz / 60), [k, , q] = through(part, o, e); if (q && k < back) { back = k; by = q; t = 0; inside = e; } }
+    if (!by || (best && t >= best.t)) continue; const n = [0, 1, 2].map((i) => r[i] * by[0] + r[i + 3] * by[1] + r[i + 6] * by[2]), at = inside ? [0, 1, 2].map((i) => (r[i] * inside[0] + r[i + 3] * inside[1] + r[i + 6] * inside[2]) * back) : [dx * t, dy * t, dz * t];
+    best = { t, x: ax + at[0], y: ay + at[1], z: az + at[2], nx: n[0], ny: n[1], nz: n[2], what: 'metal', car: c };
+  }
+  return best;
+}
+
 // ---- getting in and out ----
 export const REACH_CAR = 1.5;
 // the car within reach and the seat he would get, or null: { car, seat } (car counts from 1)

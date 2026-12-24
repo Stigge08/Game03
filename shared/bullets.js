@@ -5,7 +5,7 @@ import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { CLIPS, ID } from './clips.js';
 import { trunkHit } from './trees.js';
-import { carHit, outside } from './car.js';
+import { carHit, outside, shellHit } from './car.js';
 import { GUNS, scatter, spreadOf } from './weapons.js';
 
 export const GRAVITY = 9.81, LIFE = 2.5;
@@ -16,19 +16,20 @@ export const shoulder = (s) => [s.x - Math.cos(s.aimYaw) * s.side, s.y + s.eye, 
 export function bulletOf(map, s, n, aimed) {
   const g = GUNS[s.weapon], [a, b] = scatter(n, spreadOf(g, s, aimed)), yaw = s.aimYaw + a / Math.max(0.2, Math.cos(s.aimPitch)), p = s.aimPitch + b, [x, y, z] = shoulder(s), c = Math.cos(p);
   const o = { x, y, z, vx: Math.sin(yaw) * c * g.speed, vy: Math.sin(p) * g.speed, vz: Math.cos(yaw) * c * g.speed, t: 0, gone: 0, gun: s.weapon, met: null };
-  o.met = meet(map, s.x, y, s.z, x, y, z); return o;   // (with the shoulder inside a wall it goes no further)
+  o.met = meet(map, s.x, y, s.z, x, y, z, g.blast !== undefined);   // (with the shoulder inside a wall it goes no further)
+  if (o.met?.car) { const m = o.met; o.x = m.x + m.nx * 0.03; o.y = m.y + m.ny * 0.03; o.z = m.z + m.nz * 0.03; o.met = null; } return o;   // (beside a car a rocket leaves along its side)
 }
 // One step of flight. Moves b and returns what it met first, or null: { t (0..1 of the step), x, y, z, nx, ny, nz, what }
 export function fly(map, b, dt) {
   const v = Math.hypot(b.vx, b.vy, b.vz), k = Math.exp(-GUNS[b.gun].drag * v * dt), ox = b.x, oy = b.y, oz = b.z;
   b.vx *= k; b.vz *= k; b.vy = b.vy * k - GRAVITY * (GUNS[b.gun].falls ?? 1) * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.t += dt;
-  const met = meet(map, ox, oy, oz, b.x, b.y, b.z); b.gone += Math.hypot(b.x - ox, b.y - oy, b.z - oz) * (met ? met.t : 1); return met;
+  const met = meet(map, ox, oy, oz, b.x, b.y, b.z, GUNS[b.gun].blast !== undefined); b.gone += Math.hypot(b.x - ox, b.y - oy, b.z - oz) * (met ? met.t : 1); return met;
 }
 export const lost = (map, b) => b.t > (GUNS[b.gun].life || LIFE) || Math.abs(b.x) > map.half || Math.abs(b.z) > map.half;
 
-// the first thing between two points
-export function meet(map, ax, ay, az, bx, by, bz) {
-  const dx = bx - ax, dy = by - ay, dz = bz - az, len = Math.hypot(dx, dy, dz); let best = fixture(map, ax, ay, az, dx, dy, dz, len); const trunk = trunkHit(map, ax, ay, az, dx, dy, dz); if (trunk && (!best || trunk.t < best.t)) best = trunk; if (map.cars) { const car = carHit(map, ax, ay, az, dx, dy, dz); if (car && (!best || car.t < best.t)) best = car; }
+// the first thing between two points. whole: for what bursts or bounces, a car's windows are as closed as its doors
+export function meet(map, ax, ay, az, bx, by, bz, whole = false) {
+  const dx = bx - ax, dy = by - ay, dz = bz - az, len = Math.hypot(dx, dy, dz); let best = fixture(map, ax, ay, az, dx, dy, dz, len); const trunk = trunkHit(map, ax, ay, az, dx, dy, dz); if (trunk && (!best || trunk.t < best.t)) best = trunk; if (map.cars) { const car = (whole ? shellHit : carHit)(map, ax, ay, az, dx, dy, dz); if (car && (!best || car.t < best.t)) best = car; }
   const n = Math.max(1, Math.ceil(len / 1.5)); let t0 = 0;
   for (let i = 1; i <= n; i++) {
     const t = i / n; if (best && t0 > best.t) break; const x = ax + dx * t, z = az + dz * t, y = ay + dy * t, w = waterAt(map, x, z), h = heightAt(map, x, z), wet = w !== null && w > h && y < w;

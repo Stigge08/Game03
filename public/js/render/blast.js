@@ -2,13 +2,18 @@
 // grass is gone, light on everything around, and fires that go on burning. Drawn with the puffs of sparks.js, through
 // fight.js; what a blast does to anyone is the server's (shared/blast.js).
 import * as THREE from 'three';
-import { BLASTS } from '/shared/blast.js';
+import { BLASTS, BOOM } from '/shared/blast.js';
+import { struck } from '/shared/bullets.js';
+import { Q } from './quality.js';
 import { heightAt, waterAt } from '/shared/terrain.js';
 import { SHADE } from './light.js';
 import { FILMS } from './films.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), MARKS = 28, SIDE = 9;
 const SLOW = { slow: 0.75, life: 3.17 };   // (the fire is over in a blink in the film)
+const MIDDLE = 0.15;   // how far up its film's picture the ball of fire has its middle
+// what flies off what was hit: metal, a trunk's splinters, a wall's crumbs
+const PIECES = { metal: { long: 2, sparks: 60, bits: 26, size: 0.055, c: [[0.05, 0.05, 0.05], [0.16, 0.16, 0.15], [0.1, 0.11, 0.07]] }, wood: { long: 4, sparks: 18, bits: 44, size: 0.06, c: [[0.34, 0.24, 0.13], [0.2, 0.13, 0.07], [0.5, 0.38, 0.22]] }, solid: { long: 1, sparks: 24, bits: 40, size: 0.07, c: [[0.4, 0.38, 0.35], [0.25, 0.24, 0.22]] }, none: { long: 1.5, sparks: 34, bits: 12, size: 0.03, c: [[0.05, 0.05, 0.05]] } };
 const EARTH = { grass: [[0.3, 0.25, 0.17], [0.11, 0.085, 0.055]], mud: [[0.17, 0.13, 0.09], [0.08, 0.06, 0.04]], sand: [[0.62, 0.53, 0.38], [0.5, 0.42, 0.3]], snow: [[0.88, 0.91, 0.96], [0.4, 0.38, 0.36]], rock: [[0.48, 0.46, 0.43], [0.28, 0.27, 0.25]] };
 export class Blasts {
   constructor(fight, world, sound) {
@@ -28,8 +33,12 @@ export class Blasts {
   }
   // where: what is under it (World.under), or 'air' when it goes off high up
   boom(kind, x, y, z, eye) {
-    const B = BLASTS[kind], k = B.wide, F = this.fight, { map } = this.world, wind = F.wind(), far = Math.hypot(x - eye.x, y - eye.y, z - eye.z), ground = heightAt(map, x, z), w = waterAt(map, x, z), wet = w !== null && w > ground + 0.15 && y < w + 0.5, low = y - ground < 1.6 && !wet; this.sound?.boom(x, y, z, k, far);
-    this.lights.push({ x, y: y + 0.6 * k, z, t: 0, life: 0.55 * k, p: 26 * k * k }); if (far > 900) return; const near = far < 130 ? 1 : far < 300 ? 0.6 : 0.35, many = (n) => Math.ceil(n * near), [dust, clod] = EARTH[low ? this.world.under(x, z) : 'rock'] || EARTH.grass;
+    const B = BLASTS[kind], k = B.wide, F = this.fight, { map } = this.world, wind = F.wind(), far = Math.hypot(x - eye.x, y - eye.y, z - eye.z), ground = heightAt(map, x, z), w = waterAt(map, x, z), wet = w !== null && w > ground + 0.15 && y < w + 0.5; this.sound?.boom(x, y, z, k, far);
+    this.lights.push({ x, y: y + 0.6 * k, z, t: 0, life: 0.55 * k, p: 26 * k * k }); if (far > 900) return;
+    // what it struck: the ground throws up earth and is scorched; a car, a wall, a trunk or a soldier throws off its own pieces, where it was hit
+    const on = wet || kind === BOOM.car ? null : struck(map, x, y, z), low = !wet && (on ? on.what === 'land' : y - ground < (kind === BOOM.car ? 1.6 : 0.6));
+    const near = far < 130 ? 1 : far < 300 ? 0.6 : 0.35, many = (n) => Math.ceil(n * near), [dust, clod] = EARTH[low ? this.world.under(x, z) : 'rock'] || EARTH.grass;
+    if (!wet && !low) { this.burst(k, x, y, z, on, { wind, near: many, far }); return; }
     if (wet) { for (let i = 0; i < many(9); i++) this.world.spray.splash(x + rnd(-1, 1) * k, w, z + rnd(-1, 1) * k, rnd(1.4, 2.6) * k, rnd(-1.5, 1.5), rnd(-1.5, 1.5)); for (let i = 0; i < many(12); i++) F.bit({ x, y: w + 0.2, z, vx: rnd(-1.6, 1.6), vy: rnd(4, 12) * k, vz: rnd(-1.6, 1.6), wind, life: rnd(0.9, 1.8), size: 0.4 * k, grow: rnd(1, 1.9) * k, c: [0.78, 0.83, 0.87], a: 0.5, drag: 1.4, fall: 5 }); }
     if (low) { this.scorch(x, z, 2.1 * k); F.chip(x, z); }
     if (FILMS.ready) { this.film(k, x, y, z, { wet, low, w, ground, wind, dust, clod, near: many, far }); if (kind === 0 && low) this.burn(x, ground, z, 0.42, 7); return; }
@@ -43,13 +52,28 @@ export class Blasts {
     if (far < 260) cloud(many(26), () => { const a = rnd(0, 6.28), v = rnd(9, 30) * k, up = rnd(0.05, 0.95); return { x, y: y + 0.2, z, vx: Math.cos(a) * v * (1 - up * 0.6), vy: up * v, vz: Math.sin(a) * v * (1 - up * 0.6), life: rnd(0.25, 0.95), size: 0.006, c: [7, 3.6, 1.1], a: 0, kind: 3, fall: 9.8, drag: 1.4 }; });
     F.bit({ x, y: y + 0.4 * k, z, vx: 0, vy: 0, vz: 0, life: 0.09, size: 3.4 * k, grow: 2 * k, c: [16, 11, 6], a: 0, kind: 'flash' }); if (kind === 0 && low) this.burn(x, ground, z, 0.42, 7);
   }
+  // it went off above the ground, against `on` (its place and the way it faces, shared/bullets.js; null: in the open)
+  burst(k, x, y, z, on, { wind, near, far }) {
+    const F = this.fight, n = on ? [on.nx, on.ny, on.nz] : [0, 0, 0], open = !on, cloud = (q, o) => { for (let i = 0; i < q; i++) F.bit(o(i)); }, P = PIECES[on?.what] || PIECES.none;
+    // a direction away from what was hit: anywhere on that side, or anywhere at all in the open
+    const away = () => { let a, b, c, l; do { a = rnd(-1, 1); b = rnd(-1, 1); c = rnd(-1, 1); l = Math.hypot(a, b, c); } while (l > 1 || l < 0.1); a /= l; b /= l; c /= l; const d = a * n[0] + b * n[1] + c * n[2]; if (!open && d < 0) { a -= 2 * d * n[0]; b -= 2 * d * n[1]; c -= 2 * d * n[2]; } a += n[0] * 0.55; b += n[1] * 0.55; c += n[2] * 0.55; l = Math.hypot(a, b, c) || 1; return [a / l, b / l, c / l]; };
+    const X = x + n[0] * 0.5 * k, Y = y + n[1] * 0.5 * k, Z = z + n[2] * 0.5 * k, size = 7.6 * k;
+    if (FILMS.ready) F.bit({ film: 'explosion', x: X, y: Y - size * MIDDLE, z: Z, vx: n[0] * 1.2, vy: 0, vz: n[2] * 1.2, wind: [wind[0] * 0.25, wind[1] * 0.25], drag: 0.5, size: size / 2, life: FILMS.of.explosion.duration, a: 1, c: null, tall: Math.random() < 0.5 ? 1 : -1, ...SLOW });
+    // the flash of fire leaps out from what was hit; the film of the ball that turns to smoke comes in under it
+    cloud(near(FILMS.ready ? 9 : 14), () => { const [a, b, c] = away(), v = rnd(4, 11) * k; return { x: X, y: Y, z: Z, vx: a * v, vy: b * v, vz: c * v, life: rnd(0.3, 0.7), size: 0.45 * k, grow: rnd(0.8, 1.6) * k, fire: 1, drag: 4.5, lift: 2 }; });
+    cloud(near(FILMS.ready ? 7 : 16), () => { const [a, b, c] = away(), v = rnd(1, 4) * k, g = rnd(0.06, 0.14); return { wait: FILMS.ready ? rnd(0.25, 0.8) : 0, x: X + a * 0.5 * k, y: Y + b * 0.5 * k, z: Z + c * 0.5 * k, vx: a * v, vy: b * v + 0.6, vz: c * v, wind, life: rnd(2.6, 5.5), size: 0.5 * k, grow: rnd(1.4, 2.6) * k, c: [g, g * 0.97, g * 0.93], a: rnd(0.35, 0.6), drag: 1.6, lift: 0.4 }; });
+    if (far < 260) cloud(near(P.sparks), () => { const [a, b, c] = away(), v = rnd(8, 30) * k; return { x: X, y: Y, z: Z, vx: a * v, vy: b * v + 1.5, vz: c * v, life: rnd(0.3, 1.1), size: 0.006, c: [7, 3.8, 1.3], a: 0, kind: 3, fall: 9.8, drag: 1.2 }; });
+    if (far < 150) cloud(near(P.bits), (i) => { const [a, b, c] = away(), v = rnd(3, 13) * k; return { x: X, y: Y, z: Z, vx: a * v, vy: b * v + rnd(0.5, 3), vz: c * v, life: rnd(0.9, 2), size: rnd(P.size * 0.3, P.size) * k, c: P.c[i % P.c.length], a: 1, kind: 2, long: P.long * rnd(0.6, 1.4), fall: 9.8, drag: 0.35 }; });
+    F.bit({ x: X, y: Y, z: Z, vx: 0, vy: 0, vz: 0, life: 0.09, size: 3 * k, grow: 2 * k, c: [16, 11, 6], a: 0, kind: 'flash' });
+  }
   // the same with films: the ball of fire and its smoke, the ring of dust or the column of water, and round them what a flat
   // picture can't be: earth and sparks that fly at you, and smoke that hangs on and drifts off when the film is over
   film(k, x, y, z, { wet, low, w, ground, wind, dust, clod, near, far }) {
-    const F = this.fight, cloud = (n, o) => { for (let i = 0; i < n; i++) F.bit(o(i)); }, side = Math.random() < 0.5 ? 1 : -1, foot = low ? ground - 0.1 : y - 1.6 * k, show = (film, size, o = {}) => F.bit({ film, x, y: foot, z, vx: 0, vy: 0, vz: 0, wind: [wind[0] * 0.25, wind[1] * 0.25], drag: 0.5, size: size * k / 2, life: FILMS.of[film].duration, a: 1, c: null, tall: side, ...o });
-    if (wet) { show('water_burst', 8.5, { y: w - 0.1, tall: side * 1.15 }); if (k > 1.5) show('water_burst', 6, { x: x + rnd(-1, 1) * k, z: z + rnd(-1, 1) * k, y: w - 0.1, tall: -side, wait: 0.06 }); }
+    // (with others already over the picture, a blast makes do with one film: what it leaves out would lie behind them)
+    const F = this.fight, crowded = F.crowd > 0.75 * Q.effects, cloud = (n, o) => { for (let i = 0; i < n; i++) F.bit(o(i)); }, side = Math.random() < 0.5 ? 1 : -1, foot = low ? ground - 0.1 : y - 1.6 * k, show = (film, size, o = {}) => F.bit({ film, x, y: foot, z, vx: 0, vy: 0, vz: 0, wind: [wind[0] * 0.25, wind[1] * 0.25], drag: 0.5, size: size * k / 2, life: FILMS.of[film].duration, a: 1, c: null, tall: side, ...o });
+    if (wet) { show('water_burst', 8.5, { y: w - 0.1, tall: side * 1.15 }); if (k > 1.5 && !crowded) show('water_burst', 6, { x: x + rnd(-1, 1) * k, z: z + rnd(-1, 1) * k, y: w - 0.1, tall: -side, wait: 0.06 }); }
     if (low) show('dust_ring', 10, { c: dust, a: SHADE.wet.value > 0.35 ? 0.4 : 0.95, tall: -side });
-    if (!wet) { show('explosion', 9.2, SLOW); if (k > 1.5) show('explosion', 6.6, { ...SLOW, x: x + rnd(-1.2, 1.2) * k, z: z + rnd(-1.2, 1.2) * k, tall: -side, wait: 0.05 }); cloud(near(7), () => { const g = rnd(0.07, 0.15), a = rnd(0, 6.28), r = rnd(0.2, 1.2) * k; return { x: x + Math.cos(a) * r, y: y + rnd(1.2, 3.4) * k, z: z + Math.sin(a) * r, vx: 0, vy: rnd(0.4, 0.9), vz: 0, wind, wait: rnd(0.5, 1.1), life: rnd(3.5, 7), size: 0.7 * k, grow: rnd(1.6, 2.8) * k, c: [g, g * 0.96, g * 0.9], a: rnd(0.3, 0.5), drag: 0.6, lift: 0.25 }; }); }
+    if (!wet) { show('explosion', 9.2, SLOW); if (k > 1.5 && !crowded) show('explosion', 6.6, { ...SLOW, x: x + rnd(-1.2, 1.2) * k, z: z + rnd(-1.2, 1.2) * k, tall: -side, wait: 0.05 }); cloud(near(7), () => { const g = rnd(0.07, 0.15), a = rnd(0, 6.28), r = rnd(0.2, 1.2) * k; return { x: x + Math.cos(a) * r, y: y + rnd(1.2, 3.4) * k, z: z + Math.sin(a) * r, vx: 0, vy: rnd(0.4, 0.9), vz: 0, wind, wait: rnd(0.5, 1.1), life: rnd(3.5, 7), size: 0.7 * k, grow: rnd(1.6, 2.8) * k, c: [g, g * 0.96, g * 0.9], a: rnd(0.3, 0.5), drag: 0.6, lift: 0.25 }; }); }
     if (low) { cloud(near(6), () => ({ wait: rnd(0.16, 0.3), x: x + rnd(-0.8, 0.8) * k, y: ground + 0.8 * k, z: z + rnd(-0.3, 0.3), vx: rnd(-2.4, 2.4) * k, vy: rnd(5, 13) * k, vz: rnd(-2.4, 2.4) * k, wind, life: rnd(0.8, 1.6), size: 0.2 * k, grow: rnd(0.5, 1.1) * k, c: clod, a: 0.6, thick: 1, drag: 1.6, fall: 7 }));
       if (far < 150) cloud(near(54), () => { const a = rnd(0, 6.28), v = rnd(2, 9) * k; return { wait: rnd(0.14, 0.22), x, y: ground + 0.15, z, vx: Math.cos(a) * v, vy: rnd(4, 14) * k, vz: Math.sin(a) * v, life: rnd(1, 2.3), size: rnd(0.02, 0.085) * k, c: clod, a: 1, kind: 2, fall: 9.8, drag: 0.25 }; }); }
     if (far < 260 && !wet) cloud(near(26), () => { const a = rnd(0, 6.28), v = rnd(9, 30) * k, up = rnd(0.05, 0.95); return { x, y: y + 0.2, z, vx: Math.cos(a) * v * (1 - up * 0.6), vy: up * v, vz: Math.sin(a) * v * (1 - up * 0.6), life: rnd(0.25, 0.95), size: 0.006, c: [7, 3.6, 1.1], a: 0, kind: 3, fall: 9.8, drag: 1.4 }; });

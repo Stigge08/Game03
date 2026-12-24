@@ -124,7 +124,8 @@ Later: a launch menu that lists the running games (mode, map, difficulty, people
 - Thick woods cost the graphics chip about 3.5 ms a frame standing in them alone.
 - Touch and gamepad were tried in Chrome pretending to be a phone and a pad, not on real ones. Frame rate on phones is unknown; they draw at most 1.15 million pixels.
 - Rocks and plants to come (spruces not counted) may together take 1 ms of graphics time and 100,000 triangles, shadows included: the owner's limit.
-- Explosions one after another 9 to 17 m from the camera took the graphics chip about 32 ms a frame on High (Low: 9 ms, at 90% sharpness). One rough run on a computer in use, but the largest cost seen so far.
+- Heavy shells landing one after another within 9 m still take the graphics chip about 17 ms (M1 Air, High, 2211x1039; 12.4 at 9 to 17 m, rockets 11). The 32 ms noted earlier was a reading, not a cost: a picture just over 16.7 ms waits for the screen's next turn, and the clock counts the wait.
+- Something hit above the ground gets a burst of its own, but the ball that turns to smoke is the film made for the ground, so it always rises straight up. A film made for hits on walls and vehicles would be better (workbench).
 - The graphics panel has no button yet that tries each part in turn and lists what it costs. Low still draws the ground with all its detail.
 - Baking the ground's noise adds about half a second to loading on the M1 Air; it could be saved as files instead.
 - A gamepad doesn't rumble and has no aim help, buttons can't be changed, and with only a gamepad the sound may wait for a click.

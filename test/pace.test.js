@@ -14,3 +14,7 @@ test('told how long the graphics chip takes, it knows at once which of the two i
   const a = new Pace(); a.gpu = 5; run(a, 10, () => 27); assert.equal(a.scale, 1); assert.equal(a.busy, true);
   const b = new Pace(); let least = 1; run(b, 20, (s) => { b.gpu = 26 * s * s; least = Math.min(least, s); return b.gpu; }); assert.ok(b.gpu < 17); assert.ok(least > 0.65);
 });
+test('some frames that just miss the screen, with a loaded graphics chip: a little less sharp until none do', () => {
+  const p = new Pace(); let n = 0; for (let i = 0; i < 3000; i++) { const need = 17.6 * p.scale ** 2, miss = need > 16.7 && n++ % 5 === 0; p.gpu = need > 16.7 ? 33 : need; p.frame(miss ? 33.4 : 16.7); } assert.ok(p.scale < 0.98 && p.scale > 0.85, `${p.scale}`);
+  const q = new Pace(); q.gpu = 9; for (let i = 0; i < 3000; i++) q.frame(i % 5 ? 16.7 : 33.4); assert.equal(q.scale, 1, 'not when the chip has time left');
+});

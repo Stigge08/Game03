@@ -41,7 +41,7 @@ In a car:
 
 | | Keyboard and mouse | Gamepad |
 | --- | --- | --- |
-| Get in, get out | E | X |
+| Get in (also a car that rolls slowly past), get out | E | X |
 | Drive, steer | WASD | RT, LT, left stick |
 | Handbrake, horn | Space, left mouse button | A, none |
 | Change seat | 1–5, or Q for the next | Y |

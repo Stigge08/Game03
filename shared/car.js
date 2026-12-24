@@ -205,10 +205,14 @@ export function shellHit(map, ax, ay, az, dx, dy, dz) {
 
 // ---- getting in and out ----
 export const REACH_CAR = 1.5;
+// A car can be caught while it rolls, up to CATCH (27 km/h). The faster it goes, the further he reaches, and he may also stand
+// where it was up to LATE s ago: that is where the player still sees it.
+export const CATCH = 7.5; const LATE = 0.24;
 // the car within reach and the seat he would get, or null: { car, seat } (car counts from 1)
 export function seatFor(map, s) {
   let best = null, least = REACH_CAR; (map.cars || []).forEach((c, i) => {
-    if (Math.hypot(c.vx, c.vz) > 4 || c.hp <= 0 || (s.team && c.seats.some((id) => id && id !== s.id && map.teamOf?.(id) !== s.team))) return; const b = c.box, dx = s.x - b.x, dz = s.z - b.z, a = dx * b.cos - dz * b.sin, d = dx * b.sin + dz * b.cos, off = Math.hypot(Math.max(0, Math.abs(a) - BOX.side), Math.max(0, d - BOX.front, BOX.back - d)); if (off >= least || Math.abs(s.y + CAR.cog - b.y) > 1.8) return;
+    const v = Math.hypot(c.vx, c.vz); if (v > CATCH || c.hp <= 0 || (v > 1 && !upright(c)) || (s.team && c.seats.some((id) => id && id !== s.id && map.teamOf?.(id) !== s.team))) return; const b = c.box, dx = s.x - b.x, dz = s.z - b.z, along = c.vx * b.sin + c.vz * b.cos, more = v > 1 ? Math.min(0.7, v * 0.1) : 0; if (Math.abs(s.y + CAR.cog - b.y) > 1.8) return; let off = Infinity, a = 0, d = 0;
+    for (let t = 0; t <= (more ? LATE : 0); t += LATE / 4) { const x = dx + c.vx * t, z = dz + c.vz * t, A = x * b.cos - z * b.sin, D = x * b.sin + z * b.cos; if (more && D * Math.sign(along) > 2.2) continue; const o = Math.hypot(Math.max(0, Math.abs(A) - BOX.side), Math.max(0, D - BOX.front, BOX.back - D)) - more; if (o < off) { off = o; a = A; d = D; } } if (off >= least) return;   // (not from in front of it: there it runs him over)
     let seat = -1, l = 1e9; SEATS.forEach((q, k) => { const w = k ? Math.hypot(a - q.door[0], d - q.door[1]) : 0; if (!c.seats[k] && w < l) { l = w; seat = k; } }); if (seat >= 0) { best = { car: i + 1, seat }; least = off; }   // (an empty wheel is always taken first)
   }); return best;
 }
@@ -218,7 +222,23 @@ export function change(map, s, to) { const c = map.cars[s.ride - 1]; if (to < 0)
 // in ticks, while he still or already stands beside the car, where bullets meet him
 const IN = ID.vehicle_enter_driver, OUT = ID.vehicle_exit_driver;
 export const DOORSTEP = { [IN]: { at: [1.8, 0, -0.45], turn: -Math.PI / 2, from: 0, to: CLIPS[IN - 1].marks.foot_l_step * 60 }, [OUT]: { at: [2.05, 0, -0.45], turn: Math.PI / 2, from: CLIPS[OUT - 1].marks.gear_unstow * 60, to: 1e9 } };
-export const outside = (s) => { const D = DOORSTEP[s.act]; return s.ride && D && s.actT >= D.from && s.actT < D.to ? D : null; };
+// Any other way in is a hop: from where he is to a foot on the sill and a hand on the pillar, which is where the driver's clip
+// is at HOP.sill, and from there on by the clip. It is the same for a car that stands and one that rolls. He goes in by the
+// seat's own door, or by the one on his side and across. (ox, ey, oz): where he began, in the car's space; both zero: no hop
+export const HOP = { sill: 120, in: 138, wheel: 192, end: 228, rear: -0.78, x: 1.3, y: 0.3, z: 0.05 };
+export const hopping = (s) => s.act === IN && !!s.ride && !!(s.ox || s.oz), hopDoor = (seat, a) => (seat === 1 || seat === 0 ? 0 : 2) + (a < 0 ? 1 : 0);
+export const hopFrom = (seat, a, d) => HOP.sill - 2 * clamp(Math.round(Math.hypot(Math.abs(a) - 1.5, d - (hopDoor(seat, a) > 1 ? HOP.rear : 0)) * 9), 18, 40);   // the tick of the clip he leaps at
+export function hopPath(a, y, d, to, k) {   // k: 0..1 of the leap. First clear of the car's corner, then along its side, then in to it
+  const far = smooth(k, 0, 0.45), side = a < 0 ? -1 : 1, out = Math.abs(a) + (Math.max(1.6, Math.abs(to[0])) - Math.abs(a)) * far, corner = Math.abs(a) < 1.45 && (d < BOX.back || d > BOX.front);
+  return [side * (out + (Math.abs(to[0]) - out) * smooth(k, 0.6, 1)), y + (to[1] - y) * smooth(k, 0.4, 1) + 0.12 * Math.sin(Math.PI * k), d + (to[2] - d) * smooth(k, corner ? 0.3 : 0, 1)];
+}
+export function hop(map, s) {   // begins: he has just been given his seat, and still stands where he stood
+  const c = map.cars[s.ride - 1], h = heading(c), dx = s.x - c.x, dz = s.z - c.z; s.ox = Math.fround(dx * Math.cos(h) - dz * Math.sin(h)) || 0.01; s.oz = Math.fround(dx * Math.sin(h) + dz * Math.cos(h)); s.ey = Math.fround(clamp(s.y + CAR.cog - c.y, -1, 1)); s.act = IN; s.actT = hopFrom(s.seat, s.ox, s.oz);
+}
+// on the outside of a car that tips over, or that takes him into a trunk or a bank: he comes off
+export function slips(map, s) { const c = map.cars[s.ride - 1]; return hopping(s) && s.actT < HOP.in && (!upright(c) || (Math.hypot(c.vx, c.vz) > 1.5 && (treeAt(map, s.x, s.z, 0.12) || groundAt(map, s.x, s.z, s.y) > s.y + 0.9))); }
+function hanging(s) { if (s.actT >= HOP.in) return null; const from = hopFrom(s.seat, s.ox, s.oz), door = hopDoor(s.seat, s.ox); return { at: hopPath(s.ox, s.ey, s.oz, [HOP.x, HOP.y, HOP.z + (door > 1 ? HOP.rear : 0)], clamp((s.actT - from) / (HOP.sill - from), 0, 1)), turn: s.ox < 0 ? Math.PI / 2 : -Math.PI / 2 }; }
+export const outside = (s) => { if (hopping(s)) return hanging(s); const D = DOORSTEP[s.act]; return s.ride && D && s.actT >= D.from && s.actT < D.to ? D : null; };
 export const atDoor = (map, s, { car, seat }) => { const c = map.cars[car - 1]; if (seat || !upright(c) || Math.abs(speedOf(c)) > 0.6) return false; const h = heading(c), dx = s.x - c.x, dz = s.z - c.z, a = dx * Math.cos(h) - dz * Math.sin(h), d = dx * Math.sin(h) + dz * Math.cos(h); return a > 1 && Math.hypot(a - 1.8, d + 0.45) < 1.7; };
 export const canStep = (map, s) => { const c = map.cars[s.ride - 1]; return !s.seat && upright(c) && Math.abs(speedOf(c)) < 0.6 && !!room(map, c, DOORSTEP[OUT].at[0], DOORSTEP[OUT].at[2], 0.35); };
 function room(map, c, a, d, step = 1.3) { const h = heading(c), S = Math.sin(h), C = Math.cos(h), x = c.x + C * a + S * d, z = c.z - S * a + C * d, y = groundAt(map, x, z, c.y), w = waterAt(map, x, z); return Math.abs(y - (c.y - CAR.cog)) < step && !(w !== null && w - y > 1.2) && !treeAt(map, x, z, 0.35) && Math.max(Math.abs(x), Math.abs(z)) < map.half - 13 ? [x, y, z] : null; }
@@ -226,10 +246,10 @@ function room(map, c, a, d, step = 1.3) { const h = heading(c), S = Math.sin(h),
 export function ride(map, s) { const c = map.cars[s.ride - 1], D = outside(s), [x, y, z] = toWorld(c, D ? D.at : SEATS[s.seat].at); s.x = x; s.y = D ? y : y - HIPS; s.z = z; s.vx = c.vx; s.vy = c.vy; s.vz = c.vz; s.yaw = heading(c) + (D ? D.turn : 0); s.grounded = true; s.crouch = s.aim = false; }
 // Out beside his door, or wherever there is room; false: nowhere
 export function leave(map, s, always = false) {
-  const c = map.cars[s.ride - 1], q = SEATS[s.seat], h = heading(c), D = s.act === OUT ? DOORSTEP[OUT] : null; let out = null;
-  for (const [a, d] of [...(D ? [[D.at[0], D.at[2]]] : []), q.door, [-q.door[0], q.door[1]], SEATS[0].door, SEATS[1].door, [1.8, -2], [-1.8, -2], [0, -3.3], [0, 3.3]]) if ((out = room(map, c, a, d))) break;
+  const c = map.cars[s.ride - 1], q = SEATS[s.seat], h = heading(c), D = s.act === OUT ? DOORSTEP[OUT] : null, side = hopping(s) ? Math.sign(s.ox) : 0; let out = null;
+  for (const [a, d] of [...(D ? [[D.at[0], D.at[2]]] : []), ...(side ? [[side * 1.9, q.door[1]], [side * 1.9, -2], [side * 1.9, -3.4]] : []), q.door, [-q.door[0], q.door[1]], SEATS[0].door, SEATS[1].door, [1.8, -2], [-1.8, -2], [0, -3.3], [0, 3.3]]) if ((out = room(map, c, a, d))) break;
   if (!out) { if (!always) return false; out = [c.x + Math.cos(h) * 1.8, 0, c.z - Math.sin(h) * 1.8]; out[1] = groundAt(map, out[0], out[2], 1e4); }
-  c.seats[s.seat] = 0; s.ride = 0; s.seat = 0; s.act = s.actT = 0; [s.x, s.y, s.z] = out; s.vx = c.vx * 0.5; s.vz = c.vz * 0.5; s.vy = 0; s.grounded = true; s.yaw = h + (D ? D.turn : 0); return true;
+  c.seats[s.seat] = 0; s.ride = 0; s.seat = 0; s.act = s.actT = 0; s.ox = s.oz = 0; [s.x, s.y, s.z] = out; s.vx = c.vx * 0.5; s.vz = c.vz * 0.5; s.vy = 0; s.grounded = true; s.yaw = h + (D ? D.turn : 0); return true;
 }
 
 // thrown by a blast at (x, y, z): away and up, turning as it goes. push: kg m/s

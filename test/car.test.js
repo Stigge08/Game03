@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { blankMap, decodeMap, heightAt } from '../shared/terrain.js';
-import { BOX, CAR, EXACT, SEATS, asTold, drive, heading, newCar, outside, parked, skids, speedOf, toWorld, upright } from '../shared/car.js';
+import { BOX, CAR, CATCH, EXACT, SEATS, asTold, drive, heading, newCar, outside, parked, skids, speedOf, toWorld, upright } from '../shared/car.js';
 import { ID } from '../shared/clips.js';
 import { CMD, BTN, newSoldier, spawnSoldier, step } from '../shared/sim.js';
 import { toBreak, treeAt } from '../shared/trees.js';
@@ -58,9 +58,28 @@ test('where they are parked is dry, level and free of trees', () => { const all 
 function match(x = 10, z = 0) { const g = new Game({ hash: 'x', map: flat() }), m = g.current.map; m.cars.splice(0, 9, Object.assign(newCar(m, x, z, 0), { idle: 0, alone: 0 })); const add = (n, x, z) => { const p = g.add(n, null); g.spawn(p, { x, z }); p.s.x = x; p.s.z = z; p.safeTill = 0; return p; }, tick = (n, f = () => ({})) => { for (let t = 0; t < n; t++) { for (const p of g.players.values()) { if (p.s.ride && !p.s.seat) m.cars[0].idle = 0; step(m, p.s, { ...idle, ...f(p, t) }); } g.update(); } }; m.cars[0].box = asTold(m.cars[0]); return { g, m, c: m.cars[0], add, tick }; }
 test('getting in, changing seats, driving off with company, getting out; not while it is going fast', () => {
   const { c, add, tick } = match(), a = add('A', 11.7, 0.3), b = add('B', 8.2, 0.3); const use = (who) => tick(1, (p) => (p === who ? { cmd: CMD.USE } : {}));
-  use(a); assert.equal(a.s.ride, 1); assert.equal(a.s.seat, 0); assert.equal(c.seats[0], a.id); assert.equal(a.s.act, ID.vehicle_enter_driver); assert.ok(outside(a.s) && a.s.x > c.x + 1.7, 'first beside the car'); use(b); assert.equal(b.s.seat, 1); tick(1, (p) => (p === b ? { cmd: CMD.SEAT } : {})); assert.equal(b.s.seat, 1, 'the wheel is taken'); tick(1, (p) => (p === b ? { cmd: CMD.SEAT + 4 } : {})); assert.equal(b.s.seat, 4); assert.equal(c.seats[1], 0); tick(60, (p) => (p === a ? { mz: 1 } : {})); assert.equal(speedOf(c), 0, 'drove off with the door open'); tick(80); assert.equal(a.s.act, 0); assert.equal(outside(a.s), null);
+  use(a); assert.equal(a.s.ride, 1); assert.equal(a.s.seat, 0); assert.equal(c.seats[0], a.id); assert.equal(a.s.act, ID.vehicle_enter_driver); assert.ok(outside(a.s) && a.s.x > c.x + 1.7, 'first beside the car'); use(b); assert.equal(b.s.seat, 1); assert.ok(outside(b.s) && b.s.x < c.x - 1.5, 'hops in from where he stands'); tick(100); assert.equal(b.s.act, 0); assert.equal(outside(b.s), null); tick(1, (p) => (p === b ? { cmd: CMD.SEAT } : {})); assert.equal(b.s.seat, 1, 'the wheel is taken'); tick(1, (p) => (p === b ? { cmd: CMD.SEAT + 4 } : {})); assert.equal(b.s.seat, 4); assert.equal(c.seats[1], 0); assert.equal(speedOf(c), 0); tick(40); assert.equal(a.s.act, 0); assert.equal(outside(a.s), null);
   tick(240, (p) => (p === a ? { mz: 1 } : { mz: -1 })); assert.ok(speedOf(c) > 9); assert.ok(Math.hypot(b.s.x - c.x, b.s.z - c.z) < 1.5, 'left behind'); use(b); assert.equal(b.s.ride, 1, 'jumped off at speed'); let n = 0; while (speedOf(c) > 1 && n++ < 400) tick(1, (p) => (p === a ? { mz: -1 } : {}));
   use(b); assert.equal(b.s.ride, 0); assert.equal(c.seats[4], 0); assert.ok(Math.hypot(b.s.x - c.x, b.s.z - c.z) > 1.4); while (Math.abs(speedOf(c)) > 0.5) tick(1); use(a); assert.equal(a.s.ride, 1); assert.equal(a.s.act, ID.vehicle_exit_driver); tick(110); assert.equal(a.s.ride, 0); assert.equal(a.s.act, 0); assert.equal(c.seats[0], 0); assert.ok(Math.hypot(a.s.x - c.x, a.s.z - c.z) > 2); tick(30); assert.ok(Math.abs(a.s.y) < 0.05);
+});
+// a car rolling at v past (or away from) someone, all of one side
+const rolls = (v, x, z, m = match(), more = {}) => { const { c, add } = m, s = add('S', c.x + x, c.z + z); s.s.vz = Math.min(v, 5); Object.assign(c, { vz: v, still: 0, ...more }); for (let i = 0; i < 4; i++) c[`o${i}`] = v / CAR.r; return { ...m, s }; };
+test('a rolling car can be caught, from either side and from behind, and he goes with it, never through it', () => {
+  for (const [v, x, z, side] of [[3, 2.4, 0, 1], [7.3, 2.6, -1, 1], [7.3, -2.6, 0.5, -1], [5, 0.3, -4, 1], [6, -1.2, -4.3, -1]]) {
+    const { c, s, tick } = rolls(v, x, z); tick(1, () => ({ cmd: CMD.USE })); assert.equal(s.s.ride, 1, `at ${v} from ${x} ${z}`); assert.equal(s.s.seat, 0); let last = null, n = 0;
+    while (s.s.act && n++ < 200) { const a = (s.s.x - c.x), d = s.s.z - c.z; if (outside(s.s)) { if (last) assert.ok(Math.hypot(a - last[0], d - last[1]) < 0.3, `jumps ${Math.hypot(a - last[0], d - last[1])}`); assert.ok(Math.abs(a) > BOX.side - 0.02 || d < BOX.back + 0.1, `through the car: ${a} ${d}`); assert.ok(!last || Math.sign(a) === side); last = [a, d]; } tick(1); }
+    assert.ok(n > 60 && n < 110, `${n} ticks`); assert.ok(speedOf(c) > v * 0.6, `the car lost its speed: ${speedOf(c)}`); near(s.s.x, toWorld(c, SEATS[0].at)[0], 0.02, 'at the wheel'); tick(60, () => ({ mz: 1 })); assert.ok(speedOf(c) > v * 0.8, 'and drives');
+  }
+});
+test('not one that goes too fast, comes at him, or is theirs; asked for a little early, he gets it as it passes', () => {
+  for (const [v, x, z, more] of [[CATCH + 0.6, 2.2, 0], [6, 0, 4.2], [5, 2, 0, { hp: 0 }]]) { const { s, tick } = rolls(v, x, z, match(), more); tick(1, () => ({ cmd: CMD.USE })); assert.equal(s.s.ride, 0, `at ${v} from ${x} ${z}`); }
+  const e = rolls(4, 2.2, 0); e.s.s.team = 1; e.c.seats[0] = 99; e.m.teamOf = (id) => (id === 99 ? 2 : 1); e.tick(1, () => ({ cmd: CMD.USE })); assert.equal(e.s.s.ride, 0, 'theirs');
+  const p = rolls(6, 2.2, 4.5); p.s.s.vz = 0; p.tick(1, () => ({ cmd: CMD.USE })); assert.equal(p.s.s.ride, 0); let n = 0; while (!p.s.s.ride && n++ < 40) p.tick(1); assert.equal(p.s.s.ride, 1, 'as it passes'); const late = rolls(6, 2.2, 14); late.s.s.vz = 0; late.tick(1, () => ({ cmd: CMD.USE })); late.tick(150); assert.equal(late.s.s.ride, 0, 'long after');
+});
+test('he comes off a car that tips over under him, on his own side and unhurt; both ends count the hop alike', () => {
+  const { c, s, tick } = rolls(6, 2.4, 0); tick(1, () => ({ cmd: CMD.USE })); tick(12); assert.equal(s.s.ride, 1); Object.assign(c, { qx: 0, qy: 0, qz: 0.9, qw: Math.sqrt(1 - 0.81), wz: 0 }); tick(2); assert.equal(s.s.ride, 0); assert.equal(c.seats[0], 0); assert.equal(s.s.hp, 100); assert.ok(s.s.x > c.x); assert.equal(s.s.act, 0);
+  const q = rolls(6, 2.4, 0); q.tick(1, () => ({ cmd: CMD.USE })); q.tick(5); q.s.car = q.c; const w = new Writer(600); writeSelf(w, q.s); const o = readSelf(new Reader(w.bytes())), n = flat(); n.cars = [{ ...q.c, seats: [...q.c.seats], load: [...q.c.load] }]; Object.assign(n.cars[0], o.car); const t = Object.assign(newSoldier(), o.s, { id: q.s.id });
+  for (let i = 0; i < 90; i++) { q.c.idle = 0; step(q.m, q.s.s, idle); step(n, t, idle); near(t.x, q.s.s.x, 1e-3, `x at ${i}`); near(t.z, q.s.s.z, 1e-3, `z at ${i}`); assert.equal(t.actT, q.s.s.actT); } assert.equal(t.act, 0);
 });
 test('the browser foresees the car exactly, from the numbers it is sent', () => {
   const { m, c, add, tick } = match(), a = add('A', 11.7, 0.3); tick(1, () => ({ cmd: CMD.USE })); tick(140); tick(100, () => ({ mz: 1, mx: 0.4 }));

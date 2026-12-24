@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { CLIPS, ID, clipOf, AIM, CARRY, DRAW, STOW } from '/shared/clips.js';
-import { DOORSTEP, SEATS } from '/shared/car.js';
+import { DOORSTEP, HOP, SEATS, hopDoor, hopPath } from '/shared/car.js';
+import { mirrored } from './mirror.js';
 import { hitClip, isDown, stairAt } from '/shared/sim.js';
 import { SOLID, STAIRS } from '/shared/course.js';
 import { heightAt } from '/shared/terrain.js';
@@ -34,6 +35,7 @@ export async function loadSoldierAssets(renderer) {
   const upper = new Set(); lod0.scene.getObjectByName('spine_01').traverse((o) => upper.add(o.name));
   const half = (n) => (FINGER.test(n) ? 'grip' : upper.has(n) ? 'up' : 'low'), part = (c, h) => new THREE.AnimationClip(`${c.name}|${h}`, c.duration, c.tracks.filter((t) => half(t.name.slice(0, t.name.lastIndexOf('.'))) === h));
   const clips = CLIPS.map((c) => { const a = anims.animations.find((q) => q.name === c.name); if (!a) throw new Error(`no clip ${c.name}`); return c.add ? { add: THREE.AnimationUtils.makeClipAdditive(a.clone(), 0, undefined, 30) } : { low: part(a, 'low'), up: part(a, 'up'), grip: part(a, 'grip') }; });
+  { const a = mirrored(lod0.scene, anims.animations.find((q) => q.name === 'vehicle_enter_driver'), 1.5, HOP.end / 60); clips[MIRROR - 1] = { low: part(a, 'low'), up: part(a, 'up'), grip: part(a, 'grip') }; }
   const gear = new Map();   // a weapon's mesh: its levels
   for (const w of weapons) w.scene.traverse((q) => { if (q.isMesh) { q.castShadow = true; gear.set(q.geometry, weaponLevels(q.geometry)); } });
   // the far model: one mesh a material, and a shape of its own for the shadow
@@ -64,6 +66,7 @@ function closed(g, rig, fist) {
   return out;
 }
 
+const MIRROR = CLIPS.length + 1;   // getting in, seen in a mirror: a clip of the picture's own, after those of the table
 const HANDS = [['attach_hand', 'hand'], ['attach_stow', 'stow'], ['attach_hand_l', 'left'], ['attach_hand_r', 'right']];
 // One half of the body: which clip it plays, crossfading from the last.
 class Layer {
@@ -71,8 +74,8 @@ class Layer {
   // time: set the clip there (one-shots, stairs); null: let it run at `rate`
   play(id, { fade = 0.18, rate = 1, time = null, phase = null } = {}) {
     let a = this.on.get(id);
-    if (!a) { const act = this.mixer.clipAction(this.clips[id - 1][this.half]); act.reset().play(); act.setEffectiveWeight(0); if (!CLIPS[id - 1].loop) { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; } a = { act, w: 0 }; this.on.set(id, a); if (phase !== null) act.time = phase * act.getClip().duration; }
-    if (id !== this.id) { this.id = id; this.fade = fade; if (!CLIPS[id - 1].loop) a.act.reset().play(); }
+    if (!a) { const act = this.mixer.clipAction(this.clips[id - 1][this.half]); act.reset().play(); act.setEffectiveWeight(0); if (!CLIPS[id - 1]?.loop) { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; } a = { act, w: 0 }; this.on.set(id, a); if (phase !== null) act.time = phase * act.getClip().duration; }
+    if (id !== this.id) { this.id = id; this.fade = fade; if (!CLIPS[id - 1]?.loop) a.act.reset().play(); }
     const d = a.act.getClip().duration; a.act.enabled = true; a.act.paused = false; a.act.timeScale = time === null ? rate : 0; if (time !== null) a.act.time = clamp(time, 0, d - 1e-4);
   }
   phase() { const a = this.on.get(this.id); return a ? a.act.time / a.act.getClip().duration : 0; }
@@ -182,7 +185,8 @@ export class SoldierView {
 
   // In a car (car.js, a CarView): the seat's own pose, carried along with it
   sit(s, car, eye, dt = 0) {
-    if (s.seat === 0) return this.atWheel(s, car, eye, dt); if (this.sat === 'wheel') this.rise_();
+    if (s.act !== ID.vehicle_enter_driver) this.leap = null; else if (this.leap || s.seat || (this.sat === undefined && (s.actT > 30 || s.ox || s.oz))) return this.hop(s, car, eye, dt);
+    if (s.seat === 0) return this.atWheel(s, car, eye, dt); if (this.sat === 'wheel' || this.sat === 'hop') this.rise_();
     this.still = false; this.limp?.restore(); this.limp?.free(); this.limp = null; const G = this.group, P = car.A.poses[s.seat]; G.position.copy(car.group.position); G.quaternion.copy(car.group.quaternion); this.lastY = null; this.lift = 0; this.lie.k = 0; this.dead = s.dead; this.aimW = 0; this.held = 0; this.act = 0;
     const away = G.position.distanceTo(eye) / this.zoom * Q.soldiers; this.setLod(this.level(away)); if (this.sat === s.seat) { this.drawn.follow(); return; } this.sat = s.seat;
     this.mixer.stopAllAction(); for (const q of [this.low, this.up, this.hands]) { q.on.clear(); q.id = 0; } for (const p of this.spine) p.set = false; for (const [n, q] of P.bones) this.bones[n]?.quaternion.copy(q); this.pelvis ??= this.bones.pelvis.position.clone(); this.bones.pelvis.position.copy(P.pelvis);
@@ -195,10 +199,36 @@ export class SoldierView {
     G.quaternion.copy(car.group.quaternion); G.position.set(...(D ? D.at : SEATS[0].at)).applyQuaternion(G.quaternion).add(car.group.position); if (D) G.quaternion.multiply(q2.setFromAxisAngle(UP, D.turn));
     const F = this.from; if (F && (F.t += dt) < 0.32) { const k = F.t / 0.32, e = k * k * (3 - 2 * k); G.position.lerpVectors(F.p, G.position, e); G.quaternion.slerpQuaternions(F.q, G.quaternion, e); } else this.from = null;   // (a step to where the clip begins)
     const away = G.position.distanceTo(eye) / this.zoom * Q.soldiers; this.setLod(this.level(away));
-    const track = this.A.doors[id]; if (track) { let i = 1; while (i < track.length - 1 && track[i][0] < t) i++; const [a, x] = track[i - 1], [b, y] = track[i]; car.led = x + (y - x) * clamp((t - a) / (b - a), 0, 1); }
+    const track = this.A.doors[id]; if (track) { let i = 1; while (i < track.length - 1 && track[i][0] < t) i++; const [a, x] = track[i - 1], [b, y] = track[i]; car.lead(0, x + (y - x) * clamp((t - a) / (b - a), 0, 1)); }
     const M = clipOf(id).marks, away3 = id === ID.vehicle_drive || (D ? t >= M.gear_stow : t < M.gear_unstow); this.items.forEach((it, i) => { if (it) { this.put(it, 'stow'); it.o.visible = !away3 || i === 2 || i === 4; } }); this.drawn.follow();   // (long weapons would stick through the seat and the roof)
     if (id === ID.vehicle_drive && !fresh && this.low.id === id && away > 25) return;   // (too far to see him breathe)
     for (const p of this.spine) if (p.set) { p.b.quaternion.copy(p.q); p.set = false; } this.unbend(); const o = { fade: D ? 0.14 : 0, time: id === ID.vehicle_drive ? null : t }; this.low.play(id, o); this.up.play(id, o); this.grasp(id, o, dt); this.low.blend(dt); this.up.blend(dt); this.mixer.update(dt);
+  }
+  // Into any seat with a leap (HOP in shared/car.js), in the car's own space, so he goes with it however it moves: from where
+  // he was to the sill, then the driver's clip from there on, mirrored on the right, and at the end into the seat's own pose
+  hop(s, car, eye, dt) {
+    const G = this.group, C = car.group, t = s.actT / 60, inv = q3.copy(C.quaternion).invert(); let L = this.leap;
+    if (!L) {
+      this.pelvis ??= this.bones.pelvis.position.clone(); const p = G.position.clone().sub(C.position).applyQuaternion(inv), near = p.length() < 7, own = SEATS[s.seat % 4].door, q = near ? G.quaternion.clone().premultiply(inv) : null; if (!near) p.set(own[0], 0, own[1]);
+      const side = s.ox || (Math.abs(p.x) > 0.4 ? p.x : own[0]); L = this.leap = { p: [p.x * side < 0 ? 0.01 * Math.sign(side) : p.x, p.y, p.z], q, side: Math.sign(side), door: hopDoor(s.seat, side), t0: Math.min(s.actT, HOP.sill - 12) }; car.mute(s.seat);
+      if (this.sat !== undefined) { this.mixer.stopAllAction(); for (const l of [this.low, this.up, this.hands]) { l.on.clear(); l.id = 0; } this.rise_(); L.q = null; }
+    }
+    this.sat = 'hop'; this.still = false; this.limp?.restore(); this.limp?.free(); this.limp = null; this.lastY = null; this.lift = 0; this.lie.k = 0; this.dead = s.dead; this.aimW = 0; this.held = 0; this.act = 0;
+    const k = clamp((s.actT - L.t0) / (HOP.sill - L.t0), 0, 1), e = k * k * (3 - 2 * k), at = hopPath(...L.p, [1.8 * L.side, 0, DOORSTEP[ID.vehicle_enter_driver].at[2] + (L.door > 1 ? HOP.rear : 0)], k);
+    G.position.set(...at).applyQuaternion(C.quaternion).add(C.position); q1.setFromAxisAngle(UP, -Math.PI / 2 * L.side); G.quaternion.copy(C.quaternion).multiply(L.q ? q2.slerpQuaternions(L.q, q1, e) : q1);
+    this.setLod(this.level(G.position.distanceTo(eye) / this.zoom * Q.soldiers)); const T = k < 1 ? 1.6 + (HOP.sill / 60 - 1.6) * k : t;
+    const track = this.A.doors[ID.vehicle_enter_driver]; let i = 1; while (i < track.length - 1 && track[i][0] < T) i++; const [a, x] = track[i - 1], [b, y] = track[i]; car.lead(L.door, (x + (y - x) * clamp((T - a) / (b - a), 0, 1)) * Math.min(1, e * 1.6));
+    const away = T >= clipOf(ID.vehicle_enter_driver).marks.gear_stow; this.items.forEach((it, j) => { if (it) { this.put(it, 'stow'); it.o.visible = !away || j === 2 || j === 4; } });
+    for (const p of this.spine) if (p.set) { p.b.quaternion.copy(p.q); p.set = false; } this.unbend(); if (L.was) for (const [o, q] of L.was) o.quaternion.copy(q); if (L.hips) this.bones.pelvis.position.copy(L.hips);
+    const id = L.side > 0 ? ID.vehicle_enter_driver : MIRROR, o = { fade: 0.22, time: T }; this.low.play(id, o); this.up.play(id, o); this.grasp(id, o, dt); this.low.blend(dt); this.up.blend(dt); this.mixer.update(dt);
+    // down into his seat: from the clip to the pose he keeps, across to it if he came in by another door
+    const w0 = clamp((T - 2.75) / (HOP.end / 60 - 0.06 - 2.75), 0, 1), w = w0 * w0 * (3 - 2 * w0), P = car.A.poses[s.seat], hips = this.bones.pelvis; if (w > 0) {
+      L.was ??= P.bones.map(([n]) => [this.bones[n], new THREE.Quaternion()]).filter(([q]) => q); L.hips ??= new THREE.Vector3(); for (const [q, v] of L.was) v.copy(q.quaternion); L.hips.copy(hips.position);
+      this.A.rootAt ??= (() => { const r = this.A.lod0; r.updateMatrixWorld(true); return r.matrixWorld.clone().invert().multiply(r.getObjectByName('pelvis').parent.matrixWorld); })();
+      hips.parent.updateWorldMatrix(true, false); C.updateWorldMatrix(true, false); const seat = m1.copy(hips.parent.matrixWorld).invert().multiply(C.matrixWorld).multiply(this.A.rootAt); hips.position.lerp(v2.copy(P.pelvis).applyMatrix4(seat), w); q4.setFromRotationMatrix(seat);
+      for (const [n, q] of P.bones) { const bone = this.bones[n]; if (bone) bone.quaternion.slerp(n === 'pelvis' ? q2.copy(q4).multiply(q) : q, w); }
+    }
+    this.drawn.follow();
   }
   // out again: as he stands
   rise_() { this.sat = undefined; this.group.quaternion.identity(); if (this.pelvis) this.bones.pelvis.position.copy(this.pelvis); for (const it of this.items) if (it) it.o.visible = true; }
@@ -209,7 +239,7 @@ export class SoldierView {
   }
   // s: a soldier's state (its own or a snapshot's); off: the visual correction; map: the ground
   update(s, dt, map, eye, off = null) {
-    this.still = false; const left = this.sat === 'wheel'; if (this.sat !== undefined) this.rise_();
+    this.still = false; const left = this.sat === 'wheel' || this.sat === 'hop'; this.leap = null; if (this.sat !== undefined) this.rise_();
     const c = clipOf(s.act), t = s.actT / 60, prev = clipOf(this.act), started = s.act !== this.act, B = this.bones;
     if (started && c && !c.loop && s.act && this.low.id === s.act) this.low.id = this.up.id = this.hands.id = 0;   // the same one-shot again
     // dropped in again: nothing left of how he lay. Going down, or dying as he sat: limp, from the pose on the screen (not

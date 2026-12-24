@@ -24,6 +24,7 @@ export async function loadCar(renderer, soldier) {
   const green = Object.fromEntries(paint); for (const l of lods) l.scene.traverse((o) => { if (!o.isMesh) return; const q = o.material; if (/glass/.test(q.name)) glass(q); else { if (green[q.name]) q.map = green[q.name]; q.side = THREE.FrontSide; if (q.map) q.map.anisotropy = 4; lit(q, { rim: true, tag: 'car' }); } });
   return { m, wreck, lods: lods.map((l) => l.scene), poses: NAMES.map((n) => seated(soldier, lods[0].scene, n)) };
 }
+const DOORS = ['door_fl', 'door_fr', 'door_rl', 'door_rr'];
 export class CarView {
   // physics: gives the physics world of now, for what flies off when it blows up (or nothing)
   constructor(A, world, physics = null) {
@@ -32,9 +33,11 @@ export class CarView {
     for (const l of [1, 2]) A.lods[l].traverse((o) => { if (o.isSkinnedMesh) add(this.levels[l], o); }); for (const o of this.levels[2].slice()) if (!/glass/.test(o.material.name)) add(this.shade, o, SHADOW_ONLY).castShadow = true;
     for (const l of this.levels) for (const o of l) { o.receiveShadow = !/glass/.test(o.material.name); if (!o.receiveShadow) o.renderOrder = /_in$/.test(o.material.name) ? 3 : 4; } g.updateMatrixWorld(true); for (const o of [...this.levels.flat(), ...this.shade]) { o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 3.4).applyMatrix4(o.matrixWorld.clone().invert()); o.frustumCulled = true; }
     this.rest = new Map(); const at = (n) => bones[n].getWorldPosition(new THREE.Vector3()); this.links = this.def.links.map((l) => { const r = this.of(l.bone), target = bones[l.target], d = r.bone.parent.worldToLocal(at(l.target)).sub(r.pos); return { r, target, len: d.length(), dir: d.clone().normalize(), stretch: !!l.stretch }; });
-    this.swings = this.def.secondary.map((s) => ({ def: s, rests: s.bones.map((b) => this.of(b)), pitch: 0, roll: 0, vp: 0, vr: 0, at: at(s.bones[0]) })); this.spin = [0, 0, 0, 0]; this.doors = [0, 0, 0, 0]; this.was = null; this.acc = new THREE.Vector3(); this.seats = null; this.next = 0; this.laid = 0; this.lod = -1; this.quiet = 0;
+    this.swings = this.def.secondary.map((s) => ({ def: s, rests: s.bones.map((b) => this.of(b)), pitch: 0, roll: 0, vp: 0, vr: 0, at: at(s.bones[0]) })); this.spin = [0, 0, 0, 0]; this.doors = [0, 0, 0, 0]; this.hush = [0, 0, 0, 0]; this.led = new Map(); this.open = [0, 0, 0, 0]; this.was = null; this.acc = new THREE.Vector3(); this.seats = null; this.next = 0; this.laid = 0; this.lod = -1; this.quiet = 0;
     this.lamps = ['light_head_l', 'light_head_r'].map((n) => bones[n]); world.motors.add(g);
   }
+  lead(i, deg) { this.led.set(i, deg); }   // door i, held by whoever gets in or out: so far open
+  mute(i) { if (i < 4) { this.hush[i] = 0.6; this.doors[i] = 0; } }   // his seat's door stays shut: he comes in by another
   of(n) { let r = this.rest.get(n); if (!r) { const bone = this.bones[n]; this.rest.set(n, (r = { bone, pos: bone.position.clone(), quat: bone.quaternion.clone() })); } return r; }
   kin(col, t) { const k = this.def.suspension.kinematics, n = k.travel.length, f = clamp((t - k.travel[0]) / (k.travel[n - 1] - k.travel[0]) * (n - 1), 0, n - 1), i = Math.min(n - 2, Math.floor(f)); return k[col][i] + (k[col][i + 1] - k[col][i]) * (f - i); }
   joint(n, deg) { const j = this.def.joints.find((q) => q.bone === n), r = this.of(n); r.bone.quaternion.copy(r.quat).multiply(q1.setFromAxisAngle(v1.fromArray(j.axis), (j.continuous ? deg : clamp(deg, j.minDeg, j.maxDeg)) * rad)); }
@@ -45,16 +48,16 @@ export class CarView {
     const away = g.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away * Q.soldiers > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; if (l !== this.lod) { this.lod = l; this.levels.forEach((q, i) => { for (const o of q) o.visible = i === l; }); } for (const o of this.shade) o.visible = away < 90;
     v1.set(c.vx, c.vy, c.vz); const f = v2.set(0, 0, 1).applyQuaternion(g.quaternion).dot(v1); this.speed = f; const moving = v1.lengthSq() > 0.004;
     // someone gets in or out: his door swings open and shut
-    if (this.seats) c.seats.forEach((id, i) => { if (i < 4 && !!id !== !!this.seats[i] && !(i === 0 && this.hush > 0)) this.doors[i] = 1.1; if (id !== this.seats[i]) this.quiet = 0; }); this.seats = [...c.seats];
-    if (this.led !== undefined) { this.hush = 0.4; this.doors[0] = 0; this.quiet = 0; } else this.hush = Math.max(0, (this.hush || 0) - dt);   // (led: whoever gets in or out moves the door himself, soldier.js)
-    this.quiet = moving || Math.abs(c.steer - (this.steer || 0)) > 1e-4 || this.doors.some(Boolean) ? 0 : this.quiet + dt; this.steer = c.steer; if (this.quiet > 6 || away > 260) return;   // (parked and at rest: as it was)
+    if (this.seats) c.seats.forEach((id, i) => { if (i < 4 && !!id !== !!this.seats[i] && !(this.hush[i] > 0)) this.doors[i] = 1.1; if (id !== this.seats[i]) this.quiet = 0; }); this.seats = [...c.seats];
+    for (let i = 0; i < 4; i++) this.hush[i] = Math.max(0, this.hush[i] - dt); for (const i of this.led.keys()) { this.hush[i] = 0.4; this.doors[i] = 0; this.quiet = 0; }   // (led: whoever gets in or out moves the door himself, soldier.js)
+    this.quiet = moving || Math.abs(c.steer - (this.steer || 0)) > 1e-4 || this.doors.some(Boolean) || this.open.some(Boolean) ? 0 : this.quiet + dt; this.steer = c.steer; if (this.quiet > 6 || away > 260) return;   // (parked and at rest: as it was)
     const def = this.def.suspension; this.def.wheels.forEach((w, i) => {
       const t = clamp(c.travel[i], -def.droop, def.bump), u = this.of(w.upright), front = i < 2, ack = front && Math.abs(c.steer) > 1e-4 ? Math.atan(1 / (1 / Math.tan(c.steer) - w.centre[0] / CAR.wheelbase)) : 0; if (!(c.hand && !front)) this.spin[i] += f / w.radius * dt;
       u.bone.position.set(u.pos.x + w.side * this.kin('lateral', t), u.pos.y + t, u.pos.z); u.bone.quaternion.setFromAxisAngle(Z, w.side * this.kin('camberDeg', t) * rad).multiply(q1.setFromAxisAngle(Y, ack)); this.of(w.armLower).bone.quaternion.setFromAxisAngle(Z, w.side * this.kin('lowerDeg', t) * rad); this.of(w.armUpper).bone.quaternion.setFromAxisAngle(Z, w.side * this.kin('upperDeg', t) * rad); this.of(w.wheel).bone.quaternion.setFromAxisAngle(X, this.spin[i]);
     });
     const rack = this.of(def.steering.rack); rack.bone.position.x = rack.pos.x - def.steering.armM * Math.sin(c.steer); this.joint(def.steering.wheel, c.steer / rad * def.steering.wheelRatio);
     this.def.propshafts.forEach((p, i) => { const r = this.of(p.bone); r.bone.quaternion.copy(r.quat).multiply(q1.setFromAxisAngle(Y, (this.spin[i * 2] + this.spin[i * 2 + 1]) / 2 * p.ratio)); });
-    this.doors = this.doors.map((t, i) => { if (!t) return 0; t = Math.max(0, t - dt); const k = Math.sin(Math.min(1, t / 1.1) * Math.PI); this.joint(['door_fl', 'door_fr', 'door_rl', 'door_rr'][i], (i % 2 ? 1 : -1) * 62 * k); return t; }); if (this.led !== undefined) { this.joint('door_fl', -this.led); this.led = undefined; }
+    this.doors = this.doors.map((t, i) => { if (!t) return 0; t = Math.max(0, t - dt); const k = Math.sin(Math.min(1, t / 1.1) * Math.PI); this.joint(DOORS[i], (i % 2 ? 1 : -1) * 62 * k); return t; }); this.open.forEach((was, i) => { const deg = (this.open[i] = this.led.get(i) ?? Math.max(0, was - 170 * dt)); if (deg || was) this.joint(DOORS[i], i % 2 ? deg : -deg); }); this.led.clear();   // (let go of half way in: it falls shut)
     if (l < 2) {
       if (l === 0) { g.updateMatrixWorld(true); for (const k of this.links) { k.r.bone.parent.worldToLocal(k.target.getWorldPosition(v1)).sub(k.r.pos); const len = v1.length(); k.r.bone.quaternion.copy(q1.setFromUnitVectors(k.dir, v1.divideScalar(len))).multiply(k.r.quat); if (k.stretch) k.r.bone.scale.y = len / k.len; } }
       this.swing(c, dt);

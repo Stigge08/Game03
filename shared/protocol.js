@@ -5,7 +5,7 @@ export { readBattle, writeBattle } from './battle.js';
 import { readSquad, writeSquad } from './squad.js';
 import { EXACT as CAR_EXACT, fromTold, travels } from './car.js';
 
-export const VERSION = 17, SNAPSHOT_EVERY = 3;
+export const VERSION = 18, SNAPSHOT_EVERY = 3;
 export const C = { HELLO: 1, INPUT: 2, ACK: 3, PING: 4, READY: 5, DROP: 6, ORDER: 7, SQUAD: 8 };
 export const S = { WELCOME: 10, SNAPSHOT: 11, DELTA: 12, EVENTS: 13, PONG: 14, KICK: 15, MAP: 16 };
 
@@ -34,13 +34,13 @@ const unflag = (s, f) => { s.grounded = !!(f & 1); s.crouch = !!(f & 2); s.aim =
 export function writeSelf(w, p) {
   const s = p.s; w.u32(p.lastSeq).u8(p.id).u8(p.alive ? 1 : 0); for (const k of EXACT) w.f32(s[k]);
   w.u8(flags(s)).u8(s.buttons).u8(s.weapon).u8(s.next).u8(s.act).u16(s.actT).u8(s.hit).u8(s.hitN)
-    .u8(s.hp).u8(s.mag).u8(s.spare).u8(s.cool).u8(s.heat).u8(s.up).u8(s.ready).u16(s.shots).u8(p.blood || 0).u8(p.helped || 0).u8(s.ride | s.seat << 4).u8(s.mag2).u8(s.spare2).u8(s.mag3).u8(s.spare3).u8(s.nades).u8(s.pull).u8(s.air | s.call << 4).u8(s.leg).u8(s.flare).u16(s.wait).u8(s.aid); writeSquad(w, p.told);   // blood: what is left while down; helped: how far getting up has come, of 100
+    .u8(s.hp).u8(s.mag).u8(s.spare).u8(s.cool).u8(s.heat).u8(s.up).u8(s.ready).u16(s.shots).u8(p.blood || 0).u8(p.helped || 0).u8(s.ride | s.seat << 4).u8(s.mag2).u8(s.spare2).u8(s.mag3).u8(s.spare3).u8(s.nades).u8(s.pull).u8(s.air | s.call << 4).u8(s.leg).u8(s.flare).u16(s.wait).u8(s.aid).u8(s.grab); writeSquad(w, p.told);   // blood: what is left while down; helped: how far getting up has come, of 100
   if (s.ride && !s.seat) for (const k of CAR_EXACT) w.f32(p.car[k]);   // (at the wheel: all of the car)
 }
 export function readSelf(r) {
   const s = {}, o = { lastSeq: r.u32(), id: r.u8(), alive: !!r.u8(), s }; for (const k of EXACT) s[k] = r.f32();
   unflag(s, r.u8()); s.buttons = r.u8(); s.weapon = r.u8(); s.next = r.u8(); s.act = r.u8(); s.actT = r.u16(); s.hit = r.u8(); s.hitN = r.u8();
-  s.hp = r.u8(); s.mag = r.u8(); s.spare = r.u8(); s.cool = r.u8(); s.heat = r.u8(); s.up = r.u8(); s.ready = r.u8(); s.shots = r.u16(); o.blood = r.u8(); o.helped = r.u8(); const at = r.u8(); s.ride = at & 15; s.seat = at >> 4; s.mag2 = r.u8(); s.spare2 = r.u8(); s.mag3 = r.u8(); s.spare3 = r.u8(); s.nades = r.u8(); s.pull = r.u8(); const up = r.u8(); s.air = up & 15; s.call = up >> 4; s.leg = r.u8(); s.flare = r.u8(); s.wait = r.u16(); s.aid = r.u8(); o.squad = readSquad(r); if (s.ride && !s.seat) { o.car = {}; for (const k of CAR_EXACT) o.car[k] = r.f32(); } return o;
+  s.hp = r.u8(); s.mag = r.u8(); s.spare = r.u8(); s.cool = r.u8(); s.heat = r.u8(); s.up = r.u8(); s.ready = r.u8(); s.shots = r.u16(); o.blood = r.u8(); o.helped = r.u8(); const at = r.u8(); s.ride = at & 15; s.seat = at >> 4; s.mag2 = r.u8(); s.spare2 = r.u8(); s.mag3 = r.u8(); s.spare3 = r.u8(); s.nades = r.u8(); s.pull = r.u8(); const up = r.u8(); s.air = up & 15; s.call = up >> 4; s.leg = r.u8(); s.flare = r.u8(); s.wait = r.u16(); s.aid = r.u8(); s.grab = r.u8(); o.squad = readSquad(r); if (s.ride && !s.seat) { o.car = {}; for (const k of CAR_EXACT) o.car[k] = r.f32(); } return o;
 }
 // the cars, for drawing and to walk into; the driver's own is in writeSelf besides
 export function writeCars(w, cars = []) {

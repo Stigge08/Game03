@@ -24,7 +24,12 @@ const upcoming = {
   Map: ['Ravine / Narrow Valley', 'Beach Assault', 'Air Assault', 'Archipelago', 'Open Hills & Villages', 'Compact City'],
   Mode: ['Set Pieces', 'Base Destruction', 'Rush', 'Convoy Protection']
 };
-const setup = { Map:'Valley', Mode:'Conquest', Difficulty:'Normal', 'Max players':'32' };
+const playerOptions = {
+  'Humans + bots':'Bots fill empty slots until players join.',
+  'Humans only':'Empty slots stay open for other players.',
+  'Bots only':'You spectate while bots fill both teams.'
+};
+const setup = { Map:'Valley', Mode:'Conquest', Difficulty:'Normal', 'Max players':'32', Players:'Humans + bots' };
 // Preview copies of the player-facing choices in render/quality.js.
 const quality = ['High','Medium','Low'];
 const detail = {
@@ -116,11 +121,15 @@ function choices(label, options) {
 }
 function result(match, created=false) {
   const capacity = match.capacity ?? 32;
-  const people = created ? 1 : match.people + 1;
+  const spectating = match.players==='Bots only';
+  const humansOnly = match.players==='Humans only';
+  const people = spectating ? 0 : created ? 1 : match.people + 1;
+  const bots = humansOnly ? 0 : capacity-people;
   page = 'result';
   modal(created?'Match started':'Match joined',
-    `<p>${match.map} · Conquest · ${match.level}</p>
-    <h3>${people} ${people===1?'person':'people'} · ${capacity-people} bots · ${capacity} max</h3>
+    `<p>${match.map} · Conquest · ${humansOnly?'Humans only':match.level}</p>
+    <h3>${people} ${people===1?'person':'people'} · ${bots} bots · ${capacity} max</h3>
+    ${spectating?'<p>You are spectating.</p>':''}
     <p>Preview only. No game session was opened.</p>
     <button class="primary" data-action="back">Back to menu</button>`);
 }
@@ -138,7 +147,7 @@ function act(action,button) {
   if (action==='play') return result(matches[0],empty);
   if (action==='start') {
     Object.assign(setup,draft);
-    return result({map:setup.Map,level:setup.Difficulty,capacity:Number(setup['Max players'])},true);
+    return result({map:setup.Map,level:setup.Difficulty,capacity:Number(setup['Max players']),players:setup.Players},true);
   }
   if (action==='save') { Object.assign(settings,draft); return close(); }
   page = action;
@@ -146,10 +155,12 @@ function act(action,button) {
   if (page==='create') {
     draft = {...setup};
     modal('Start a match',choices('Map',['Valley']) +
-      choices('Mode',['Conquest']) + choices('Difficulty',['Easy','Normal','Hard']) +
+      choices('Mode',['Conquest']) +
       choices('Max players',['8','16','24','32']) +
-      '<p>Bots fill empty slots until players join.</p>' +
+      choices('Players',Object.keys(playerOptions)) +
+      '<p id="playersHint"></p>' + choices('Difficulty',['Easy','Normal','Hard']) +
       '<button class="primary" data-action="start">Start match</button>');
+    updatePlayers();
   }
   if (page==='settings') {
     draft = {...settings};
@@ -183,6 +194,10 @@ function act(action,button) {
     };
   }
 }
+function updatePlayers() {
+  $('#playersHint').textContent = playerOptions[draft.Players];
+  $('[data-choice="Difficulty"]').closest('fieldset').hidden = draft.Players==='Humans only';
+}
 document.addEventListener('click',event=>{
   const button = event.target.closest('button');
   if (!button) return;
@@ -191,6 +206,7 @@ document.addEventListener('click',event=>{
   if (action) act(action,button);
   if (choice) {
     draft[choice] = button.textContent;
+    if (choice==='Players') updatePlayers();
     if (choice==='Graphics') preset(draft,draft.Graphics);
     if (choice in detail) draft.Graphics='Custom';
     if (page==='settings') $('#preset').textContent = draft.Graphics==='Custom'?'Custom settings':'';

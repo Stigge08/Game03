@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { heightAt } from '/shared/terrain.js';
 import { KINDS, fellTo } from '/shared/trees.js';
 import { json, models } from './load.js';
+import { Q } from './quality.js';
 import { SHADE, lit } from './light.js';
 import { NOISE, RANDOM } from './noise.js';
 
@@ -122,7 +123,7 @@ export class Trees {
   put(l, k) { if (l.n >= l.room) return; const T = this.T, o = l.n++ * 4, a = l.tree.array, b = l.look.array; a[o] = T.x[k]; a[o + 1] = T.y[k]; a[o + 2] = T.z[k]; a[o + 3] = T.scale[k]; b[o] = this.sin[k]; b[o + 1] = this.cos[k]; b[o + 2] = this.hue(k); b[o + 3] = T.turn[k] * 31.7 % 1; const f = this.falls.size ? this.falls.get(k) : null, c = l.fall.array; if (f) { c[o] = f.sin; c[o + 1] = f.cos; c[o + 2] = f.a; c[o + 3] = f.slope; } else if (c[o + 2]) c[o + 2] = 0; }
   // focus, reach: where the real shadows fall, and how far; lamp: towards the light
   update(camera, focus, reach, lamp) {
-    const { T, map, S, w } = this, e = camera.position, zoom = Math.tan(camera.fov * Math.PI / 360) / Math.tan(31 * Math.PI / 180), R = FAR[2] / zoom + 8; this.uniforms.eye.value.copy(e); this.uniforms.zoom.value = zoom;
+    const { T, map, S, w } = this, e = camera.position, zoom = Math.tan(camera.fov * Math.PI / 360) / Math.tan(31 * Math.PI / 180) * Q.trees, R = FAR[2] / zoom + 8; this.uniforms.eye.value.copy(e); this.uniforms.zoom.value = zoom;
     camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const q of this.kinds) { for (const l of q.lods) l.n = 0; q.cast.n = 0; }
     const seen = (this.seen ??= []); seen.length = 0; const c = (v) => Math.min(w - 1, Math.max(0, Math.floor((v + map.half) / S))), long = Math.min(60, 20 / Math.max(0.15, lamp.y)), lx = -lamp.x * long, lz = -lamp.z * long;
     for (let j = c(e.z - R), j1 = c(e.z + R); j <= j1; j++) for (let i = c(e.x - R), i1 = c(e.x + R); i <= i1; i++) for (const k of this.near.get(j * w + i) || []) {

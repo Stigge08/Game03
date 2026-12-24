@@ -1,6 +1,7 @@
 // Makes models cheaper to draw, when they load.
 // Joins the pieces of a model into as few meshes as it can be drawn with. A weapon is made of up to 21 pieces, and every
 // piece costs a draw call for the picture and one for its shadow, for every soldier who carries it.
+import { Q } from './quality.js';
 import * as THREE from 'three';
 import { lit } from './light.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -68,5 +69,5 @@ const DARK = new THREE.MeshDepthMaterial();   // (three.js has one shadow materi
 export function besideBones(root, to) {
   const list = [], bones = []; root.traverse((o) => { if (o.isBone && !o.parent.isBone) bones.push(o); });
   for (const b of bones) { b.traverse((o) => { if (!o.isMesh || o.isSkinnedMesh) return; const d = new o.constructor(o.geometry, o.material); d.castShadow = o.castShadow; d.customDepthMaterial = DARK; d.receiveShadow = o.receiveShadow; d.renderOrder = o.renderOrder; d.matrixAutoUpdate = d.matrixWorldAutoUpdate = false; d.matrixWorld = o.matrixWorld; d.updateMatrixWorld = () => {}; to.add(d); list.push([d, o]); }); b.visible = false; }
-  return { follow() { for (const [d, o] of list) { d.geometry = o.geometry; let on = true; for (let p = o; on && p && !p.isBone; p = p.parent) on = p.visible; d.visible = on; } } };
+  return { follow() { for (const [d, o] of list) { d.geometry = o.geometry; let on = true; for (let p = o; on && p && !p.isBone; p = p.parent) on = p.visible; d.visible = on && !Q.off.weapons; } } };
 }

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CELL, DRY, heightAt, waterAt } from '/shared/terrain.js';
 import { DRAWN, LABELS } from '/shared/course.js';
 import { Grass, NATURE } from './grass.js';
+import { Q } from './quality.js';
 import { Wildfires } from './wildfire.js';
 import { Flags } from './flags.js';
 import { Trees } from './trees.js';
@@ -20,11 +21,12 @@ import { PRESSED, TRACKS, Tracks, softGround } from './tracks.js';
 
 // a mesh with this material is drawn into shadows and nowhere else
 export const SHADOW_ONLY = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, visible: false });
+const NOTHING = new THREE.Scene();
 export function makeRenderer(canvas) {
   const r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); canvas.style.background = '#000';   // (what is behind the page's picture shows through the fine edges of leaves)
 
   r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = 0.8; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
-  const shadows = r.shadowMap.render; r.shadowMap.render = (...a) => { SHADOW_ONLY.visible = true; try { shadows.apply(r.shadowMap, a); } finally { SHADOW_ONLY.visible = false; } }; return r;
+  const shadows = r.shadowMap.render; r.shadowMap.render = (lights, scene, camera) => { SHADOW_ONLY.visible = true; try { shadows.call(r.shadowMap, lights, Q.off.shadows ? NOTHING : scene, camera); } finally { SHADOW_ONLY.visible = false; } }; return r;
 }
 
 // Crags: what the 2 m between the map's points leave out on steep rock: ribs, gullies and ledges, 0 deep in a crack to 1 on
@@ -48,10 +50,10 @@ function landMaterial(cover, soft = null) {   // cover: 1 where grass stands on 
       vec2 q = clamp(position.xz + origin, vec2(3. - reach), vec2(reach - 3.)), c = (q + reach) / ${CELL}.; ivec2 i = ivec2(floor(c)); vec2 f = fract(c); vec4 A = texelFetch(exact, i, 0), B = texelFetch(exact, i + ivec2(1, 0), 0), C = texelFetch(exact, i + ivec2(0, 1), 0), D = texelFetch(exact, i + 1, 0), G = f.x + f.y <= 1. ? A + (B - A) * f.x + (C - A) * f.y : D + (C - D) * (1. - f.x) + (B - D) * (1. - f.y);
       vec3 objectNormal = normalize(vec3(G.y, sqrt(max(.01, 1. - G.y * G.y - G.z * G.z)), G.z)); vWet = G.w; vN = objectNormal; vec2 s2 = softAt(q, G.x, 1. - objectNormal.y, G.w), e2 = pressed(q); float fall = 1. - smoothstep(6.5, 10., max(abs(q.x - soft.x), abs(q.y - soft.y))); vDeep = (s2.x + s2.y) * fall; float bump = (vn(q * 1.3) - .5) * .05 * s2.x / .17;
       vW = vec3(q.x, G.x + (vDeep > .004 ? (vDeep + bump * fall) * (1. - e2.x) + e2.y * min(vDeep * .5, .05) + .006 : -.12), q.y);`).replace(/#include <begin_vertex>[^#]*/, 'vec3 transformed = vW;\n');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vWet; varying vec3 vW; varying vec3 vN; uniform sampler2D atFeet; uniform float cover; uniform vec4 pad; float pool; vec2 trod, sinks; ${soft ? 'varying float vDeep;' : ''}float crag, coals, stony; vec3 bend, form; ${NOISE}${STONE}${NATURE}${SKY}${RAINED}${PRESSED}${SOFT}${CRAGS}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vWet; varying vec3 vW; varying vec3 vN; uniform sampler2D atFeet; uniform float cover, nearer; uniform vec4 pad; float pool; vec2 trod, sinks; ${soft ? 'varying float vDeep;' : ''}float crag, coals, stony; vec3 bend, form; ${NOISE}${STONE}${NATURE}${SKY}${RAINED}${PRESSED}${SOFT}${CRAGS}`)
       .replace('#include <color_fragment>', `
       vec3 N0 = normalize(vN); float slope = 1. - N0.y, big = fb(vW.xz * .021), mid = fb(vW.xz * .19), fine = fb(vW.xz * 1.7), grit = vn(vW.xz * 9.), craggy = smoothstep(.13, .3, slope); crag = craggy > 0. ? mix(.5, cragAt(vW, N0, length(vViewPosition)), craggy) : .5; float by = length(vViewPosition), grain = 1., straw = 0.; if (by < 26. && lying < .8) { vec2 L = texture(atFeet, vW.xz * .25).rg; straw = L.g; grain = 1. + (L.r * 2. - 1.) * (1. - smoothstep(9., 26., by)); }   // (grains and small stones, near by)
-      vec3 grass = meadow(big, mid) * (.72 + .38 * fine + .2 * grit); float under = cover * grows(vW.y, slope, vWet, big, mid) * smoothstep(.1, .9, length(max(max(pad.xy - vW.xz, vW.xz - pad.zw), 0.))) * (1. - smoothstep(8., 52., distance(cameraPosition.xz, vW.xz))); grass *= mix(1., .42, under);
+      vec3 grass = meadow(big, mid) * (.72 + .38 * fine + .2 * grit); float under = cover * grows(vW.y, slope, vWet, big, mid) * smoothstep(.1, .9, length(max(max(pad.xy - vW.xz, vW.xz - pad.zw), 0.))) * (1. - smoothstep(8., 52., distance(cameraPosition.xz, vW.xz) * nearer)); grass *= mix(1., .42, under);
       float crowns = woodsAt(vW.xz), litter = smoothstep(.12, .75, crowns + (mid - .5) * .5 + (fine - .5) * .3); under *= 1. - .8 * smoothstep(.1, .6, crowns); if (litter > 0.) grass = mix(grass, mix(vec3(.052, .036, .02), vec3(.115, .078, .042), fine * .6 + grit * .4) * grain, litter * .85);   // (needles under the spruces)
       float close = under * (1. - smoothstep(5., 22., length(vViewPosition)));
       if (close > .01 && lying < .8) {
@@ -87,12 +89,12 @@ float snowAt(vec2 p, float y, float slope, float w){ if (y < 84. && lying < .01)
 vec2 softOf(float s, float slope, float w){ float flat_ = 1. - smoothstep(.06, .2, slope); return vec2(s * .17 * (1. - smoothstep(.2, .4, slope)), max(wet * .05, .045 * (1. - smoothstep(.65, 1.15, w))) * flat_ * (1. - s) * smoothstep(-.35, -.1, w)); }
 vec2 softAt(vec2 p, float y, float slope, float w){ return softOf(snowAt(p, y, slope, w), slope, w); }`;
 export class Land {
-  constructor(map) { this.shadows = new Shade(); this.reach = { value: map.half }; this.group = new THREE.Group(); this.exact = { value: null }; this.coarse = { value: null }; this.span = { value: new THREE.Vector2() }; this.cover = { cover: { value: 0 }, pad: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) } }; this.mat = landMaterial(this.cover); this.setMap(map); }
+  constructor(map) { this.shadows = new Shade(); this.reach = { value: map.half }; this.group = new THREE.Group(); this.exact = { value: null }; this.coarse = { value: null }; this.span = { value: new THREE.Vector2() }; this.cover = { cover: { value: 0 }, nearer: { value: 1 }, pad: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) } }; this.mat = landMaterial(this.cover); this.setMap(map); }
   setMap(map) {
     this.clear(); this.map = map; this.reach.value = map.half; this.tracks?.clear(); const n = map.n; this.N = new Float32Array(n * n * 3); this.wet = new Float32Array(n * n); this.near = new Float32Array(n * n); this.shade(0, 0, n - 1, n - 1);
     this.index = LODS.map((s) => tileIndex(TILE / s)); this.tiles = [];
     for (let j = 0; j < n - 1; j += TILE) for (let i = 0; i < n - 1; i += TILE) this.tiles.push({ i, j, x: (i + TILE / 2) * CELL - map.half, z: (j + TILE / 2) * CELL - map.half, lod: -1, mesh: null, geo: [], wet: this.hasWater(i, j) });   // (rivers are narrow: land beside water stays detailed)
-    this.far = new THREE.Mesh(farLand(map), this.mat); this.far.receiveShadow = false; this.group.add(this.far);
+    this.far = new THREE.Mesh(farLand(map), this.bare ? this.plain : this.mat); this.far.receiveShadow = false; this.group.add(this.far);
   }
   // normals, and how far each point stands above the nearest water
   shade(i0, j0, i1, j1) {
@@ -135,7 +137,7 @@ export class Land {
     for (const t of this.tiles) {
       const d = Math.hypot(Math.max(0, Math.abs(eye.x - t.x) - 64), Math.max(0, Math.abs(eye.z - t.z) - 64), eye.y - heightAt(this.map, eye.x, eye.z)); let l = 0; const most = t.wet ? 1 : 3; while (l < most && d > FAR[l] * (t.lod >= 0 && t.lod <= l ? 1.08 : 1)) l++;
       if (l === t.lod || (t.mesh && !t.geo[l] && built >= 2)) continue; if (!t.geo[l]) built++;   // (a few new ones a frame: no hitch)
-      if (!t.mesh) { t.mesh = new THREE.Mesh(this.geometry(t, l), this.mat); t.mesh.receiveShadow = true; this.group.add(t.mesh); } else t.mesh.geometry = this.geometry(t, l);
+      if (!t.mesh) { t.mesh = new THREE.Mesh(this.geometry(t, l), this.bare ? this.plain : this.mat); t.mesh.receiveShadow = true; this.group.add(t.mesh); } else t.mesh.geometry = this.geometry(t, l);
       t.lod = l; t.mesh.castShadow = l === 0;
     }
   }
@@ -143,10 +145,15 @@ export class Land {
     const { half, n } = this.map, c = (v) => Math.round((v + half) / CELL), g = Math.ceil(r / CELL) + 6; this.shade(c(x) - g, c(z) - g, c(x) + g, c(z) + g);
     for (const t of this.tiles) if (t.i <= c(x) + g && t.i + TILE >= c(x) - g && t.j <= c(z) + g && t.j + TILE >= c(z) - g) { t.geo.forEach((q) => q?.dispose()); t.geo = []; if (t.mesh) t.mesh.geometry = this.geometry(t, t.lod); }
   }
+  // one colour in place of all its detail, or back again (testing only)
+  async prepare(renderer, camera, scene) {   // its shader made in the background, so the first time doesn't stop the game
+    if (this.plain) return; const m = lit(new THREE.MeshLambertMaterial({ color: 0x4d5a2a }), { tag: 'plain' }), both = new THREE.Group(); for (const shade of [true, false]) { const o = new THREE.Mesh(this.far.geometry, m); o.receiveShadow = shade; both.add(o); } await renderer.compileAsync(both, camera, scene); this.plain = m;
+  }
+  strip(on) { this.bare = on; const m = on ? this.plain : this.mat; for (const o of this.group.children) o.material = m; }
   soften() { this.tracks = new Tracks(); this.soft = softGround(landMaterial(this.cover, { exact: this.exact, reach: this.reach })); }
   // the soft ground round `focus`: only where there is some. (Mud under grass is not raised, only shaded: nobody sees the difference)
   tread(camera, focus, bodies) {
-    if (!this.tracks) return; const m = this.map, y = heightAt(m, focus.x, focus.z), i = Math.round((focus.x + m.half) / CELL), j = Math.round((focus.z + m.half) / CELL); let damp = SHADE.lying.value > 0.02 || y > 78; for (let b = -6; b <= 6 && !damp; b += 2) for (let a = -6; a <= 6 && !damp; a += 2) if (this.wet[(j + b) * m.n + i + a] < 1.15) damp = true;
+    if (!this.tracks) return; if (!Q.prints || Q.off.prints || Q.off.land) { if (this.tracks.count) this.tracks.clear(); this.soft.visible = false; TRACKS.soft.value.w = 0; return; } const m = this.map, y = heightAt(m, focus.x, focus.z), i = Math.round((focus.x + m.half) / CELL), j = Math.round((focus.z + m.half) / CELL); let damp = SHADE.lying.value > 0.02 || y > 78; for (let b = -6; b <= 6 && !damp; b += 2) for (let a = -6; a <= 6 && !damp; a += 2) if (this.wet[(j + b) * m.n + i + a] < 1.15) damp = true;
     const { x, y: z } = this.soft.place(focus); this.tracks.update(camera.position, bodies); this.soft.visible = damp; TRACKS.soft.value.set(focus.x, focus.z, 11, damp ? 1 : 0); if (damp) this.soft.cull(camera, x, z, (a, b) => heightAt(m, a, b), SHADE.lying.value > 0.1 || y > 78);
   }
   clear() { for (const t of this.tiles || []) t.geo.forEach((q) => q?.dispose()); this.far?.geometry.dispose(); this.group.clear(); }
@@ -235,10 +242,11 @@ function makeCourse(c) {
 const B1 = new THREE.Vector3(), B2 = new THREE.Vector3();
 export class World {
   constructor(map, { shadow = 2048, reach = 42, grass = true } = {}) {
-    this.scene = new THREE.Scene(); this.scene.fog = new THREE.FogExp2(0xffffff, 0.00055); this.thick = 0.00055; this.reach = reach; this.air = new Air(); this.clouds = new Clouds(); this.jumped = true;
+    this.people = new THREE.Group(); this.motors = new THREE.Group(); this.without = new Set();   // (soldiers and cars, each in a group of their own)
+    this.scene = new THREE.Scene(); this.scene.add(this.people, this.motors); this.scene.fog = new THREE.FogExp2(0xffffff, 0.00055); this.thick = 0.00055; this.reach = reach; this.air = new Air(); this.clouds = new Clouds(); this.jumped = true;
     this.wild = new Wildfires(this); this.sun = new THREE.DirectionalLight(0xffffff, 1); this.sun.castShadow = true; this.sun.shadow.mapSize.set(shadow, shadow); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.04; Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 260 });
     this.sky = makeSky(); this.far = farMountains(); this.scene.add(this.far); this.open = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); this.scene.add(this.sun, this.sun.target, this.open, this.sky);
-    this.land = new Land(map); this.water = new Water(map, this.land); this.scene.add(this.land.group, this.water.mesh); this.spray = new Spray(this.water); this.scene.add(this.spray.group); this.rain = new Rain(this.land); this.sparks = new Sparks(); this.scene.add(this.rain.group, this.sparks.group); this.grass = grass ? new Grass() : null; if (grass) { this.scene.add(this.grass.group); this.land.cover.cover.value = 1; this.land.cover.pad = this.grass.uniforms.pad; this.land.soften(); this.scene.add(this.land.soft); this.front = new Front(this.sparks, (x, z) => (Math.hypot(x, z) > 1400 ? farAt(x, z) : heightAt(this.map || map, fold(x, map.half), fold(z, map.half)))); this.life = new Life(this.sparks); this.scene.add(this.front.group, this.life.mesh); } this.setMap(map, true); this.air.update(0, 0);
+    this.land = new Land(map); this.water = new Water(map, this.land); this.scene.add(this.land.group, this.water.mesh); this.spray = new Spray(this.water); this.scene.add(this.spray.group); this.rain = new Rain(this.land); this.sparks = new Sparks(); this.scene.add(this.rain.group, this.sparks.group); this.grass = grass ? new Grass() : null; if (grass) { this.scene.add(this.grass.group); this.land.cover.cover.value = 1; this.land.cover.pad = this.grass.uniforms.pad; this.land.cover.nearer = this.grass.uniforms.nearer; this.land.soften(); this.scene.add(this.land.soft); this.front = new Front(this.sparks, (x, z) => (Math.hypot(x, z) > 1400 ? farAt(x, z) : heightAt(this.map || map, fold(x, map.half), fold(z, map.half)))); this.life = new Life(this.sparks); this.scene.add(this.front.group, this.life.mesh); } this.setMap(map, true); this.air.update(0, 0);
   }
   setMap(map, first) { this.wild.setMap(map); this.life?.setMap(map); this.fight?.clear(); if (!first) { this.land.setMap(map); this.water.setMap(map); } this.map = map; this.spray.setMap(map); this.grass?.setMap(map, this.land); this.trees?.setMap(map); if (this.course) this.scene.remove(this.course); this.course = map.meta.course ? makeCourse(map.meta.course) : null; if (this.course) this.scene.add(this.course); }
   // the woods (trees.js, loadTrees): added when their models are here
@@ -250,7 +258,20 @@ export class World {
   // the battle's flags; team: ours
   raise(battle, team, dt) { if (battle || this.flags) (this.flags ??= new Flags(this.scene)).update(battle?.flags || [], team, this.map, dt); }
   // what burns (shared/fire.js); now: the match's clock
-  burn(fire, now, dt, eye) { this.wild.update(fire, now, dt, eye); }
+  burn(fire, now, dt, eye) { this.wild.update(Q.off.wildfire ? null : fire, now, dt, eye); }
+  // the real shadows: how many points across, and how many metres round the soldier
+  shadows([points, reach]) {
+    const s = this.sun.shadow; if (s.mapSize.x === points && this.reach === reach) return; this.reach = reach; Object.assign(s.camera, { left: -reach, right: reach, top: reach, bottom: -reach }); s.camera.updateProjectionMatrix();
+    if (s.mapSize.x !== points) { s.mapSize.set(points, points); s.map?.dispose(); s.map = null; }
+  }
+  // parts switched off in the graphics panel (Q.off) leave the scene altogether, so they cost neither chip anything
+  parts() {
+    const all = { grass: [this.grass?.group], trees: [this.trees?.group], soldiers: [this.people], cars: [this.motors], water: [this.water.mesh, this.spray.group], sky: [this.sky], films: [this.sparks.group], life: [this.life?.mesh], weather: [this.rain.group, this.front?.group] };
+    for (const k in all) if (!!Q.off[k] !== this.without.has(k)) { if (Q.off[k]) this.without.add(k); else this.without.delete(k); for (const o of all[k]) if (o) { if (Q.off[k]) this.scene.remove(o); else this.scene.add(o); } }
+    if (Q.off.weather) { SHADE.flash.value.set(0, 0, 0); for (const g of DOME.guns.value) g.set(0, 0, 1, 0); }
+    // plain ground: the land in one colour, lit as ever
+    if (!!Q.off.land !== !!this.land.bare) this.land.strip(Q.off.land);
+  }
   chips(x, y, z, eye, n, v) { const F = this.fight, r = (a, b) => a + Math.random() * (b - a); if (!F || Math.hypot(x - eye.x, z - eye.z) > 110) return; for (let i = 0; i < n; i++) F.bit({ x: x + r(-0.4, 0.4), y: y + r(-0.2, 0.4), z: z + r(-0.4, 0.4), vx: r(-v, v), vy: r(0.5, v * 1.3), vz: r(-v, v), life: r(0.8, 2.2), size: r(0.015, 0.045), c: i % 3 ? [0.05, 0.08, 0.03] : [0.34, 0.24, 0.13], a: 1, kind: 2, fall: i % 3 ? 3 : 9.8, drag: i % 3 ? 2 : 0.4 }); }
   dust(x, y, z, eye) { const F = this.fight, r = (a, b) => a + Math.random() * (b - a), white = SHADE.lying.value > 0.3; if (!F || Math.hypot(x - eye.x, z - eye.z) > 200) return; for (let i = 0; i < 2; i++) F.bit({ x: x + r(-0.8, 0.8), y, z: z + r(-0.8, 0.8), vx: r(-1.6, 1.6), vy: r(0.3, 1), vz: r(-1.6, 1.6), wind: F.wind(), life: r(1.2, 2.6), size: 0.5, grow: r(0.8, 1.6), c: white ? [0.88, 0.92, 0.97] : [0.32, 0.29, 0.2], a: white ? 0.35 : SHADE.wet.value > 0.35 ? 0.05 : 0.16, drag: 1.8 }); }
   // the cars (car.js): drawn where client.cars() has them; own: which one is ours to drive, off: the correction to its place
@@ -261,17 +282,17 @@ export class World {
   // bodies: who stands in the grass. time: this page's own, for what moves; clock: the match's, for the hour and the weather
   update(camera, focus, time, bodies = [focus], clock = time) {
     const { map } = this, w = this.air.update(clock, time); if (this.air.jump) { this.air.jump = false; this.jumped = true; } this.land.shadows.update(w.hour, SHADE.lamp.value.y); this.scene.fog.density = this.thick * this.air.haze; SHADE.murk.value = Math.max(0, this.thick * this.air.haze * 120 - 0.09) * 0.8;
-    this.spray.update(time, bodies, camera.position);
-    this.grass?.update(camera, time, bodies);
-    this.rain.update(time, this.map.half); this.land.tread(camera, focus, bodies); this.sparks.begin(); if (this.front) { this.front.update(clock, camera.position, w, this.scene.fog.density); this.life.update(time, 0, camera.position, bodies, w); } this.fight?.draw(this.sparks); for (const v of this.cars || []) v.c && v.glare(this.sparks, camera.position); this.sparks.end(this.scene.fog.density);
+    const off = Q.off; if (!off.water) this.spray.update(time, bodies, camera.position);
+    if (!off.grass) this.grass?.update(camera, time, bodies);
+    if (!off.weather) this.rain.update(time, this.map.half); this.land.tread(camera, focus, bodies); this.sparks.begin(); if (this.front) { if (!off.weather) this.front.update(clock, camera.position, w, this.scene.fog.density); if (!off.life) this.life.update(time, 0, camera.position, bodies, w); } this.fight?.draw(this.sparks); for (const v of this.cars || []) v.c && v.glare(this.sparks, camera.position); this.sparks.end(this.scene.fog.density);
     this.land.update(camera.position); this.water.mat.uniforms.thick.value = this.far.thick.value = this.scene.fog.density; this.water.mat.uniforms.time.value = time;
     this.sun.color.setRGB(...this.air.lampPower); this.open.color.setRGB(...this.air.amb); this.open.groundColor.setRGB(...this.air.land);
     const s = this.reach * 2 / this.sun.shadow.mapSize.x * 4, x = Math.round(focus.x / s) * s, z = Math.round(focus.z / s) * s, y = Math.round(focus.y / s) * s;   // (moved in whole steps: still shadows don't crawl)
-    this.sun.target.position.set(x, y, z); this.sun.position.set(x, y, z).addScaledVector(SHADE.lamp.value, 130); SHADE.shadowed.value.set(x, z, this.reach); this.trees?.update(camera, this.sun.target.position, this.reach, SHADE.lamp.value);
+    this.sun.target.position.set(x, y, z); this.sun.position.set(x, y, z).addScaledVector(SHADE.lamp.value, 130); SHADE.shadowed.value.set(x, z, off.shadows ? 0 : this.reach); if (!off.trees) this.trees?.update(camera, this.sun.target.position, off.shadows ? -1e6 : this.reach, SHADE.lamp.value);
   }
   // a foot came down (soldier.js)
-  step(x, z, dir, side, speed, s) { const t = this.land.tracks; if (!t) return; t.add(x, z, dir, 0, 1); const on = this.under(x, z); this.life.kick(x, heightAt(this.map, x, z), z, speed, on); this.onStep?.(x, z, speed, on, s); }
+  step(x, z, dir, side, speed, s) { const t = this.land.tracks; if (!t) return; if (Q.prints && !Q.off.prints && !Q.off.land) t.add(x, z, dir, 0, 1); const on = this.under(x, z); this.life.kick(x, heightAt(this.map, x, z), z, speed, on); this.onStep?.(x, z, speed, on, s); }
   under(x, z) { const m = this.map, y = heightAt(m, x, z), w = waterAt(m, x, z), k = Math.round((z + m.half) / CELL) * m.n + Math.round((x + m.half) / CELL); if (w !== null && w > y + 0.03) return 'water'; if (this.land.wet[k] < 0.7) return 'sand'; if (SHADE.lying.value > 0.35 || y > 116) return 'snow'; return this.land.N[k * 3 + 1] < 0.8 || y > 80 ? 'rock' : SHADE.wet.value > 0.4 ? 'mud' : 'grass'; }
   get nightNow() { return SHADE.night.value; }
-  render(renderer, camera) { this.clouds.update(renderer, this.jumped); this.jumped = false; renderer.render(this.scene, camera); }
+  render(renderer, camera) { if (!Q.off.sky) { this.clouds.update(renderer, this.jumped); this.jumped = false; } renderer.render(this.scene, camera); }
 }

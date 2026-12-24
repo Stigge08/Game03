@@ -14,6 +14,7 @@ import { sendJson, requestPath, fromLoopback, lanAddresses } from '../fieldkit/s
 import { TICK_RATE } from '../shared/sim.js';
 import { Game } from './game.js';
 import { MapStore, prepare } from './maps.js';
+import { Strain } from './strain.js';
 import { Testing } from './testing.js';
 import { versionOf } from './version.js';
 
@@ -24,7 +25,7 @@ const MAX_MAP = 1.5 * 1024 * 1024;
 export async function createServer({ port = 8080, host, dev = false, map = 'valley', mapsDir = join(ROOT, 'maps'), trustProxy = false, maxPerIp = 8, practice = 0, harmless = false, battle = 0, log = () => {} } = {}) {
   const store = new MapStore(mapsDir); let current = prepare(store.read(map));
   const game = new Game(current, { log, practice, harmless, battle });
-  const testing = dev ? new Testing(game) : null;
+  const testing = dev ? new Testing(game) : null, strain = dev ? new Strain() : null;
   const dirs = (list, base) => list.map((d) => [`/${base ? base + '/' : ''}${d}/`, join(ROOT, base || '', d)]);
   const statics = createStaticHost({
     mounts: [...dirs(['core', 'wire', 'client', 'input', 'quality', 'gfx', 'audio', 'devtools'], 'fieldkit'), ...dirs(['shared', 'assets', 'vendor']), ['/', join(ROOT, 'public')]],
@@ -48,6 +49,9 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
         if (!editor(req)) { res.writeHead(404); return res.end(); }
         return sendJson(res, 200, req.method === 'POST' ? { ...testing.ask(JSON.parse(Buffer.from(await body(req)).toString())), models: testing.models } : { things: testing.list(), models: testing.models });
       }
+      if (path === '/api/test/strain') {   // what else this computer is busy with (?from=&to=, ms)
+        if (!editor(req)) { res.writeHead(404); return res.end(); } const q = new URL(req.url, 'http://x').searchParams; return sendJson(res, 200, strain.between(Number(q.get('from')) || 0, Number(q.get('to')) || Date.now()));
+      }
       if (path.startsWith('/api/editor/')) {
         if (!editor(req)) { res.writeHead(404); return res.end(); }
         const [, , , what, name, as] = path.split('/');
@@ -64,7 +68,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
   const sockets = attachWebSockets(server, { path: '/ws', maxPerIp, trustProxy, maxPayload: 4096, onConnection: (ws) => game.connect(ws) });
   const loop = startLoop({ rate: TICK_RATE, step: () => game.update(), bytes: () => game.stats.bytesTotal, log });
   await new Promise((ok, no) => { server.once('error', no); server.listen(port, host, ok); });
-  return { game, server, port: server.address().port, close: () => new Promise((done) => { loop.stop(); for (const c of sockets.conns) c.terminate(); server.close(done); server.closeAllConnections?.(); }) };
+  return { game, server, port: server.address().port, close: () => new Promise((done) => { loop.stop(); strain?.stop(); for (const c of sockets.conns) c.terminate(); server.close(done); server.closeAllConnections?.(); }) };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

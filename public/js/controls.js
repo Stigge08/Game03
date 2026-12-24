@@ -9,7 +9,7 @@ import { DRAW, STOW } from '../../shared/clips.js';
 export const SLOTS = [{ slot: 1, name: 'Medium', key: '1', pad: 14 }, { slot: 2, name: 'Light', key: '2', pad: 12 }, { slot: 3, name: 'Heavy', key: '3', pad: 15 }, { slot: 4, name: 'Tool', key: '4', pad: 5 }, { slot: 5, name: 'Recon', key: '5', pad: 13 }];
 const KEYS = {
   Digit1: ['take', 1], Digit2: ['take', 2], Digit3: ['take', 3], Digit4: ['take', 4], Digit5: ['take', 5], KeyX: ['take', 0], KeyQ: ['last'], KeyR: ['cmd', CMD.RELOAD], KeyG: ['cmd', CMD.GRENADE], KeyE: ['cmd', CMD.USE], KeyC: ['crouch'], KeyB: ['take', 5],
-  KeyK: ['cmd', CMD.DOWN], KeyM: ['map'], KeyT: ['weather'], KeyH: ['help'], KeyP: ['test'],
+  KeyK: ['cmd', CMD.DOWN], KeyM: ['map'], KeyT: ['weather'], KeyH: ['help'], KeyP: ['test'], KeyO: ['graphics'],
 };
 // for the help: what, on the keyboard and mouse, on a gamepad (button numbers as in PAD, or words)
 export const HELP = [
@@ -18,7 +18,7 @@ export const HELP = [
   ['Reload', ['R'], [2]], ['Throw a grenade', ['G'], [4]], ['Use, get in or out, hold to help someone up', ['E'], [2]],
   ['Sprint', ['Shift'], [10]], ['Jump, hold to vault', ['Space'], [0]], ['Crouch', ['C'], [1]], ['Walk', ['Alt'], ['Left stick, a little']],
   ['In a car: drive', ['W', 'A', 'S', 'D'], [7, 6, 'Left stick']], ['Handbrake', ['Space'], [0]], ['Horn', ['Left mouse'], null], ['Change seat', ['1–5', 'Q'], [3]],
-  ['In the plane or falling: jump, open the parachute', ['Space'], [0]], ['Drop in elsewhere', ['M'], [8]], ['Menu', ['Esc'], [9]], ['Score', ['Tab'], null], ['Time and weather', ['T'], null], ['Go down (test)', ['K'], null], ['Show or hide this', ['H'], null],
+  ['In the plane or falling: jump, open the parachute', ['Space'], [0]], ['Drop in elsewhere', ['M'], [8]], ['Menu', ['Esc'], [9]], ['Score', ['Tab'], null], ['Time and weather', ['T'], null], ['Graphics', ['O'], null], ['Go down (test)', ['K'], null], ['Show or hide this', ['H'], null],
 ];
 // (only where the server lets things be put down for testing, testing.js)
 export const TESTING = ['Put things down (test)', ['P'], null];
@@ -60,7 +60,7 @@ export class Orders {
 }
 
 export class Controls extends InputDevices {
-  // s: the player's soldier; on(name): the things that aren't the soldier's: map, weather, help
+  // s: the player's soldier; on(name): the things that aren't the soldier's: map, weather, graphics, help
   constructor(canvas, s, on) {
     super(canvas, { sensKey: 'game03.sens', invertKey: 'game03.invert', preventKeys: ['Tab', 'Space', 'AltLeft', 'ArrowUp', 'ArrowDown'], pitchLimit: 1.35, adsLook: { mouse: 0.45, pad: 0.55, touch: 0.45 } });
     this.orders = new Orders(s); this.on = on; this.wheelSteps = new WheelSteps(); this.free = false;   // free: mouse buttons count without a captured mouse (tests)

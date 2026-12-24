@@ -1,6 +1,7 @@
 // Everything that glows, smokes or streaks through the air: smoke, flashes, tracers, beams, lightning, insects. Whoever
 // owns one asks for it again every frame (puff, streak); all of them together are two draw calls. With a = 0 a
 // colour is light that is added to what is behind; otherwise it is the thing's own colour, and a is how much it hides.
+import { Q } from './quality.js';
 import * as THREE from 'three';
 import { HAZE, SHADE } from './light.js';
 import { Films } from './films.js';
@@ -71,5 +72,5 @@ export class Sparks {
   // fade: 0 even along its length, 1 brightest at the far end (a tracer), 2 brightest at the near one (a beam)
   streak(x, y, z, u, v, w, wa, wb, r, g, b, a = 0, fade = 0) { const i = this.m; if (i >= STREAKS) return; this.m++; const A = this.s.geometry.attributes; A.from.setXYZ(i, x, y, z); A.to.setXYZ(i, u, v, w); A.col.setXYZW(i, r, g, b, a); A.wide.setXYZ(i, wa, wb, fade); }
   card(name, ...a) { (name === 'fire' ? this.flames : this.films).card(name, ...a); }   // (films.js)
-  end(thick) { this.uniforms.thick.value = thick; this.films.end(); this.flames.end(); for (const [m, n] of [[this.p, this.n], [this.s, this.m]]) { m.geometry.instanceCount = n; m.visible = n > 0; if (n) for (const k in m.geometry.attributes) { const q = m.geometry.attributes[k]; if (k !== 'position') { q.clearUpdateRanges(); q.addUpdateRange(0, n * q.itemSize); q.needsUpdate = true; } } } }
+  end(thick) { if (Q.off.films) this.n = this.m = this.films.n = this.flames.n = 0; this.uniforms.thick.value = thick; this.films.end(); this.flames.end(); for (const [m, n] of [[this.p, this.n], [this.s, this.m]]) { m.geometry.instanceCount = n; m.visible = n > 0; if (n) for (const k in m.geometry.attributes) { const q = m.geometry.attributes[k]; if (k !== 'position') { q.clearUpdateRanges(); q.addUpdateRange(0, n * q.itemSize); q.needsUpdate = true; } } } }
 }

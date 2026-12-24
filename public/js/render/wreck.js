@@ -30,10 +30,10 @@ export class Wreck {
   reach(r) { for (const o of this.meshes) o.boundingSphere.set(P.set(0, 1.1, 0), r).applyMatrix4(o.userData.back); this.wide = r; }
   // car: the car's own picture, whose place it takes. fresh: it blew up just now, before our eyes
   show(car, fresh, eye) {
-    this.on = true; this.t = fresh ? 0 : 9; this.lod = -1; this.world.scene.add(this.group); this.group.position.copy(car.position); this.group.quaternion.copy(car.quaternion); for (const f of this.fires) f.t = 0;
+    this.on = true; this.t = fresh ? 0 : 9; this.lod = -1; this.world.motors.add(this.group); this.group.position.copy(car.position); this.group.quaternion.copy(car.quaternion); for (const f of this.fires) f.t = 0;
     if (fresh && this.physics?.() && car.position.distanceTo(eye) < FAR) this.burst();
   }
-  hide() { if (!this.on) return; this.on = false; this.world.scene.remove(this.group); const W = this.physics?.(); for (const p of this.parts) if (p.m && p.W === W) W.remove(p.m); this.parts = []; for (const r of this.rest) { r.b.position.copy(r.pos); r.b.quaternion.copy(r.quat); } this.reach(3.4); }
+  hide() { if (!this.on) return; this.on = false; this.world.motors.remove(this.group); const W = this.physics?.(); for (const p of this.parts) if (p.m && p.W === W) W.remove(p.m); this.parts = []; for (const r of this.rest) { r.b.position.copy(r.pos); r.b.quaternion.copy(r.quat); } this.reach(3.4); }
   burst() {
     const W = this.physics(), g = this.group; g.updateMatrixWorld(true); W.trunks(g.position.x, g.position.z, 14);
     for (const { d, b } of this.rest) {

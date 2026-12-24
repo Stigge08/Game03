@@ -10,6 +10,7 @@ import { SOLID, STAIRS } from '/shared/course.js';
 import { heightAt } from '/shared/terrain.js';
 import { clamp, wrapAngle } from '/fieldkit/core/math.js';
 import { Ragdoll, ragdollRig } from './ragdoll.js';
+import { Q } from './quality.js';
 import { besideBones, common, joinPieces, joinSkins, simpler, weaponLevels, simplifierReady } from './join.js';
 import { lit } from './light.js';
 import { json, models } from './load.js';
@@ -112,7 +113,7 @@ export class SoldierView {
   // Someone far away, or behind us, is posed every second to fourth frame: nobody sees the difference, and posing costs most
   // with many about. Gives the time to move on by, or 0: leave him as he is. seen: in view; zoom: how much closer it looks
   due(s, dt, eye, seen, zoom, busy) {
-    const d = Math.hypot(s.x - eye.x, s.y - eye.y, s.z - eye.z) / zoom * (busy ? 1.8 : 1), every = this.limp || this.lastY === null || d < 14 ? 1 : seen ? (d < 55 ? 1 : d < 130 ? 2 : 3) : d < 50 ? 2 : 4;
+    const d = Math.hypot(s.x - eye.x, s.y - eye.y, s.z - eye.z) / zoom * Math.max(busy ? 1.8 : 1, Q.soldiers), every = this.limp || this.lastY === null || d < 14 ? 1 : seen ? (d < 55 ? 1 : d < 130 ? 2 : 3) : d < 50 ? 2 : 4;
     this.owed += dt; this.still = ++this.wait < every; if (this.still) return 0; this.wait = 0; const t = this.owed; this.owed = 0; return Math.min(0.1, t);
   }
   // which side's clothes: side 2 wears sand, side 1 (and nobody's) the green they are made in
@@ -152,7 +153,7 @@ export class SoldierView {
   sit(s, car, eye, dt = 0) {
     if (s.seat === 0) return this.atWheel(s, car, eye, dt); if (this.sat === 'wheel') this.rise_();
     this.still = false; this.limp?.restore(); this.limp?.free(); this.limp = null; const G = this.group, P = car.A.poses[s.seat]; G.position.copy(car.group.position); G.quaternion.copy(car.group.quaternion); this.lastY = null; this.lift = 0; this.lie.k = 0; this.dead = s.dead; this.aimW = 0; this.held = 0; this.act = 0;
-    const away = G.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; this.setLod(l); if (this.sat === s.seat) { this.drawn.follow(); return; } this.sat = s.seat;
+    const away = G.position.distanceTo(eye) * Q.soldiers; let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; this.setLod(l); if (this.sat === s.seat) { this.drawn.follow(); return; } this.sat = s.seat;
     this.mixer.stopAllAction(); for (const q of [this.low, this.up]) { q.on.clear(); q.id = 0; } for (const p of this.spine) p.set = false; for (const [n, q] of P.bones) this.bones[n]?.quaternion.copy(q); this.pelvis ??= this.bones.pelvis.position.clone(); this.bones.pelvis.position.copy(P.pelvis);
     this.items.forEach((it, i) => { if (it) { this.put(it, 'stow'); it.o.visible = i === 2 || i === 4; } }); this.drawn.follow();   // (long weapons would stick through the seat and the roof)
   }
@@ -162,7 +163,7 @@ export class SoldierView {
     this.sat = 'wheel'; this.still = false; this.limp?.restore(); this.limp?.free(); this.limp = null; this.lastY = null; this.lift = 0; this.lie.k = 0; this.dead = s.dead; this.aimW = 0; this.held = 0; this.act = 0;
     G.quaternion.copy(car.group.quaternion); G.position.set(...(D ? D.at : SEATS[0].at)).applyQuaternion(G.quaternion).add(car.group.position); if (D) G.quaternion.multiply(q2.setFromAxisAngle(UP, D.turn));
     const F = this.from; if (F && (F.t += dt) < 0.32) { const k = F.t / 0.32, e = k * k * (3 - 2 * k); G.position.lerpVectors(F.p, G.position, e); G.quaternion.slerpQuaternions(F.q, G.quaternion, e); } else this.from = null;   // (a step to where the clip begins)
-    const away = G.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; this.setLod(l);
+    const away = G.position.distanceTo(eye) * Q.soldiers; let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; this.setLod(l);
     const track = this.A.doors[id]; if (track) { let i = 1; while (i < track.length - 1 && track[i][0] < t) i++; const [a, x] = track[i - 1], [b, y] = track[i]; car.led = x + (y - x) * clamp((t - a) / (b - a), 0, 1); }
     const M = clipOf(id).marks, away3 = id === ID.vehicle_drive || (D ? t >= M.gear_stow : t < M.gear_unstow); this.items.forEach((it, i) => { if (it) { this.put(it, 'stow'); it.o.visible = !away3 || i === 2 || i === 4; } }); this.drawn.follow();   // (long weapons would stick through the seat and the roof)
     if (id === ID.vehicle_drive && !fresh && this.low.id === id && away > 25) return;   // (too far to see him breathe)
@@ -194,7 +195,7 @@ export class SoldierView {
     this.group.position.set(gx, y + (off ? off[1] : 0), gz + (on ? on.face * this.settle : 0)); this.group.rotation.set(0, s.yaw, 0, 'XYZ');
     const L = this.lie; if (L.k > 0) { if (isDown(s) && s.act !== ID.downed) { const q = Math.exp(-dt * 2.4); L.x *= q; L.y *= q; L.z *= q; L.yaw *= q; }   // (as he gets up on his elbow he comes to where the server has him: helping hands go there)
       if (!isDown(s)) L.k = Math.max(0, L.k - dt / 0.5); const w = L.k * L.k * (3 - 2 * L.k); this.group.position.x += L.x * w; this.group.position.y += L.y * w; this.group.position.z += L.z * w; this.group.rotation.y += L.yaw * w; }   // (where a limp body came to lie)
-    const away = this.group.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; this.setLod(l);   // (a little nearer to go back, so it doesn't flicker between two)
+    const away = this.group.position.distanceTo(eye) * Q.soldiers; let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; this.setLod(l);   // (a little nearer to go back, so it doesn't flicker between two)
 
     // ---- which clips ----
     const back = v > 0.2 && s.vx * Math.sin(s.yaw) + s.vz * Math.cos(s.yaw) < -0.1 ? -1 : 1, cut = (prev?.travel || prev?.turn) && started ? 0 : null;

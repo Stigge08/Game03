@@ -9,6 +9,7 @@ import { heading } from '/shared/car.js';
 import { lit } from './light.js';
 import { NOISE, RANDOM } from './noise.js';
 import { PRESSED, TRACKS } from './tracks.js';
+import { Q } from './quality.js';
 
 // what the land is like at a place. Shared by the land's material, the grass's and the water's mirror: they must agree.
 export const NATURE = `
@@ -35,7 +36,7 @@ const PLACE = `
   vec4 A = texelFetch(land, at, 0), B = texelFetch(land, at + ivec2(1, 0), 0), C = texelFetch(land, at + ivec2(0, 1), 0), D = texelFetch(land, at + 1, 0), L = r.x + r.y <= 1. ? A + (B - A) * r.x + (C - A) * r.y : D + (C - D) * (1. - r.x) + (B - D) * (1. - r.y);
   vec3 g = vec3((cell.x + r.x) * ${CELL}. - reach, L.x, (cell.y + r.y) * ${CELL}. - reach), up = normalize(vec3(L.y, sqrt(max(.01, 1. - L.y * L.y - L.z * L.z)), L.z));
   float s1 = h21(vec2(b * .0137 + q * 17., b * .0071 + q * 31.)), s2 = h21(vec2(b * .0113 + q * 5., b * .0191 + 3.)), s3 = h21(vec2(b * .0231 + 9., b * .0053 + q * 23.));
-  float big = fb(g.xz * .021), mid = fb(g.xz * .19), tuft = vn(g.xz * 1.3), d = distance(cameraPosition.xz, g.xz), amount = grows(g.y, 1. - up.y, L.w, big, mid);
+  float big = fb(g.xz * .021), mid = fb(g.xz * .19), tuft = vn(g.xz * 1.3), d = distance(cameraPosition.xz, g.xz) * nearer, amount = grows(g.y, 1. - up.y, L.w, big, mid);
   vec2 off = max(max(pad.xy - g.xz, g.xz - pad.zw), 0.); amount *= smoothstep(.1, .9, length(off)); float crowns = woodsAt(g.xz); amount *= 1. - .8 * smoothstep(.1, .6, crowns);
   float n = ${many}${LEVELS[LEVELS.length - 1].blades}., keep = clamp((n - b) / (n * .15), 0., 1.) * step(s3, amount * 1.05);
   float tall = mix(.17, .42, smoothstep(.2, .8, tuft * .6 + mid * .5)) * (.6 + .75 * s1) * (.45 + .55 * amount) * keep * (1. - smoothstep(${(END * 0.6).toFixed(1)}, ${END.toFixed(1)}, d)) * smoothstep(.35, 1.1, distance(cameraPosition, g));
@@ -62,7 +63,7 @@ function grassMaterial(uniforms) {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform sampler2D land; uniform float time, reach; uniform vec4 pad; uniform vec3 bent[${BENT}]; uniform vec4 under[2]; uniform vec3 burnt[6]; attribute vec2 cell; varying vec3 vCol; varying float vUp;${NOISE}${NATURE}${PRESSED}`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform sampler2D land; uniform float time, reach, nearer; uniform vec4 pad; uniform vec3 bent[${BENT}]; uniform vec4 under[2]; uniform vec3 burnt[6]; attribute vec2 cell; varying vec3 vCol; varying float vUp;${NOISE}${NATURE}${PRESSED}`)
       .replace('#include <beginnormal_vertex>', PLACE).replace('#include <begin_vertex>', 'vec3 transformed = placed;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCol; varying float vUp;').replace('#include <color_fragment>', 'diffuseColor.rgb = vCol;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;').replace('#include <lights_lambert_pars_fragment>', LIGHT);
@@ -76,7 +77,7 @@ const box = new THREE.Box3(), frustum = new THREE.Frustum(), M = new THREE.Matri
 const RINGS = LEVELS.flatMap((l, i) => { const next = LEVELS[i + 1], from = i ? LEVELS[i - 1].to : 0; if (!next) return [{ level: i, to: l.to, blades: l.blades }]; const a = i ? from : l.to * 0.4, at = (d) => { const t = Math.min(1, Math.max(0, (d - a) / (l.to - a))); return l.blades + (next.blades - l.blades) * t * t * (3 - 2 * t); }; return [0.4, 0.65, 1].map((k) => a + (l.to - a) * k).map((to, k, all) => ({ level: i, to, blades: Math.min(l.blades, Math.ceil(at(k ? all[k - 1] : from))) })); });
 export class Grass {
   constructor() {
-    this.group = new THREE.Group(); this.uniforms = { ...RANDOM, ...TRACKS, land: { value: null }, time: { value: 0 }, reach: { value: 0 }, pad: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) }, burnt: { value: Array.from({ length: 6 }, () => new THREE.Vector3(1e6, 0, 1)) }, under: { value: [new THREE.Vector4(1e6, 0, 0, 1), new THREE.Vector4(1e6, 0, 0, 1)] }, bent: { value: Array.from({ length: BENT }, () => new THREE.Vector3(0, -1e4, 0)) } }; const mat = grassMaterial(this.uniforms);
+    this.group = new THREE.Group(); this.uniforms = { ...RANDOM, ...TRACKS, land: { value: null }, time: { value: 0 }, reach: { value: 0 }, nearer: { value: 1 }, pad: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) }, burnt: { value: Array.from({ length: 6 }, () => new THREE.Vector3(1e6, 0, 1)) }, under: { value: [new THREE.Vector4(1e6, 0, 0, 1), new THREE.Vector4(1e6, 0, 0, 1)] }, bent: { value: Array.from({ length: BENT }, () => new THREE.Vector3(0, -1e4, 0)) } }; const mat = grassMaterial(this.uniforms);
     const lists = LEVELS.map(patch); this.levels = RINGS.map((l) => { const own = lists[l.level], g = new THREE.InstancedBufferGeometry(), size = Math.ceil(Math.PI * (l.to / CELL + 2) ** 2), cell = new THREE.InstancedBufferAttribute(new Float32Array(size * 2), 2).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', own.attributes.position); g.setAttribute('normal', own.attributes.normal); g.setIndex(own.index); g.setDrawRange(0, l.blades * (LEVELS[l.level].seg * 2 - 1) * 3); g.setAttribute('cell', cell); g.instanceCount = 0; const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = -3; this.group.add(mesh); return { to: l.to, size, cell, mesh, count: 0 }; });
   }
   // land: the Land with this map's normals and wetness
@@ -90,13 +91,13 @@ export class Grass {
   park(cars, e) { const l = [...cars, ...(this.laid || [])].sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z)); this.uniforms.under.value.forEach((v, i) => { const c = l[i]; if (c) { const h = c.turn ?? heading(c); v.set(c.x, c.z, Math.sin(h), Math.cos(h)); } else v.set(1e6, 0, 0, 1); }); }
   // bodies: [{ x, y, z }] whoever stands in it; the nearest few press it down
   update(camera, time, bodies) {
-    const { n, h, half } = this.map, e = camera.position, G = this.grows, L = this.levels; this.uniforms.time.value = time;
+    const { n, h, half } = this.map, e = camera.position, G = this.grows, L = this.levels, near1 = (this.uniforms.nearer.value = Q.grass), R = END / near1; this.uniforms.time.value = time;   // (nearer: every distance counts as so much longer)
     const near = bodies.map((p) => ({ p, d: (p.x - e.x) ** 2 + (p.z - e.z) ** 2 })).sort((a, b) => a.d - b.d); this.uniforms.bent.value.forEach((v, i) => { const p = near[i]?.p; if (p) v.set(p.x, p.y, p.z); else v.set(0, -1e4, 0); });
     camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const l of L) l.count = 0;
-    const lo = (v) => Math.max(0, Math.floor((v - END + half) / CELL)), hi = (v) => Math.min(n - 2, Math.floor((v + END + half) / CELL));
+    const lo = (v) => Math.max(0, Math.floor((v - R + half) / CELL)), hi = (v) => Math.min(n - 2, Math.floor((v + R + half) / CELL));
     for (let j = lo(e.z), j1 = hi(e.z); j <= j1; j++) for (let i = lo(e.x), i1 = hi(e.x); i <= i1; i++) {
       const k = j * n + i; if (!(G[k] | G[k + 1] | G[k + n] | G[k + n + 1])) continue;
-      const x = i * CELL - half, z = j * CELL - half, dx = Math.max(x - e.x, 0, e.x - x - CELL), dz = Math.max(z - e.z, 0, e.z - z - CELL), d = Math.sqrt(dx * dx + dz * dz); if (d >= END) continue;
+      const x = i * CELL - half, z = j * CELL - half, dx = Math.max(x - e.x, 0, e.x - x - CELL), dz = Math.max(z - e.z, 0, e.z - z - CELL), d = Math.sqrt(dx * dx + dz * dz) * near1; if (d >= END) continue;
       const a = h[k], b = h[k + 1], c = h[k + n], f = h[k + n + 1]; box.min.set(x - 0.4, Math.min(a, b, c, f), z - 0.4); box.max.set(x + CELL + 0.4, Math.max(a, b, c, f) + 0.6, z + CELL + 0.4); if (!frustum.intersectsBox(box)) continue;
       let q = 0; while (d >= L[q].to) q++; const l = L[q]; if (l.count < l.size) { l.cell.array[l.count * 2] = i; l.cell.array[l.count++ * 2 + 1] = j; }
     }

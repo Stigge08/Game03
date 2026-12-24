@@ -3,6 +3,7 @@
 // match's clock (shared/weather.js), so everyone sees the same shell go off at the same moment, and nothing is sent. It is
 // a backdrop, never nearer than 1.3 km, and cannot hurt anyone. level, 0..1, is how much of it there is: each player's own
 // choice. What can be heard is told once, when it happens (on).
+import { Q } from './quality.js';
 import * as THREE from 'three';
 import { hash, recent } from '/shared/weather.js';
 import { Fleet } from './fleet.js';
@@ -19,7 +20,7 @@ export class Front {
   }
   tell(id, t, name, x, y, z, power) { if (this.told.has(id)) return; this.told.set(id, t); if (this.told.size > 400) for (const [k, v] of this.told) if (t - v > 90 || t < v) this.told.delete(k); this.on?.(name, x, y, z, power); }
   update(t, eye, w, thick) {
-    const S = this.sparks, W = this.level, ground = this.ground, night = SHADE.night.value, b = SHADE.bright.value, dim = (b.x + b.y + b.z) / 3, G = [], F = SHADE.flash.value.set(0, 0, 0), lean = 0.12 + w.wind * 1.1; this.fleet.update(t, W, thick); if (W > 0.001) this.war(t, w, S, W, ground, night, dim, G, F, lean);
+    const S = this.sparks, W = this.level * Q.weather, ground = this.ground, night = SHADE.night.value, b = SHADE.bright.value, dim = (b.x + b.y + b.z) / 3, G = [], F = SHADE.flash.value.set(0, 0, 0), lean = 0.12 + w.wind * 1.1; this.fleet.update(t, W, thick); if (W > 0.001) this.war(t, w, S, W, ground, night, dim, G, F, lean);
     // ---- lightning ----
     if (w.storm > 0.05) recent(t, 5.5, 0.75 * w.storm, 1.2, 6, (id, t0) => {
       const a = t - t0, near = r(id, 1) ** 2, d = 420 + 2100 * (1 - near), [x, z] = at(r(id, 2) * 6.28, d), I = Math.exp(-a * 11) + 0.75 * bump(a, 0.17, 0.035) + 0.5 * bump(a, 0.33, 0.06), p = I * (0.35 + 1.3 * near), hit = r(id, 3) > 0.22; F.x += 0.45 * p; F.y += 0.52 * p; F.z += 0.7 * p; if (a < 0.4) this.tell(id * 8, t, 'thunder', x, 300, z, 0.4 + near * 0.6);

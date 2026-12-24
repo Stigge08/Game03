@@ -1,6 +1,7 @@
 // The patrol car, drawn: its three levels of detail on one skeleton, posed from the car's state (wheels, springs,
 // steering, whatever swings on it), its doors, lamps, dust and tracks. Follows the workbench's reference player
 // (its workbench/src/vehicle/rig.ts); nothing here knows how it is driven (shared/car.js).
+import { Q } from './quality.js';
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { BOX, CAR, SEATS, skids, toWorld } from '/shared/car.js';
@@ -32,7 +33,7 @@ export class CarView {
     for (const l of this.levels) for (const o of l) { o.receiveShadow = !/glass/.test(o.material.name); if (!o.receiveShadow) o.renderOrder = /_in$/.test(o.material.name) ? 3 : 4; } g.updateMatrixWorld(true); for (const o of [...this.levels.flat(), ...this.shade]) { o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 3.4).applyMatrix4(o.matrixWorld.clone().invert()); o.frustumCulled = true; }
     this.rest = new Map(); const at = (n) => bones[n].getWorldPosition(new THREE.Vector3()); this.links = this.def.links.map((l) => { const r = this.of(l.bone), target = bones[l.target], d = r.bone.parent.worldToLocal(at(l.target)).sub(r.pos); return { r, target, len: d.length(), dir: d.clone().normalize(), stretch: !!l.stretch }; });
     this.swings = this.def.secondary.map((s) => ({ def: s, rests: s.bones.map((b) => this.of(b)), pitch: 0, roll: 0, vp: 0, vr: 0, at: at(s.bones[0]) })); this.spin = [0, 0, 0, 0]; this.doors = [0, 0, 0, 0]; this.was = null; this.acc = new THREE.Vector3(); this.seats = null; this.next = 0; this.laid = 0; this.lod = -1; this.quiet = 0;
-    this.lamps = ['light_head_l', 'light_head_r'].map((n) => bones[n]); world.scene.add(g);
+    this.lamps = ['light_head_l', 'light_head_r'].map((n) => bones[n]); world.motors.add(g);
   }
   of(n) { let r = this.rest.get(n); if (!r) { const bone = this.bones[n]; this.rest.set(n, (r = { bone, pos: bone.position.clone(), quat: bone.quaternion.clone() })); } return r; }
   kin(col, t) { const k = this.def.suspension.kinematics, n = k.travel.length, f = clamp((t - k.travel[0]) / (k.travel[n - 1] - k.travel[0]) * (n - 1), 0, n - 1), i = Math.min(n - 2, Math.floor(f)); return k[col][i] + (k[col][i + 1] - k[col][i]) * (f - i); }
@@ -41,7 +42,7 @@ export class CarView {
   update(c, dt, eye, off = null) {
     const g = this.group, [x, y, z] = toWorld(c, [0, 0, 0]); g.position.set(x + (off?.[0] || 0), y + (off?.[1] || 0), z + (off?.[2] || 0)); g.quaternion.set(c.qx, c.qy, c.qz, c.qw).normalize(); this.c = c;
     this.char((c.hp ?? 100) <= 0, eye); if (this.burnt) { this.speed = 0; this.wreck.update(g, dt, eye); return; }
-    const away = g.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; if (l !== this.lod) { this.lod = l; this.levels.forEach((q, i) => { for (const o of q) o.visible = i === l; }); } for (const o of this.shade) o.visible = away < 90;
+    const away = g.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away * Q.soldiers > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; if (l !== this.lod) { this.lod = l; this.levels.forEach((q, i) => { for (const o of q) o.visible = i === l; }); } for (const o of this.shade) o.visible = away < 90;
     v1.set(c.vx, c.vy, c.vz); const f = v2.set(0, 0, 1).applyQuaternion(g.quaternion).dot(v1); this.speed = f; const moving = v1.lengthSq() > 0.004;
     // someone gets in or out: his door swings open and shut
     if (this.seats) c.seats.forEach((id, i) => { if (i < 4 && !!id !== !!this.seats[i] && !(i === 0 && this.hush > 0)) this.doors[i] = 1.1; if (id !== this.seats[i]) this.quiet = 0; }); this.seats = [...c.seats];
@@ -87,6 +88,6 @@ export class CarView {
   }
   // the head lamps, at night and with someone at the wheel: a glare seen from ahead
   glare(S, eye) { this.lit = this.c.seats[0] ? SHADE.night.value : 0; if (this.lit < 0.15) return; const d = v2.set(0, 0, 1).applyQuaternion(this.group.quaternion); for (const b of this.lamps) { b.getWorldPosition(v1); const ex = eye.x - v1.x, ey = eye.y - v1.y, ez = eye.z - v1.z, l = Math.hypot(ex, ey, ez) || 1, k = Math.max(0, (ex * d.x + ey * d.y + ez * d.z) / l) ** 3 * this.lit; if (k < 0.02) continue; S.puff(v1.x + d.x * 0.06, v1.y, v1.z + d.z * 0.06, 0.09, 6 * k, 5.4 * k, 4.4 * k); S.puff(v1.x + d.x * 0.1, v1.y, v1.z + d.z * 0.1, 0.35 + l * 0.012, 0.7 * k, 0.62 * k, 0.5 * k, 0, 0, 1); } }
-  dispose() { this.wreck.hide(); this.world.scene.remove(this.group); }
+  dispose() { this.wreck.hide(); this.world.motors.remove(this.group); }
 }
 const E = new THREE.Euler();

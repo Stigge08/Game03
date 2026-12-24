@@ -124,6 +124,8 @@ Later: a launch menu that lists the running games (mode, map, difficulty, people
 - Thick woods cost the graphics chip about 3.5 ms a frame standing in them alone.
 - Touch and gamepad were tried in Chrome pretending to be a phone and a pad, not on real ones. Frame rate on phones is unknown; they draw at most 1.15 million pixels.
 - Rocks and plants to come (spruces not counted) may together take 1 ms of graphics time and 100,000 triangles, shadows included: the owner's limit.
+- Explosions one after another 9 to 17 m from the camera took the graphics chip about 32 ms a frame on High (Low: 9 ms, at 90% sharpness). One rough run on a computer in use, but the largest cost seen so far.
+- The graphics panel has no button yet that tries each part in turn and lists what it costs. Low still draws the ground with all its detail.
 - Baking the ground's noise adds about half a second to loading on the M1 Air; it could be saved as files instead.
 - A gamepad doesn't rumble and has no aim help, buttons can't be changed, and with only a gamepad the sound may wait for a click.
 - A limp body is for show: each player sees it lie a little differently, up to 70 cm from where the server has it while they lie limp; once up on an elbow, exactly there. On a slope the server's body is level, so a shot at the head or feet can miss.

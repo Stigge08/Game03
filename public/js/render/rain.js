@@ -1,5 +1,6 @@
 // Rain and snow. Rain: streaks falling round the camera, slanted by the wind, and the little splashes where they land. The graphics
 // chip works out where each one is from the time, so it costs two draw calls whatever falls, and none when it is dry.
+import { Q } from './quality.js';
 import * as THREE from 'three';
 import { CELL } from '/shared/terrain.js';
 import { HAZE, SHADE, WIND } from './light.js';
@@ -48,5 +49,5 @@ function drops(n, vs, fs, uniforms) {
 }
 export class Rain {
   constructor(land) { this.uniforms = { ...SHADE, time: { value: 0 }, land: land.exact, reach: { value: 0 } }; this.fall = drops(DROPS, DROP_VS, DROP_FS, this.uniforms); this.hits = drops(HITS, HIT_VS, HIT_FS, this.uniforms); this.group = new THREE.Group(); this.flakes = drops(FLAKES, FLAKE_VS, FLAKE_FS, this.uniforms); this.group.add(this.fall, this.hits, this.flakes); }
-  update(time, half) { const r = SHADE.rain.value; this.uniforms.time.value = time % 3600; this.uniforms.reach.value = half; this.fall.visible = this.hits.visible = r > 0.01; this.fall.geometry.instanceCount = Math.ceil(DROPS * r); this.hits.geometry.instanceCount = Math.ceil(HITS * r); const f = SHADE.flakes.value; this.flakes.visible = f > 0.01; this.flakes.geometry.instanceCount = Math.ceil(FLAKES * f); }   // (seed.w grows with the number: only those that fall are sent)
+  update(time, half) { const r = SHADE.rain.value; this.uniforms.time.value = time % 3600; this.uniforms.reach.value = half; this.fall.visible = this.hits.visible = r > 0.01; this.fall.geometry.instanceCount = Math.ceil(DROPS * r * Q.weather); this.hits.geometry.instanceCount = Math.ceil(HITS * r * Q.weather); const f = SHADE.flakes.value; this.flakes.visible = f > 0.01; this.flakes.geometry.instanceCount = Math.ceil(FLAKES * f * Q.weather); }   // (seed.w grows with the number: only those that fall are sent)
 }

@@ -101,6 +101,12 @@ Choose where to drop in on the start screen, or press **M** in the game to drop 
 
 Open the menu and choose **All animations** for a list of all 37. Most also come from playing: walk the course in front of you. Hold **Space** towards a wall to vault it.
 
+## Graphics and lag
+
+Press **O** (or Menu, Graphics) while playing. Choose Auto, High, Medium or Low, or set grass, trees, shadows, smoke and the rest one by one. Changes show at once and are remembered. The figures at the top show frames a second, late frames, and how long the processor and the graphics chip work on a frame, now and before your last change. They can stay on the screen while you play.
+
+With `npm run dev` the panel also has a switch for each part of the picture, to see what it costs, and a list of the moments when the game was slow, with the likely cause. The list is kept from the start, also after a reload; "Copy the whole list" copies it with all its figures.
+
 ## Time and weather
 
 A day takes 26 minutes and a night 11, and the weather changes every few minutes, the same for everyone. Press **T** in the game to pick an hour or a kind of weather for yourself, to set the sound volume, and to choose how much war goes on in the distance (0% turns it off) and how loud it is.

@@ -89,11 +89,13 @@ $('#official').onclick = go(async () => {
 });
 const leave = $('#leave');
 let savingToLeave = false, leaving = false;
+let menuTab;
 function toMenu() {
   leaving = true;
-  location.assign('/menu-preview.html#command');
+  location.assign('/menu-preview.html#' + menuTab);
 }
-$('#back').onclick = () => {
+for (const tab of document.querySelectorAll('#editor-tabs [data-menu]')) tab.onclick = () => {
+  menuTab = tab.dataset.menu;
   if (!dirty && !generating) return toMenu();
   generation(generating);
   leave.showModal();

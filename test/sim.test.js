@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { blankMap } from '../shared/terrain.js';
 import { LIE, newSoldier, spawnSoldier, step, BTN, CMD, isDown, stairAt } from '../shared/sim.js';
 import { CLIPS, ID } from '../shared/clips.js';
+import { Reader, Writer } from '../fieldkit/wire/codec.js';
+import { readSelf, writeSelf } from '../shared/protocol.js';
 const flat = () => { const m = blankMap(512); m.meta.course = { x: 0, y: 0, z: 0 }; return m; };
 const at = (x, z, yaw = 0) => Object.assign(newSoldier(), { x, z, yaw });
 const run = (m, s, n, i = {}, each) => { for (let t = 0; t < n; t++) { step(m, s, { seq: 0, mx: 0, mz: 0, yaw: 0, pitch: 0, buttons: 0, cmd: 0, ...i, ...(t ? { cmd: 0 } : {}) }); each?.(s); } };
@@ -28,6 +30,57 @@ test('changing weapon: quick, the last choice counts, and it breaks off a reload
   run(m, s, 10, { cmd: CMD.MEDIUM }); run(m, s, 120, { cmd: CMD.HEAVY }); assert.equal(s.weapon, 3); run(m, s, 120, { cmd: CMD.MEDIUM }); s.mag = 3; run(m, s, 30, { cmd: CMD.RELOAD }); assert.equal(s.act, ID.reload_medium);
   run(m, s, 120, { cmd: CMD.TOOL }); assert.equal(s.weapon, 4); assert.equal(s.act, 0); run(m, s, 5, { buttons: BTN.AIM }); assert.equal(s.aim, false); run(m, s, 200, { cmd: CMD.GRENADE }); assert.equal(s.weapon, 4); assert.equal(s.next, 0); run(m, s, 60, { cmd: CMD.LIGHT }); assert.equal(s.weapon, 2);
   run(m, s, 5, { buttons: BTN.FIRE }); assert.ok(s.aim, 'fire brings the weapon up');
+});
+test('gun switches finish in both directions on the expected tick, before firing', () => {
+  const m = flat();
+  for (const [a, b, ticks] of [[1, 2, 56], [1, 3, 71], [2, 3, 67]]) {
+    for (const [from, to] of [[a, b], [b, a]]) {
+      const s = at(7.5, 0);
+      s.weapon = from;
+      run(m, s, ticks - 1, { cmd: CMD.HANDS + to, buttons: BTN.FIRE });
+      assert.equal(s.weapon, 0);
+      assert.equal(s.next, to);
+      assert.equal(s.shots, 0);
+      run(m, s, 1);
+      assert.equal(s.weapon, to);
+      assert.equal(s.next, 0);
+      assert.equal(s.act, 0);
+      run(m, s, to === 3 ? 16 : 4, { buttons: BTN.FIRE });
+      assert.equal(s.shots, 1);
+    }
+  }
+});
+test('a snapshot during a swap keeps the predicted animation clock in step', () => {
+  const m = flat(), s = Object.assign(at(7.5, 0), { weapon: 1 });
+  run(m, s, 12, { cmd: CMD.LIGHT });
+  assert.equal(s.actT, 36);
+  const w = new Writer(300);
+  writeSelf(w, { id: 1, s, lastSeq: 12, alive: true });
+  const predicted = readSelf(new Reader(w.bytes())).s;
+  for (let tick = 13; tick <= 56; tick++) {
+    run(m, s, 1);
+    run(m, predicted, 1);
+    assert.deepEqual(predicted, s);
+    if (tick === 39) assert.equal(s.actT, 27, 'pistol reaches the hand at the clip marker');
+  }
+  assert.equal(predicted.weapon, 2);
+});
+test('launcher reload, grenade preparation and standalone draws keep their original pace', () => {
+  const m = flat(), s = at(7.5, 0);
+  run(m, s, 44, { cmd: CMD.MEDIUM });
+  assert.equal(s.act, ID.draw_medium);
+  run(m, s, 1);
+  assert.equal(s.weapon, 1);
+  run(m, s, 44, { cmd: CMD.GRENADE });
+  assert.equal(s.act, ID.stow_medium);
+  run(m, s, 1);
+  assert.equal(s.act, ID.grenade_throw);
+  const launcher = Object.assign(at(7.5, 0), { weapon: 3, mag3: 0 });
+  run(m, launcher, 121, { cmd: CMD.RELOAD });
+  assert.equal(launcher.mag3, 0);
+  run(m, launcher, 1);
+  assert.equal(launcher.mag3, 1);
+  assert.equal(launcher.weapon, 3);
 });
 test('a grenade: weapon away, throw, the same weapon out again, also when a vault gets in between', () => {
   const m = flat(), s = at(7.5, 0), seen = []; run(m, s, 100, { cmd: CMD.MEDIUM }); run(m, s, 320, { cmd: CMD.GRENADE }, () => { if (seen.at(-1) !== s.act) seen.push(s.act); });

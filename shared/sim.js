@@ -117,11 +117,11 @@ const DOWN = new Set([ID.downed, ID.downed_recover, ID.downed_wave]);
 export const isDown = (s) => DOWN.has(s.act);
 const busy = (s) => { const c = clipOf(s.act); return !!c && !c.soft && !c.loop; };   // something that has to finish
 
-// Changing hands: the weapon goes away, then `next` comes out. Both clips are played QUICK times as fast as they were
-// made, because a swap has to answer at once. While one weapon is going away the choice can still change, and a swap
-// breaks off a reload.
+// Keep the chosen slot in next through both halves of a gun change so prediction
+// knows the draw speed too. Reloading a launcher puts the same gun back in hand.
 // A throw needs both hands: put the weapon away, throw, take it out again. `next` holds the weapon to come back to, + THROW.
-export const THROW = 8; const QUICK = 2;
+export const THROW = 8; const QUICK = 2, GUN_SWAP = 3;
+const changingGun = (s) => !!GUNS[s.next] && s.next !== s.weapon && (!s.weapon || !!GUNS[s.weapon]);
 const swaps = (id) => !!id && (DRAW.includes(id) || STOW.includes(id)), stowing = (s) => !!s.act && STOW.includes(s.act), reloading = (s) => !!s.act && RELOAD.includes(s.act);
 export function canTake(s, k) {   // would asking for slot k do something now?
   if (isDown(s) || !s.grounded || s.air || s.flare) return false;
@@ -136,7 +136,14 @@ function take(s, k) {
 }
 function takeOut(s, k) { s.next = 0; if (DRAW[k]) begin(s, DRAW[k]); else s.weapon = k; }
 function putAway(s) { if (STOW[s.weapon]) begin(s, STOW[s.weapon]); else { begin(s, 0); emptied(s); } }
-function emptied(s) { s.weapon = 0; if (s.aid) return; if (s.next > THROW) begin(s, ID.grenade_throw); else if (s.next) takeOut(s, s.next); }
+function emptied(s) {
+  const swap = changingGun(s);
+  s.weapon = 0;
+  if (s.aid) return;
+  if (s.next > THROW) begin(s, ID.grenade_throw);
+  else if (swap) begin(s, DRAW[s.next]);
+  else if (s.next) takeOut(s, s.next);
+}
 function grenade(s) { if (stowing(s)) { if (s.next <= THROW) s.next = THROW + (s.next || s.weapon); } else if (s.weapon) { s.next = THROW + s.weapon; putAway(s); } else begin(s, ID.grenade_throw); }
 // (what he had, or was about to have, in his hands: kept while he lies there, so that he has it when he is up again)
 const kept = (s) => (s.weapon ? 0 : s.next > THROW ? s.next : s.act && DRAW.includes(s.act) ? THROW + clipOf(s.act).slot : 0);
@@ -197,7 +204,7 @@ function finish(map, s, c) {
   const id = s.act; begin(s, 0);
   if (c.turn) s.yaw = wrapAngle(s.yaw + c.turn * Math.PI / 180);
   else if (c.travel) { s.vy = 0; s.y = groundAt(map, s.x, s.z, s.y + 0.3); rearm(s); }
-  else if (DRAW.includes(id)) { s.weapon = c.slot; if (c.slot === 3) fill(s, 3); }
+  else if (DRAW.includes(id)) { s.weapon = c.slot; s.next = 0; if (c.slot === 3) fill(s, 3); }
   else if (STOW.includes(id)) emptied(s);
   else if (id === ID.grenade_throw) rearm(s);
   else if (id === ID.downed_recover) begin(s, ID.downed_wave);
@@ -280,7 +287,8 @@ export function step(map, s, input, shot) {
   const sy = Math.sin(input.yaw), cy = Math.cos(input.yaw), dx = sy * mz - cy * mx, dz = cy * mz + sy * mx;
 
   if (c) {
-    s.actT = s.actT >= 65000 ? 600 : s.actT + (swaps(s.act) || s.act === ID.grenade_throw ? QUICK : 1);
+    const pace = swaps(s.act) ? (changingGun(s) ? GUN_SWAP : QUICK) : s.act === ID.grenade_throw ? QUICK : 1;
+    s.actT = s.actT >= 65000 ? 600 : s.actT + pace;
     const end = ticksOf(s.act);
     if (c.travel) {
       const t = Math.min(1, s.actT / end), k = Math.max(0, 1 - s.actT / 18), fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);

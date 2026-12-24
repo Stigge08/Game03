@@ -99,6 +99,41 @@ const again = new MapView($('#drop'), (p) => land(p)); $('#drop').append($('#dro
 const squadList = new SquadList((k) => { sound.click('pick'); client.joinSquad(k); }); $('#drop').append(squadList.box);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const deployment = { pending:0, since:null, start:new THREE.Vector3(), rotation:new THREE.Quaternion() };
+// Match the map's +Z up, -X right coordinates at every terrain height.
+const overhead = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1800);
+overhead.up.set(0, 0, 1);
+overhead.position.set(0, 700, 0);
+overhead.lookAt(0, 0, 0);
+// Tree detail selection uses the normal camera's reference field of view.
+overhead.fov = 62;
+const previousViewport = new THREE.Vector4();
+function positionOverhead() {
+  const half = again.span / 2;
+  overhead.position.set(again.cx, 700, again.cz);
+  if (overhead.right !== half) {
+    overhead.left = overhead.bottom = -half;
+    overhead.right = overhead.top = half;
+    overhead.updateProjectionMatrix();
+  }
+  overhead.updateMatrixWorld();
+}
+function drawOverhead() {
+  const rect = again.box.getBoundingClientRect();
+  const people = world.people.visible;
+  const exposure = renderer.toneMappingExposure;
+  renderer.getViewport(previousViewport);
+  try {
+    // Friendly positions come from the squad layer. Keep enemy positions private.
+    world.people.visible = false;
+    renderer.toneMappingExposure = exposure * (1.25 + 3.5 * world.nightNow);
+    renderer.setViewport(rect.left, innerHeight - rect.bottom, rect.width, rect.height);
+    world.render(renderer, overhead);
+  } finally {
+    renderer.setViewport(previousViewport);
+    renderer.toneMappingExposure = exposure;
+    world.people.visible = people;
+  }
+}
 function requestDescent(p) {
   deployment.pending = p?.plane ? 0 : performance.now()+3000;
 }
@@ -370,9 +405,14 @@ function turn(now) {
     once('dropping', wish ? 'Dropping in…' : client.waits || s.dead ? 'Choose where to drop in' : s.hp === 0 ? 'You are down' : 'Drop in somewhere else', (t) => { $('#dropTitle').textContent = t; }); once('home', client.waits, (w) => { $('#home').hidden = !w; $('#drop .close').hidden = w; $('#drop .nokeys').hidden = w; }); }
   board(now);
   const actors = timing ? performance.now() : 0;
-  world.update(camera, s, time, bodies.filter((b) => !b.ride && !b.air), client.net.serverTick() / TICK_RATE);
+  const tactical = !$('#drop').hidden;
+  if (tactical) positionOverhead();
+  world.update(tactical ? overhead : camera, s, time, bodies.filter((b) => !b.ride && !b.air), client.net.serverTick() / TICK_RATE);
   const prepared = timing ? performance.now() : 0;
-  chip.begin(); world.render(renderer, camera); chip.end();
+  chip.begin();
+  if (tactical) drawOverhead();
+  else world.render(renderer, camera);
+  chip.end();
   if (timing) {
     phases[0] = simulated - begin;
     phases[1] = stepped - simulated;

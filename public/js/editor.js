@@ -81,7 +81,7 @@ async function save() {
 }
 const go = (f) => async () => { try { await f(); } catch (e) { status(e.message, true); } };
 const open = async (n) => { const m = decodeMap(await (await api(`maps/${n}`)).arrayBuffer()); if (map) remember(); cancelGeneration(); const old = n.includes('@'), official = saved.official.includes(n); source = old ? null : n; show(m, true); if (official || saved.official.includes(m.meta.name)) $('#name').value = free(m.meta.name); first = false; dirty = false; status(official ? `Opened ${n}, an official map. What you change is saved as your own, ${$('#name').value}.` : `Opened ${old ? older(n) : n}.`); };
-$('#save').onclick = go(save); $('#load').onclick = go(() => open($('#maps').value)); $('#play').onclick = go(async () => { const n = !dirty && saved.official.includes(source) ? source : await save(); if (!n) return; await api(`play/${n}`, { method: 'POST' }); await list(); status(`Playing ${n}. The game is open in another tab.`); window.open('/', 'game03'); });
+$('#save').onclick = go(save); $('#load').onclick = go(() => open($('#maps').value)); $('#play').onclick = go(async () => { const n = !dirty && saved.official.includes(source) ? source : await save(); if (!n) return; await api(`play/${n}`, { method: 'POST' }); await list(); status(`Playing ${n}. The game is open in another tab.`); window.open('/index.html?deploy', 'game03'); });
 $('#official').onclick = go(async () => {
   if (!dirty && saved.official.includes(source)) throw new Error(`${source} is official already.`); const n = await save(); if (!n) return;
   const as = prompt(`The name "${n}" gets among the official maps. Write the name of an official map to replace it: ${saved.official.join(', ')}.`, n)?.trim(); if (!as) return status(`Saved as ${n}, not made official.`);
@@ -92,7 +92,7 @@ let savingToLeave = false, leaving = false;
 let menuTab;
 function toMenu() {
   leaving = true;
-  location.assign('/menu-preview.html#' + menuTab);
+  location.assign((new URLSearchParams(location.search).has('live') ? '/' : '/menu-preview.html') + '#' + menuTab);
 }
 for (const tab of document.querySelectorAll('#editor-tabs [data-menu]')) tab.onclick = () => {
   menuTab = tab.dataset.menu;

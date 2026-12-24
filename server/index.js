@@ -63,7 +63,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
         res.writeHead(404); return res.end();
       }
     } catch (e) { return sendJson(res, 400, { ok: false, error: e.code === 'ENOENT' ? 'no such map' : String(e.message || e) }); }
-    statics.serve(req, res, path);
+    statics.serve(req, res, path === '/' ? '/menu-preview.html' : path);
   });
   const sockets = attachWebSockets(server, { path: '/ws', maxPerIp, trustProxy, maxPayload: 4096, onConnection: (ws) => game.connect(ws) });
   const loop = startLoop({ rate: TICK_RATE, step: () => game.update(), bytes: () => game.stats.bytesTotal, log });

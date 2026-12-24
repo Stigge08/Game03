@@ -86,7 +86,7 @@ Promise.all([soldierAssets, loadTrees(renderer), loadRock(renderer, !!mobile), l
   a.car = car ?? await loadCar(renderer, a.lod0);
   await Promise.race([heard, new Promise((r) => setTimeout(r, 8000))]); assets = a; if (pendingMap && typeof pendingMap === 'string') pendingMap = useMap(pendingMap);
   if (physicalFalls) loadPhysics().then(() => { if (world) physics(world.map); }).catch((e) => console.error('no physics: soldiers fall by the clip instead', e));
-  SLOTS.forEach((q) => { const w = a.weapons[q.slot]; if (w && q.slot < 4) cells.get(q.slot).pic.replaceChildren(weaponIcon(renderer, w.scene)); }); const g = weaponIcon(renderer, a.weapons[4].scene, 40, 40); cells.get('grenade').pic.replaceChildren(g); fingers.all.grenade.replaceChildren(weaponIcon(renderer, a.weapons[4].scene, 40, 40)); $('#msg').textContent = 'Take the flags with your side and hold them.'; $('#go').disabled = $('#goPlane').disabled = false; if (new URLSearchParams(location.search).has('auto')) enter(); },
+  SLOTS.forEach((q) => { const w = a.weapons[q.slot]; if (w && q.slot < 4) cells.get(q.slot).pic.replaceChildren(weaponIcon(renderer, w.scene)); }); const g = weaponIcon(renderer, a.weapons[4].scene, 40, 40); cells.get('grenade').pic.replaceChildren(g); fingers.all.grenade.replaceChildren(weaponIcon(renderer, a.weapons[4].scene, 40, 40)); $('#msg').textContent = 'Take the flags with your side and hold them.'; $('#go').disabled = $('#goPlane').disabled = false; if (['auto', 'deploy'].some(key => new URLSearchParams(location.search).has(key))) enter(); },
   (e) => { console.error(e); $('#msg').textContent = 'The soldier or the woods could not be loaded. Reload the page to try again.'; });
 $('#name').value = localStorage.getItem('game03.name') || '';
 // ---- where to drop in: chosen before entering, and with M while playing ----
@@ -174,6 +174,7 @@ function pads(dt) {   // the gamepad: menus and maps while one is up, the soldie
   padMenu.update(root, root?.id === 'start' ? $('#go') : root?.id === 'menu' ? $('#resume') : null);
 }
 // ---- the menu ----
+$('#leaveMatch').onclick = () => location.assign('/');
 $('#resume').onclick = () => menu(false); $('#toMap').onclick = () => dropMap(true); $('#toBoard').onclick = () => show('#board', true); $('#toWeather').onclick = () => weather(true); $('#toGraphics').onclick = () => graphics(true); $('#toClips').onclick = () => panel(true); for (const b of document.querySelectorAll('.close')) b.onclick = () => show('#' + b.closest('.panel').id, false);
 $('#fill').hidden = !canFill(); $('#fill').onclick = fill; installButton($('#install'), $('#installNote'));
 $('#sens').value = input.sens; $('#sens').oninput = (e) => { input.sens = Number(e.target.value); localStorage.setItem('game03.sens', String(input.sens)); $('#sensOut').textContent = input.sens.toFixed(2); }; $('#sensOut').textContent = input.sens.toFixed(2);

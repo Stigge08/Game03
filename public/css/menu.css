@@ -168,3 +168,4 @@ dialog:has([data-action=start]) { width:min(660px,94%) }
   .row:has(.match-actions) { grid-template-columns:repeat(3,1fr) }
   .match-actions { grid-column:1/-1 }
 }
+[hidden] { display:none !important }

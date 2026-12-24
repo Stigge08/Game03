@@ -1,5 +1,7 @@
 // Standalone design preview. All state lasts only until reload.
 const $ = selector => document.querySelector(selector);
+import { SETTINGS, READY, readChoice, stepsOf } from './render/quality.js';
+const live = location.pathname === '/';
 const dialog = $('dialog');
 // The server exposes testing only to local requests in development.
 fetch('/api/version', { cache:'no-store' })
@@ -12,11 +14,29 @@ fetch('/api/version', { cache:'no-store' })
     $('header nav').append(editor);
   })
   .catch(() => {}); // The standalone preview also runs without a game server.
-const matches = [
+const examples = [
   { map:'Valley', people:24, level:'Normal', left:'18:42', ping:18 },
   { map:'Valley', people:16, level:'Hard', left:'12:08', ping:32 },
   { map:'Valley', people:8, level:'Easy', left:'24:51', ping:46 },
 ];
+let matches = live ? [] : examples;
+function loadMatch() {
+  fetch('/api/stats', {cache:'no-store'}).then(response => {
+    if (!response.ok) throw Error('Match status unavailable');
+    return response.json();
+  }).then(stats => {
+    matches = stats.players ? [{
+      map:String(stats.map), people:stats.people ?? stats.players,
+      capacity:stats.players, level:['Easy','Normal','Hard'][stats.level] ?? 'Normal',
+      mode:stats.battle ? 'Conquest' : 'Practice', left:'—', ping:null
+    }] : [];
+    layout();
+    if (page==='browse') act('browse');
+  }).catch(() => { $('#hint').textContent = 'Match status unavailable'; });
+}
+function escapeText(value) {
+  return String(value).replace(/[&<>"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]));
+}
 // Planned entries from Maps.md and GameModes.md.
 const upcoming = {
   Map: ['Ravine / Narrow Valley', 'Beach Assault', 'Air Assault', 'Archipelago', 'Open Hills & Villages', 'Compact City'],
@@ -47,6 +67,27 @@ function preset(target, level) {
   }
 }
 preset(settings,'Auto');
+const graphicsKey = matchMedia('(pointer: coarse)').matches ? 'game03.graphics.mobile' : 'game03.graphics';
+if (live) {
+  const saved = readChoice(localStorage.getItem(graphicsKey));
+  const steps = stepsOf(saved);
+  settings.Graphics = READY[saved.ready] ?? (saved.ready==='own' ? 'Custom' : 'Auto');
+  for (const {id,name,steps:options} of SETTINGS) settings[name] = options[steps[id]][0];
+  settings.Volume = Math.round(Number(localStorage.getItem('game03.volume') ?? 0.7)*100);
+  settings['Look speed'] = Number(localStorage.getItem('game03.sens') ?? 1);
+  settings['Invert look'] = localStorage.getItem('game03.invert')==='1'?'On':'Off';
+  settings['Performance overlay'] = localStorage.getItem('game03.figures')==='1'?'On':'Off';
+  $('#name').textContent = localStorage.getItem('game03.name') || 'Soldier';
+}
+function savePreferences() {
+  const ready = settings.Graphics==='Custom' ? 'own' : settings.Graphics==='Auto' ? 'auto' : READY.indexOf(settings.Graphics);
+  const own = Object.fromEntries(SETTINGS.map(({id,name,steps})=>[id,steps.findIndex(([label])=>label===settings[name])]));
+  localStorage.setItem(graphicsKey,JSON.stringify({ready,own}));
+  localStorage.setItem('game03.volume',String(settings.Volume/100));
+  localStorage.setItem('game03.sens',String(settings['Look speed']));
+  localStorage.setItem('game03.invert',settings['Invert look']==='On'?'1':'0');
+  localStorage.setItem('game03.figures',settings['Performance overlay']==='On'?'1':'0');
+}
 function slider(label,min,max,step) {
   return `<label class="slider">${label}<output>${format(label)}</output>
     <input type="range" min="${min}" max="${max}" step="${step}" data-slider="${label}" value="${draft[label]}"></label>`;
@@ -75,18 +116,18 @@ let empty = false, page = '', returnTo, draft, selected, scoreBack;
 
 function list() {
   return `<div class="bar"><h2>Running matches</h2>
-    <button data-action="toggle">${empty ? 'Show matches' : 'Preview empty list'}</button></div>` +
-    (empty ? '<p class="empty">No matches running. Press Play to start a new Conquest match on Valley.</p>' :
+    <button data-action="toggle" ${live?'hidden':''}>${empty ? 'Show matches' : 'Preview empty list'}</button></div>` +
+    ((empty || !matches.length) ? '<p class="empty">No matches running. Press Play to start a new Conquest match on Valley.</p>' :
     `<div class="row labels"><span>Map</span><span>Mode</span><span>People / Bots</span><span>Difficulty</span><span>Time left</span><span>Ping</span></div>` +
-    matches.map(({map,people,level,left,ping},i) => `
+    matches.map(({map,people,level,left,ping,mode,capacity=32},i) => `
       <div class="row">
-        <strong>${map}</strong><span>Conquest</span>
-        <span>${people} people <em>· ${32-people} bots</em></span>
+        <strong>${escapeText(map)}</strong><span>${mode ?? 'Conquest'}</span>
+        <span>${people} people <em>· ${capacity-people} bots</em></span>
         <span>${level}</span><span>${left}</span>
-        <span class="ping"><i data-icon="ping"></i>${ping} ms</span>
+        <span class="ping"><i data-icon="ping"></i>${ping===null?'—':ping+' ms'}</span>
         <div class="match-actions">
-          <button data-action="score" data-index="${i}" aria-label="Scorecard for ${map}, ${level}">Scorecard</button>
-          <button data-action="join" data-index="${i}" aria-label="Join ${map}, ${level}">Join</button>
+          <button data-action="score" ${live?'disabled':''} data-index="${i}" aria-label="Scorecard for ${escapeText(map)}, ${level}">${live?'Scorecard · Coming later':'Scorecard'}</button>
+          <button data-action="join" data-index="${i}" aria-label="Join ${escapeText(map)}, ${level}">Join</button>
         </div>
       </div>`).join(''));
 }
@@ -95,7 +136,7 @@ function home(layout) {
   for (const button of document.querySelectorAll('[data-layout]')) {
     button.setAttribute('aria-pressed',button.dataset.layout === layout);
   }
-  $('#hint').textContent = empty ? 'Start a fresh match on Valley' : 'Best match  ·  24 people  ·  18 ms';
+  $('#hint').textContent = live ? (matches.length ? 'Join the current match' : 'Play opens the current server') : empty ? 'Start a fresh match on Valley' : 'Best match  ·  24 people  ·  18 ms';
   $('#matches').innerHTML = list();
   icons();
 }
@@ -159,7 +200,7 @@ async function scorecard(match, from) {
   }
 }
 function act(action,button) {
-  if (action==='editor') return location.assign('/editor.html');
+  if (action==='editor') return location.assign(live ? '/editor.html?live' : '/editor.html');
   if (action==='back' && page==='score') {
     if (scoreBack==='result') return result(selected.match,selected.created);
     if (scoreBack==='browse') return act('browse');
@@ -177,13 +218,14 @@ function act(action,button) {
     (dialog.open ? dialog : $('#matches')).querySelector('[data-action=toggle]').focus();
     return;
   }
+  if (live && (action==='join' || action==='play')) return location.assign('/index.html?deploy');
   if (action==='join') return result(matches[button.dataset.index]);
   if (action==='play') return result(matches[0],empty);
   if (action==='start') {
     Object.assign(setup,draft);
     return result({map:setup.Map,level:setup.Difficulty,capacity:Number(setup['Max players']),players:setup.Players},true);
   }
-  if (action==='save') { Object.assign(settings,draft); return close(); }
+  if (action==='save') { Object.assign(settings,draft); if (live) savePreferences(); return close(); }
   page = action;
   if (page==='browse') modal('Match browser',list(),true);
   if (page==='create') {
@@ -198,7 +240,7 @@ function act(action,button) {
   }
   if (page==='settings') {
     draft = {...settings};
-    modal('Settings',`<p>Preview only · Changes last until you reload.</p>
+    modal('Settings',`<p>${live?'Settings apply when you enter the game.':'Preview only · Changes last until you reload.'}</p>
       <div class="preferences">
         <section><h3>Sound & controls</h3>
           ${slider('Volume',0,100,5)}${slider('Look speed',0.2,3,0.05)}
@@ -224,6 +266,7 @@ function act(action,button) {
       event.preventDefault();
       if (!field.value.trim()) return field.focus();
       $('#name').textContent = field.value.trim();
+      if (live) localStorage.setItem('game03.name',field.value.trim());
       close();
     };
   }
@@ -259,6 +302,13 @@ document.addEventListener('click',event=>{
 dialog.oncancel = e=>{ e.preventDefault(); act('back'); };
 function layout() { home(location.hash==='#field'?'field':'command'); }
 window.addEventListener('hashchange',layout);
+if (live) {
+  const create = $('[data-action=create]');
+  create.disabled = true;
+  create.append(' · Coming later');
+  document.title = 'Game03';
+  loadMatch();
+}
 layout();
 
 // Prefer the closest control in the same row or column, even after reflow.

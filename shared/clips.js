@@ -1,4 +1,4 @@
-// Every clip of animations.male_operator 1.4.0, in a fixed order: a clip's number (its index + 1) is its action id on
+// Every clip of animations.male_operator 1.5.0, in a fixed order: a clip's number (its index + 1) is its action id on
 // the wire. Durations come from the GLB, the rest from its manifest; test/clips.test.js checks this table against both,
 // so a new asset version that changes something fails a test instead of drifting.
 //   dur     seconds                        loop    repeats until something ends it
@@ -7,6 +7,7 @@
 //   travel  metres forward over the clip   turn    degrees added to the heading when it ends
 //   ref     m/s the clip was made for      entry   where it starts, metres before the obstacle (or first step)
 //   add     additive hit reaction          marks   { marker: seconds }
+//   rate    played so many times as fast as it was made (its marks and dur are the clip's own)
 //   car     plays in the driver's seat or at his door, in the car's own space (car.js, soldier.js)
 export const CLIPS = [
   { name: 'idle', dur: 6.67, loop: true, soft: true },
@@ -66,9 +67,11 @@ export const CLIPS = [
   { name: 'crouch_to_prone', dur: 1.4, marks: { hand_l_down: 0.4, prone_down: 1.06 } },
   { name: 'prone_to_crouch', dur: 1.33, marks: { hand_l_down: 0.24, foot_l_down: 1.05 } },
   { name: 'reload_prone_medium', dur: 2.7, slot: 1, marks: { mag_out: 0.5, mag_in: 2.05 } },
+  { name: 'downed_get_up', dur: 2.4, rate: 1.4, marks: { hand_l_down: 0.36, knee_down: 1.2, foot_l_down: 1.98, foot_r_down: 2.14 } },
 ];
 export const ID = Object.fromEntries(CLIPS.map((c, i) => [c.name, i + 1]));
 export const clipOf = (id) => CLIPS[id - 1] || null;
+export const secondsIn = (s) => s.actT / 60 * (clipOf(s.act)?.rate || 1);   // where in his clip someone is, in the clip's own seconds
 // What the hands can hold, by number: 0 nothing, 1 medium (rifle), 2 light (pistol), 3 heavy (launcher), 4 the tool, 5 the binoculars.
 // A 0 below is a clip that doesn't exist yet: that slot changes hands at once, can't be aimed or isn't reloaded.
 export const DRAW = [0, ID.draw_medium, ID.draw_light, ID.draw_heavy, 0, 0];

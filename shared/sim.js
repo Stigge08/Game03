@@ -28,7 +28,7 @@ export const MOVE = {
 };
 const HITS = [ID.hit_head, ID.hit_torso, ID.hit_arm_l, ID.hit_arm_r];
 export const hitClip = (n) => HITS[n - 1] || 0;
-export const ticksOf = (id) => Math.round(CLIPS[id - 1].dur * TICK_RATE);
+export const ticksOf = (id) => Math.round(CLIPS[id - 1].dur / (CLIPS[id - 1].rate || 1) * TICK_RATE);
 
 // The view's line: how high over the feet and how far to the right. up: ticks the weapon has been up; ready: ticks it
 // stays up after the last shot; cool: ticks to the next one; shots: counted, so others see each one
@@ -170,14 +170,16 @@ export function perish(map, s, way = null) { if (!isDown(s)) knock(map, s, way);
 // how far (x, z) is from someone lying down, head to feet; REACH: near enough to help
 export const REACH = 1.6;
 export function toFallen(q, x, z) { const f = Math.sin(q.yaw), g = Math.cos(q.yaw), flat = q.act === ID.downed, k = clamp((x - q.x) * f + (z - q.z) * g, flat ? 0 : -0.7, flat ? 1.8 : 0.9); return Math.hypot(q.x + f * k - x, q.z + g * k - z); }
-export function revive(map, s, hp) { if (s.act === ID.downed) turnOver(map, s); s.hp = hp; s.dead = false; begin(s, ID.crouch_to_stand); }
+export function revive(map, s, hp) { if (s.act === ID.downed) turnOver(map, s); s.hp = hp; s.dead = false; begin(s, ID.downed_get_up); }
+// getting up after being helped. From UP_KNEE on, one knee and one foot under him, he may break it off and go
+export const getsUp = (s) => s.act === ID.downed_get_up; const UP = clipOf(ID.downed_get_up), UP_KNEE = Math.round(UP.marks.knee_down / UP.rate * TICK_RATE);
 export function flinch(s, part, arm) { s.hit = part === 'head' ? 1 : arm > 0 ? 3 : arm < 0 ? 4 : 2; s.hitN = (s.hitN + 1) & 255; }
 function jump(s) { if (s.act && !clipOf(s.act).soft) { s.vy = MOVE.jump; s.grounded = false; } else { begin(s, ID.jump_start); s.actT = 12; } }   // (the clip's first 0.2 s, the wind-up, is skipped)
 // Into the car at hand: by the driver's door if it stands, else with a hop (car.js). Asked for a little too early, it goes on
 // trying for GRAB ticks (`grab`), so a car that comes past can be caught
 const GRAB = 45;
 function board(map, s) {
-  const to = s.grounded && !s.dead && !s.prone && !isDown(s) && map.cars && !clipOf(s.act)?.travel ? seatFor(map, s) : null; if (!to) return false; const door = atDoor(map, s, to), { x, y, z } = s;
+  const to = s.grounded && !s.dead && !s.prone && !isDown(s) && !getsUp(s) && map.cars && !clipOf(s.act)?.travel ? seatFor(map, s) : null; if (!to) return false; const door = atDoor(map, s, to), { x, y, z } = s;
   Object.assign(s, { weapon: 0, next: 0, act: 0, actT: 0, up: 0, ready: 0, cool: 0, heat: 0, eye: EYE.stand, side: EYE.hip, ox: 0, oz: 0, grab: 0, flare: 0 }); sit(map, s, to); if (door) begin(s, ID.vehicle_enter_driver); else { Object.assign(s, { x, y, z }); hop(map, s); } ride(map, s); return true;
 }
 function command(map, s, cmd) {
@@ -220,7 +222,7 @@ function finish(map, s, c) {
 // `aid`: ticks since he began (0: he isn't). Until he gets up, (ex, ez) is the place, (ox, oz) the hips he faces and `next`
 // the weapon to come back to. How long it takes, and that it counts, is the server's (combat.js): these are only the moves.
 // map.people() gives everyone as the snapshot tells them, on both ends: [{ id, team, x, y, z, yaw, act, down }]
-const BESIDE = 0.7, LATE = Math.round(1.5 * TICK_RATE), KNEE = Math.round(CLIPS[ID.revive_other_enter - 1].marks.knee_down * TICK_RATE), UP_BY = 0.5;
+const BESIDE = 0.7, ROOM = 0.9, LATE = Math.round(1.5 * TICK_RATE), KNEE = Math.round(CLIPS[ID.revive_other_enter - 1].marks.knee_down * TICK_RATE), UP_BY = 0.5;
 const near64 = (v) => Math.round(v * 64) / 64, nearTurn = (a) => Math.round(a / Math.PI * 32768) * Math.PI / 32768;
 export const person = (id, team, s, down) => ({ id, team, x: near64(s.x), y: near64(s.y), z: near64(s.z), yaw: nearTurn(s.yaw), act: s.act, down, prone: !!s.prone });
 export function hipsOf(q) { const k = q.act === ID.downed ? LIE : 0; return [q.x + Math.sin(q.yaw) * k, q.z + Math.cos(q.yaw) * k]; }
@@ -252,6 +254,11 @@ function helping(map, s, input) {
   if (d < 0.07 || s.aid > LATE || (s.aid > 25 && Math.hypot(s.vx, s.vz) < 0.12)) { if (!s.act || s.aid > LATE + 30) begin(s, ID.revive_other_enter); return still; }   // (there, or something is in the way: then from here)
   const v = Math.min(MOVE.hip, 0.3 + d * 6) / MOVE.run, x = dx / d * v, z = dz / d * v, sy = Math.sin(input.yaw), cy = Math.cos(input.yaw); return { ...still, mx: sy * z - cy * x, mz: cy * z + sy * x };
 }
+// he whom he helped is getting up: half a step back, so that hand and boot don't meet his boots
+function giveRoom(map, s) {
+  const dx = s.x - s.ox, dz = s.z - s.oz, d = Math.hypot(dx, dz); if (d < 0.3 || d >= ROOM || !map.people?.().some((q) => q.act === ID.downed_get_up && Math.hypot(q.x - s.ox, q.z - s.oz) < 0.5)) return;
+  const k = Math.min(0.012, ROOM - d) / d; [s.x, s.z] = collide(map, s, s.x + dx * k, s.z + dz * k, MOVE.tall);
+}
 // up again, from however far down he was, and the weapon back in his hands
 function letGo(s) {
   s.aid = 0; const T = ticksOf(ID.revive_other_exit);
@@ -281,7 +288,7 @@ export function step(map, s, input, shot) {
   if (s.aid || input.buttons & BTN.USE) input = helping(map, s, input);
   if (input.cmd) command(map, s, input.cmd); if (s.grab && !s.ride && !s.aid) { s.grab--; board(map, s); } if (s.ride) return settle(s);
   if (s.cool) s.cool--; s.heat = Math.max(0, s.heat - COOLING); s.pull = pressed & BTN.FIRE ? 20 : s.pull && s.pull - 1; const trigger = !!(input.buttons & BTN.FIRE), sights = !!(input.buttons & BTN.AIM); s.ready = trigger ? READY : input.buttons & BTN.SPRINT ? 0 : Math.max(0, s.ready - 1);
-  s.eye += ((isDown(s) ? EYE.down : s.prone && !(s.act === ID.crouch_to_prone && s.actT < 24) && !(s.act === ID.prone_to_crouch && s.actT > 40) ? eyeOf(map, s) : s.crouch || kneels(s) ? EYE.crouch : EYE.stand) - s.eye) * 0.14; let side = s.aim && sights ? EYE.aim : EYE.hip; if (map.cars?.length) { const w = side + 0.3, h = carHit(map, s.x, s.y + s.eye, s.z, -Math.cos(s.aimYaw) * w, 0, Math.sin(s.aimYaw) * w); if (h) side = Math.max(0, h.t * w - 0.3); } s.side += (side - s.side) * 0.17;   // (the view keeps out of a car beside him)
+  s.eye += ((isDown(s) || (getsUp(s) && s.actT < UP_KNEE / 2) ? EYE.down : s.prone && !(s.act === ID.crouch_to_prone && s.actT < 24) && !(s.act === ID.prone_to_crouch && s.actT > 40) ? eyeOf(map, s) : s.crouch || kneels(s) || (getsUp(s) && s.actT < UP_KNEE) ? EYE.crouch : EYE.stand) - s.eye) * 0.14; let side = s.aim && sights ? EYE.aim : EYE.hip; if (map.cars?.length) { const w = side + 0.3, h = carHit(map, s.x, s.y + s.eye, s.z, -Math.cos(s.aimYaw) * w, 0, Math.sin(s.aimYaw) * w); if (h) side = Math.max(0, h.t * w - 0.3); } s.side += (side - s.side) * 0.17;   // (the view keeps out of a car beside him)
   let mx = input.mx, mz = input.mz; const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
   const wants = len > 0.1;
   let c = clipOf(s.act);
@@ -303,6 +310,8 @@ export function step(map, s, input, shot) {
     else if (s.act === ID.jump_start && s.actT === Math.round(c.marks.takeoff * TICK_RATE)) { s.vy = MOVE.jump; s.grounded = false; }
     if (reloading(s) && GUNS[s.weapon] && s.actT === Math.round(c.marks.mag_in * TICK_RATE)) fill(s, s.weapon); if (s.act === ID.grenade_throw && s.nades > 0) { const at = Math.round(c.marks.grenade_release * TICK_RATE); if (s.actT >= at && s.actT < at + QUICK) { s.nades--; shot?.(grenadeOf(map, s), s); } }   // (full once the magazine is in)
     if (s.act === ID.revive_other_exit && s.actT > end * UP_BY && (wants || trigger || sights)) s.actT = end;   // (in a hurry: off he goes as soon as he is on his feet)
+    if (getsUp(s) && s.actT >= UP_KNEE && (wants || trigger || sights)) s.actT = end;
+    if (s.act === ID.revive_other_exit) giveRoom(map, s);
     if (s.act && !c.loop && !c.hold && s.actT >= end) finish(map, s, c);
     c = clipOf(s.act);
   }

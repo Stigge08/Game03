@@ -2,7 +2,7 @@
 // A hit is looked for where the others stood on the shooter's screen: every soldier's last half second is kept, and a
 // bullet flies among them as they were that much earlier (at most MAX_BACK ticks).
 import { fly, lost, strike } from '../shared/bullets.js';
-import { AIR, BTN, DT, REACH, TICK_RATE, hipsOf, isDown, toFallen, flinch, knock, perish, revive } from '../shared/sim.js';
+import { AIR, BTN, DT, REACH, TICK_RATE, getsUp, hipsOf, isDown, toFallen, flinch, knock, perish, revive } from '../shared/sim.js';
 import { GUNS, damageAt } from '../shared/weapons.js';
 import { BLASTS, BOOM, FUSE, caught, fades, toss } from '../shared/blast.js';
 import { CAR, shove, toWorld } from '../shared/car.js';
@@ -72,7 +72,7 @@ export class Combat {
     const s = p.s; if (s.dead) return; const use = !!(s.buttons & BTN.USE);
     if (s.hp > 0) {
       if (s.hp < 100 && now - p.hurtAt > HEAL_AFTER && now % 6 === 0) s.hp++;
-      const q = use && !isDown(s) && s.grounded && !s.ride ? this.fallen(p) : null; if (!q) { p.help = p.helped = 0; return; }   // helping someone up
+      const q = use && !isDown(s) && !getsUp(s) && s.grounded && !s.ride ? this.fallen(p) : null; if (!q) { p.help = p.helped = 0; return; }   // helping someone up
       p.help = q.help = (p.whom === q ? p.help : 0) + 1; p.whom = q; q.helpAt = now; p.helped = q.helped = Math.min(100, Math.round(p.help / HELP * 100)); if (p.help >= HELP) { revive(this.game.current.map, q.s, 40); this.game.battle?.gain(p, 10); q.blood = q.helped = q.help = p.help = p.helped = 0; q.hurtAt = now; q.safeTill = now + TICK_RATE; }
       return;
     }

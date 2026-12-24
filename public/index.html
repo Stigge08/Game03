@@ -3,7 +3,15 @@
 <meta name="description" content="Browser multiplayer combined-arms game"><meta name="theme-color" content="#161c18"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Game03">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/apple-180.png"><link rel="stylesheet" href="/style.css">
 <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/jsm/", "@dimforge/rapier3d-compat": "/vendor/rapier/rapier.js" } }</script></head>
-<body><canvas id="view"></canvas>
+<body>
+<script>if (new URLSearchParams(location.search).has('deploy')) document.body.classList.add('loading');</script>
+<section id="loading">
+  <strong>GAME<span>03</span></strong>
+  <div role="status">Loading equipment and terrain…</div>
+  <progress aria-label="Loading"></progress>
+  <a href="/">Back to menu</a>
+</section>
+<canvas id="view"></canvas>
 <div id="dot" hidden></div><div id="hud" class="panel" hidden></div><div id="say" class="panel" hidden></div>
 <div id="click" class="panel" hidden>Click to take control</div><div id="use" class="panel" hidden><kbd data-pad="2">E</kbd> <span></span></div>
 <div id="keys" class="panel" hidden></div><div id="slots" hidden></div><div id="ride" hidden><div><p><b>0</b> km/h</p><strong></strong><small></small></div><div class="car"><span class="seats"></span></div></div><div id="battle" hidden></div><div id="fight" hidden></div><div id="aloft" hidden></div><div id="touch"><div class="stick"><div class="knob"></div></div></div><div id="turn"><p>Turn your phone sideways to play.</p></div><button type="button" id="news" hidden>A new version is ready. Reload</button>

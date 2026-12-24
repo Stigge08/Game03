@@ -24,9 +24,9 @@ import { decodeMap, heightAt, waterAt } from '/shared/terrain.js';
 import { treeAt } from '/shared/trees.js';
 import { FightHud } from './fighthud.js';
 import { BattleHud, whose } from './battlehud.js';
-import { SquadHud, SquadList } from './squadhud.js';
+import { SquadHud, SquadList, DOING } from './squadhud.js';
 import { LEVELS } from '/shared/squad.js';
-import { inZone } from '/shared/battle.js';
+import { inZone, drops, letter } from '/shared/battle.js';
 import { Fight } from './render/fight.js';
 import { BLASTS } from '/shared/blast.js';
 import { MAG, SPARE, gunOf, secondsIn, spreadOf } from '/shared/weapons.js';
@@ -64,8 +64,16 @@ const sound = new Sound(), heard = sound.rec.load(); const say = (t) => { $('#sa
 
 let tests = null, version = ''; fetch('/api/version').then((r) => r.json()).then((v) => { version = v.version; $('#version').textContent = version; if (v.testing) { G.testing = true; watchLag(); import('./testing.js').then((m) => m.testing(client, input, G)).then((f) => { if (f) { tests = f; HELP.push(...TESTING); device(); } }); } }).catch(() => {});   // which game this is (server/version.js)
 
+function mapError(error) {
+  console.error(error);
+  loading('Could not load the map. Return to the menu and try again.');
+}
+function loading(text) {
+  $('#loading [role=status]').textContent = text;
+}
 async function useMap(hash) {
-  const r = await fetch(`/map/${hash}`); if (!r.ok) return; const map = decodeMap(await r.arrayBuffer());
+  loading('Preparing the battlefield…');
+  const r = await fetch(`/map/${hash}`); if (!r.ok) throw new Error('Map unavailable'); const map = decodeMap(await r.arrayBuffer());
   if (!world) { world = new World(map, mobile ? { compact: true, cloudTile: 48, shadow: 512, reach: 22 } : undefined); world.addTrees(assets.trees, antialias); world.front.level = warLevel(); fight = new Fight(world, sound); fight.model = assets.weapons[4].scene; plane = new PlaneView(world.scene, assets); chutes = new Chutes(world.scene); world.sound = sound; assets.splash = (...a) => world.spray.splash(...a); assets.step = (...a) => world.step(...a); assets.rustle = (o, knee) => { const y = heightAt(world.map, o.x, o.z); if (knee) sound.step(o.x, o.z, 3, world.under(o.x, o.z), y); sound.rustle(o.x, y + 0.4, o.z, knee); }; world.front.on = world.life.on = (...a) => sound.happen(...a); world.onStep = (x, z, speed, on, s, y) => sound.step(x, z, speed, on, y ?? heightAt(world.map, x, z)); fight.blasts.lamp = plane.lamp; useGraphics(); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); chutes.clear(); }
   physics(map); mine ??= new SoldierView(assets, world.people); mine.lastY = null; input.orders.reset(); getReady(); client.ready(hash, map); input.yaw = 0; input.pitch = 0; if (client.waits) { say(''); dropMap(true); }
 }
@@ -77,8 +85,8 @@ let spare = null; function getReady() {
 function physics(map) { assets.physics?.free(); assets.physics = physicalFalls && physicsReady() ? new Physics(map) : null; }
 const client = new Client({
   onHouses: () => { world?.built(); },
-  onMap: (hash) => { pendingMap = assets ? useMap(hash) : hash; },
-  onKick: (why) => { joined = false; client.waits = false; $('#drop').hidden = true; delete document.body.dataset.sheet; input.enabled = false; $('#start').hidden = false; playing(false); if (why === 'out of date' && reloadForUpdate({ key: 'game03.update' })) { $('#msg').textContent = 'The game was updated. Loading the new version…'; return; } $('#msg').textContent = why === 'out of date' ? 'The game was updated, but the new version isn’t here yet. Trying again in a moment.' : why === 'server full' ? 'The server is full. Try again in a while.' : why; },
+  onMap: (hash) => { pendingMap = assets ? useMap(hash).catch(mapError) : hash; },
+  onKick: (why) => { loading(why); joined = false; client.waits = false; $('#drop').hidden = true; delete document.body.dataset.sheet; input.enabled = false; $('#start').hidden = false; playing(false); if (why === 'out of date' && reloadForUpdate({ key: 'game03.update' })) { $('#msg').textContent = 'The game was updated. Loading the new version…'; return; } $('#msg').textContent = why === 'out of date' ? 'The game was updated, but the new version isn’t here yet. Trying again in a moment.' : why === 'server full' ? 'The server is full. Try again in a while.' : why; },
   onShot: (b, s) => { if (b.flare) { fight?.strikes.flare(b, client.team, client.battle?.bases[client.team - 1]); return; } if (b.nade) { fight?.nade(b, true, client.id); return; } fight?.shot(b, mine, true, client.id); kick(gunOf(s)); }, onEvent: happened,
   onStatus: (s) => { if (joined) say(s === 'open' ? '' : 'Connection lost. Reconnecting…'); },
 });
@@ -88,17 +96,65 @@ const vehicles = mobile ? soldierAssets.then((a) => loadCar(renderer, a.lod0)) :
 Promise.all([soldierAssets, loadTrees(renderer), loadRock(renderer, !!mobile), loadFilms(renderer), vehicles]).then(async ([a, trees, , , car]) => {
   a.trees = trees;
   a.car = car ?? await loadCar(renderer, a.lod0);
-  await Promise.race([heard, new Promise((r) => setTimeout(r, 8000))]); assets = a; if (pendingMap && typeof pendingMap === 'string') pendingMap = useMap(pendingMap);
+  await Promise.race([heard, new Promise((r) => setTimeout(r, 8000))]); assets = a; if (pendingMap && typeof pendingMap === 'string') pendingMap = useMap(pendingMap).catch(mapError);
   if (physicalFalls) loadPhysics().then(() => { if (world) physics(world.map); }).catch((e) => console.error('no physics: soldiers fall by the clip instead', e));
   SLOTS.forEach((q) => { const w = a.weapons[q.slot]; if (w && q.slot < 4) cells.get(q.slot).pic.replaceChildren(weaponIcon(renderer, w.scene)); }); const g = weaponIcon(renderer, a.weapons[4].scene, 40, 40); cells.get('grenade').pic.replaceChildren(g); fingers.all.grenade.replaceChildren(weaponIcon(renderer, a.weapons[4].scene, 40, 40)); $('#msg').textContent = 'Take the flags with your side and hold them.'; $('#go').disabled = $('#goPlane').disabled = false; if (['auto', 'deploy'].some(key => new URLSearchParams(location.search).has(key))) enter(); },
-  (e) => { console.error(e); $('#msg').textContent = 'The soldier or the woods could not be loaded. Reload the page to try again.'; });
+  ).catch(e => {
+    console.error(e);
+    $('#msg').textContent = 'Could not load the game. Reload the page to try again.';
+    loading($('#msg').textContent);
+  });
 $('#name').value = localStorage.getItem('game03.name') || '';
 // ---- where to drop in: chosen before entering, and with M while playing ----
 const first = new MapView($('#where'), (p, moved) => { client.place = p; $('#place').textContent = moved ? 'You can’t stand there, so you’ll land at the nearest place you can.' : 'You’ll land here. Choose somewhere else to change it.'; });
 const hudBattle = new BattleHud($('#battle'), $('#board .halves')), hudSquad = new SquadHud($('#battle'), (text, secs) => hudBattle.say(text, 'mate', secs)), teamOf = (id) => names()?.get(id)?.team || 0;
 const hudFight = new FightHud($('#fight')), names = () => client.last?.players, nameOf = (id) => names()?.get(id)?.name || 'Someone'; let hurtAt = -1e9, wish = null, wishAt = 0, diedAt = 0;
 const hudAir = new AirHud($('#aloft'));
-const again = new MapView($('#drop'), (p) => land(p)); $('#drop').append($('#drop .pair')); $('#home').onclick = () => land(null); $('#jump').onclick = () => land({ plane: true });
+let selection = null;
+const again = new MapView($('#drop'), selectSpawn);
+const spawnButton = $('#home');
+$('#drop').append($('#drop .pair'));
+
+function selectSpawn(point) {
+  selection = point;
+  again.put(again.mark, null);
+  updateSpawn();
+}
+function selectMate(id) {
+  selectSpawn({ mate:id });
+}
+function spawnReason() {
+  if (!selection) return 'Select a spawn point';
+  if (selection.mate) {
+    const squad = client.squad;
+    const mate = squad?.mates.find(m => m.id === selection.mate);
+    if (!mate) return 'No longer in squad';
+    if (squad.wait) return `Wait ${squad.wait}s`;
+    if (DOING[mate.state]) return DOING[mate.state];
+  } else if (client.battle && !drops(client.battle,client.team).some(p => p.x === selection.x && p.z === selection.z)) {
+    return 'Location unavailable';
+  }
+  return '';
+}
+function updateSpawn() {
+  const reason = spawnReason();
+  const point = selection?.mate ? names()?.get(selection.mate) : selection;
+  again.put(again.selected,point);
+  let title = 'selected location';
+  if (selection?.mate) title = nameOf(selection.mate);
+  else if (selection?.base) title = 'base';
+  else if (selection && client.battle) {
+    const i = client.battle.flags.findIndex(f => f.x===selection.x && f.z===selection.z);
+    if (i>=0) title = 'flag '+letter(i);
+  }
+  const label = reason || 'Spawn at '+title;
+  if (spawnButton.textContent !== label) spawnButton.textContent = label;
+  spawnButton.disabled = !!reason;
+}
+spawnButton.onclick = () => {
+  if (!spawnReason()) land(selection);
+};
+$('#jump').onclick = () => land({ plane:true });
 // our side's squads, beside that map. The server decides; asked for says which one we wait to hear about
 const squadList = new SquadList((k) => { sound.click('pick'); client.joinSquad(k); }); const side = document.createElement('div'); side.className = 'side'; $('#drop').append(side);
 // the class he wants, beside the squads: kept for next time, and told to the server with each drop (net.js)
@@ -195,11 +251,11 @@ let fresh = false;   // just dropped in: nothing carries over from where the sol
 const SHEETS = ['#menu', '#drop', '#weather', '#graphics', '#clips', '#board'], sheet = () => SHEETS.map($).find((e) => !e.hidden && !e.classList.contains('held')) || null;
 function show(id, open) { if (open === !$(id).hidden) return false; if (!open && client.waits && client.map) { if (id === '#drop') return false; return show('#drop', true); }   // (he hasn't dropped in yet: back to the map)
   for (const s of SHEETS) $(s).hidden = !(open && s === id); if (open) document.body.dataset.sheet = id.slice(1); else delete document.body.dataset.sheet; if (open) { document.exitPointerLock?.(); fingers.let(); } else { document.activeElement?.blur?.(); if (input.mode === 'kbm') input.requestLock(); } return true; }
-function dropMap(open) { if (open && !client.alive && !client.waits) return; if (show('#drop', open) && open) { const base = client.battle?.bases[client.team - 1]; again.show(world.map, client.waits ? base : client.s); again.battle(client.battle, client.team); again.box.focus({ preventScroll: true }); } }
+function dropMap(open) { if (open && !client.alive && !client.waits) return; if (show('#drop', open) && open) { const base = client.battle?.bases[client.team - 1]; selection = null; again.show(world.map, client.waits ? base : client.s); again.battle(client.battle, client.team); again.box.focus({ preventScroll: true }); } }
 function menu(open) { if (show('#menu', open) && open) { controlsList(); $('#resume').focus({ preventScroll: true }); } }
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && joined && !input.locked && performance.now() - input.unlockedAt > 200) { if (sheet() && !(client.waits && sheet() === $('#drop'))) show('#' + sheet().id, false); else menu(true); } });
 input.onLockChange = (on) => { if (!on && joined && !sheet() && document.hasFocus()) menu(true); };   // Esc gives the mouse back: that is the menu
-function enter() { if (joined) return; joined = true; const n = $('#name').value.trim() || 'Soldier'; localStorage.setItem('game03.name', n); $('#start').hidden = true; playing(true); input.enabled = true; sound.init(); client.waits = !!client.sided && !client.place && !new URLSearchParams(location.search).has('auto'); client.connect(n, level); stayAwake(); if (input.isTouch && canFill() && !document.fullscreenElement) fill(); }
+function enter() { if (joined) return; loading('Connecting to the match…'); joined = true; const n = $('#name').value.trim() || 'Soldier'; localStorage.setItem('game03.name', n); $('#start').hidden = true; playing(true); input.enabled = true; sound.init(); client.waits = !!client.sided && !client.place && !new URLSearchParams(location.search).has('auto'); client.connect(n, level); stayAwake(); if (input.isTouch && canFill() && !document.fullscreenElement) fill(); }
 function playing(on) { document.body.classList.toggle('playing', on); for (const id of ['#hud', '#dot', '#slots', '#fight', '#battle', '#aloft']) $(id).hidden = !on; help(false, false); }
 $('#start form').addEventListener('submit', (e) => { e.preventDefault(); if (e.submitter?.id === 'goPlane') client.place = { plane: true }; enter(); if (input.mode === 'kbm' && !client.waits) input.requestLock(); });
 
@@ -236,7 +292,10 @@ function pads(dt) {   // the gamepad: menus and maps while one is up, the soldie
     if (!onList && input.consume('PadRB')) again.magnify(2);
     if (!onList && input.consume('PadY')) again.reset();
     if (x || y || (onList && input.consume('PadB'))) onList = false; else if (!onList && ['PadUp', 'PadDown', 'PadLeft', 'PadRight'].map((k) => input.consume(k)).some(Boolean)) { onList = true; padMenu.update(root, squadList.box.querySelector('button:not(:disabled)')); return; }
-    if (onList) return padMenu.update(root); padMenu.update(null); again.nudge(x * v, y * v); if (input.consume('PadA')) again.take(); else if (input.consume('PadB')) dropMap(false); return;
+    if (onList) return padMenu.update(root); padMenu.update(null); again.nudge(x * v, y * v); if (input.consume('PadA')) {
+      if (selection && again.mark.hidden) spawnButton.click();
+      else again.take();
+    } else if (input.consume('PadB')) dropMap(false); return;
   } onList = false;
   if (root === $('#start')) { first.nudge(rx * v, ry * v); if (rx || ry) settled = false; else if (!settled) { settled = true; first.take(); } }
   padMenu.update(root, root?.id === 'start' ? $('#go') : root?.id === 'menu' ? $('#resume') : null);
@@ -388,7 +447,7 @@ function turn(now) {
   assets.physics?.step(dt);
   const stepped = timing ? performance.now() : 0;
   const s = client.s; const respawned = was.dead && !s.dead;
-  if (respawned) { fresh = true; wish = null; if (sheet() === $('#drop')) dropMap(false); } if (s.dead && !was.dead) diedAt = now; if (s.dead && now - diedAt > 1600 && diedAt > 0) { diedAt = -1; dropMap(true); } if (wish && s.dead && now - wishAt > 250) { wishAt = now; client.drop(wish); } was.dead = s.dead;
+  if (respawned) { fresh = true; wish = null; if (sheet() === $('#drop')) dropMap(false); } if (s.dead && !was.dead) diedAt = now; if (s.dead && now - diedAt > 1600 && diedAt > 0) { diedAt = -1; dropMap(true); } if (wish && wish === selection && spawnReason()) wish = null; if (wish && s.dead && now - wishAt > 250) { wishAt = now; client.drop(wish); } was.dead = s.dead;
   if (client.alive && !s.dead && (respawned || (fresh && now<deployment.pending && (!was.alive || Math.hypot(s.x-was.x,s.z-was.z)>3)))) {
     deployment.pending = 0;
     if (!s.air && !s.ride) {
@@ -420,9 +479,10 @@ function turn(now) {
   world.burn(world.map.fire, client.net.serverTick() / TICK_RATE, dt, camera.position); fight.update(dt, world.map, bodies.filter((b) => b.air !== 1), camera.position);
   for (const [id, v] of others) if (!here.has(id)) { v.dispose(); others.delete(id); }
   mine.wear(client.team); world.raise(client.battle, client.team, dt);
-  if (!$('#drop').hidden) { again.battle(client.battle, client.team); again.people(client.waits ? null : s, bodies.filter((b) => b !== s && (!client.team || b.team === client.team)), client.team, client.squad); again.plane(P); once('fly', P.green ? 'Jump from the plane now' : `Jump from the plane, in ${Math.max(1, Math.ceil(P.wait))} s`, (t) => { $('#jump').textContent = t; }); $('#jump').disabled = s.air > 0 && !s.dead; squadList.update(client.battle && client.team ? client.squad : null, client.id, nameOf, kitOf); kitPicker.update(client.kit, client.waits || s.dead ? -1 : s.kit, CLASSES.map((c, k) => client.squad?.mates.filter((m) => kitOf(m.id) === k).length || 0));
-    once('dropText', client.battle ? 'Choose your base, a flag your side holds, or a squad mate who is safe (filled green). ' : 'Choose where you want to land. ', (t) => { $('#dropText').textContent = t; });
-    once('dropping', wish ? 'Dropping in…' : client.waits || s.dead ? 'Choose where to drop in' : s.hp === 0 ? 'You are down' : 'Drop in somewhere else', (t) => { $('#dropTitle').textContent = t; }); once('home', client.waits, (w) => { $('#home').hidden = !w; $('#drop .close').hidden = w; $('#drop .nokeys').hidden = w; }); }
+  if (!$('#drop').hidden) { again.battle(client.battle, client.team); again.people(client.waits ? null : s, bodies.filter((b) => b !== s && (!client.team || b.team === client.team)), client.team, client.squad); again.plane(P); once('fly', P.green ? 'Jump from the plane now' : `Jump from the plane, in ${Math.max(1, Math.ceil(P.wait))} s`, (t) => { $('#jump').textContent = t; }); $('#jump').disabled = s.air > 0 && !s.dead; squadList.update(client.battle && client.team ? client.squad : null, client.id, nameOf, kitOf, selection?.mate, selectMate);
+    updateSpawn(); kitPicker.update(client.kit, client.waits || s.dead ? -1 : s.kit, CLASSES.map((c, k) => client.squad?.mates.filter((m) => kitOf(m.id) === k).length || 0));
+    once('dropText', client.battle ? 'Select a base, held flag or squadmate, then confirm your spawn. ' : 'Choose where you want to land. ', (t) => { $('#dropText').textContent = t; });
+    once('dropping', wish ? 'Dropping in…' : client.waits || s.dead ? 'Choose where to drop in' : s.hp === 0 ? 'You are down' : 'Drop in somewhere else', (t) => { $('#dropTitle').textContent = t; }); once('home', client.waits, (w) => { spawnButton.hidden = false; $('#drop .close').hidden = w; $('#drop .nokeys').hidden = w; }); }
   board(now);
   const actors = timing ? performance.now() : 0;
   const tactical = !$('#drop').hidden;
@@ -433,6 +493,7 @@ function turn(now) {
   if (tactical) drawOverhead();
   else world.render(renderer, camera);
   chip.end();
+  if (tactical || client.alive) document.body.classList.remove('loading');
   if (timing) {
     phases[0] = simulated - begin;
     phases[1] = stepped - simulated;

@@ -6,7 +6,7 @@ import { letter } from '/shared/battle.js';
 import { kitIcon } from './kits.js';
 
 const el = (cls, text) => { const d = document.createElement('div'); d.className = cls; if (text !== undefined) d.textContent = text; return d; };
-const DOING = { [MATE.DEAD]: 'Dead', [MATE.DOWN]: 'Down', [MATE.AIR]: 'In the air', [MATE.RIDING]: 'In a car', [MATE.FIRE]: 'Under fire', [MATE.NEAR]: 'Enemy near' };
+export const DOING = { [MATE.DEAD]: 'Dead', [MATE.DOWN]: 'Down', [MATE.AIR]: 'In the air', [MATE.RIDING]: 'In a car', [MATE.FIRE]: 'Under fire', [MATE.NEAR]: 'Enemy near' };
 export class SquadHud {
   // say(text): a line in the middle of the screen
   constructor(root, say) { this.box = el('squad'); this.box.hidden = true; this.head = el('head', ''); this.list = el('list'); this.box.append(this.head, this.list); root.append(this.box); this.say = say; this.rows = []; this.was = null; }
@@ -47,7 +47,7 @@ function present(rows, choices) {
     if (label.textContent !== choice.name) label.textContent = choice.name;
     if (status.textContent !== hint) status.textContent = hint;
     if (button.onclick !== (choice.select ?? null)) button.onclick = choice.select ?? null;
-    const disabled = !choice.select || !!choice.reason;
+    const disabled = !choice.select;
     if (button.disabled !== disabled) button.disabled = disabled;
     const pressed = String(!!choice.selected);
     if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
@@ -78,12 +78,15 @@ export class SquadList {
   card(k) {
     while (this.cards.length <= k) { const i = this.cards.length, b = document.createElement('button'), c = { b, no: el('no', `Squad ${i + 1}`), room: el('room'), who: el('who'), key: '' }; b.type = 'button'; b.append(c.no, c.room, c.who); b.onclick = () => { this.asked = { k: i, at: performance.now() }; this.lost = null; this.onJoin(i); }; this.list.append(b); this.cards.push(c); } return this.cards[k];
   }
-  update(q, me, nameOf, kitOf) {
+  update(q, me, nameOf, kitOf, selected, selectMate) {
     if (this.box.hidden !== !q) this.box.hidden = !q; if (!q) return; const mine = q.no - 1, now = performance.now();
-    if (this.mateSnapshot !== q.mates) {
+    if (this.mateSnapshot !== q.mates || this.selected !== selected) {
+      this.selected = selected;
       this.mateSnapshot = q.mates;
       this.showMates(q.mates.map(m => ({
         name: nameOf(m.id),
+        selected: selected === m.id,
+        select: () => selectMate(m.id),
         detail: m.state === MATE.READY ? 'Ready' : '',
         reason: DOING[m.state] || (q.wait ? `Wait ${q.wait}s` : '')
       })));

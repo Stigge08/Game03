@@ -191,3 +191,16 @@ body[data-sheet=drop] #view { background:#0b100f }
 #drop .deploy-mates .vehicle-seat .deploy-status { border:1px solid #9be36f66; padding:2px 6px; border-radius:3px }
 #drop .deploy-mates .unavailable .deploy-status { color:#ffc2ac }
 #drop .deploy-mates .unavailable .deploy-name { color:var(--dim) }
+
+#loading, body.loading #start { display:none }
+body.loading #loading {
+  position:fixed; inset:0; z-index:9999; display:grid; justify-items:center;
+  align-content:center; gap:18px; background:radial-gradient(ellipse at 50% 36%,#23312c,#090f0e 74%);
+}
+#loading strong { font-size:clamp(44px,7vw,100px); font-weight:950; letter-spacing:-.06em; transform:skew(-8deg) }
+#loading span { color:var(--act) }
+#loading progress { width:min(340px,78vw); height:7px; accent-color:var(--act) }
+#loading a { color:var(--dim); margin-top:24px }
+#drop .map i.selected { width:42px; height:42px; margin:-21px; border:3px solid var(--act); background:transparent; box-shadow:0 0 0 2px #151811; z-index:4 }
+#drop #home:disabled { background:#252e29; border:1px solid var(--line); color:var(--dim); cursor:default; opacity:1 }
+#drop #home { font-weight:750; min-height:40px }

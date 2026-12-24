@@ -20,7 +20,7 @@ function paint(canvas, { n, h, w, trees, size, half }) {
 export class MapView {
   // onPick({ x, z }, moved): a place was chosen; moved: it wasn't one to stand on, so this is the nearest that is
   constructor(parent, onPick) {
-    this.onPick = onPick; this.map = null; this.dots = []; const b = (this.box = document.createElement('div')); b.className = 'map'; b.tabIndex = 0; b.setAttribute('role', 'application'); b.setAttribute('aria-label', 'Map. Click where to land, or move the marker with the arrow keys and press Enter.'); this.canvas = document.createElement('canvas'); b.append(this.canvas); parent.append(b); this.spawn = this.dot('spawn'); this.mark = this.dot('pick'); this.me = this.dot('me'); this.wing = this.dot('plane'); this.wing.innerHTML = '<svg viewBox="-12 -12 24 24"><path d="M0-11 1.6-7 1.6-3 11 1 11 3.4 1.6 1.6 1.2 7 4 9.4 4 11 0 10-4 11-4 9.4-1.2 7-1.600 1.600-11 3.400-11 1-1.600-3-1.600-7Z"/></svg>';
+    this.onPick = onPick; this.map = null; this.dots = []; const b = (this.box = document.createElement('div')); b.className = 'map'; b.tabIndex = 0; b.setAttribute('role', 'application'); b.setAttribute('aria-label', 'Map. Click where to land, or move the marker with the arrow keys and press Enter.'); this.canvas = document.createElement('canvas'); b.append(this.canvas); parent.append(b); this.spawn = this.dot('spawn'); this.mark = this.dot('pick'); this.selected = this.dot('selected'); this.me = this.dot('me'); this.wing = this.dot('plane'); this.wing.innerHTML = '<svg viewBox="-12 -12 24 24"><path d="M0-11 1.6-7 1.6-3 11 1 11 3.4 1.6 1.6 1.2 7 4 9.4 4 11 0 10-4 11-4 9.4-1.2 7-1.600 1.600-11 3.400-11 1-1.600-3-1.600-7Z"/></svg>';
     this.events = [];
     this.activityVisible = false;
     this.zoom = 1;
@@ -151,7 +151,7 @@ export class MapView {
     while (this.pins.length < list.length) this.pins.push(this.dot('place')); this.pins.forEach((d, i) => { const q = list[i]; this.put(d, q?.f || null); if (!q) return; const blocked = !q.cls.includes('base') && (q.f.owner !== team || Math.abs(q.f.hold)<=60);
       const c = `place ${q.cls}${blocked?' blocked':''}${q.f.hold && Math.abs(q.f.hold)<100?' contested':''}`; if (d.className !== c) d.className = c; if (d.textContent !== q.text) d.textContent = q.text; });
   }
-  pick(x, z) { if (this.b) { if (!this.team) return; const available = [...drops(this.b, this.team), ...(this.safe || [])];
+  pick(x, z) { if (this.b) { if (!this.team) return; const available = [...drops(this.b, this.team), ...(this.targets || [])];
     const p = nearest(available, { x, z });
     const blocked = this.b.flags.find(f => !available.includes(f) && Math.hypot(f.x-x,f.z-z)<this.span*0.025);
     if (blocked && Math.hypot(p.x-x,p.z-z)>this.span*0.025) {
@@ -159,7 +159,7 @@ export class MapView {
       this.mark.animate([{ opacity:0 },{ opacity:1 }],{duration:280,iterations:2});
       return;
     }
-    this.cursor = p; this.put(this.mark, p); return this.onPick(p, false); } const p = landing(this.map, x, z); this.cursor = p; this.put(this.mark, p); this.onPick(p, Math.hypot(p.x - x, p.z - z) > 1.5); }
+    this.cursor = p; this.put(this.mark, null); return this.onPick(p, false); } const p = landing(this.map, x, z); this.cursor = p; this.put(this.mark, p); this.onPick(p, Math.hypot(p.x - x, p.z - z) > 1.5); }
   // by gamepad: a stick moves the marker (metres right and down the page), then take() picks the place
   nudge(right, down) { if (!this.map || (!right && !down)) return; const c = this.cursor || this.from, H = this.map.half - 14; this.cursor = { x: Math.max(-H, Math.min(H, c.x - right/this.zoom)), z: Math.max(-H, Math.min(H, c.z - down/this.zoom)) }; this.put(this.mark, this.cursor);
     if (Math.abs(this.cursor.x-this.cx)>this.span*0.43 || Math.abs(this.cursor.z-this.cz)>this.span*0.43) this.center(this.cursor.x,this.cursor.z);
@@ -169,6 +169,6 @@ export class MapView {
   take() { const c = this.cursor || this.from; if (c) this.pick(c.x, c.z); }
   // squad: ours, as told: mates are green with their names, and those who are safe are places to drop in by
   people(me, others, team = 0, squad = null) {
-    const mates = new Map(squad?.mates.map((m) => [m.id, m.state === MATE.READY && squad.wait ? MATE.NEAR : m.state])); this.safe = others.filter((o) => mates.get(o.id) === MATE.READY).map((o) => ({ x: o.x, z: o.z, mate: o.id }));
+    const mates = new Map(squad?.mates.map((m) => [m.id, m.state === MATE.READY && squad.wait ? MATE.NEAR : m.state])); this.targets = others.filter((o) => mates.has(o.id)).map((o) => ({ x: o.x, z: o.z, mate: o.id }));
     this.put(this.me, me); if (me) this.me.style.transform = `rotate(${-me.yaw}rad)`; while (this.dots.length < others.length) this.dots.push(this.dot('other')); this.dots.forEach((d, i) => { const o = others[i], state = o && mates.get(o.id); this.put(d, o); d.classList.toggle('us', !!team); d.classList.toggle('mate', state !== undefined); d.classList.toggle('ready', state === MATE.READY); const name = state !== undefined ? o.name : ''; if ((d.dataset.name || '') !== name) d.dataset.name = name; }); }
 }

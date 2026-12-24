@@ -243,7 +243,7 @@ export const atDoor = (map, s, { car, seat }) => { const c = map.cars[car - 1]; 
 export const canStep = (map, s) => { const c = map.cars[s.ride - 1]; return !s.seat && upright(c) && Math.abs(speedOf(c)) < 0.6 && !!room(map, c, DOORSTEP[OUT].at[0], DOORSTEP[OUT].at[2], 0.35); };
 function room(map, c, a, d, step = 1.3) { const h = heading(c), S = Math.sin(h), C = Math.cos(h), x = c.x + C * a + S * d, z = c.z - S * a + C * d, y = groundAt(map, x, z, c.y), w = waterAt(map, x, z); return Math.abs(y - (c.y - CAR.cog)) < step && !(w !== null && w - y > 1.2) && !treeAt(map, x, z, 0.35) && Math.max(Math.abs(x), Math.abs(z)) < map.half - 13 ? [x, y, z] : null; }
 // where the rider is now
-export function ride(map, s) { const c = map.cars[s.ride - 1], D = outside(s), [x, y, z] = toWorld(c, D ? D.at : SEATS[s.seat].at); s.x = x; s.y = D ? y : y - HIPS; s.z = z; s.vx = c.vx; s.vy = c.vy; s.vz = c.vz; s.yaw = heading(c) + (D ? D.turn : 0); s.grounded = true; s.crouch = s.aim = false; }
+export function ride(map, s) { const c = map.cars[s.ride - 1], D = outside(s), [x, y, z] = toWorld(c, D ? D.at : SEATS[s.seat].at); s.x = x; s.y = D ? y : y - HIPS; s.z = z; s.vx = c.vx; s.vy = c.vy; s.vz = c.vz; s.yaw = heading(c) + (D ? D.turn : 0); s.grounded = true; s.crouch = s.prone = s.aim = false; }
 // Out beside his door, or wherever there is room; false: nowhere
 export function leave(map, s, always = false) {
   const c = map.cars[s.ride - 1], q = SEATS[s.seat], h = heading(c), D = s.act === OUT ? DOORSTEP[OUT] : null, side = hopping(s) ? Math.sign(s.ox) : 0; let out = null;

@@ -17,7 +17,7 @@ export function board(map, s, tick) {
 // how high over what is below: the land or the water
 export function above(map, s) { const w = waterAt(map, s.x, s.z), h = heightAt(map, s.x, s.z); return s.y - Math.max(h, w ?? -1e9); }
 export function sky(map, s, input) {
-  const pressed = input.buttons & ~s.buttons, dead = s.dead || s.hp === 0; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch; s.aim = s.crouch = false; s.eye += (1.58 - s.eye) * 0.14; s.side += (0.42 - s.side) * 0.17; s.cool = s.heat = s.ready = 0;
+  const pressed = input.buttons & ~s.buttons, dead = s.dead || s.hp === 0; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch; s.aim = s.crouch = s.prone = false; s.eye += (1.58 - s.eye) * 0.14; s.side += (0.42 - s.side) * 0.17; s.cool = s.heat = s.ready = 0;
   const I = dead ? { mx: 0, mz: 0, jump: false } : { mx: input.mx, mz: input.mz, jump: !!(pressed & BTN.JUMP) || input.cmd === CMD.USE };
   if (s.air === AIR.RIDE) ride(map, s, input, I); else { if (s.air === AIR.FALL) fall(map, s, input, I, dead); else glide(map, s, input, I, dead); down(map, s, dead); } settle(s);
 }

@@ -8,7 +8,7 @@ import { DRAW, STOW } from '../../shared/clips.js';
 // what can be taken in hand, in the wheel's order (numbers: shared/clips.js)
 export const SLOTS = [{ slot: 1, name: 'Medium', key: '1', pad: 14 }, { slot: 2, name: 'Light', key: '2', pad: 12 }, { slot: 3, name: 'Heavy', key: '3', pad: 15 }, { slot: 4, name: 'Tool', key: '4', pad: 5 }, { slot: 5, name: 'Recon', key: '5', pad: 13 }];
 const KEYS = {
-  Digit1: ['take', 1], Digit2: ['take', 2], Digit3: ['take', 3], Digit4: ['take', 4], Digit5: ['take', 5], KeyX: ['take', 0], KeyQ: ['last'], KeyR: ['cmd', CMD.RELOAD], KeyG: ['cmd', CMD.GRENADE], KeyE: ['cmd', CMD.USE], KeyC: ['crouch'], KeyB: ['take', 5],
+  Digit1: ['take', 1], Digit2: ['take', 2], Digit3: ['take', 3], Digit4: ['take', 4], Digit5: ['take', 5], KeyX: ['take', 0], KeyQ: ['last'], KeyR: ['cmd', CMD.RELOAD], KeyG: ['cmd', CMD.GRENADE], KeyE: ['cmd', CMD.USE], KeyC: ['crouch'], KeyZ: ['lie'], KeyB: ['take', 5],
   KeyK: ['cmd', CMD.DOWN], KeyM: ['map'], KeyT: ['weather'], KeyH: ['help'], KeyP: ['test'], KeyO: ['graphics'], KeyF: ['order'],
 };
 // for the help: what, on the keyboard and mouse, on a gamepad (button numbers as in PAD, or words)
@@ -17,7 +17,7 @@ export const HELP = [
   ['Change weapon', ['Wheel'], [3]], ['Medium, light, heavy', ['1', '2', '3'], [14, 12, 15]], ['Tool', ['4'], [5]], ['Binoculars, to call in fire', ['5', 'B'], [13]], ['With them: look through, mark a spot', ['Right mouse', 'Left mouse'], [6, 7]], ['With them: tank, artillery or plane', ['Wheel', 'R'], [2]], ['Last weapon', ['Q'], null], ['Put away', ['X'], null],
   ['Reload', ['R'], [2]], ['Throw a grenade', ['G'], [4]], ['Use, get in or out, hold to help someone up', ['E'], [2]],
   ['Leading a squad: send it to the flag you look at', ['F'], [11]],
-  ['Sprint', ['Shift'], [10]], ['Jump, hold to vault', ['Space'], [0]], ['Crouch', ['C'], [1]], ['Walk', ['Alt'], ['Left stick, a little']],
+  ['Sprint', ['Shift'], [10]], ['Jump, hold to vault', ['Space'], [0]], ['Crouch', ['C'], [1]], ['Lie down, with the rifle', ['Z', 'Hold C'], [1, 'hold']], ['Walk', ['Alt'], ['Left stick, a little']],
   ['In a car: drive', ['W', 'A', 'S', 'D'], [7, 6, 'Left stick']], ['Handbrake', ['Space'], [0]], ['Horn', ['Left mouse'], null], ['Change seat', ['1–5', 'Q'], [3]],
   ['In the plane or falling: jump, open the parachute', ['Space'], [0]], ['Drop in elsewhere', ['M'], [8]], ['Menu', ['Esc'], [9]], ['Score', ['Tab'], null], ['Time and weather', ['T'], null], ['Graphics', ['O'], null], ['Go down (test)', ['K'], null], ['Show or hide this', ['H'], null],
 ];
@@ -41,21 +41,30 @@ export class WheelSteps {
   }
 }
 // The part without a page: what is asked for, and what of it can be sent this tick. Tests run it alone.
+const HOLD = 20;   // ticks the crouch key is held before he goes on down
 export class Orders {
-  constructor(s) { this.s = s; this.cmd = 0; this.want = null; this.held = 0; this.prev = 2; this.crouch = false; this.spent = false; this.jumped = false; }
-  reset(slot = 1) { this.cmd = 0; this.crouch = false; this.want = slot; }
-  take(k) { this.want = k; }
+  constructor(s) { this.s = s; this.cmd = 0; this.want = null; this.held = 0; this.prev = 2; this.crouch = false; this.prone = false; this.lowFor = 0; this.stands = false; this.later = 0; this.asked = 0; this.spent = false; this.jumped = false; }
+  reset(slot = 1) { this.cmd = this.later = 0; this.crouch = this.prone = false; this.want = slot; }
+  // the crouch key: down at once; held on, down on the front. Already crouching it stands him up as it is let go, so that
+  // holding it can still mean lying down. From lying it brings him up to a crouch
+  low() { this.lowFor = 1; this.stands = false; if (this.prone) { this.prone = false; this.lowFor = 0; } else if (this.crouch) this.stands = true; else this.crouch = true; }
+  lie() { this.lowFor = 0; this.prone = !this.prone; this.crouch = true; this.asked = 0; if (this.prone && this.s.weapon !== 1) this.want = 1; }
+  rise() { if (this.prone) { this.prone = false; this.crouch = true; } }
+  take(k) { if (k !== 1) this.rise(); this.want = k; }
   turn(d) { const now = SLOTS.findIndex((q) => q.slot === (this.want ?? holding(this.s))), n = SLOTS.length; this.take(SLOTS[now < 0 ? (d > 0 ? 0 : n - 1) : (now + d + n) % n].slot); }
   last() { this.take(this.prev); }   // (one that was in the hands, not one the wheel passed)
   // h: { mx, mz, jump, sprint, walk, aim, fire, use } held now, from any device
   input(h) {
-    if (h.sprint && h.mz > 0.3) this.crouch = false;   // sprinting and jumping stand you up
-    if (h.jump && !this.jumped && this.crouch) { this.crouch = false; this.spent = true; } this.jumped = h.jump; if (!h.jump) this.spent = false;
-    if (this.s.ride) { this.rode = true; this.want = null; this.crouch = false; } else if (this.rode) { this.rode = false; this.want = this.held || null; }   // (out again: what he held before)
+    if (this.lowFor > 0) { if (!h.low) { if (this.stands) this.crouch = false; this.lowFor = 0; } else if (++this.lowFor > HOLD) { this.prone = false; this.lie(); } }
+    if (h.use && h.near) this.rise(); if (this.prone && !this.s.prone && !this.s.act && ++this.asked > 40) this.prone = false;   // (no room to lie: he stays in the crouch)
+    if (h.sprint && h.mz > 0.3) this.crouch = this.prone = false;   // sprinting and jumping stand you up
+    if (h.jump && !this.jumped && this.crouch) { this.crouch = this.prone = false; this.spent = true; } this.jumped = h.jump; if (!h.jump) this.spent = false;
+    if (this.s.ride) { this.rode = true; this.want = null; this.crouch = this.prone = false; } else if (this.rode) { this.rode = false; this.want = this.held || null; }   // (out again: what he held before)
     const has = this.s.weapon; if (has && has !== this.held) { if (this.held) this.prev = this.held; this.held = has; }
+    if (this.cmd && this.s.prone && this.cmd !== CMD.RELOAD) { this.later = this.cmd; this.cmd = 0; this.rise(); } if (this.later && !this.s.prone) { this.cmd = this.later; this.later = 0; }   // (what he can't do lying down: up first)
     let cmd = this.cmd;   // a choice of weapon waits until the hands are free, and the latest choice counts
     if (!cmd && this.want !== null) { if (canTake(this.s, this.want)) cmd = CMD.HANDS + this.want; else if (isDown(this.s) || this.s.weapon === this.want) this.want = null; }
-    return { mx: h.mx, mz: h.mz, cmd, buttons: (h.jump && !this.spent ? BTN.JUMP : 0) | (h.sprint ? BTN.SPRINT : 0) | (h.walk ? BTN.WALK : 0) | (this.crouch ? BTN.CROUCH : 0) | (h.aim ? BTN.AIM : 0) | (h.fire ? BTN.FIRE : 0) | (h.use ? BTN.USE : 0) };
+    return { mx: h.mx, mz: h.mz, cmd, buttons: (h.jump && !this.spent ? BTN.JUMP : 0) | (h.sprint ? BTN.SPRINT : 0) | (h.walk ? BTN.WALK : 0) | (this.crouch || this.prone ? BTN.CROUCH : 0) | (this.prone ? BTN.PRONE : 0) | (h.aim ? BTN.AIM : 0) | (h.fire ? BTN.FIRE : 0) | (h.use ? BTN.USE : 0) };
   }
   sent() { this.cmd = 0; }
 }
@@ -66,23 +75,23 @@ export class Controls extends InputDevices {
     super(canvas, { sensKey: 'game03.sens', invertKey: 'game03.invert', preventKeys: ['Tab', 'Space', 'AltLeft', 'ArrowUp', 'ArrowDown'], pitchLimit: 1.35, adsLook: { mouse: 0.45, pad: 0.55, touch: 0.45 } });
     this.orders = new Orders(s); this.on = on; this.wheelSteps = new WheelSteps(); this.free = false;   // free: mouse buttons count without a captured mouse (tests)
     this.still = true;   // nothing moves: a menu or the map is up
-    this.pad = { jump: false, fire: false, aim: false, use: false, sprint: false }; this.finger = { jump: false, fire: false, aim: false, use: false };
+    this.pad = { jump: false, fire: false, aim: false, use: false, low: false, sprint: false }; this.finger = { jump: false, fire: false, aim: false, use: false, low: false };
     this.near = false;   // there is something here to use (a gamepad's X reloads otherwise)
     this.isTouch = matchMedia('(pointer: coarse)').matches;   // (a laptop with a touch screen still has a mouse: whichever was used last counts)
     addEventListener('pointerdown', (e) => { const t = e.pointerType === 'touch'; if (t === this.isTouch && !(t && this.device === 'pad')) return; if (e.pointerType === 'pen') return; this.isTouch = t; this.device = 'kbm'; this.onDevice?.(this.device); }, true);
   }
   get mode() { return this.device === 'pad' ? 'pad' : this.isTouch ? 'touch' : 'kbm'; }
   do(name, arg) {
-    const o = this.orders; if (!['take', 'turn', 'last', 'cmd', 'crouch'].includes(name)) return this.on(name); if (this.still) return; if (this.orders.s.ride) { if (name === 'take' && arg) o.cmd = CMD.SEAT + arg - 1; else if (name === 'turn' || name === 'last') o.cmd = CMD.NEXT_SEAT; else if (name === 'cmd' && arg === CMD.USE) o.cmd = arg; return; } const s = o.s; if (s.weapon === RECON && !s.next && !s.flare) {   // the binoculars: what the flare will ask for
+    const o = this.orders; if (!['take', 'turn', 'last', 'cmd', 'crouch', 'lie'].includes(name)) return this.on(name); if (this.still) return; if (this.orders.s.ride) { if (name === 'take' && arg) o.cmd = CMD.SEAT + arg - 1; else if (name === 'turn' || name === 'last') o.cmd = CMD.NEXT_SEAT; else if (name === 'cmd' && arg === CMD.USE) o.cmd = arg; return; } const s = o.s; if (s.weapon === RECON && !s.next && !s.flare) {   // the binoculars: what the flare will ask for
       const n = CALLS.length - 1, turn = name === 'cmd' && arg === CMD.RELOAD ? 1 : name === 'turn' && s.aim ? arg : 0; if (turn) { o.cmd = CMD.CALL + (s.call - 1 + turn + n) % n + 1; return; } if (name === 'take' && s.aim && arg && arg <= n) { o.cmd = CMD.CALL + arg; return; } }
     if (name === 'cmd' && arg === CMD.USE && this.helping) return;   // (E beside someone down helps him up, by holding)
-    if (name === 'cmd') o.cmd = arg; else if (name === 'crouch') { o.crouch = !o.crouch; this.pad.sprint = false; } else o[name](arg);
+    if (name === 'cmd') o.cmd = arg; else if (name === 'crouch' || name === 'lie') { if (name === 'lie') o.lie(); else o.low(); this.pad.sprint = false; } else o[name](arg);
   }
   keyDown(e) { if (this.enabled && !e.repeat && !e.metaKey && !e.ctrlKey && KEYS[e.code]) this.do(...KEYS[e.code]); }
   wheel(dy) { const d = this.wheelSteps.turn(dy, performance.now()); if (d) this.do('turn', d); }
   padGame(g, b, edge) {
     const p = this.pad, use = this.near || isDown(this.orders.s) || this.orders.s.ride > 0; if (!this.enabled) return;
-    for (const [k, i] of [['jump', 0], ['fire', 7], ['aim', 6], ['use', 2]]) p[k] = b(i) && (p[k] || edge(i));   // (a button still down from a menu doesn't count)
+    for (const [k, i] of [['jump', 0], ['fire', 7], ['aim', 6], ['use', 2], ['low', 1]]) p[k] = b(i) && (p[k] || edge(i));   // (a button still down from a menu doesn't count)
     if (edge(10)) p.sprint = !p.sprint; if (Math.hypot(this.gp.mx, this.gp.mz) < 0.4 || p.aim || p.fire) p.sprint = false;
     if (edge(1)) this.do('crouch'); if (edge(2)) this.do('cmd', use ? CMD.USE : CMD.RELOAD); if (edge(3)) this.do('turn', 1); if (edge(4)) this.do('cmd', CMD.GRENADE); if (edge(8)) this.do('map'); if (edge(11)) this.do('order');
     for (const q of SLOTS) if (edge(q.pad)) this.do('take', q.slot);
@@ -94,7 +103,7 @@ export class Controls extends InputDevices {
     this.onDevice?.(this.device);
   }
   padGone() {
-    Object.assign(this.pad, { jump: false, fire: false, aim: false, use: false, sprint: false });
+    Object.assign(this.pad, { jump: false, fire: false, aim: false, use: false, low: false, sprint: false });
     if (!this.mobile || this.device !== 'pad') return;
     this.gpPrev.length = 0;
     this.isTouch = true;
@@ -109,6 +118,6 @@ export class Controls extends InputDevices {
     if (this.still) return { ...o.input({ mx: 0, mz: 0 }), yaw: this.yaw, pitch: this.pitch };
     let mx = d('KeyD', 'KeyA') || d('ArrowRight', 'ArrowLeft'), mz = d('KeyW', 'KeyS') || d('ArrowUp', 'ArrowDown'); if (t.move) { mx = t.mx; mz = t.mz; } else if (this.gp.mx || this.gp.mz) { mx = this.gp.mx; mz = this.gp.mz; }
     if (o.s.ride && this.device === 'pad') { mz = (p.fire ? 1 : 0) - (p.aim ? 1 : 0) || mz; return { ...o.input({ mx, mz, jump: p.jump }), yaw: this.yaw, pitch: this.pitch }; }   // (the triggers are the pedals)
-    return { ...o.input({ mx, mz, jump: has('Space') || p.jump || f.jump, sprint: has('ShiftLeft') || has('ShiftRight') || p.sprint || t.sprint, walk: has('AltLeft'), aim: (this.mouse.r && mouse) || p.aim || f.aim, fire: (this.mouse.l && mouse) || p.fire || f.fire, use: has('KeyE') || p.use || f.use }), yaw: this.yaw, pitch: this.pitch };
+    return { ...o.input({ mx, mz, jump: has('Space') || p.jump || f.jump, sprint: has('ShiftLeft') || has('ShiftRight') || p.sprint || t.sprint, walk: has('AltLeft'), aim: (this.mouse.r && mouse) || p.aim || f.aim, fire: (this.mouse.l && mouse) || p.fire || f.fire, use: has('KeyE') || p.use || f.use, low: has('KeyC') || p.low || f.low, near: this.helping }), yaw: this.yaw, pitch: this.pitch };
   }
 }

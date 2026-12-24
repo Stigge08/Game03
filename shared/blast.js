@@ -39,7 +39,7 @@ export function toss(map, g, dt) {
 // how strong a blast still is, d metres off: 1 at its core, 0 at its reach
 export const fades = (B, d) => (d <= B.core ? 1 : d >= B.reach ? 0 : (1 - (d - B.core) / (B.reach - B.core)) ** 1.6);
 // what it does to soldier s, 0 to 1. Behind something solid most of it goes by; flat on the ground, half
-const middle = (s) => (isDown(s) ? 0.3 : s.crouch ? 0.65 : 1);
+const middle = (s) => (isDown(s) || s.prone ? 0.3 : s.crouch ? 0.65 : 1);
 export function caught(map, B, x, y, z, s) {
   const h = middle(s), k = fades(B, Math.hypot(s.x - x, s.y + h - y, s.z - z)); if (!k) return 0; let open = 0;
   for (const u of [h, s.crouch || isDown(s) ? h : MOVE.tall - 0.15]) if (!meet(map, x, y, z, s.x, s.y + u, s.z)) open = 1; return k * (open ? 1 : 0.12) * (isDown(s) ? 0.5 : 1);

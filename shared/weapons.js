@@ -22,7 +22,7 @@ export const GUNS = [null, {
 export const MAG = ['', 'mag', 'mag2', 'mag3', '', ''], SPARE = ['', 'spare', 'spare2', 'spare3', '', ''], NADES = 3;
 export const HOT = 100;   // heat goes from 0 to this
 // how far off the line shots may go now, in radians
-export const spreadOf = (g, s, aimed) => ((aimed ? g.aimed : g.hip) + g.moving * Math.min(1, Math.hypot(s.vx, s.vz) / 3.5) * (aimed ? 0.35 : 1) + g.heat * (s.heat / HOT) ** 1.5) * (s.crouch ? 0.7 : 1) * RAD;
+export const spreadOf = (g, s, aimed) => ((aimed ? g.aimed : g.hip) + g.moving * Math.min(1, Math.hypot(s.vx, s.vz) / 3.5) * (aimed ? 0.35 : 1) + g.heat * (s.heat / HOT) ** 1.5) * (s.prone ? 0.35 : s.crouch ? 0.7 : 1) * RAD;
 // shot number n's place in that circle: the same on the server and in the player's browser
 export function scatter(n, wide) { const a = hash(n * 2 + 11) * Math.PI * 2, r = Math.sqrt(hash(n * 2 + 12)) * wide; return [Math.sin(a) * r, Math.cos(a) * r]; }
 export const damageAt = (g, d) => g.damage[0] + (g.damage[1] - g.damage[0]) * Math.min(1, Math.max(0, (d - g.near) / (g.far - g.near)));

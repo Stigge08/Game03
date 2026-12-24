@@ -17,6 +17,7 @@ import { loadRock } from './render/rock.js';
 import { loadFilms } from './render/films.js';
 import { CarView, loadCar } from './render/car.js';
 import { carHit, heading, seatFor, SEATS } from '/shared/car.js';
+import { PRONE } from '/shared/prone.js';
 import { wrapAngle } from '/fieldkit/core/math.js';
 import { decodeMap, heightAt, waterAt } from '/shared/terrain.js';
 import { treeAt } from '/shared/trees.js';
@@ -32,7 +33,7 @@ import { bulletOf } from '/shared/bullets.js';
 import { EV } from '/shared/protocol.js';
 import { Physics, loadPhysics, physicsReady } from '/shared/physics.js';
 import { BTN, LIE, REACH, TICK_RATE, toFallen, isDown, stairAt } from '/shared/sim.js';
-import { CLIPS, DRAW, ID, RELOAD } from '/shared/clips.js';
+import { CLIPS, DRAW, ID, reloads } from '/shared/clips.js';
 import { MapView } from './mapview.js';
 import { AirHud } from './airhud.js';
 import { PlaneView, makeJet } from './render/plane.js';
@@ -112,7 +113,7 @@ function happened(e) {   // told by the server
 }
 // ---- recoil: each shot throws the view up and a little aside; when it stops, what the player didn't pull down himself comes back ----
 const thrown = { up: 0, side: 0, owed: 0, at: 0, was: 0 }; let shake = 0;
-function kick(g) { const k = Math.PI / 180, a = input.finger.aim || input.mouse.r || input.pad.aim ? 1 : 1.25; thrown.up += g.kick[0] * k * a * (0.85 + Math.random() * 0.3); thrown.side += (Math.random() * 2 - 1) * g.kick[1] * k * a; thrown.at = performance.now(); }
+function kick(g) { const k = Math.PI / 180 * (client.s.prone ? 0.6 : 1), a = input.finger.aim || input.mouse.r || input.pad.aim ? 1 : 1.25; thrown.up += g.kick[0] * k * a * (0.85 + Math.random() * 0.3); thrown.side += (Math.random() * 2 - 1) * g.kick[1] * k * a; thrown.at = performance.now(); }
 function recoil(dt) {
   const mineDown = Math.max(0, thrown.was - input.pitch); thrown.owed = Math.max(0, thrown.owed - mineDown); const f = 1 - Math.exp(-dt * 38), u = thrown.up * f, s = thrown.side * f; thrown.up -= u; thrown.side -= s; input.pitch = Math.min(1.35, input.pitch + u); input.yaw += s; thrown.owed += u;
   if (performance.now() - thrown.at > 110 && thrown.owed > 0) { const back = thrown.owed * (1 - Math.exp(-dt * 7)); thrown.owed -= back; if (thrown.owed < 1e-4) thrown.owed = 0; input.pitch -= back; } thrown.was = input.pitch;
@@ -219,7 +220,7 @@ $('#hour').oninput = (e) => fix({ hour: Number(e.target.value) }); $('#follow').
 const part = (v) => (v > 0 ? `${Math.round(v * 100)}%` : 'off'), warLevel = () => Number(localStorage.getItem('game03.war') ?? 0.6);
 $('#war').value = warLevel(); $('#warOut').textContent = part(warLevel()); $('#war').oninput = (e) => { const v = Number(e.target.value); localStorage.setItem('game03.war', String(v)); world.front.level = v; $('#warOut').textContent = part(v); };
 $('#warsound').value = sound.war; $('#warsoundOut').textContent = part(sound.war); $('#warsound').oninput = (e) => { const v = Number(e.target.value); sound.warUp(v); $('#warsoundOut').textContent = part(v); };
-const GROUPS = [['Moving', /^(idle|walk|run|crouch|stand|turn|jump|fall|land|stairs)/], ['Vaults', /^vault/], ['Rifle', /medium$/], ['Pistol', /light$/], ['Launcher and grenade', /heavy$|grenade/], ['Hit and down', /^(hit|downed)/]], buttons = new Map(), used = new Set();
+const GROUPS = [['Moving', /^(idle|walk|run|crouch|stand|turn|jump|fall|land|stairs)/], ['Vaults', /^vault/], ['Rifle', /medium$/], ['Pistol', /light$/], ['Launcher and grenade', /heavy$|grenade/], ['Hit and down', /^(hit|downed)/], ['Lying down', /prone/]], buttons = new Map(), used = new Set();
 for (const [title, re] of GROUPS) {
   const g = document.createElement('div'); g.className = 'grid'; const h = document.createElement('h2'); h.textContent = title;
   CLIPS.forEach((c, i) => { if (c.car || used.has(i) || !re.test(c.name) || (title === 'Moving' && /medium|light|heavy/.test(c.name))) return; used.add(i); const b = document.createElement('button'); b.type = 'button'; b.textContent = c.name.replaceAll('_', ' '); b.onclick = () => { input.orders.want = null; input.orders.cmd = i + 1; b.blur(); }; buttons.set(i + 1, b); g.append(b); }); $('#list').append(h, g);
@@ -259,11 +260,12 @@ function look(s, off, dt) {   // over the right shoulder, pulled in before anyth
   aim = lerp(aim, s.aim && s.buttons & BTN.AIM ? 1 : 0, 1 - Math.exp(-dt * 13)); shake *= Math.exp(-dt * 9);   // (how high and how far aside is the soldier's own: bullets start on this line)
   const y = input.yaw, p = input.pitch, fx = Math.sin(y) * Math.cos(p), fy = Math.sin(p), fz = Math.cos(y) * Math.cos(p), side = s.side, glass = s.weapon === RECON && !s.air, dist = glass ? lerp(3.3, 0.05, clamp(aim * 1.3, 0, 1)) : Math.max(lerp(3.3, 1.55, aim), sail.d); sail.d *= Math.exp(-dt * 3.5); sail.in = 0; scoped = glass && s.aim && aim > 0.72; mine.group.visible = !(glass && aim > 0.5);
   // lying down, the hips are ahead of where he stood; and when he turns over to sit he is moved to them at once
-  const low = isDown(s) || lean.down, jx = lean.x0 - s.x, jz = lean.z0 - s.z, j = Math.hypot(jx, jz), q = 1 - Math.exp(-dt * 4), lies = s.act === ID.downed ? LIE : 0; if (low && j > 0.3 && j < 2.5) { lean.x += jx; lean.z += jz; } else if (j > 3) lean.x = lean.z = 0;
-  lean.x += (Math.sin(s.yaw) * lies - lean.x) * q; lean.z += (Math.cos(s.yaw) * lies - lean.z) * q; lean.x0 = s.x; lean.z0 = s.z; lean.down = isDown(s);
+  const low = isDown(s) || lean.down || lean.lay, jx = lean.x0 - s.x, jz = lean.z0 - s.z, j = Math.hypot(jx, jz), q = 1 - Math.exp(-dt * 4), lies = s.act === ID.downed ? LIE : 0; if (low && j > 0.3 && j < 2.5) { lean.x += jx; lean.z += jz; } else if (j > 3) lean.x = lean.z = 0;
+  lean.x += (Math.sin(s.yaw) * lies - lean.x) * q; lean.z += (Math.cos(s.yaw) * lies - lean.z) * q; lean.x0 = s.x; lean.z0 = s.z; lean.down = isDown(s); lean.lay = s.prone;
   focus.set(s.x + lean.x + off[0] - Math.cos(y) * side, s.y + off[1] + mine.lift + s.eye, s.z + lean.z + off[2] + Math.sin(y) * side); let d = dist;
   for (let t = 0.3; t <= dist; t += 0.15) { const x = focus.x - fx * t, z = focus.z - fz * t, w = waterAt(world.map, x, z), floor = Math.max(heightAt(world.map, x, z) + 0.25, w === null ? -1e9 : w + 0.2); if (focus.y - fy * t < floor || treeAt(world.map, x, z, 0.12)) { d = Math.max(0.3, t - 0.15); break; } }
   const metal = carHit(world.map, focus.x, focus.y, focus.z, -fx * (d + 0.2), -fy * (d + 0.2), -fz * (d + 0.2)); if (metal) d = Math.max(0.3, Math.min(d, metal.t * (d + 0.2) - 0.2));
+  lean.near = s.prone && d < (lean.near ? 0.95 : 0.85); if (lean.near) mine.group.visible = false;   // (lying down and looking up, the ground pushes the view in against his back: then we see through his eyes)
   eye.set(focus.x - fx * d, focus.y - fy * d, focus.z - fz * d); camera.position.copy(eye); camera.lookAt(eye.x + fx, eye.y + fy, eye.z + fz); if (shake > 0.01) camera.rotateZ(Math.sin(time * 47) * shake * 0.022); const f = scoped ? 11 : glass ? 62 : lerp(62, 46, aim); if (Math.abs(f - camera.fov) > 0.05) { camera.fov = f; camera.updateProjectionMatrix(); }
 }
 // in the plane, falling, under the parachute
@@ -312,7 +314,7 @@ function turn(now) {
   const inside = !!inCar && client.alive; if (inside !== glide.in) { glide.in = inside; glide.from.copy(glide.last || camera.position); glide.t = glide.from.distanceTo(camera.position) < 12 ? 0 : 1; } if (glide.t < 1) { if (inside) { glide.from.x += s.vx * dt; glide.from.y += s.vy * dt; glide.from.z += s.vz * dt; } glide.t = Math.min(1, glide.t + dt / 0.7); const e = glide.t * glide.t * (3 - 2 * glide.t); camera.position.lerpVectors(glide.from, camera.position, e); } (glide.last ??= new THREE.Vector3()).copy(camera.position);
   mine.helped = client.helped > 0 && s.hp === 0; const at = kneeling; kneeling = []; if (client.alive && helps(s)) kneeling.push(s); const tended = (o) => isDown(o) && at.some((k) => Math.hypot(k.x - o.x, k.z - o.z) < 1.1 && (!o.team || k.team === o.team || k === s && client.team === o.team));
   const here = new Set(), bodies = client.alive ? [s] : []; s.id = client.id; client.nearDown = false; camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const zoomed = Math.tan(31 * Math.PI / 180) / Math.tan(camera.fov * Math.PI / 360); for (const o of client.others()) { here.add(o.id); let v = others.get(o.id); if (!v) others.set(o.id, (v = new SoldierView(assets, world.people))); if (o.ride && rides[o.ride - 1]?.c) v.sit(o, rides[o.ride - 1], camera.position, dt); else if (o.air) { if (o.air === 3 && !v.hang && v.fly) sound.canopy(o.x, o.y, o.z); v.aloft(o, dt, world.map, camera.position, null, plane); } else if (!Q.off.soldiers) { ball.center.set(o.x, o.y + 1, o.z); const step = v.due(o, dt, camera.position, sight.intersectsSphere(ball), zoomed, pace.busy); if (step) v.update(o, step, world.map, camera.position); } if (o.air !== 3) v.hang = null; bodies.push(o);
-    const n = v.shots === undefined ? 0 : (o.shots - v.shots) & 255; v.shots = o.shots; if (n && n < 4 && GUNS[o.weapon]) fight.shot(bulletOf(world.map, Object.assign({}, o, { side: 0.6, eye: o.crouch ? 1.12 : 1.58, heat: 30 }), o.shots, true), v, false, o.id);
+    const n = v.shots === undefined ? 0 : (o.shots - v.shots) & 255; v.shots = o.shots; if (n && n < 4 && GUNS[o.weapon]) fight.shot(bulletOf(world.map, Object.assign({}, o, { side: 0.6, eye: o.prone ? PRONE.eye : o.crouch ? 1.12 : 1.58, heat: 30 }), o.shots, true), v, false, o.id);
     if ((o.act === ID.land) !== !!v.lands) { v.lands = o.act === ID.land; if (v.lands) sound.landed(o.x, o.y, o.z); }
     if (helps(o)) kneeling.push(o); v.wear(o.team); v.helped = tended(o); o.down = isDown(o); if (o.down && !o.dead && (!client.team || o.team === client.team) && toFallen(o, s.x, s.z) < REACH) client.nearDown = true; }
   const posed = timing ? performance.now() : 0;
@@ -340,7 +342,7 @@ function turn(now) {
   if (!$('#weather').hidden) { const h = world.air.w.hour; $('#time').textContent = clock(h); if (fixed.hour === null) $('#hour').value = h; }
   for (const [id, b] of buttons) b.classList.toggle('now', id === s.act);
   input.adsAmount = aim; input.opt.adsLook = scoped ? { mouse: 0.86, pad: 0.86, touch: 0.86 } : ADS; hud(s); const key = (k, pad, touch) => (input.mode === 'touch' ? touch : input.mode === 'pad' ? input.padLabel(pad) : k), spot = scoped ? spotted(world.map, s) : null; hudAir.update(s, { P, up: s.air > 1 ? above(world.map, s) : 0, down: s.air ? -s.vy : 0, scoped, seen: spot && Math.hypot(spot.x - s.x, spot.y - s.y, spot.z - s.z), danger: fight.strikes.danger(s.x, s.z), mode: input.mode, keys: { jump: key('Space', 0, 'The up arrow'), fire: key('Left mouse', 7, 'Fire'), aim: key('Right mouse', 6, 'Aim'), next: key('Wheel or R', 2, 'The round arrow') } }); const gun = GUNS[s.weapon]; hudFight.update(s, { gun, gap: gun ? Math.tan(spreadOf(gun, s, !!(s.aim && s.buttons & BTN.AIM))) * innerHeight / 2 / Math.tan(camera.fov * Math.PI / 360) + 5 : 0, yaw: input.yaw, blood: client.blood, helped: client.helped, helping: s.hp > 0, dead: s.dead, hold: input.mode === 'touch' ? 'the button' : input.mode === 'pad' ? input.padLabel(2) : 'E', dt });
-  const M = RELOAD.includes(s.act) && s.act ? CLIPS[s.act - 1].marks : null; once('reload', M ? (s.actT > M.mag_in * 60 ? 2 : s.actT > M.mag_out * 60 ? 1 : 0) : -1, (v) => { if (v > 0) sound.click(v === 1 ? 'out' : 'in'); }); once('dry', !!gun && !s[MAG[s.weapon]] && !s[SPARE[s.weapon]] && !!(s.buttons & BTN.FIRE), (v) => { if (v) sound.click('dry'); }); once('drawn', DRAW.includes(s.act) ? s.act : 0, (v) => { if (v) sound.draw(); }); once('landed', s.act === ID.land, (v) => { if (v) sound.landed(s.x, s.y, s.z); });
+  const M = reloads(s.act) ? CLIPS[s.act - 1].marks : null; once('reload', M ? (s.actT > M.mag_in * 60 ? 2 : s.actT > M.mag_out * 60 ? 1 : 0) : -1, (v) => { if (v > 0) sound.click(v === 1 ? 'out' : 'in'); }); once('dry', !!gun && !s[MAG[s.weapon]] && !s[SPARE[s.weapon]] && !!(s.buttons & BTN.FIRE), (v) => { if (v) sound.click('dry'); }); once('drawn', DRAW.includes(s.act) ? s.act : 0, (v) => { if (v) sound.draw(); }); once('landed', s.act === ID.land, (v) => { if (v) sound.landed(s.x, s.y, s.z); });
   pace.gpu = chip.ms; if (!document.hidden && !Q.sharp && pace.frame(raw)) size(); if (choice.ready === 'auto' && joined && !document.hidden && auto.frame(raw, pace.scale, pace.busy)) { choice.level = auto.level; useGraphics(); keepGraphics(); }
   frames++; if (now - fpsAt > 500) { fps = Math.round(frames * 1000 / (now - fpsAt)); frames = 0; fpsAt = now; const c = CLIPS[(s.act || mine.low.id) - 1]; $('#hud').textContent = `${fps} fps   ${Math.round(client.net.rtt)} ms   ${client.last?.players.size || 1} here\n${world.map.meta.name}   ${c ? c.name.replaceAll('_', ' ') : ''}\n${version}${sound.trouble ? `\n${sound.trouble}` : ''}`; }
 }

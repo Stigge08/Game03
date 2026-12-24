@@ -23,14 +23,70 @@ export class SquadHud {
   }
 }
 // All the squads of our side, with who is in each: people first, bots after them. One click asks for a place there
+// Render the choices supplied by the game. Keep nodes stable while snapshots arrive.
+function deploymentRow() {
+  const button = document.createElement('button');
+  button.type = 'button';
+  const label = el('deploy-name');
+  const status = el('deploy-status');
+  button.append(label, status);
+  return { button, label, status };
+}
+
+function present(rows, choices) {
+  rows.forEach(({button,label,status}, index) => {
+    const choice = choices[index];
+    if (!choice) {
+      if (!button.hidden) button.hidden = true;
+      button.onclick = null;
+      return;
+    }
+    if (button.hidden) button.hidden = false;
+    const hint = choice.reason || choice.seat || choice.detail || '';
+    if (label.textContent !== choice.name) label.textContent = choice.name;
+    if (status.textContent !== hint) status.textContent = hint;
+    if (button.onclick !== (choice.select ?? null)) button.onclick = choice.select ?? null;
+    const disabled = !choice.select || !!choice.reason;
+    if (button.disabled !== disabled) button.disabled = disabled;
+    const pressed = String(!!choice.selected);
+    if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+    button.classList.toggle('vehicle-seat', !!choice.seat && !choice.reason);
+    button.classList.toggle('unavailable', !!choice.reason);
+  });
+}
+
+function deploymentGroup(title, count, cls) {
+  const box = el('deploy-group ' + cls);
+  const heading = document.createElement('h2');
+  heading.textContent = title;
+  const rows = Array.from({length:count}, deploymentRow);
+  box.append(heading, ...rows.map(row => row.button));
+  box.hidden = true;
+  return { box, rows };
+}
+
 export class SquadList {
   // onJoin(k): he would rather be in squad k, 0 to 7
-  constructor(onJoin) { this.onJoin = onJoin; this.box = el('squads'); this.box.hidden = true; this.title = document.createElement('h2'); this.title.textContent = 'Squads on your side'; this.list = el('all'); this.note = document.createElement('p'); this.note.setAttribute('aria-live', 'polite'); this.box.append(this.title, this.list, this.note); this.cards = []; this.asked = null; this.lost = null; }
+  constructor(onJoin) { this.onJoin = onJoin; this.box = el('squads'); this.box.hidden = true; this.title = document.createElement('h2'); this.title.textContent = 'Squads on your side'; this.list = el('all'); this.note = document.createElement('p'); this.note.setAttribute('aria-live', 'polite'); this.mates = deploymentGroup('Squad deployment', SQUAD - 1, 'deploy-mates');
+    this.box.append(this.mates.box, this.title, this.list, this.note); this.cards = []; this.asked = null; this.lost = null; }
+  // Each option supplies name, optional detail/seat/reason, selected and a select callback.
+  showMates(choices) {
+    this.mates.box.hidden = !choices.length;
+    present(this.mates.rows, choices);
+  }
   card(k) {
     while (this.cards.length <= k) { const i = this.cards.length, b = document.createElement('button'), c = { b, no: el('no', `Squad ${i + 1}`), room: el('room'), who: el('who'), key: '' }; b.type = 'button'; b.append(c.no, c.room, c.who); b.onclick = () => { this.asked = { k: i, at: performance.now() }; this.lost = null; this.onJoin(i); }; this.list.append(b); this.cards.push(c); } return this.cards[k];
   }
   update(q, me, nameOf) {
     if (this.box.hidden !== !q) this.box.hidden = !q; if (!q) return; const mine = q.no - 1, now = performance.now();
+    if (this.mateSnapshot !== q.mates) {
+      this.mateSnapshot = q.mates;
+      this.showMates(q.mates.map(m => ({
+        name: nameOf(m.id),
+        detail: m.state === MATE.READY ? 'Ready' : '',
+        reason: DOING[m.state] || (q.wait ? `Wait ${q.wait}s` : '')
+      })));
+    }
     if (this.asked) { if (mine === this.asked.k) this.asked = null; else if (now - this.asked.at > 1000) { this.lost = { k: this.asked.k, at: now, full: taken(q, this.asked.k) >= SQUAD }; this.asked = null; } } if (this.lost && now - this.lost.at > 5000) this.lost = null;
     for (let k = 0; k < q.open; k++) {
       const c = this.card(k), who = q.side.filter((m) => m.squad === k).sort((a, b) => a.bot - b.bot || b.lead - a.lead || a.id - b.id), free = SQUAD - taken(q, k), key = JSON.stringify([k === mine, q.wait > 0, free, who.map((m) => [m.id, m.lead, nameOf(m.id)])]); if (c.key === key) continue; c.key = key;

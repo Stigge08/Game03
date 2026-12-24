@@ -156,3 +156,26 @@ body[data-sheet=drop] #view { background:#0b100f }
 #drop .map canvas.activity { z-index:1 }
 #drop .map i { z-index:2 }
 #drop .map i.mate, #drop .map i.pick { z-index:3 }
+
+/* Deployment choices share a scrollable rail with squad management. */
+@media (orientation:landscape) {
+  #drop:has(.squads:not([hidden])) {
+    width:min(1130px,calc(100vw - 24px),calc(100dvh + 162px));
+    grid-template-columns:minmax(0,1fr) clamp(290px,26vw,350px);
+  }
+  #drop > .squads, #drop > .side { max-height:calc(100dvh - 146px); overflow:auto; padding:3px 6px 6px 3px; scrollbar-width:thin }
+}
+#drop .squads h2, #drop .kits h2 { font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:var(--ink); margin:4px 0 }
+#drop .deploy-group { display:grid; gap:5px; padding-bottom:12px; border-bottom:1px solid var(--line) }
+#drop .deploy-group h2 { grid-column:1/-1 }
+#drop .deploy-group button { grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:6px; padding:9px 10px; min-height:40px }
+#drop .deploy-name { font-weight:650; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#drop .deploy-status { font-size:12px; color:var(--dim); overflow-wrap:anywhere; max-width:15ch }
+#drop .deploy-status:empty { display:none }
+#drop .kits button[aria-pressed=true], #drop .deploy-group button[aria-pressed=true] { border-color:var(--act); background:#e2a33b1a; box-shadow:inset 3px 0 var(--act); color:var(--act) }
+#drop .deploy-mates button[aria-pressed=true] { color:var(--mate); border-color:var(--mate); background:#9be36f14; box-shadow:inset 3px 0 var(--mate) }
+#drop .deploy-mates [aria-pressed=true] .deploy-name::before { content:"✓ "; }
+#drop .deploy-mates .deploy-status { color:var(--mate) }
+#drop .deploy-mates .vehicle-seat .deploy-status { border:1px solid #9be36f66; padding:2px 6px; border-radius:3px }
+#drop .deploy-mates .unavailable .deploy-status { color:#ffc2ac }
+#drop .deploy-mates .unavailable .deploy-name { color:var(--dim) }

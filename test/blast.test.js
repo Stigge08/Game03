@@ -69,3 +69,8 @@ test('what is told of it survives the wire', () => {
   const w = new Writer(200); writeThrown(w, 3, { x: 1.5, y: 2, z: -3, vx: 4, vy: 5, vz: -16 }); writeBlast(w, 2, 7, 10, 1, -20); const r = new Reader(w.bytes()); assert.deepEqual(readEvent(r), { type: EV.THROWN, id: 3, x: 1.5, y: 2, z: -3, vx: 4, vy: 5, vz: -16 }); assert.deepEqual(readEvent(r), { type: EV.BLAST, kind: 2, by: 7, x: 10, y: 1, z: -20 });
   const s = Object.assign(newSoldier(), { mag2: 3, spare2: 44, mag3: 0, spare3: 2, nades: 1, pull: 9 }), v = new Writer(300); writeSelf(v, { id: 1, s, lastSeq: 1, alive: true }); const o = readSelf(new Reader(v.bytes())).s; for (const k of ['mag2', 'spare2', 'mag3', 'spare3', 'nades', 'pull']) assert.equal(o[k], s[k]);
 });
+test('what a blast struck: the ground, a trunk, a car, or nothing', async () => {
+  const { struck } = await import('../shared/bullets.js'), { newCar, drive } = await import('../shared/car.js'), { blankMap } = await import('../shared/terrain.js'), { plant } = await import('../shared/trees.js'); void plant;
+  const map = blankMap(512), c = newCar(map, 20, 20, 0); map.cars = [c]; for (let i = 0; i < 60; i++) drive(map, c, null); const g = c.box.y; assert.equal(struck(map, 60, 0.1 + (await import('../shared/terrain.js')).heightAt(map, 60, 60), 60).what, 'land');
+  const h = (await import('../shared/terrain.js')).heightAt(map, 60, 60); assert.equal(struck(map, 60, h + 1.2, 60), null); const m = struck(map, 21.3, g, 20); assert.equal(m.what, 'metal'); assert.ok(m.nx > 0.8, `faces ${m.nx}`);
+});

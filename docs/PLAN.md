@@ -83,7 +83,7 @@ Later: a launch menu that lists the running games (mode, map, difficulty, people
 - The maps' own mountains have single points that stand up like small pyramids at the foot of steep slopes: the generator's rain leaves them. The generator should smooth them for new maps; `valley` keeps its shape until its owner wants it changed.
 - Cliffs wear the workbench's rock (`public/js/render/rock.js`) out to 150 m; beyond that mostly the land's own large shapes. Its edge against grass is soft, not stone by stone, the cliff itself is still a smooth surface 2 m between points, and there are no loose rocks yet. It flickers slightly more in the distance than before. From 40 m on, steep rock stands out up to 7 m further than what you collide with; it sinks back as you come near.
 - Once, a value that was no number silenced the game for good. The sound now survives that and starts again by itself, and the corner says so, but which sound makes the value is not known (`tend` in `public/js/sound.js`).
-- Every sound is made in code. Wind, rain and thunder hold up; birds and steps need recordings, and so does the distant war, which is silent unless turned up under T. How loud each sound is at each distance was measured, not yet judged by ear in a long battle.
+- Many sounds are still made in code. Wind, rain and thunder hold up; birds need recordings, and so does the distant war, which is silent unless turned up under T. How loud each sound is at each distance was measured, not yet judged by ear in a long battle.
 - The far war is a backdrop, 1.3 to 4 km off: it never comes closer and nothing in it can be reached.
 - Clouds are repainted over a couple of seconds, so fast changes in them are smoothed out. Lightning lights the land evenly and casts no shadows.
 - Nights are lit by the moon alone. There are no lamps or torches, and flares light the sky more than the ground.
@@ -108,6 +108,7 @@ Later: a launch menu that lists the running games (mode, map, difficulty, people
 - The squad's leader can only pick a flag: no "attack", "defend" or "come to me", and nothing is spoken. Whoever is alone in a squad has three bots who follow; they walk in a fixed pattern and don't talk or point out the enemy.
 - On `valley` the north-east base wins more often (47 tickets ahead after 7 minutes, over 48 simulated battles). The sides change ends after each battle, which makes it even over two; a layout that is fair by itself needs flags placed by hand.
 - When a bot makes room for someone, it vanishes, a dead one first.
+- Recorded sounds (`assets/sounds/combat`) cover the rifle, blasts, bullets passing and landing, and steps. Pistol, launcher, reloads, cars, trees, weather and the far war are still made in code. The owner chose the raw takes for today's rifle and the middle blast. `rifle_shot_loud`, `rifle_shot_heavy` and `blast_medium_heavy` are saved for the class weapons and heavier blasts, so keep their files; until then they can be heard under O where the game is run for testing. Left to do: make a new, better gear rattle (`run_gear`); it is only turned down for now.
 - There is no firing animation: the weapon and spine are pushed back in code. Getting up after being helped goes from lying straight into rising from a crouch: there is no clip of its own for it. A helper who has to get to the other side walks over the body. The dead vanish when they drop in again.
 - Hit areas are rounded bars measured from the skeleton for five stances, not the exact pose: an arm held out can be missed, and leaning isn't followed.
 - Flash, dust and tracers are shapes made in code; textures are asked of the workbench. The flash lights the air at night, not the ground or soldiers. Gunshots are made in code and need recordings.
@@ -125,7 +126,8 @@ Later: a launch menu that lists the running games (mode, map, difficulty, people
 - Thick woods cost the graphics chip about 3.5 ms a frame standing in them alone.
 - Touch and gamepad were tried in Chrome pretending to be a phone and a pad, not on real ones. Frame rate on phones is unknown; they draw at most 1.15 million pixels.
 - Rocks and plants to come (spruces not counted) may together take 1 ms of graphics time and 100,000 triangles, shadows included: the owner's limit.
-- Explosions one after another 9 to 17 m from the camera took the graphics chip about 32 ms a frame on High (Low: 9 ms, at 90% sharpness). One rough run on a computer in use, but the largest cost seen so far.
+- Heavy shells landing one after another within 9 m still take the graphics chip about 17 ms (M1 Air, High, 2211x1039; 12.4 at 9 to 17 m, rockets 11). The 32 ms noted earlier was a reading, not a cost: a picture just over 16.7 ms waits for the screen's next turn, and the clock counts the wait.
+- Something hit above the ground gets a burst of its own, but the ball that turns to smoke is the film made for the ground, so it always rises straight up. A film made for hits on walls and vehicles would be better (workbench).
 - The graphics panel has no button yet that tries each part in turn and lists what it costs. Low still draws the ground with all its detail.
 - Baking the ground's noise adds about half a second to loading on the M1 Air; it could be saved as files instead.
 - A gamepad doesn't rumble and has no aim help, buttons can't be changed, and with only a gamepad the sound may wait for a click.

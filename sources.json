@@ -8,7 +8,7 @@
   "assets": {
     "repo": "https://github.com/Stigge08/Game-Asset-Workbench",
     "branch": "main",
-    "commit": "684f40d919eeeb36b98130a933e02fd931c678a4",
+    "commit": "a35c455e0883fe88da150cd87050de7a7aecc915",
     "packages": {
       "art/characters/rugged_operator/export": "assets/characters/rugged_operator",
       "art/animations/male_operator/export": "assets/animations/male_operator",
@@ -16,6 +16,7 @@
       "art/rocks/valley/export": "assets/rocks/valley",
       "art/plants/valley/export": "assets/plants/valley",
       "art/trees/spruce/export": "assets/trees/spruce",
+      "art/buildings/village/export": "assets/buildings/village",
       "art/vehicles/patrol_generic/export": "assets/vehicles/patrol_generic",
       "art/vehicles/patrol_generic_wreck/export": "assets/vehicles/patrol_generic_wreck",
       "art/weapons/rifle_generic/export": "assets/weapons/rifle_generic",

@@ -4,22 +4,16 @@
 import * as THREE from 'three';
 import { GONE, K, KINDS, M, gridOf, kindOf, outOf, partTop, piecesOf, placed, toHouse, toWorld, topAt, yawOf } from '/shared/houses.js';
 import { heightAt } from '/shared/terrain.js';
-import { lit } from './light.js';
 import { FILMS } from './films.js';
 import { Q } from './quality.js';
-import { GREY, tintOf } from './houses.js';
+import { crumb, crumbOf } from './masonry.js';
 import { Slabs, lots, solid } from './slabs.js';
 
 const MOST = 340, FAR = 320, SMALL = new Set(['eaves', 'ridge', 'rail', 'rail_end']), rnd = (a, b) => a + Math.random() * (b - a), DUST = [0.44, 0.41, 0.36], q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), m1 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), C = new THREE.Color();
-// a block of masonry that broke off: a box whose corners are not where they should be
-function lump() {
-  const g = new THREE.BoxGeometry(1, 1, 1, 2, 2, 1).toNonIndexed(), P = g.attributes.position, off = new Map(); let s = 7; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647 - 0.5) * 0.3;
-  for (let i = 0; i < P.count; i++) { const k = `${P.getX(i)},${P.getY(i)},${P.getZ(i)}`; if (!off.has(k)) off.set(k, [r(), r(), r() * 0.5]); const o = off.get(k); P.setXYZ(i, P.getX(i) + o[0], P.getY(i) + o[1], P.getZ(i) + o[2]); } g.deleteAttribute('uv'); g.computeVertexNormals(); return g;
-}
 export class Ruins {
   constructor(world) {
-    this.world = world; this.list = []; this.waits = []; this.jolt = 0; this.heard = 0; this.mesh = new THREE.InstancedMesh(lump(), lit(new THREE.MeshStandardMaterial({ roughness: 0.95 }), { fine: true, tag: 'lump' }), MOST); this.mesh.setColorAt(0, C.set(1, 1, 1)); this.mesh.count = 0; this.mesh.visible = false; this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; world.scene.add(this.mesh);
-    this.slabs = new Slabs(world, world.houses.kinds, world.houses.mat, { land: (...a) => this.landed(...a), broke: (q) => this.shatter(q) }); this.sight = new THREE.Frustum(); this.view = new THREE.Matrix4(); this.eye = new THREE.Vector3();
+    this.world = world; this.list = []; this.waits = []; this.jolt = 0; this.heard = 0; this.mesh = new THREE.InstancedMesh(crumb(), world.houses.mat, MOST); this.mesh.setColorAt(0, C.set(1, 1, 1)); this.mesh.count = 0; this.mesh.visible = false; this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; world.scene.add(this.mesh);
+    this.slabs = new Slabs(world, world.houses.mat, { land: (...a) => this.landed(...a), broke: (q) => this.shatter(q) }); this.sight = new THREE.Frustum(); this.view = new THREE.Matrix4(); this.eye = new THREE.Vector3();
   }
   clear() { this.list.length = this.waits.length = 0; this.mesh.count = 0; this.mesh.visible = false; this.slabs.clear(); }
   // the map's houses are there: the shapes their ground walls fall in are cut beforehand, a little in each picture, so the first
@@ -28,7 +22,7 @@ export class Ruins {
   // o: what the server told (net.js, onBroke)
   broke(o, eye, sound) {
     const { h, why, list, was } = o, { map } = this.world, F = this.world.fight, S = this.slabs, far = Math.hypot(h.x - eye.x, h.y - eye.y, h.z - eye.z), here = Math.hypot(o.x - eye.x, o.y - eye.y, o.z - eye.z); this.sound = sound; this.eye.copy(eye);
-    if (why === 4) { this.unmark(h, null); S.gone(h); this.list = this.list.filter((q) => { const [x, z] = toHouse(h, q.x, q.z); return Math.abs(x) > h.hx + 4 || Math.abs(z) > h.hz + 4; }); return; }   // (its pieces are back in the walls)
+    if (why === 4) { this.world.houses.glaze(h); this.unmark(h, null); S.gone(h); this.list = this.list.filter((q) => { const [x, z] = toHouse(h, q.x, q.z); return Math.abs(x) > h.hx + 4 || Math.abs(z) > h.hz + 4; }); return; }   // (its pieces are back in the walls)
     if (why === 3) { const soon = []; h.b.forEach((b, n) => { const g = b.st !== GONE && gridOf(b, h.m); if (!g || (b.f === 0 && kindOf(b) === 'floor')) return; const now = outOf(g, b.st, b.m), cells = solid(g, (b.f ? g.all : outOf(g, GONE, b.m)) & ~now); if (cells.length && !(now === g.none && cells.length === g.solid)) soon.push([n, cells]); }); if (far < 110) S.ready(h, soon);
       sound?.creak(h.x, h.y + 3, h.z, far); if (far < FAR && F) for (let i = 0; i < 10; i++) { const [x, z] = toWorld(h, rnd(-0.5, 0.5) * h.w * M.cell, rnd(-0.5, 0.5) * h.d * M.cell); this.puff(F, eye, x, h.y + rnd(1.5, h.n * M.storey), z, 0.35, 0.9, rnd(1, 2), 0.4, i * 0.06); } return; }
     // what was there and is there no more: [number, block, its pieces that went, or null for all of it, was it whole?]
@@ -89,17 +83,17 @@ export class Ruins {
     if (force > 3) this.puff(F, eye, x, y + 0.4, z, 0.7, rnd(1.6, 2.6), rnd(2.2, 4), 0.55, 0.12, [rnd(-0.6, 0.6), rnd(0.2, 0.6), rnd(-0.6, 0.6)]);
   }
   // it broke in two or more: crumbs from the breaks
-  shatter(s) { const b = s.h.b[s.n], n = s.vol > 0.8 ? 7 : 4, k = tintOf(KINDS[b.k], s.h.m).map((v) => v * (GREY[KINDS[b.k]] ?? 0.56)); for (let i = 0; i < n; i++) { v1.set(rnd(-1, 1) * s.e[0], rnd(-1, 1) * s.e[1], rnd(-1, 1) * s.e[2]).applyQuaternion(s.q).add(s.p); const e = rnd(0.12, 0.32); this.add(v1.x, v1.y, v1.z, [rnd(-2.2, 2.2), rnd(0.3, 2.2), rnd(-2.2, 2.2)], s.q.clone(), [e * rnd(0.8, 1.6), e * rnd(0.6, 1), e], k, 0); } }
+  shatter(s) { const b = s.h.b[s.n], n = s.vol > 0.8 ? 7 : 4, k = crumbOf(KINDS[b.k], s.h.m); for (let i = 0; i < n; i++) { v1.set(rnd(-1, 1) * s.e[0], rnd(-1, 1) * s.e[1], rnd(-1, 1) * s.e[2]).applyQuaternion(s.q).add(s.p); const e = rnd(0.12, 0.32); this.add(v1.x, v1.y, v1.z, [rnd(-2.2, 2.2), rnd(0.3, 2.2), rnd(-2.2, 2.2)], s.q.clone(), [e * rnd(0.8, 1.6), e * rnd(0.6, 1), e], k, 0); } }
   // Lumps out of the parts P (in the house's frame), about `size` large, at most `most` of them. v(x, y, z): how each of them flies
   lumps(h, b, P, size, v, most = 40, wait = 0) {
     const out = []; for (const p of P) {
       const n = Math.max(1, Math.round((p.x1 - p.x0) / size)), m = Math.max(1, Math.round((p.z1 - p.z0) / size)), t0 = Math.min(p.t0, p.t1), low = p.axis ? t0 - (p.t0 - p.b0) : p.b0, l = p.axis ? 1 : Math.max(1, Math.round((p.t0 - low) / size)), sx = (p.x1 - p.x0) / n, sz = (p.z1 - p.z0) / m, thick = p.axis ? Math.max(0.12, Math.min(0.3, p.t0 - p.b0)) : (p.t0 - low) / l;
       for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) for (let k = 0; k < l; k++) { const x = p.x0 + (i + 0.5) * sx, z = p.z0 + (j + 0.5) * sz, y = p.axis ? partTop(p, x, z) - thick / 2 : low + (k + 0.5) * thick; out.push([x, y, z, sx, thick, sz, p.axis ? Math.atan2(p.t1 - p.t0, p.axis === 'x' ? p.x1 - p.x0 : p.z1 - p.z0) : 0, p.axis]); } }
-    const keep = most * Math.min(1, Q.effects) / out.length, yaw = q1.setFromAxisAngle(UP, yawOf(h)).clone(), tone = tintOf(KINDS[b.k], h.m).map((c) => c * (GREY[KINDS[b.k]] ?? 0.56));
+    const keep = most * Math.min(1, Q.effects) / out.length, yaw = q1.setFromAxisAngle(UP, yawOf(h)).clone(), tone = crumbOf(KINDS[b.k], h.m);
     for (const [x, y, z, sx, sy, sz, tilt, axis] of out) { if (Math.random() > keep) continue; const [wx, wz] = toWorld(h, x, z), q = yaw.clone(); if (tilt) q.multiply(q2.setFromAxisAngle(axis === 'x' ? Z : X, axis === 'x' ? tilt : -tilt)); this.add(wx, h.y + y, wz, v(wx, h.y + y, wz), q, [sx * rnd(0.6, 1), sy * rnd(0.6, 1), sz * rnd(0.7, 1)], tone, wait); }
   }
   add(x, y, z, [vx, vy, vz], q, s, c, wait) {
-    if (this.list.length >= MOST) { const i = this.list.findIndex((o) => o.still && !this.seen(o)); this.list.splice(i < 0 ? 0 : i, 1); } const k = rnd(0.75, 1.05), speed = Math.hypot(vx, vy, vz); this.list.push({ x, y, z, vx, vy, vz, q, w: v1.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize().clone(), spin: rnd(0.5, 2) + speed * 0.8, s, c: c.map((v) => v * k), t: 0, wait, still: false });
+    if (this.list.length >= MOST) { const i = this.list.findIndex((o) => o.still && !this.seen(o)); this.list.splice(i < 0 ? 0 : i, 1); } const speed = Math.hypot(vx, vy, vz); this.list.push({ x, y, z, vx, vy, vz, q, w: v1.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize().clone(), spin: rnd(0.5, 2) + speed * 0.8, s, c: [c[0], c[1], Math.random()], t: 0, wait, still: false });
   }
   seen(o) { return this.sight.containsPoint(v2.set(o.x, o.y, o.z)); }
   // a blast near by throws what lies there (blast.js)

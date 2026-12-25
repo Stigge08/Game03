@@ -1,78 +1,110 @@
-// The houses of a map (shared/houses.js), drawn from the same blocks as they are walked on: every kind of block is one
-// draw call, however many there are. Grey boxes until the workbench's models are here: they take the place of `shapeOf`,
-// kind by kind. Which blocks the chip gets changes only when other houses come into view.
+// The houses of a map (shared/houses.js), drawn with the workbench's blocks (masonry.js). Every house is one mesh near by and a
+// simpler one further off, so it costs one draw call however many blocks it has; the simple one also throws the shadow of both.
+// A block that breaks is wiped out of the two (its corners are all set to the same one), and breaks.js draws what is left of it.
 import * as THREE from 'three';
-import { K, KINDS, KIT, M, RUBBLE, gridOf, houseHit, spot, yawOf } from '/shared/houses.js';
+import { K, KINDS, M, RUBBLE, bit, gridOf, houseHit, toHouse, yawOf } from '/shared/houses.js';
 import { CELL } from '/shared/terrain.js';
-import { lit } from './light.js';
 import { Breaks } from './breaks.js';
+import { Panes, middle, through, windowOf } from './panes.js';
+import { Pile, S, empty, lumpOf, nodesOf, theKit } from './masonry.js';
 
-export const GREY = { roof: 0.2, eaves: 0.2, ridge: 0.17, floor: 0.34, floor_open: 0.34, floor_landing: 0.34, stairs: 0.4, rail: 0.26, rail_end: 0.26, band: 0.44, corner: 0.5, base: 0.27, base_corner: 0.27, doorstep: 0.3, gatestep: 0.3, inner_wall: 0.6, inner_door: 0.6 };
-export const INSIDE = 0.55;   // how much light is left on what looks into a room (a stand-in: real rooms get it from the models' own shading)
-const EDGE = new Set(['wall', 'window', 'door', 'gate', 'band', 'corner', 'gable_l', 'gable_r', 'gable_fill', 'base', 'base_corner']);
-// one block as a mesh: its parts, flat sides, each corner coloured by which way its side looks
-function shapeOf(name, parts) {
-  const P = [], N = [], C = [], c = GREY[name] ?? 0.56, high = KIT[name].high;
-  for (const p of parts) {
-    if (p.solid) continue; const X = p.axis === 'x', low = (x, z) => ((X ? x === p.x0 : z === p.z0) ? p.b0 : p.b1), top = (x, z) => ((X ? x === p.x0 : z === p.z0) ? p.t0 : p.t1), { x0, x1, z0, z1 } = p, lo = (x, z) => [x, low(x, z), z], hi = (x, z) => [x, top(x, z), z];
-    for (const [a, b, d, e] of [[lo(x0, z1), lo(x1, z1), hi(x1, z1), hi(x0, z1)], [lo(x1, z0), lo(x0, z0), hi(x0, z0), hi(x1, z0)], [lo(x1, z1), lo(x1, z0), hi(x1, z0), hi(x1, z1)], [lo(x0, z0), lo(x0, z1), hi(x0, z1), hi(x0, z0)], [hi(x0, z1), hi(x1, z1), hi(x1, z0), hi(x0, z0)], [lo(x0, z0), lo(x1, z0), lo(x1, z1), lo(x0, z1)]]) {
-      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [e[0] - a[0], e[1] - a[1], e[2] - a[2]], w = u.some((q) => q) && v.some((q) => q) ? v : [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n); if (l < 1e-6) continue;
-      const m = n.map((q) => q / l), dark = EDGE.has(name) ? m[2] < -0.5 : /^inner|^stairs|^rail/.test(name) || (/^floor/.test(name) ? true : /^roof/.test(name) && m[1] < 0) ? true : false, k = c * (dark ? INSIDE : 1); for (const q of [a, b, d, a, d, e]) { P.push(...q); N.push(...m); C.push(k, k * 0.985, k * 0.96); }
-    }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.userData.high = high; return g;
-}
-const TONE = new THREE.Color(), O = new THREE.Object3D(), UP = new THREE.Vector3(0, 1, 0), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), ball = new THREE.Sphere(), sight = new THREE.Frustum(), PV = new THREE.Matrix4(), EMPTY = new Set();
+const NEAR = 30, BACK = 2, SHELL = 60, UP = new THREE.Vector3(0, 1, 0), O = new THREE.Object3D(), HERE = new THREE.Vector3(), LOOK = new THREE.Color(), sight = new THREE.Frustum(), PV = new THREE.Matrix4(), EMPTY = new Set();   // metres from the outer wall: where the simple one takes over, how much later it gives back, and from where nothing inside is drawn
+const INNER = /^(inner|floor|stairs)/, LEFT_OUT = /^rail/;
 // a heap of rubble: broken pieces lying in the room its solid parts take up (shared/houses.js, RUBBLE)
 function heapOf(parts, seed) {
-  const all = [], r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), P = [], N = [], C = [];
-  for (const p of parts) { const X = p.x1 - p.x0, Z = p.z1 - p.z0, n = Math.round(X * Z * p.t0 * 9 + 5); for (let i = 0; i < n; i++) { const g = new THREE.BoxGeometry(0.25 + r() * 0.6, 0.12 + r() * 0.22, 0.2 + r() * 0.45), y = r() ** 0.6 * p.t0, edge = 0.92; O.position.set(p.x0 + X * (0.5 + (r() - 0.5) * edge), Math.max(0.05, y - 0.12), p.z0 + Z * (0.5 + (r() - 0.5) * edge)); O.rotation.set((r() - 0.5) * 1.1, r() * 6.3, (r() - 0.5) * 1.1); O.scale.set(1, 1, 1); O.updateMatrix(); all.push([g.toNonIndexed().applyMatrix4(O.matrix), 0.3 + r() * 0.26]); } }
-  for (const [g, c] of all) { P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) { const k = c * Math.min(1, 0.45 + g.attributes.position.getY(i)); C.push(k, k * 0.97, k * 0.92); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return g;
+  const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), pile = new Pile();
+  for (const p of parts) { const X = p.x1 - p.x0, Z = p.z1 - p.z0, n = Math.round(X * Z * p.t0 * 12 + 8); for (let i = 0; i < n; i++) {
+    const k = 0.35 + r() ** 1.6 * 0.95, w = (0.25 + r() * 0.6) * k, h = (0.16 + r() * 0.24) * k, d = (0.24 + r() * 0.45) * k, L = lumpOf(w, h, d, r), y = r() ** 0.6 * p.t0, edge = 0.94, plank = r() < 0.16, s = plank ? S.wood : S.core, c = [], shade = 255 * Math.min(1, 0.35 + y), n0 = L.p.length / 3, face = !plank && r() < 0.35;
+    O.position.set(p.x0 + X * (0.5 + (r() - 0.5) * edge), Math.max(0.03, y - 0.12), p.z0 + Z * (0.5 + (r() - 0.5) * edge)); O.rotation.set((r() - 0.5) * 1.3, r() * 6.3, (r() - 0.5) * 1.3); O.scale.set(plank ? 2.2 : 1, plank ? 0.3 : 1, plank ? 0.5 : 1); O.updateMatrix(); for (let q = 0; q < n0; q++) c.push(shade, 0, 70, 255);
+    pile.order(Array.from({ length: n0 }, (_, q) => q), pile.add({ ...L, c, s: Array.from({ length: n0 }, (_, q) => (face && L.n[q * 3 + 1] > 0.75 ? S.outer : s)) }, O.matrix, 0));   // (some still wear their plaster on one side)
+  } }
+  return pile.geometry();
 }
-// what a house is built of, over its greys: plaster, stone, boards. Only its outside
-const TINT = [[1.16, 1.1, 0.98], [0.8, 0.79, 0.77], [0.82, 0.56, 0.36]], PLAIN = [1, 1, 1], OUTER = /^(wall|window|door|gate|band|corner|gable)/; export const FLAT = new Set(['floor']), tintOf = (name, mat) => (OUTER.test(name) && !/step$/.test(name) ? TINT[mat || 0] : PLAIN);
-// Every shape there is: each kind whole, and the two heaps. What pieces are gone from is made in breaks.js
-const SHAPES = KINDS.map((name) => [name, KIT[name].parts]), HEAP = [0, KINDS.length, KINDS.length + 1]; SHAPES.push(['heap', RUBBLE[1]], ['heap', RUBBLE[2]]);
-// which of them block n of a house is drawn with
-const formsOf = (h, n) => { const b = h.b[n], { st } = h.made[n]; if (!st) return [b.k]; if (st > 2) return []; if (b.k === K.floor && b.f === 0) return [b.k, HEAP[st]]; return gridOf(b, h.m) ? [] : st === 1 ? [b.k] : []; };
+const HEAPS = [null, RUBBLE[1], RUBBLE[2]];
+// What block n of a house is drawn as: whole (or as good as), only what is fitted into the wall round it (a window's frame and panes, as
+// long as nothing beside them is gone), or not at all
+const frames = new Set([K.window, K.door, K.inner_door]);
+function holds(g, m) { for (let c = 0; c < g.n; c++) { if (!bit(g.none, c)) continue; const x = c % g.w; for (const q of [x > 0 ? c - 1 : -1, x < g.w - 1 ? c + 1 : -1, c - g.w, c + g.w]) if (q >= 0 && q < g.n && !bit(g.none, q) && bit(m, q)) return false; } return true; }
+function shown(h, n) { const b = h.b[n], { st } = h.made[n]; if (!st) return 2; if (st > 2) return 0; if (b.k === K.floor && b.f === 0) return 2; const g = gridOf(b, h.m); return g ? (frames.has(b.k) && holds(g, b.m || 0) ? 1 : 0) : st === 1 ? 2 : 0; }
+const heapAt = (h, n) => { const b = h.b[n], { st } = h.made[n]; return b.k === K.floor && b.f === 0 && (st === 1 || st === 2) ? st : 0; };
+
+class View {   // one house
+  constructor(group, h) {
+    const kit = theKit(); this.group = group; this.h = h; this.ball = new THREE.Sphere(new THREE.Vector3(h.x, h.y + h.top / 2, h.z), Math.sqrt((h.w * M.cell / 2 + 1) ** 2 + (h.d * M.cell / 2 + 1) ** 2 + (h.top / 2 + 1) ** 2)); this.is = h.b.map(() => 2); this.isNear = false; this.glazed = false; this.open = 0;
+    const order = h.b.map((_, n) => n).sort((a, b) => INNER.test(KINDS[h.b[a].k]) - INNER.test(KINDS[h.b[b].k]) || a - b), parts = h.b.map((b) => nodesOf(h, b));   // (what is inside comes last, so it can be left out from far)
+    this.levels = ['_whole', '_far'].map((end, level) => {
+      const pile = new Pile(), at = h.b.map(() => [0, 0, 0]), panes = h.b.map(() => [0, 0]), bases = new Map(); let shell = -1;
+      for (const n of order) if (!(level && LEFT_OUT.test(KINDS[h.b[n].k]))) bases.set(n, parts[n].map(({ node, at: m }) => { const N = kit.nodes[node + end]; return [N, pile.add(N, m, h.m)]; }));
+      if (level) for (const [n, put] of bases) { const from = pile.i.length; for (const [N, base] of put) pile.order(N.glass, base); panes[n] = [from, pile.i.length]; } const glass = pile.i.length;   // (the panes come first: they are left out near by, and light falls in through them)
+      for (const n of order) { const name = KINDS[h.b[n].k]; if (shell < 0 && INNER.test(name)) shell = pile.i.length; const from = pile.i.length; if (level && LEFT_OUT.test(name)) { at[n] = [from, from, from]; continue; }
+        const put = bases.get(n); for (const [N, base] of put) pile.order(N.i, base, 0, N.fit); const fit = pile.i.length; for (const [N, base] of put) pile.order(N.i, base, N.fit); at[n] = [from, fit, pile.i.length]; }
+      const g = pile.geometry(), mesh = new THREE.Mesh(g, level ? kit.far : kit.near); mesh.position.set(h.x, h.y, h.z); mesh.rotation.y = yawOf(h); mesh.updateMatrixWorld(); mesh.matrixAutoUpdate = mesh.frustumCulled = mesh.visible = false; mesh.receiveShadow = true; group.add(mesh); return { mesh, all: g.index.array.slice(), at, panes, glass, shell: shell < 0 ? pile.i.length : shell };
+    });
+    const [{ mesh: near }, { mesh, all, glass }] = this.levels, range = mesh.geometry.drawRange; let was = [0, 0]; mesh.onBeforeShadow = () => { was = [range.start, range.count]; range.start = glass; range.count = all.length - glass; }; mesh.onAfterShadow = () => { [range.start, range.count] = was; };
+    this.windows = h.b.flatMap((_, n) => parts[n].filter(({ node }) => kit.nodes[`${node}_whole`].glass.length).map(({ at }) => windowOf(n, at.clone().premultiply(near.matrixWorld))));
+  }
+  dispose() { for (const { mesh } of this.levels) { this.group.remove(mesh); mesh.geometry.dispose(); } }
+  // which of its blocks are to be seen. cut: those that the camera looks through
+  show(h, cut, on) {
+    for (const w of this.windows) { const there = !cut.has(h.b[w.n]) && shown(h, w.n) > 0; if (w.there && !there && on && !cut.has(h.b[w.n])) for (let k = 0; k < 4; k++) this.smash(w, k, on); w.there = there; }
+    this.h = h; const low = [1e9, 1e9], high = [0, 0]; h.b.forEach((b, n) => {
+      const is = cut.has(b) ? 0 : shown(h, n); if (is === this.is[n]) return; this.is[n] = is; for (const [l, { mesh, all, at }] of this.levels.entries()) { const [from, fit, to] = at[n], ix = mesh.geometry.index; if (from === to) continue; if (is === 2) ix.array.set(all.subarray(from, to), from); else { ix.array.fill(all[from], from, to); if (is) ix.array.set(all.subarray(fit, to), fit); } low[l] = Math.min(low[l], from); high[l] = Math.max(high[l], to); }
+    });
+    this.levels.forEach(({ mesh }, l) => { const ix = mesh.geometry.index; if (high[l]) { ix.addUpdateRange(low[l], high[l] - low[l]); ix.needsUpdate = true; } });
+  }
+  // pane k of a window breaks. on: told where, for the shards and the sound
+  smash(w, k, on) { if (w.broken >> k & 1) return false; w.broken |= 1 << k; this.open = 1; this.wipe(w, true); on?.(middle(w, k), w); return true; }
+  // the window as it is seen from far: a dark pane, or none
+  wipe(w, gone) { const { mesh, all, panes } = this.levels[1], [from, to] = panes[w.n], ix = mesh.geometry.index; if (from === to) return; if (gone) ix.array.fill(all[from], from, to); else ix.array.set(all.subarray(from, to), from); ix.addUpdateRange(from, to - from); ix.needsUpdate = true; }
+  glaze() { for (const w of this.windows) if (w.broken) { w.broken = 0; this.wipe(w, false); } this.open = 0; }
+  // eye: the camera; dark: whether its shadow may be seen
+  update(eye, seen, dark) {
+    const { h } = this, [x, z] = toHouse(h, eye.x, eye.z), d = Math.hypot(Math.max(0, Math.abs(x) - h.w * M.cell / 2), Math.max(0, Math.abs(z) - h.d * M.cell / 2), Math.max(0, eye.y - h.y - h.top)), [near, far] = this.levels; this.isNear = d < NEAR + (this.isNear ? BACK : 0); this.seen = seen;
+    near.mesh.visible = seen && this.isNear; const on = seen && !this.isNear; far.mesh.visible = on || dark; far.mesh.castShadow = dark; const range = far.mesh.geometry.drawRange, dim = d > SHELL; range.start = dim ? 0 : far.glass; range.count = on ? (dim && !this.open ? far.shell : far.all.length - range.start) : 0; this.glazed = !dim; return (near.mesh.visible ? near.all.length : on ? range.count : 0) / 3;
+  }
+}
 export class Houses {
   constructor(scene) {
-    this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this.list = []; this.key = ''; this.cut = EMPTY; this.drawn = 0; this.triangles = 0;
-    this.mat = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), { fine: true, tag: 'house' }); this.kinds = SHAPES.map(([name, parts], i) => ({ shape: name === 'heap' ? heapOf(parts, 77 + i) : shapeOf(name, parts), mesh: null, room: 0 })); for (let k = 0; k < SHAPES.length; k++) this.space(k, 1); this.breaks = new Breaks(this.group, this.mat);
+    this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this.list = []; this.cut = EMPTY; this.cutKey = ''; this.triangles = 0; const kit = theKit(); this.mat = kit.near;
+    this.heaps = HEAPS.map((parts, i) => parts && this.heap(heapOf(parts, 77 + i), 1)); this.breaks = new Breaks(this.group, kit); this.panes = new Panes(this.group, kit.noise); this.stamp = 0; this.shatter = null;   // stamp: another number when anything about them changed; shatter(where, window): a pane broke
+     const spare = new THREE.Mesh(empty(), kit.far); spare.visible = false; spare.receiveShadow = true; this.group.add(spare);   // (nothing: so that the far houses' shader is ready before the first is put up)
   }
-  // room for so many of a kind
-  space(k, n) {
-    const o = this.kinds[k]; if (o.room >= n) return; if (o.mesh) { this.group.remove(o.mesh); o.mesh.dispose(); } o.room = Math.max(n, Math.ceil(o.room * 1.5)); const m = (o.mesh = new THREE.InstancedMesh(o.shape, this.mat, o.room)); m.setColorAt(0, TONE.setRGB(1, 1, 1)); m.count = 0; m.visible = false; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.group.add(m);
-  }
+  // room for so many heaps of a kind
+  heap(shape, room) { const m = new THREE.InstancedMesh(shape, this.mat, room); m.setColorAt(0, LOOK.setRGB(0, 0, 0)); m.count = 0; m.visible = false; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); return { shape, room, mesh: m }; }
   set(map) {
-    this.list = (map.houses?.list || []).map((h) => this.entry(h)); this.make(); this.breaks.clear(); for (const { h } of this.list) this.breaks.change(h);
+    for (const v of this.list) v.dispose(); this.list = (map.houses?.list || []).map((h) => new View(this.group, h)); this.cut = EMPTY; this.cutKey = ''; this.group.visible = this.list.length > 0; this.breaks.clear(); for (const v of this.list) { v.show(v.h, this.cut); this.breaks.change(v.h); } this.pile(); this.stamp++; this.fresh = true;
   }
   // one of them is not as it was
-  change(h) { const i = this.list.findIndex((o) => o.h === h); if (i < 0) return; this.list[i] = this.entry(h); this.make(); this.breaks.change(h); }
-  entry(h) {
-      const tone = SHAPES.map(() => []), own = SHAPES.map(() => []), blocks = SHAPES.map(() => []); M1.compose(new THREE.Vector3(h.x, h.y, h.z), O.quaternion.setFromAxisAngle(UP, yawOf(h)), O.scale.set(1, 1, 1));
-      for (const [n, b] of h.b.entries()) { const forms = formsOf(h, n); if (!forms.length) continue; const [x, y, z] = spot(h, b); M2.compose(new THREE.Vector3(x, y, z), O.quaternion.setFromAxisAngle(UP, b.s * Math.PI / 2), O.scale.set(1, KIT[KINDS[b.k]].high ? b.h : 1, 1)); M2.premultiply(M1); for (const f of forms) { own[f].push(...M2.elements); blocks[f].push(b); tone[f].push(...tintOf(KINDS[b.k], h.m)); } }
-      return { h, own: own.map((a) => new Float32Array(a)), tone, blocks, ball: new THREE.Sphere(new THREE.Vector3(h.x, h.y + h.top / 2, h.z), Math.sqrt((h.w * M.cell / 2 + 1) ** 2 + (h.d * M.cell / 2 + 1) ** 2 + (h.top / 2 + 1) ** 2)) };
+  change(h) { const v = this.list.find((o) => o.h === h); if (!v) return; v.show(h, this.cut, this.shatter); this.breaks.change(h); this.pile(); this.stamp++; this.fresh = true; }
+  // it is whole again, its windows too
+  glaze(h) { this.list.find((v) => v.h === h)?.glaze(); this.fresh = true; }
+  // something flew from a to b: what panes it broke on its way
+  pierce(ax, ay, az, bx, by, bz) {
+    for (const v of this.list) { const { center: c, radius } = v.ball, dx = bx - ax, dy = by - ay, dz = bz - az, t = Math.min(1, Math.max(0, ((c.x - ax) * dx + (c.y - ay) * dy + (c.z - az) * dz) / (dx * dx + dy * dy + dz * dz || 1))); if ((ax + dx * t - c.x) ** 2 + (ay + dy * t - c.y) ** 2 + (az + dz * t - c.z) ** 2 > radius * radius) continue;
+      for (const w of v.windows) if (w.there && w.broken < 15) { const k = through(w, ax, ay, az, bx, by, bz); if (k >= 0 && v.smash(w, k, this.shatter)) this.fresh = true; } }
   }
-  make() {
-    const most = SHAPES.map((_, k) => this.list.reduce((n, o) => n + (k >= KINDS.length ? o.h.w * o.h.d : o.blocks[k].length), 0)); most.forEach((n, k) => this.space(k, n)); this.key = ''; this.cut = EMPTY; this.group.visible = this.list.length > 0;
+  // a blast that breaks glass as far as `reach`: all near it, further off some, the same ones for everybody
+  blow(x, y, z, reach) { for (const v of this.list) { if (Math.hypot(v.h.x - x, v.h.z - z) > reach + v.ball.radius) continue; for (const w of v.windows) if (w.there && w.broken < 15) { const d = Math.hypot(w.mid.x - x, w.mid.y - y, w.mid.z - z) / reach; for (let k = 0; k < 4; k++) if (d < 0.5 + 0.5 * ((w.seed * 13.7 + k * 0.37) % 1) && v.smash(w, k, this.shatter)) this.fresh = true; } } }
+  // what is over the places within r of (x, z), for the rain (shelter.js): [shape, its place, whether all of it counts]
+  *roofs(x, z, r) { for (const v of this.list) { if (Math.hypot(v.h.x - x, v.h.z - z) > r * 1.42 + v.ball.radius) continue; const { mesh } = v.levels[1]; yield [mesh.geometry, mesh.matrixWorld, true]; const b = this.breaks.of.get(v.h)?.mesh; if (b?.geometry.attributes.position) yield [b.geometry, b.matrixWorld, false]; } }
+  // the heaps of rubble, where they lie now
+  pile() {
+    const at = [null, [], []]; for (const { h } of this.list) h.b.forEach((b, n) => { const k = heapAt(h, n); if (k) at[k].push([h, b]); }); const key = at.slice(1).map((l) => l.map(([h, b]) => `${h.x},${h.z},${b.i},${b.j}`).join(';')).join('|'); if (key === this.lying) return; this.lying = key;
+    for (const k of [1, 2]) { let o = this.heaps[k]; const list = at[k]; if (list.length > o.room) { this.group.remove(o.mesh); o.mesh.dispose(); o = this.heaps[k] = this.heap(o.shape, list.length + 24); }
+      list.forEach(([h, b], i) => { O.rotation.set(0, yawOf(h), 0); O.scale.set(1, 1, 1); O.position.set((b.i + 0.5) * M.cell - h.w * M.cell / 2, 0, (b.j + 0.5) * M.cell - h.d * M.cell / 2).applyAxisAngle(UP, O.rotation.y).add(HERE.set(h.x, h.y + b.f * M.storey, h.z)); O.rotateY(b.s * Math.PI / 2); O.updateMatrix(); o.mesh.setMatrixAt(i, O.matrix); o.mesh.setColorAt(i, LOOK.setRGB(h.m, 0, 0)); }); o.mesh.count = list.length; o.mesh.visible = list.length > 0; o.mesh.instanceMatrix.needsUpdate = o.mesh.instanceColor.needsUpdate = true; }
   }
   // which houses are in sight, or near enough to throw a shadow that is
   update(camera, focus, reach) {
-    if (!this.list.length) return; this.breaks.update(); camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); let key = this.cutKey || '';
-    const seen = this.list.filter((o, i) => { const on = Math.hypot(o.h.x - focus.x, o.h.z - focus.z) < reach + o.ball.radius + 12 || sight.intersectsSphere(o.ball); if (on) key += `,${i}`; return on; }); if (key === this.key) return; this.key = key; this.drawn = this.triangles = 0;
-    this.kinds.forEach(({ mesh, shape }, k) => {
-      let n = 0; const to = mesh.instanceMatrix, hue = mesh.instanceColor; for (const { own, tone, blocks } of seen) { if (!own[k].length) continue; if (!this.cut.size) { to.array.set(own[k], n * 16); hue.array.set(tone[k], n * 3); n += blocks[k].length; } else blocks[k].forEach((b, i) => { if (!this.cut.has(b)) { hue.array.set(tone[k].slice(i * 3, i * 3 + 3), n * 3); to.array.set(own[k].subarray(i * 16, i * 16 + 16), n++ * 16); } }); }
-      mesh.count = n; mesh.visible = n > 0; if (n) { to.clearUpdateRanges(); to.addUpdateRange(0, n * 16); to.needsUpdate = true; hue.clearUpdateRanges(); hue.addUpdateRange(0, n * 3); hue.needsUpdate = true; } this.drawn += n; this.triangles += n * shape.attributes.position.count / 3;
-    });
+    if (!this.list.length) { if (this.fresh) { this.fresh = false; this.panes.put([]); } return; } if (this.breaks.update()) this.stamp++; camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); this.triangles = 0; const eye = camera.position;
+    for (const v of this.list) { const seen = sight.intersectsSphere(v.ball), dark = Math.hypot(v.h.x - focus.x, v.h.z - focus.z) < reach + v.ball.radius + 12; this.triangles += v.update(eye, seen, dark); this.breaks.see(v.h, seen || dark, v.isNear, dark); }
+    let key = ''; for (const v of this.list) key += v.glazed ? 1 : 0; if (this.fresh || key !== this.key) { this.fresh = false; this.key = key; this.panes.put(this.list.flatMap((v) => (v.glazed ? v.windows.filter((w) => w.there) : []))); }
   }
   // The second way for the camera indoors: it keeps its distance, and the blocks between it and the soldier are left out.
   // eye: the camera; s: the soldier; null: nothing is
   open(map, eye, s, right) {
-    if (!eye || !map.houses) { if (this.cut.size) { this.cut = EMPTY; this.cutKey = ''; } return; } const cut = new Set(), skip = (p) => cut.has(p.block);
-    for (const a of [-1.1, -0.4, 0.4, 1.1]) for (const y of [0.25, 1.1, 1.9]) { const x = s.x + right[0] * a, z = s.z + right[1] * a; for (let i = 0; i < 12; i++) { const m = houseHit(map, eye.x, eye.y, eye.z, x - eye.x, s.y + y - eye.y, z - eye.z, skip); if (!m || m.t > 0.97) break; cut.add(m.block); } }
-    const key = [...cut].map((b) => `${b.k}.${b.i}.${b.j}.${b.f}.${b.s}.${b.h}`).sort().join() + '|'; if (key !== this.cutKey) { this.cut = cut; this.cutKey = key; }
+    let cut = EMPTY; if (eye && map.houses) { cut = new Set(); const skip = (p) => cut.has(p.block);
+      for (const a of [-1.1, -0.4, 0.4, 1.1]) for (const y of [0.25, 1.1, 1.9]) { const x = s.x + right[0] * a, z = s.z + right[1] * a; for (let i = 0; i < 12; i++) { const m = houseHit(map, eye.x, eye.y, eye.z, x - eye.x, s.y + y - eye.y, z - eye.z, skip); if (!m || m.t > 0.97) break; cut.add(m.block); } } }
+    if (cut.size === this.cut.size && [...cut].every((b) => this.cut.has(b))) return; this.cut = cut; this.fresh = true; for (const v of this.list) v.show(v.h, cut);
   }
 }
 // where a house stands nothing grows and no snow lies: the land's own texture says how far each point is from water, and 0 is bare

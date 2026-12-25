@@ -38,7 +38,8 @@ export class Squads {
     return Math.min(MOST, open);
   }
   // someone new: into the squad of people that has room and is oldest, unless its side is already a squad of people ahead; none, and a new one begins on the side with fewer
-  enlist(p) {
+  // was: what he had when he left this battle, if he did: the same side again unless it is full of people, and the same squad if it has room
+  enlist(p, was = null) {
     const sides = [1, 2];
     const begun = sides.flatMap((team) => this.sizes(team).people.map((n, squad) => ({
       team, squad, n, since: Math.min(...[...this.members({ team, squad })].filter((q) => !q.bot).map((q) => q.since)),
@@ -48,6 +49,12 @@ export class Squads {
     const room = begun.filter((q) => open.includes(q.team) && q.n < SQUAD && people(q.team) - people(other(q.team)) < SQUAD)
       .sort((a, b) => a.since - b.since)[0];
     p.since = this.game.tick;
+    if (was && open.includes(was.team)) {
+      const mates = this.sizes(was.team).people;
+      p.team = was.team;
+      p.squad = mates[was.squad] < SQUAD ? was.squad : Math.max(0, mates.findIndex((n) => n < SQUAD));
+      return;
+    }
     if (room) { p.team = room.team; p.squad = room.squad; return; }
     const { tickets } = this.battle;
     const a = people(1) - people(2) || tickets[1] - tickets[2];

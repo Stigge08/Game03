@@ -154,7 +154,8 @@ export class MapView {
     while (this.pins.length < list.length) this.pins.push(this.dot('place')); this.pins.forEach((d, i) => { const q = list[i]; this.put(d, q?.f || null); if (!q) return; const blocked = !q.cls.includes('base') && (q.f.owner !== team || Math.abs(q.f.hold)<=60);
       const c = `place ${q.cls}${blocked?' blocked':''}${q.f.hold && Math.abs(q.f.hold)<100?' contested':''}`; if (d.className !== c) d.className = c; if (d.textContent !== q.text) d.textContent = q.text; });
   }
-  pick(x, z) { if (this.b) { if (!this.team) return; const available = [...drops(this.b, this.team), ...(this.targets || [])];
+  // sure: only what one can drop in on now (by gamepad the marker can't tell a mate from the base under them)
+  pick(x, z, sure = false) { if (this.b) { if (!this.team) return; const available = [...drops(this.b, this.team), ...(this.targets || []).filter((q) => q.open || !sure)];
     const p = nearest(available, { x, z });
     const blocked = this.b.flags.find(f => !available.includes(f) && Math.hypot(f.x-x,f.z-z)<this.span*0.025);
     if (blocked && Math.hypot(p.x-x,p.z-z)>this.span*0.025) {
@@ -169,9 +170,9 @@ export class MapView {
   }
   // the transport plane, on its way over
   plane(P) { if (!this.map) return; const H = this.map.half * 1.02; this.put(this.wing, Math.abs(P.x) < H && Math.abs(P.z) < H ? P : null); this.wing.firstChild.style.transform = `rotate(${-P.yaw}rad)`; }
-  take() { const c = this.cursor || this.from; if (c) this.pick(c.x, c.z); }
+  take() { const c = this.cursor || this.from; if (c) this.pick(c.x, c.z, true); }
   // squad: ours, as told: mates are green with their names, and can be chosen; whoever one can't drop in on is drawn hollow (canJoin)
   people(me, others, team = 0, squad = null) {
-    const mates = new Map(squad?.mates.map((m) => [m.id, canJoin(m.state) && squad.wait ? MATE.NEAR : m.state])); this.targets = others.filter((o) => mates.has(o.id)).map((o) => ({ x: o.x, z: o.z, mate: o.id }));
+    const mates = new Map(squad?.mates.map((m) => [m.id, canJoin(m.state) && squad.wait ? MATE.NEAR : m.state])); this.targets = others.filter((o) => mates.has(o.id)).map((o) => ({ x: o.x, z: o.z, mate: o.id, open: canJoin(mates.get(o.id)) }));
     this.put(this.me, me); if (me) this.me.style.transform = `rotate(${-me.yaw}rad)`; while (this.dots.length < others.length) this.dots.push(this.dot('other')); this.dots.forEach((d, i) => { const o = others[i], state = o && mates.get(o.id); this.put(d, o); d.classList.toggle('us', !!team); d.classList.toggle('mate', state !== undefined); d.classList.toggle('ready', canJoin(state)); const name = state !== undefined ? o.name : ''; if ((d.dataset.name || '') !== name) d.dataset.name = name; }); }
 }

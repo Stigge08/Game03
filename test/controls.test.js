@@ -1,10 +1,11 @@
 import { SAY } from '../shared/squad.js';
+import { ACTIONS, Bindings, keyName, padName, padOf } from '../public/js/bindings.js';
 import { Talk } from '../public/js/controls.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blankMap } from '../shared/terrain.js';
 import { newSoldier, step, BTN, CMD } from '../shared/sim.js';
-import { Controls, Orders, WheelSteps, HELP, SLOTS, helpFor, holding, onMac } from '../public/js/controls.js';
+import { Controls, Orders, WheelSteps, SLOTS, helpFor, holding, onMac } from '../public/js/controls.js';
 const map = blankMap(512), play = (o, s, n, held = {}) => { for (let t = 0; t < n; t++) { step(map, s, { seq: 0, yaw: 0, pitch: 0, ...o.input({ mx: 0, mz: 0, ...held }) }); o.sent(); } };
 test('weapons: what was asked for last ends up in the hands, however fast the wheel turned', () => {
   const s = newSoldier(3), o = new Orders(s); o.reset(); play(o, s, 60); assert.equal(s.weapon, 1); assert.equal(o.want, null);
@@ -22,7 +23,7 @@ test('the wheel: a notch is a step at once, a trackpad glide only a few', () => 
   const w = new WheelSteps(); let n = 0; for (let t = 0; t < 60; t++) n += w.turn(12 * (1 - t / 60), t * 16); assert.ok(n >= 2 && n <= 5, `${n} steps`);
 });
 test('the help names a button for every slot, in the words of the pad in use', () => {
-  assert.ok(helpFor('pad', 'ps').some(([w, k]) => w === 'Reload' && k[0] === '\u25a1')); assert.ok(helpFor('kbm').some(([w, k]) => w.startsWith('Use') && k[0] === 'E')); const pads = HELP.flatMap((r) => r[2] || []); for (const q of SLOTS) assert.ok(pads.includes(q.pad), q.name);
+  assert.ok(helpFor('pad', 'ps').some(([w, k]) => w === 'Reload' && k[0] === '\u25a1')); assert.ok(helpFor('kbm').some(([w, k]) => w.startsWith('Use') && k[0] === 'E')); const map = new Bindings(), pads = helpFor('pad').flatMap((r) => r[1]); for (const q of SLOTS) assert.ok(pads.includes(padName(padOf(map, q.act))), q.name);
 });
 test('with the binoculars in hand, reload and the wheel choose what a flare calls in', () => {
   const s = newSoldier(3), o = new Orders(s), c = { orders: o, still: false, on() {} }, ask = (...a) => { Controls.prototype.do.apply(c, a); play(o, s, 2); }; o.take(5); play(o, s, 60); assert.equal(s.weapon, 5); assert.equal(s.call, 1);
@@ -88,4 +89,41 @@ test('aim and sprint hold and toggle independently for a gamepad and a touch scr
   mobile.tick();
   mobile.still = false;
   assert.equal(mobile.tick().buttons & BTN.SPRINT, 0);
+});
+
+// ---- the player's own keys (bindings.js) ----
+test('every action has a key of its own and every gamepad button one action, and what is kept comes back the same', () => {
+  const b = new Bindings(), all = ACTIONS.flatMap((a) => b.keys[a.id].filter(Boolean)), pads = Object.values(b.pad); assert.equal(new Set(all).size, all.length); assert.equal(new Set(pads).size, pads.length); assert.equal(b.text(), null); assert.ok(ACTIONS.every((a) => b.keys[a.id][0]), 'none without a key');
+  b.setKey('reload', 0, 'KeyT'); b.setPad('jump', 1); const c = new Bindings(b.text()); assert.deepEqual([c.keys, c.pad], [b.keys, b.pad]); assert.equal(c.of('KeyT'), 'reload'); c.reset('keys'); assert.equal(c.of('KeyT'), 'weather'); assert.equal(c.pad.jump, 1, 'the gamepad is left alone'); c.reset('pad'); assert.ok(!c.changed);
+});
+test('a key that is taken changes places with the one it replaces, and nothing is on two', () => {
+  const b = new Bindings(); assert.deepEqual(b.setKey('reload', 0, 'KeyT'), { ok: true, from: 'weather', got: 'KeyR' }); assert.equal(b.of('KeyR'), 'weather'); assert.deepEqual(b.setKey('jump', 1, 'KeyG'), { ok: true, from: 'grenade', got: null }); assert.deepEqual(b.keys.grenade, [null, null]); assert.equal(b.of('KeyG'), 'jump');
+  assert.deepEqual(b.setKey('forward', 1, 'KeyW'), { ok: true }); assert.deepEqual(b.keys.forward, ['ArrowUp', 'KeyW']); assert.deepEqual(b.setPad('fire', 0), { ok: true, from: 'jump', got: 7 }); assert.equal(b.pad.jump, 7); b.clear('binoculars', 0); assert.deepEqual(b.keys.binoculars, ['KeyB', null]);
+  let n = 1; const r = () => (n = (n * 16807) % 2147483647) / 2147483647, codes = [...'ABCDEFGH'].map((c) => `Key${c}`).concat('Mouse0', 'Mouse2', 'WheelUp', 'ControlLeft', 'Space'); for (let i = 0; i < 2000; i++) { b.setKey(ACTIONS[Math.floor(r() * ACTIONS.length)].id, r() < 0.5 ? 0 : 1, codes[Math.floor(r() * codes.length)]); b.setPad(['jump', 'fire', 'use', 'map'][Math.floor(r() * 4)], Math.floor(r() * 16)); const l = ACTIONS.flatMap((a) => b.keys[a.id].filter(Boolean)), p = Object.values(b.pad); assert.equal(new Set(l).size, l.length); assert.equal(new Set(p).size, 14); assert.ok(!['ControlLeft'].some((k) => b.of(k) && b.of(k) !== 'duck')); }
+});
+test('keys the browser needs are refused, and what is kept but makes no sense is left out', () => {
+  const b = new Bindings(); for (const k of ['Escape', 'F5', 'MetaLeft', 'ControlLeft']) assert.ok(!b.setKey('reload', 0, k).ok, k); assert.ok(b.setKey('duck', 0, 'KeyV').ok); assert.ok(!b.setPad('jump', 9).ok, 'Menu stays the menu');
+  for (const bad of ['', 'x', 'null', '[]', '{"keys":5,"pad":{"jump":9}}', '{"keys":{"reload":["Escape",7],"jump":["KeyW","KeyW"],"nothing":["KeyA"]},"pad":{"fire":0,"aim":0,"jump":"a"}}']) { const c = new Bindings(bad), p = Object.values(c.pad), l = ACTIONS.flatMap((a) => c.keys[a.id].filter(Boolean)); assert.equal(new Set(p).size, 14, bad); assert.equal(new Set(l).size, l.length, bad); }
+});
+test('the soldier, the help and the hints follow the player\u2019s own keys', () => {
+  const map = new Bindings(), did = [], s = newSoldier(), c = Object.assign(Object.create(Controls.prototype), { map, enabled: true, mac: true, locked: true, device: 'kbm', orders: new Orders(s), talk: new Talk(), wheelSteps: new WheelSteps(), pulse: 0, preferences: { kbm: {}, pad: {} }, wasHeld: {}, latches: {}, held: {}, keys: new Set(), pad: {}, finger: {}, touch: {}, gp: {}, mouse: {}, do: (...a) => did.push(a.join(' ')) }), hold = (k) => { c.keys = new Set([k]); return c.tick(); };
+  map.setKey('forward', 0, 'KeyI'); map.setKey('fire', 0, 'KeyU'); map.setKey('grenade', 0, 'Mouse3'); map.setKey('jump', 0, 'WheelUp'); c.tick(); assert.equal(hold('KeyI').mz, 1); assert.equal(hold('KeyW').mz, 0); assert.ok(hold('KeyU').buttons & BTN.FIRE); c.keys.clear(); c.mouse.l = true; assert.ok(!(c.tick().buttons & BTN.FIRE)); c.mouse.l = false;
+  c.buttonDown({ button: 3 }); assert.deepEqual(did, [`cmd ${CMD.GRENADE}`]); assert.ok(c.keys.has('Mouse3')); c.unlocked(); assert.ok(!c.keys.has('Mouse3')); c.wheel(-100); assert.ok(c.tick().buttons & BTN.JUMP, 'a turn of the wheel jumps once'); for (let i = 0; i < 5; i++) c.tick(); assert.ok(!(c.tick().buttons & BTN.JUMP));
+  assert.equal(c.cap('forward'), 'I'); assert.deepEqual(helpFor('kbm', 'xbox', '', map).find((r) => r[0] === 'Move')[1], ['I', 'A', 'S', 'D']); map.clear('reload', 0); assert.equal(c.cap('reload'), 'no key'); assert.equal(keyName('Semicolon'), ';');
+  did.length = 0; map.setPad('grenade', 0); let now = [], old = []; const pad = (...on) => { old = now; now = on; c.padGame({}, (i) => now.includes(i), (i) => now.includes(i) && !old.includes(i)); }; pad(); did.length = 0; pad(0); pad(0, map.pad.tool); pad(0); pad(); assert.deepEqual(did, ['take 0'], 'held with another button it is no grenade'); pad(0); pad(); assert.deepEqual(did, ['take 0', `cmd ${CMD.GRENADE}`]);
+});
+test('on a gamepad one button goes between the two weapons used last, one takes the pack or the binoculars out and away, and the cross down is free', () => {
+  const make = (kit) => { const map = new Bindings(), s = newSoldier(kit), o = new Orders(s), zooms = [], c = Object.assign(Object.create(Controls.prototype), { map, enabled: true, still: false, device: 'pad', orders: o, on: (n) => zooms.push(n), latches: {}, pad: {}, talk: new Talk(), preferences: { pad: {} } }); let old = [];
+    const poll = (...on) => { c.padGame({}, (i) => on.includes(i), (i) => on.includes(i) && !old.includes(i)); old = on; }; poll(); o.reset(); play(o, s, 150); return { s, o, c, map, zooms, press: (b, n = 150) => { poll(b); poll(); play(o, s, n); return s.weapon; } }; };
+  const Y = 3, RS = 11, DOWN = 13, LEFT = 14, UP = 12, RIGHT = 15;
+  for (const [kit, gear] of [[0, 0], [1, 4], [2, 4], [3, 5]]) {
+    const p = make(kit); assert.equal(p.s.weapon, 1); assert.equal(p.press(Y), 2, 'the pistol at first'); assert.equal(p.press(Y), 1); assert.equal(p.press(DOWN), 1, 'nothing yet');
+    assert.equal(p.press(RS), gear || 1); assert.equal(p.press(RS), 1, 'and away again'); if (kit < 3) { assert.equal(p.press(RIGHT), 3); assert.equal(p.press(Y), 1); assert.equal(p.press(Y), 3, 'the launcher was used last, not the pistol'); }
+    else { p.press(UP); p.press(LEFT); } const [a, b] = p.o.arms; p.press(RS); assert.equal(p.press(Y), gear ? a : b, 'from the pack to the weapon before it'); assert.equal(p.press(Y), gear ? b : a, 'a pack is no weapon');
+    p.press(LEFT); p.press(Y, 1); p.press(Y); assert.equal(p.s.weapon, 1, 'pressed twice at once'); p.s.ride = 1; p.c.padGame({}, () => false, () => false); p.c.do('swap'); assert.equal(p.o.cmd, CMD.NEXT_SEAT); p.o.cmd = 0; p.c.do('gear'); assert.equal(p.o.cmd, 0);
+  }
+  for (const aim of [false, true]) { const q = make(3); q.press(RS); assert.equal(q.s.call, 1); const push = (b) => { q.s.aim = aim; q.press(b, 2); assert.equal(q.o.want ?? q.s.weapon, 5, 'no weapon taken'); return q.s.call; };
+    assert.deepEqual([DOWN, DOWN, DOWN, DOWN, UP, LEFT, RIGHT].map(push), [2, 3, 4, 1, 4, 3, 4], `the cross chooses what to call in, aiming: ${aim}`); assert.equal(push(2), 4, 'X does not'); q.s.aim = false; assert.equal(q.press(Y), 1); assert.equal(q.press(UP), 2, 'and weapons again'); }
+  { const q = make(3); q.press(RS, 3); q.press(DOWN, 200); assert.equal(q.s.weapon, 5, 'pressed while they come up'); assert.equal(q.s.call, 2); }
+  const p = make(3); p.s.aim = true; p.s.buttons = BTN.AIM; p.c.do('swap'); assert.deepEqual(p.zooms, ['zoom']); assert.equal(p.o.want, null); assert.equal(padOf(p.map, 'binoculars'), RS); p.map.setPad('tool', DOWN); assert.equal(padOf(p.map, 'binoculars'), DOWN); assert.ok(!Object.values(p.map.pad).includes(RS));
 });

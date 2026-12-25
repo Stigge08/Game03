@@ -8,16 +8,12 @@
   <meta name="description" content="Browser multiplayer combined-arms game"><meta name="theme-color" content="#161c18">
   <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Game03">
   <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/apple-180.png">
-  <link rel="stylesheet" href="/css/menu.css">
+  <link rel="stylesheet" href="/css/menu.css"><link rel="stylesheet" href="/css/controls.css">
   <script type="module" src="/js/menu.js"></script>
 </head>
 <body>
   <header>
     <strong class="brand">GAME<span>03</span></strong>
-    <nav aria-label="Layout">
-      <button data-layout="field">01 &nbsp; Field</button>
-      <button data-layout="command">02 &nbsp; Command</button>
-    </nav>
     <div class="profile">
       <button data-action="name"><i data-icon="user"></i><span id="name">Soldier</span></button>
       <button data-action="settings" aria-label="Settings"><i data-icon="settings"></i></button>
@@ -31,20 +27,22 @@
         <p id="goal">Capture and hold the flags to drain enemy tickets.</p>
       </div>
       <div class="actions">
-        <small class="command">Multiplayer</small>
+        <small>Multiplayer</small>
         <button class="primary" data-action="play"><i data-icon="play"></i> Play <i data-icon="arrow"></i></button>
-        <button class="command" data-action="browse"><i data-icon="list"></i> Running matches</button>
+        <button data-action="browse"><i data-icon="list"></i> Running matches</button>
         <button data-action="create"><i data-icon="plus"></i> Start a match</button>
+        <button data-action="controls"><i data-icon="keys"></i> Controls</button>
+        <button data-action="quit"><i data-icon="exit"></i> Quit game</button>
         <p id="hint" role="status"></p>
       </div>
     </section>
-    <section id="matches" class="panel"></section>
   </main>
   <footer>
-    <span id="keys">↑ ↓ ← → &nbsp; Navigate　 Enter &nbsp; Select　 Esc &nbsp; Back</span>
+    <span id="keys" class="foot"></span>
     <span>Some of the sounds: Powered by Stability AI</span>
     <span id="version"></span>
   </footer>
   <dialog aria-labelledby="title"></dialog>
+  <section id="gone"><h2>You have left the game</h2><p>You can close this tab now.</p><button class="primary" data-action="stay">Back to the menu</button></section>
 </body>
 </html>

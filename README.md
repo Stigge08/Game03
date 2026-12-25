@@ -27,11 +27,11 @@ The maps everyone plays are in `maps/official/`. The editor opens them but saves
 | --- | --- | --- | --- |
 | Move, look | WASD, mouse | Left stick, right stick | Left thumb, drag on the right |
 | Fire, aim | Left, right mouse button | RT, LT | Buttons; drag on Fire to look too |
-| Your class's gun, pistol, launcher | 1, 2, 3 or the wheel | D-pad left, up, right, or Y | The bar at the bottom |
-| Medpack (Medic) or ammo pack (Support): take it out, then fire puts it down | 4 | Press the right stick | The bar |
+| Your class's gun, pistol, launcher | 1, 2, 3 or the wheel | D-pad left, up, right | The bar at the bottom |
+| Medpack (Medic) or ammo pack (Support): take it out, then fire puts it down | 4 | Press the right stick, and again to put it away | The bar |
 | Grenade | G | LB | A button |
-| Binoculars (Recon) | 5 or B | D-pad down | The bar |
-| Last weapon, put away | Q, X | Hold LB and press Y or the right stick | Last, Stow |
+| Binoculars (Recon) | 5 or B | Press the right stick, and again to put them away | The bar |
+| Last weapon, put away | Q, X | Y (the two weapons used last), hold LB and press the right stick | Last, Stow |
 | Reload, use (hold to help someone up) | R, E | X for both | Buttons |
 | Sprint | Shift | Press the left stick | Run button |
 | Jump (hold to vault), crouch | Space, C | A, B | Buttons |
@@ -42,7 +42,13 @@ The maps everyone plays are in `maps/official/`. The editor opens them but saves
 
 \* On a Mac always. On Windows and Linux only in full screen, in browsers that let a game hold the keys (Chrome, Edge): otherwise Ctrl+W would close the tab.
 
-Aim and sprint each support **Hold** and **Toggle** in the launch settings and pause menu, with separate preferences for keyboard and mouse, gamepad, and touch.
+D-pad down does nothing yet: it is kept for the breach pack, the proximity bomb and the sentry gun.
+
+These are the standard keys and buttons. Under **Controls**, on the start screen or in the menu while playing, a drawing shows what each does, and you can change them: choose one and press the key you want. A key that is taken changes places with the old one. There you also find look speed, and **Hold** or **Toggle** for aiming and sprinting, separately for keyboard and mouse, gamepad, and touch, and whether hints for keys and buttons are shown.
+
+Everything can be done with a gamepad alone: the cross or left stick moves, A chooses, B goes back, LB and RB change tab.
+
+**Esc** (Menu on a gamepad) opens the menu: Game, Commander, Controls, Graphics, Sound, and Testing with `npm run dev`. **Exit to main menu** gives your place to a bot at once. If you come back to the same battle you get your side and score again. **Quit game** on the start screen closes an installed game; an ordinary browser tab you have to close yourself.
 
 In a car:
 
@@ -120,7 +126,7 @@ Recon carries binoculars and a flare gun. Take out the binoculars, look through 
 | Red | Heavy artillery | 5 heavy shells | 90 s |
 | Blue | Plane | 6 heavy bombs in a line | 120 s |
 
-The wheel or **R** changes the call, and so do 1 to 4 while you look through them (X on a gamepad, the round arrow on a phone). Everyone sees the smoke, the enemy too, so they have a few seconds to run. Your own side can't be hurt by it, but you can.
+The wheel or **R** changes the call, and so do 1 to 4 while you look through them (on a gamepad only the D-pad, which chooses no weapons while the binoculars are out; the round arrow on a phone). Everyone sees the smoke, the enemy too, so they have a few seconds to run. Your own side can't be hurt by it, but you can.
 
 ## Fighting
 
@@ -152,7 +158,7 @@ With `npm run dev` the panel also has a switch for each part of the picture, to 
 
 ## Time and weather
 
-A day takes 26 minutes and a night 11, and the weather changes every few minutes, the same for everyone. Press **T** in the game to pick an hour or a kind of weather for yourself, to set how loud weapons, vehicles, the surroundings, the radio, the interface, the war far off and everything together are (also under Settings on the launch screen), and to choose how much war goes on in the distance (0% turns it off) and how loud it is.
+A day takes 26 minutes and a night 11, and the weather changes every few minutes, the same for everyone. Press **T** in the game to pick an hour or a kind of weather for yourself (it is in the menu under Graphics, with how much war goes on in the distance; 0% turns it off). How loud everything is, each kind of sound for itself, is under **Sound** in the menu and under Settings on the start screen.
 
 ## Benchmark
 

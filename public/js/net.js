@@ -12,9 +12,14 @@ import { ENV_FIELDS } from '../../shared/commander.js';
 import { alter, change, setHouses, unpackHouses } from '../../shared/houses.js';
 import { LEFT, VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePlace, readSelf, readPlayers, readCars, readDown, readFire, readBattle, readPacks, readEvent } from '../../shared/protocol.js';
 
+// By this the server knows a player again who comes back to the same battle, and gives him his side and score. Made once and kept in this
+// browser. It goes to the server alone, and is never shown or written down anywhere
+export function secret(store = globalThis.localStorage) {
+  try { let k = store.getItem('game03.player'); if (!/^[0-9a-f]{32}$/.test(k || '')) { k = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''); store.setItem('game03.player', k); } return k; } catch { return ''; }
+}
 class Net extends Connection {
   constructor(h, o) { super(h, { types: { welcome: S.WELCOME, snapshot: S.SNAPSHOT, delta: S.DELTA, pong: S.PONG }, tickMs: 1000 / TICK_RATE, snapshotEvery: SNAPSHOT_EVERY, tokenKey: 'game03.token', ...o }); }
-  hello() { return new Writer(64).u8(C.HELLO).u8(VERSION).str(this.token).str(this.name).u8(this.level ?? 1).bytes(); }
+  hello() { return new Writer(64).u8(C.HELLO).u8(VERSION).str(this.token).str(this.name).u8(this.level ?? 1).str(this.key || '').bytes(); }
   readWelcome(r) { return { id: r.u8(), tick: r.u32(), token: r.str() }; }
   ackMessage(t) { return new Writer(5).u8(C.ACK).u32(t).bytes(); }
   pingMessage() { return new Writer(9).u8(C.PING).f64(performance.now()).bytes(); }
@@ -51,7 +56,7 @@ export class Client {
     }, url ? { url } : {});
   }
   // level: how good the enemy's bots are to be, if this starts a match (shared/squad.js)
-  connect(name, level = 1) { this.net.level = level; this.net.connect(name); }
+  connect(name, level = 1) { this.net.level = level; this.net.key = secret(); this.net.connect(name); }
   close() { this.net.close(); }
   // for good: his place is free at once, instead of kept a while for him to come back. then(): the server knows, or it takes too long
   leave(then) { const { ws } = this.net; let gone = false; const go = () => { if (!gone) { gone = true; then(); } }; if (!ws || ws.readyState !== 1) return go(); ws.onclose = go; setTimeout(go, 600); ws.close(LEFT, 'left'); }

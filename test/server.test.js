@@ -13,7 +13,9 @@ import { blankMap, generate, encodeMap, decodeMap } from '../shared/terrain.js';
 import { CMD, BTN, EXACT, landing } from '../shared/sim.js';
 import { ID } from '../shared/clips.js';
 import { Client } from '../public/js/net.js';
-import { COMMAND, ENV_FADE, WEATHER, matchWeatherAt } from '../shared/commander.js';
+import { AUTO_TIME, COMMAND, ENV_FADE, WEATHER, matchWeatherAt } from '../shared/commander.js';
+import { Testing } from '../server/testing.js';
+import { secret } from '../public/js/net.js';
 import { C, EV, LEFT, VERSION } from '../shared/protocol.js';
 import { MOST_CARS } from '../server/testing.js';
 import { sit, speedOf } from '../shared/car.js';
@@ -117,7 +119,7 @@ test('who leaves for good is gone at once; who only loses the connection keeps h
 });
 test('a fault that a message sets off is written in the log, not only shut away with the connection', () => {
   const said = [], g = new Game({ hash: 'x', map: blankMap(512) }, { log: (t) => said.push(t) }), on = {}; let code = 0; g.connect({ open: true, bufferedAmount: 0, on: (k, f) => { on[k] = f; }, send() {}, close: (c) => { code = c; } });
-  on.message(new Writer(64).u8(C.HELLO).u8(VERSION).str('').str('Ada').u8(1).bytes(), true); g.spawn = () => { throw new Error('no ground'); }; on.message(new Writer(64).u8(C.READY).str('x').u8(0).u8(0).bytes(), true); assert.equal(code, 4000); assert.match(said.at(-1), /Ada.*no ground/); on.close(4000);
+  on.message(new Writer(64).u8(C.HELLO).u8(VERSION).str('').str('Ada').u8(1).str('').bytes(), true); g.spawn = () => { throw new Error('no ground'); }; on.message(new Writer(64).u8(C.READY).str('x').u8(0).u8(0).bytes(), true); assert.equal(code, 4000); assert.match(said.at(-1), /Ada.*no ground/); on.close(4000);
 });
 
 test('match settings, bot fill, capacity, and command succession are server-owned', () => {
@@ -130,7 +132,7 @@ test('match settings, bot fill, capacity, and command succession are server-owne
       close(code, reason) { this.reason = reason; this.emit('close', code); },
     });
     game.connect(conn);
-    conn.emit('message', new Writer().u8(C.HELLO).u8(VERSION).str('').str(name).u8(1).bytes(), true);
+    conn.emit('message', new Writer().u8(C.HELLO).u8(VERSION).str('').str(name).u8(1).str('').bytes(), true);
     return conn;
   };
   const id = (conn) => [...game.players.values()].find((p) => p.conn === conn).id;
@@ -174,4 +176,40 @@ test('match settings, bot fill, capacity, and command succession are server-owne
   assert.equal(authority.leader.id, id(c));
   c.close(LEFT, 'left');
   assert.equal(authority.leader.id, id(a));
+});
+
+test('when the last person has left for good, what the commander chose goes back to normal', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const game = new Game({ hash: 'x', map: blankMap(512) }, { battle: 8, cars: false }), who = game.commander, rain = WEATHER.indexOf('rain');
+  const join = (name) => { const conn = Object.assign(new EventEmitter(), { send() {}, close(code) { this.emit('close', code); } }); game.connect(conn); conn.emit('message', new Writer().u8(C.HELLO).u8(VERSION).str('').str(name).u8(1).str('').bytes(), true); return conn; };
+  const choose = (conn) => conn.emit('message', new Writer().u8(C.COMMAND).u8(COMMAND.OPTIONS).u8(rain).u8(2).u8(0).u8(4).u16(60).bytes(), true), bots = () => [...game.battle.bots.all()].length, people = () => [...game.players.values()].filter((p) => !p.bot).length;
+  const chosen = () => { assert.deepEqual([who.weather, who.minute, who.capacity, who.bots, game.battle.level, bots()], [rain, 60, 4, false, 2, 0]); }, normal = () => { assert.deepEqual([who.weather, who.minute, who.capacity, who.bots, game.battle.level, game.battle.size, bots(), people()], [0, AUTO_TIME, 8, true, 1, 8, 8, 0]); assert.equal(who.leader, undefined); assert.equal(who.vote, null); };
+  const a = join('Ada'), b = join('Bo'); choose(a); chosen(); a.close(LEFT); chosen(); assert.equal(people(), 1, 'his place is free at once');   // someone is still there
+  b.close(1006); chosen(); t.mock.timers.tick(9900); chosen(); assert.equal(people(), 1); t.mock.timers.tick(200); normal();   // a lost connection has ten seconds
+  const c = join('Casey'); choose(c); chosen(); c.close(LEFT); normal();   // left by the menu: at once
+  assert.deepEqual(matchWeatherAt(1000, who), matchWeatherAt(1000, new Game({ hash: 'x', map: blankMap(512) }, {}).commander));
+  const d = join('Devon'); assert.equal(who.leader.conn, d); assert.equal(bots(), 7);
+});
+
+test('whoever comes back to the same battle has his side and score again, by a secret key and never by name; two tabs are two soldiers', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); const said = [], game = new Game({ hash: 'x', map: blankMap(512) }, { battle: 8, cars: false, log: (s) => said.push(s) }), A = 'a1'.repeat(16), B = 'b2'.repeat(16), sent = [];
+  const join = (name, key) => { const conn = Object.assign(new EventEmitter(), { open: true, bufferedAmount: 0, send(m) { sent.push(Buffer.from(m).toString('latin1')); }, close(code) { this.emit('close', code); } }); game.connect(conn); conn.emit('message', new Writer().u8(C.HELLO).u8(VERSION).str('').str(name).u8(1).str(key).bytes(), true); return conn; }, of = (conn) => [...game.players.values()].find((p) => p.conn === conn), has = (p) => [p.kills, p.falls, p.score];
+  join('Bo', B); const a = join('Ada', A), p = of(a), { team, squad } = p; Object.assign(p, { kills: 7, falls: 3, score: 950 }); a.close(LEFT); assert.equal(of(a), undefined);
+  const thief = join('Ada', ''); assert.deepEqual(has(of(thief)), [0, 0, 0], 'the name alone gives nothing'); thief.close(LEFT);
+  const b = join('Ada again', A), q = of(b); assert.deepEqual([q.team, q.squad, ...has(q)], [team, squad, 7, 3, 950]);
+  const tab = join('Ada', A); assert.notEqual(of(tab), q); assert.equal(of(b), q, 'the first tab goes on'); assert.deepEqual(has(of(tab)), [0, 0, 0]); tab.close(LEFT); assert.equal(game.battle.kept.size, 0, 'and the second keeps nothing under that key');
+  b.close(1006); const c = join('Ada', A); assert.equal(of(c), q, 'within ten seconds it is the same soldier'); assert.deepEqual(has(q), [7, 3, 950]); t.mock.timers.tick(11000); assert.equal(of(c), q);
+  b.emit('close', 1006); c.close(1006); t.mock.timers.tick(11000); assert.equal(game.battle.kept.size, 1); game.battle.again(); const d = join('Ada', A); assert.deepEqual(has(of(d)), [0, 0, 0], 'a new battle starts from zero');
+  of(d).score = 500; for (const o of [...game.players.values()]) o.conn?.close(LEFT); assert.equal(game.battle.kept.size, 0, 'all gone: that was the match'); assert.deepEqual(has(of(join('Ada', A))), [0, 0, 0]);
+  game.update(); game.update(); game.update(); assert.ok(sent.length > 5 && !sent.some((m) => m.includes(A) || m.includes(B)) && !said.some((m) => m.includes(A)), 'nobody is told the key');
+  assert.equal(of(join('Eve', 'not a key'.repeat(9))).key, '');
+});
+test('the browser makes its secret key once and keeps it', () => {
+  const kept = new Map(), store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) }, k = secret(store); assert.match(k, /^[0-9a-f]{32}$/); assert.equal(secret(store), k); kept.clear(); assert.notEqual(secret(store), k); assert.equal(secret({ getItem() { throw new Error('no'); } }), '');
+});
+test('the switch in the testing tab freezes every bot until it is turned on again, also over the end of a battle', () => {
+  const game = new Game({ hash: 'x', map: blankMap(512) }, { battle: 8, cars: false }), test = new Testing(game), b = game.battle, bots = () => [...b.bots.all()], run = (n) => { for (let i = 0; i < n; i++) game.update(); }; run(200); const free = bots()[0]; free.bot.free = true;
+  assert.ok(test.ask({ hold: true }).ok); assert.equal(test.resting, 'still'); assert.ok(bots().length === 8 && bots().every((p) => b.bots.still(p)), 'those called for something too'); run(60); const at = bots().map((p) => [p.s.x, p.s.z]), tickets = [...b.tickets]; run(300); bots().forEach((p, i) => assert.ok(Math.hypot(p.s.x - at[i][0], p.s.z - at[i][1]) < 0.05, 'stands still')); assert.deepEqual(b.tickets, tickets);
+  assert.ok(test.ask({ hold: true }).ok, 'twice is no harm'); assert.equal(test.resting, 'still'); b.winner = 1; b.left = 1; assert.ok(test.ask({ hold: true }).ok); run(61); assert.equal(b.winner, 0); assert.equal(test.resting, 'still');
+  assert.ok(test.ask({ hold: false }).ok); assert.equal(test.resting, ''); assert.ok(!bots().some((p) => b.bots.still(p))); b.rest = 'away'; b.fill(); test.ask({ hold: true }); assert.equal(test.resting, 'away', 'sent away they stay away'); assert.equal(test.ask({ token: 'x', what: 'freeze' }).ok, false);
 });

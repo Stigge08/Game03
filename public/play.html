@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"><title>Game03</title>
 <meta name="description" content="Browser multiplayer combined-arms game"><meta name="theme-color" content="#161c18"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Game03">
-<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/apple-180.png"><link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/apple-180.png"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/css/controls.css">
 <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/jsm/", "@dimforge/rapier3d-compat": "/vendor/rapier/rapier.js" } }</script></head>
 <body class="loading">
 <section id="loading">
@@ -12,12 +12,12 @@
 </section>
 <canvas id="view"></canvas>
 <div id="dot" hidden></div><div id="hud" class="panel" hidden></div><div id="say" class="panel" hidden></div>
-<div id="click" class="panel" hidden>Click to take control</div><div id="use" class="panel" hidden><kbd data-pad="2">E</kbd> <span></span></div>
+<div id="click" class="panel" hidden>Click to take control</div><div id="use" class="panel" hidden><kbd data-act="use">E</kbd> <span></span></div>
 <div id="keys" class="panel" hidden></div><div id="slots" hidden></div><div id="packed" role="status" hidden></div><div id="ride" hidden><div><p><b>0</b> km/h</p><strong></strong><small></small></div><div class="car"><span class="seats"></span></div></div><div id="battle" hidden></div><div id="fight" hidden></div><div id="aloft" hidden></div><div id="touch"><div class="stick"><div class="knob"></div></div></div><div id="turn"><p>Turn your phone sideways to play.</p></div><button type="button" id="news" hidden>A new version is ready. Reload</button>
-<div id="menu" class="panel" hidden><h1>Game03</h1><div class="cols"><div class="col"><button type="button" class="main" id="resume">Back to the game</button><button type="button" id="leaveMatch">Leave match</button><button type="button" id="toBoard">Score</button><button type="button" id="toMap">Map and squads</button><button type="button" id="toWeather">Time, weather and sound</button><button type="button" id="toCommander">Game Commander</button><button type="button" id="toGraphics">Graphics</button><button type="button" id="toClips">All animations</button><button type="button" id="toTest" hidden>Testing tools</button><button type="button" id="fill">Full screen</button><button type="button" id="install" hidden>Install the game</button><p id="installNote" hidden></p>
-<div id="inputModes"></div><label for="sens">Look speed <output id="sensOut"></output></label><input type="range" id="sens" min="0.2" max="3" step="0.05"><label>Small map</label><div id="mapSizes" role="group" aria-label="Small map"></div><label class="check"><input type="checkbox" id="invert"> Look up by pushing down</label></div><div class="col"><h2>Controls</h2><div id="controls" class="keylist"></div></div></div><p class="credit">Some of the sounds: Powered by Stability AI</p></div>
-<section id="commander" class="panel" hidden>
-<h1>Game Commander</h1><button type="button" class="close" aria-label="Close">✕</button>
+<div id="menu" class="panel" hidden>
+<header><strong class="brand">GAME<span>03</span></strong><div class="tabs" role="tablist" aria-label="Menu"><button type="button" role="tab" data-tab="game">Game</button><button type="button" role="tab" data-tab="commander">Commander</button><button type="button" role="tab" data-tab="controls">Controls</button><button type="button" role="tab" data-tab="graphics">Graphics</button><button type="button" role="tab" data-tab="sound">Sound</button><button type="button" role="tab" data-tab="testing">Testing</button></div><button type="button" class="close" aria-label="Back to the game">✕</button></header>
+<div class="pane" data-pane="game" role="tabpanel" aria-label="Game" hidden><div class="big"><button type="button" class="main" id="resume">Back to the game</button><button type="button" id="toMap">Map and squads</button><button type="button" id="toBoard">Score</button><button type="button" id="toClips">All animations</button><button type="button" id="fill">Full screen</button><button type="button" id="install" hidden>Install the game</button><button type="button" id="leaveMatch">Exit to main menu</button></div><p id="installNote" hidden></p><p class="credit">Some of the sounds: Powered by Stability AI</p></div>
+<div class="pane" id="commander" data-pane="commander" role="tabpanel" aria-label="Commander" hidden>
 <p id="commanderName"></p>
 <div class="commanderSettings">
 <label for="matchWeather">Weather</label><select id="matchWeather"></select>
@@ -40,10 +40,15 @@
 <p id="commanderVote"></p>
 <button type="button" id="voteCommand">Vote to replace</button>
 <button type="button" id="withdrawVote">Withdraw vote</button>
-</section>
+</div>
+<div class="pane" data-pane="controls" role="tabpanel" aria-label="Controls" hidden><div id="keymap"></div></div>
+<div class="pane two" data-pane="graphics" role="tabpanel" aria-label="Graphics" hidden><div id="graphics"></div><div id="sky"><h2>Time and weather</h2><p>Only you see and hear what you change here.</p><label for="hour">Hour <output id="time"></output></label><input type="range" id="hour" min="0" max="23.99" step="0.05"><button type="button" id="follow" disabled>Let the hours pass</button><p id="weatherSource" hidden>The Game Commander has set the match weather.</p><div id="kinds"></div></div></div>
+<div class="pane" data-pane="sound" role="tabpanel" aria-label="Sound" hidden><div id="volumes" class="set"></div><div id="takes"></div></div>
+<div class="pane" data-pane="testing" role="tabpanel" aria-label="Testing" hidden></div>
+</div>
+<div id="leave" class="panel" hidden><h1>Leave the match?</h1><p>Your place goes to a bot at once. The match goes on for the others.</p><div class="pair"><button type="button" class="main" id="stay">Stay</button><button type="button" id="goOut">Exit to main menu</button></div></div>
 <div id="clips" class="panel" hidden><h1>Animations</h1><button type="button" class="close" aria-label="Close">✕</button><div id="count"></div><div id="list"></div></div>
-<div id="drop" class="panel" hidden><h1 id="dropTitle">Drop in somewhere else</h1><button type="button" class="close" aria-label="Close">✕</button><p><span id="dropText"></span><span class="nokeys"><kbd data-pad="1">M</kbd> closes the map.</span></p><div class="pair"><button type="button" class="main" id="home">Select a spawn point</button><button type="button" id="jump">Jump from the plane</button></div><button type="button" id="deployCommander">Game Commander</button></div>
+<div id="drop" class="panel" hidden><h1 id="dropTitle">Drop in somewhere else</h1><button type="button" class="close" aria-label="Close">✕</button><p><span id="dropText"></span><span class="nokeys"><kbd data-act="map" data-pad="1">M</kbd> closes the map.</span></p><div class="pair"><button type="button" class="main" id="home">Select a spawn point</button><button type="button" id="jump">Jump from the plane</button></div><button type="button" id="deployCommander">Game Commander</button></div>
 <div id="board" class="panel" hidden><h1>Score</h1><button type="button" class="close" aria-label="Close">✕</button><div class="halves"></div></div>
-<div id="weather" class="panel" hidden><h1>Time and weather</h1><button type="button" class="close" aria-label="Close">✕</button><p>Only you see and hear what you change here. <span class="nokeys"><kbd data-pad="1">T</kbd> closes this.</span></p><label for="hour">Hour <output id="time"></output></label><input type="range" id="hour" min="0" max="23.99" step="0.05"><button type="button" id="follow" disabled>Let the hours pass</button><h2>Weather</h2><p id="weatherSource" hidden>The Game Commander has set the match weather.</p><div id="kinds"></div><h2>War in the distance</h2><label for="war">How much <output id="warOut"></output></label><input type="range" id="war" min="0" max="1" step="0.05"><h2>Sound</h2><div id="volumes"></div></div>
-<div id="graphics" class="panel" hidden><h1>Graphics</h1><button type="button" class="close" aria-label="Close">✕</button><p class="nokeys"><kbd>O</kbd> closes this.</p></div>
+<div id="foot" class="foot" hidden></div>
 <script type="module" src="/js/main.js"></script></body></html>

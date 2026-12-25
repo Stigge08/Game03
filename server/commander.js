@@ -34,6 +34,25 @@ export class Commander {
     this.resolve();
     this.tell();
   }
+  // the last one has left for good: whoever comes next finds everything as it is without a commander
+  reset() {
+    this.weather = 0;
+    this.minute = AUTO_TIME;
+    this.from = null;
+    this.at = 0;
+    this.capacity = this.game.battle?.full ?? LIMIT;
+    this.bots = !!this.game.battle;
+    this.nextVote = 0;
+    this.game.fire.weather = null;
+    const { battle } = this.game;
+    if (!battle) return;
+    battle.size = this.capacity;
+    battle.level = 1;
+    battle.rest = '';
+    battle.kept.clear();
+    battle.fill();
+    for (const bot of battle.bots.all()) battle.bots.tune(bot);
+  }
   assign(p) {
     this.leader = p;
     this.requests.clear();

@@ -98,18 +98,19 @@ export class Game {
         const r = new Reader(data);
         if (r.u8() !== C.HELLO) return conn.close(4001, 'expected hello');
         if (r.u8() !== VERSION) { conn.send(new Writer(32).u8(S.KICK).str('out of date').bytes()); return conn.close(4002, 'version'); }
-        const token = r.str(), name = r.str().replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 16) || 'Soldier', level = r.u8();
-        p = (token && [...this.players.values()].find((q) => q.token === token)) || null;
-        if (p) { const old = p.conn; p.conn = conn; p.session = new SnapshotSession(conn, { types: TYPES, stats: this.stats }); p.alive = false; if (old && old !== conn) old.close(4003, 'resumed elsewhere'); }
+        const token = r.str(), name = r.str().replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 16) || 'Soldier', level = r.u8(), said = r.str(), key = /^[0-9a-f]{32}$/.test(said) ? said : '', all = [...this.players.values()];
+        // the same page again (token), or the same player (key) whose place is still kept for ten seconds. A key someone is playing with counts for nothing: he gets a soldier of his own
+        const known = key && all.find((q) => q.key === key); p = (token && all.find((q) => q.token === token)) || (known?.away ? known : null);
+        if (p) { const old = p.conn; p.conn = conn; p.away = false; p.name = name; p.session = new SnapshotSession(conn, { types: TYPES, stats: this.stats }); p.alive = false; if (old && old !== conn) old.close(4003, 'resumed elsewhere'); }
         else if (this.commander.occupied >= this.commander.capacity) { conn.send(new Writer(32).u8(S.KICK).str('server full').bytes()); return conn.close(4004, 'full'); }
-        else { p = this.add(name, conn); if (this.battle && !this.commander.people.size) this.battle.start(level); this.battle?.enlist(p); this.battle?.fill(); this.log(`[game] ${name} joined (${this.players.size})`); }
+        else { p = this.add(name, conn); p.key = known ? '' : key; if (this.battle && this.commander.occupied === 1) this.battle.start(level); this.battle?.enlist(p); this.battle?.fill(); this.log(`[game] ${name} joined (${this.players.size})`); }
         p.lastSeq = 0; clearTimeout(hello);
         conn.send(new Writer(64).u8(S.WELCOME).u8(p.id).u32(this.tick).str(p.token).bytes()); conn.send(this.mapMessage()); conn.send(this.housesMessage()); this.commander.join(p);
       } catch (e) { this.log(`[game] closed on ${p?.name || 'someone new'}: ${e.stack}`); conn.close(4000, 'bad message'); }   // (what the message itself set off counts too: a fault in spawn, say)
     });
     conn.on('close', (code) => {   // ten seconds to come back, unless he left for good
-      clearTimeout(hello); if (!p || p.conn !== conn) return; const gone = p; this.commander.leave(gone);
-      const out = () => { if (gone.conn === conn && this.players.get(gone.id) === gone) { this.garage.out(gone); this.players.delete(gone.id); this.battle?.fill(); this.commander.tell(); this.log(`[game] ${gone.name} left (${this.players.size})`); } }; if (code === LEFT) out(); else setTimeout(out, 10000).unref?.();
+      clearTimeout(hello); if (!p || p.conn !== conn) return; const gone = p; gone.away = true; this.commander.leave(gone);
+      const out = () => { if (gone.conn === conn && this.players.get(gone.id) === gone) { this.garage.out(gone); this.battle?.remember(gone); this.players.delete(gone.id); if (this.commander.occupied) this.battle?.fill(); else this.commander.reset(); this.commander.tell(); this.log(`[game] ${gone.name} left (${this.players.size})`); } }; if (code === LEFT) out(); else setTimeout(out, 10000).unref?.();
     });
   }
 }

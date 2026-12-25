@@ -30,9 +30,9 @@ import { SAY, SAYS, firstChoice, whyNot } from '/shared/squad.js';
 import { WHY, facing, inZone, drops, letter, toFace } from '/shared/battle.js';
 import { Fight } from './render/fight.js';
 import { BLASTS } from '/shared/blast.js';
-import { MAG, SPARE, gunOf, secondsIn, spreadOf } from '/shared/weapons.js';
+import { LOBS, MAG, SPARE, gunIn, gunOf, secondsIn, spreadOf } from '/shared/weapons.js';
 import { Sway, scopeOf, slowing } from './scope.js';
-import { CLASSES, helpTime } from '/shared/classes.js';
+import { CLASSES, carries, helpTime } from '/shared/classes.js';
 import { KitPicker } from './kits.js';
 import { bulletOf } from '/shared/bullets.js';
 import { EV } from '/shared/protocol.js';
@@ -46,6 +46,9 @@ import { AirHud } from './airhud.js';
 import { DEATHCAM, DeathCam } from './deathcam.js';
 import { PlaneView, makeJet } from './render/plane.js';
 import { flareGun, glasses } from './render/tools.js';
+import { PackView, packModel } from './render/packs.js';
+import { AMMO, MEDPACK, PACKS, TOOL, inReach } from '/shared/packs.js';
+import { glassAt, shines } from '/shared/glint.js';
 import { ChipClock, Pace } from './render/pace.js';
 import { warm } from './render/warm.js';
 import { Auto, Q, choose, readChoice } from './render/quality.js';
@@ -66,7 +69,7 @@ const physicalFalls = !mobile || new URLSearchParams(location.search).get('rapie
 // Keep a same-build comparison available on phones without changing desktop contexts.
 const antialias = !mobile || new URLSearchParams(location.search).get('msaa') === '1';
 const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas, { antialias }), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000);
-const rides = []; let plane = null, chutes = null, helmets = null, fight = null, world = null, assets = null, mine = null, pendingMap = null, joined = false; const others = new Map(), seen = new Set();
+const rides = []; let plane = null, chutes = null, packs = null, helmets = null, fight = null, world = null, assets = null, mine = null, pendingMap = null, joined = false; const others = new Map(), seen = new Set();
 const sound = new Sound(), heard = sound.rec.load(), radio = new Radio((id) => (sound.speaks ? sound.spoken.has(id) : 0), (id, k, said) => sound.speak(id, k, said)); const say = (t) => { $('#say').hidden = !t; if (t) $('#say').textContent = t; };
 
 let tests = null, version = ''; fetch('/api/version').then((r) => r.json()).then((v) => { version = v.version; if (v.testing) { G.testing = true; watchLag(); import('./testing.js').then((m) => m.testing(client, input, G, radio)).then((f) => { if (f) { tests = f; HELP.push(...TESTING); device(); } }); } }).catch(() => {});   // which game this is (server/version.js)
@@ -81,12 +84,12 @@ function ended(why) { loading(why); $('#loading').classList.add('over'); documen
 async function useMap(hash) {
   loading('Preparing the battlefield…');
   const r = await fetch(`/map/${hash}`); if (!r.ok) throw new Error('Map unavailable'); const map = decodeMap(await r.arrayBuffer());
-  if (!world) { world = new World(map, mobile ? { compact: true, cloudTile: 48, shadow: 512, reach: 22 } : undefined); world.addTrees(assets.trees, antialias); world.front.level = warLevel(); fight = new Fight(world, sound); fight.model = assets.weapons[4].scene; plane = new PlaneView(world.scene, assets); chutes = new Chutes(world.scene); helmets = new Helmets(world, assets, SAND, sound); world.sound = sound; assets.splash = (...a) => world.spray.splash(...a); assets.step = (...a) => world.step(...a); assets.rustle = (o, knee) => { const y = heightAt(world.map, o.x, o.z); if (knee) sound.step(o.x, o.z, 3, world.under(o.x, o.z), y); sound.rustle(o.x, y + 0.4, o.z, knee); }; world.front.on = world.life.on = (...a) => sound.happen(...a); world.onStep = (x, z, speed, on, s, y) => sound.step(x, z, speed, on, y ?? heightAt(world.map, x, z)); fight.blasts.lamp = plane.lamp; useGraphics(); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); chutes.clear(); helmets.clear(); }
+  if (!world) { world = new World(map, mobile ? { compact: true, cloudTile: 48, shadow: 512, reach: 22 } : undefined); world.addTrees(assets.trees, antialias); world.front.level = warLevel(); fight = new Fight(world, sound); fight.model = assets.weapons[4].scene; plane = new PlaneView(world.scene, assets); chutes = new Chutes(world.scene); packs = new PackView(world.scene, assets.weapons); packs.arrives = (kind, slot) => { if (kind === MEDPACK) return hudFight.fed(true); sound.click('pick'); if (slot === client.s.weapon) hudFight.fed(false); const { b } = cells.get(slot); b.classList.remove('fed'); void b.offsetWidth; b.classList.add('fed'); }; helmets = new Helmets(world, assets, SAND, sound); world.sound = sound; assets.splash = (...a) => world.spray.splash(...a); assets.step = (...a) => world.step(...a); assets.rustle = (o, knee) => { const y = heightAt(world.map, o.x, o.z); if (knee) sound.step(o.x, o.z, 3, world.under(o.x, o.z), y); sound.rustle(o.x, y + 0.4, o.z, knee); }; world.front.on = world.life.on = (...a) => sound.happen(...a); world.onStep = (x, z, speed, on, s, y) => sound.step(x, z, speed, on, y ?? heightAt(world.map, x, z)); fight.blasts.lamp = plane.lamp; useGraphics(); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); chutes.clear(); helmets.clear(); }
   small.open(map); physics(map); mine ??= new SoldierView(assets, world.people); mine.lastY = null; input.orders.reset(); getReady(); client.ready(hash, map); setTimeout(() => sound.spoken.load(), 1000); input.yaw = 0; input.pitch = 0; if (client.waits) { say(''); dropMap(true); }
 }
 // one of everything, drawn once before anyone sees it. Kept, but out of the scene: its shaders go when the last one using them does
 let spare = null; function getReady() {
-  if (spare) return; const S = world.scene, s = new SoldierView(assets, S), car = new CarView(assets.car, world), all = [s.group, car.group, car.wreck.group, glasses(), flareGun(), makeJet()]; s.wear(2); helmets.mesh.visible = true; world.raise({ flags: [{ x: 0, z: 0, owner: 0, hold: 0 }] }, 1, 0); S.add(...all); plane.group.updateMatrixWorld(true);
+  if (spare) return; const S = world.scene, s = new SoldierView(assets, S), car = new CarView(assets.car, world), all = [s.group, car.group, car.wreck.group, glasses(), flareGun(), packModel(1), makeJet()]; s.wear(2); helmets.mesh.visible = true; world.raise({ flags: [{ x: 0, z: 0, owner: 0, hold: 0 }] }, 1, 0); S.add(...all); plane.group.updateMatrixWorld(true);
   world.update(camera, { x: 0, y: 0, z: 0 }, 0, []); warm(renderer, S, camera, () => world.render(renderer, camera)); S.remove(...all); helmets.mesh.visible = false; spare = all;
 }
 function physics(map) { assets.physics?.free(); assets.physics = physicalFalls && physicsReady() ? new Physics(map) : null; }
@@ -95,10 +98,10 @@ const client = new Client({
   onBroke: (o) => { world?.broke(o); for (const q of fight?.nades || []) if (Math.hypot(q.g.x - o.h.x, q.g.z - o.h.z) < o.h.r) q.g.still = false; if (o.why === 2 || o.why === 3) shake = Math.min(2.6, shake + (o.why === 2 ? 1.2 : 0.5) / (1 + (Math.hypot(o.h.x - eye.x, o.h.z - eye.z) / 14) ** 2)); },
   onMap: (hash) => { pendingMap = assets ? useMap(hash).catch(mapError) : hash; },
   onKick: (why) => { joined = false; client.waits = false; $('#drop').hidden = true; delete document.body.dataset.sheet; input.enabled = false; document.exitPointerLock?.(); playing(false); if (why === 'out of date' && reloadForUpdate({ key: 'game03.update' })) { loading('The game was updated. Loading the new version…'); document.body.classList.add('loading'); return; } ended(why === 'out of date' ? 'The game was updated, but the new version isn’t here yet. Trying again in a moment.' : why === 'server full' ? 'The server is full. Try again in a while.' : why); },
-  onShot: (b, s) => { if (b.flare) { fight?.strikes.flare(b, client.team, client.battle?.bases[client.team - 1]); return; } if (b.nade) { fight?.nade(b, true, client.id); return; } fight?.shot(b, mine, true, client.id); kick(gunOf(s)); }, onEvent: happened,
+  onShot: (b, s) => { if (b.pack) { sound.click('in'); return; } if (b.flare) { fight?.strikes.flare(b, client.team, client.battle?.bases[client.team - 1]); return; } if (b.nade) { fight?.nade(b, true, client.id); return; } fight?.shot(b, mine, true, client.id); kick(gunOf(s)); }, onEvent: happened,
   onStatus: (s) => { if (!joined) return; say(s === 'open' ? '' : 'Connection lost. Reconnecting…'); if (!world) loading(s !== 'reconnecting' ? 'Connecting to the match…' : 'The server can’t be reached. Trying again…'); },
 });
-const input = new Controls(canvas, client.s, (what, arg) => ({ map: () => dropMap($('#drop').hidden), weather: () => weather($('#weather').hidden), graphics: () => graphics($('#graphics').hidden), help: () => help($('#keys').hidden), order: () => sendSquad(arg), zoom: () => zoomTo(arg), indoors: cutAway, test: () => { if (!sheet() && client.alive) tests?.(); } })[what]?.());
+const input = new Controls(canvas, client.s, (what, arg) => ({ map: () => dropMap($('#drop').hidden), weather: () => weather($('#weather').hidden), graphics: () => graphics($('#graphics').hidden), help: () => help($('#keys').hidden), order: () => sendSquad(arg), zoom: () => zoomTo(arg), test: () => { if (!sheet() && client.alive) tests?.(); } })[what]?.());
 const soldierAssets = loadSoldierAssets(renderer, !!mobile);
 const vehicles = mobile ? soldierAssets.then((a) => loadCar(renderer, a.lod0)) : null;
 Promise.all([soldierAssets, loadTrees(renderer), loadRock(renderer, !!mobile), loadFilms(renderer), vehicles]).then(async ([a, trees, , , car]) => {
@@ -324,6 +327,7 @@ const cells = new Map(); for (const q of [...SLOTS, { slot: 'grenade', name: 'Gr
   b.onclick = () => { if (q.slot === 'grenade') fingers.all.grenade.click(); else input.do('take', q.slot); b.blur(); }; $('#slots').append(b); cells.set(q.slot, { b, q, pic: b.children[1], cap: b.children[0] });
 }
 cells.get(4).pic.innerHTML = '<svg viewBox="0 0 24 24"><path class="f" d="M21 6.200a5 5 0 0 1-6.600 5.600L7.200 19a2.100 2.100 0 0 1-3-3l7.200-7.200A5 5 0 0 1 17 2.200l-3 3 .6 2.600 2.600.6z"/></svg>';   // (until the tool has a model)
+const PACK_PICS = ['', '<svg viewBox="0 0 24 24"><path class="f" fill-rule="evenodd" d="M8 5V3h8v2h4a1.500 1.500 0 0 1 1.500 1.500v12A1.500 1.500 0 0 1 20 20H4a1.500 1.500 0 0 1-1.500-1.500v-12A1.500 1.500 0 0 1 4 5zM10.500 8.500v2.500H8v3h2.500v2.500h3V14H16v-3h-2.500V8.500z"/></svg>', '<svg viewBox="0 0 24 24"><path class="f" fill-rule="evenodd" d="M2.500 6h19v13h-19zM7 9l-1.200 2.200V16h2.400v-4.800zM12 9l-1.200 2.200V16h2.400v-4.800zM17 9l-1.200 2.200V16h2.400v-4.800z"/></svg>'];
 cells.get(5).pic.innerHTML = '<svg viewBox="0 0 24 24"><path class="f" d="M5.500 5h3.500l1 2.500h4L15 5h3.500l3 9.500a3.800 3.800 0 1 1-7.400 1.500V13h-4.200v3a3.800 3.800 0 1 1-7.400-1.500z"/></svg>';
 const fingers = touchButtons($('#touch'), input, { menu: () => menu(true) });
 const keysHtml = (box, rows) => { box.replaceChildren(...rows.map(([what, keys]) => { const d = document.createElement('div'), t = document.createElement('span'), k = document.createElement('span'); t.textContent = what; for (const c of keys) { const e = document.createElement('kbd'); e.textContent = c; k.append(e); } d.append(t, k); return d; })); };
@@ -422,9 +426,29 @@ const mark = (id) => { if (id && !seen.has(id)) { seen.add(id); buttons.get(id)?
 
 // the weapon bar, the use button and the crosshair, touched only when something changed
 const shown = {}; const once = (k, v, f) => { if (shown[k] !== v) { shown[k] = v; f(v); } };
+// packs: of our side (or with no sides, whoever put it down is told apart by the server alone), and whether he has any use for one
+const mineToo = (q) => q.team === (client.team || 0), useful = (q) => { const s = client.s; if (!mineToo(q)) return false; if (q.kind === MEDPACK) return s.hp < 100; const C = CLASSES[s.kit]; return s.nades < C.nades || s.spare3 < C.rockets || s.spare < C.gun.spare || s.spare2 < gunIn(s, 2).spare; };
+// the glint of the enemy's scopes that point at us (shared/glint.js). What is in the way hides it, as it hides anything (render/fight.js)
+function glints(all) { const { s } = client, G = fight.glints; G.length = 0; if (!client.alive || s.dead || s.air === 1) return; for (const o of all) { if (!o.glass || o.dead || (client.team && o.team === client.team)) continue; const k = shines(o, s.x, s.y + s.eye, s.z); if (k > 0.02) { const [x, y, z] = glassAt(o); G.push({ x, y, z, seed: o.id * 1.7, k: Math.min(1, k * 1.2) }); } } }
+// what a pack gives him flies over to him: a small medpack for every few points of health, and of ammunition
+// just what he gets: one magazine for each magazine, a rocket for a rocket, a grenade for a grenade
+const got = { hp: 0, sum: 0, kit: -1, all: [0, 0, 0, 0], spare: [0, 0, 0, 0], nades: 0 }, MAGS = ['rifle', 'rifle', 'belt', 'long'];
+function refill(s, off) {
+  const up = s.hp - got.hp, same = got.kit === s.kit, new1 = []; got.hp = s.hp; got.kit = s.kit;
+  for (const k of [1, 2, 3]) {   // (the spare ones grow, and it is no reload taken back)
+    const g = gunIn(s, k), spare = s[SPARE[k]], all = spare + s[MAG[k]], n = spare - got.spare[k]; if (g && same && n > 0 && all > got.all[k]) for (let i = Math.ceil(n / g.mag); i > 0; i--) new1.push([k === 1 ? MAGS[s.kit] : k === 2 ? 'pistol' : CLASSES[s.kit].launcher === LOBS ? 'round' : 'rocket', k]); got.spare[k] = spare; got.all[k] = all;
+  }
+  if (same) for (let i = s.nades - got.nades; i > 0; i--) new1.push(['grenade', 'grenade']); got.nades = s.nades;
+  packs.to.set(s.x + off[0], s.y + off[1] + (s.prone ? 0.35 : s.crouch ? 0.8 : 1.15), s.z + off[2]);
+  if (!client.alive || s.dead || s.ride || s.air) { got.sum = 0; return; } const from = (kind) => client.packs.find((q) => q.kind === kind && mineToo(q) && inReach(q, s));
+  if (up > 0 && up < 10) { const q = from(MEDPACK); if (q) { if (!got.sum) packs.fly(q); got.sum += up; if (got.sum >= 4) got.sum = 0; } } else if (up < 0) got.sum = 0;
+  if (new1.length) { const q = from(AMMO); if (q) packs.hand(q, new1); }
+}
 function hud(s) {
   const down = isDown(s), help = !down && !s.dead && client.nearDown, use = s.dead ? '' : s.hp === 0 ? 'Give up (hold)' : down ? 'Get up' : help ? `Help up (hold ${helpTime(s)} s)` : s.air ? (s.dead ? '' : s.air === 1 ? (s.ey || !planeNow?.green ? '' : 'Jump') : s.air === 2 && s.up > 40 ? 'Open the parachute' : '') : s.ride ? (s.act ? '' : 'Get out') : seatFor(world.map, s) ? 'Get in' : ''; input.helping = !!help; input.near = !!use; once('slot', input.orders.want ?? holding(s), (k) => { for (const [id, c] of cells) c.b.classList.toggle('on', id === k); }); once('throw', s.act === ID.grenade_throw, (on) => cells.get('grenade').b.classList.toggle('on', on));
-  once('kit', s.kit, (k) => { cells.get(1).b.lastChild.textContent = CLASSES[k].gunName; cells.get(1).b.setAttribute('aria-label', CLASSES[k].gunName); cells.get(5).b.hidden = !CLASSES[k].calls; });
+  once('kit', s.kit, (k) => { cells.get(1).b.lastChild.textContent = CLASSES[k].gunName; cells.get(1).b.setAttribute('aria-label', CLASSES[k].gunName); for (const q of [3, 4, 5]) cells.get(q).b.hidden = !carries(s, q); const gun = gunIn(s, 3); if (gun) { cells.get(3).b.lastChild.textContent = gun.name.split(' ')[0] + 's'; cells.get(3).b.setAttribute('aria-label', gun.name); } if (CLASSES[k].tool) { cells.get(4).pic.innerHTML = PACK_PICS[CLASSES[k].tool]; cells.get(4).b.setAttribute('aria-label', PACKS[CLASSES[k].tool].name); } });
+  const tool = PACKS[CLASSES[s.kit].tool], left = tool ? Math.ceil(s.wait / TICK_RATE) : 0; once('tool', tool ? tool.name + left : '', () => { if (!tool) return; const { b } = cells.get(4); b.lastChild.textContent = left ? `${tool.name} ${left} s` : tool.name; b.style.opacity = left ? 0.45 : ''; });
+  const by = client.alive && !s.dead && s.hp > 0 && !s.ride && !s.air ? client.packs.find((q) => mineToo(q) && useful(q) && inReach(q, s)) : null, note = by ? PACKS[by.kind].gives : tool && s.weapon === TOOL && !s.next ? (left ? `Ready in ${left} s` : `${input.mode === 'pad' ? input.padLabel(7) : input.mode === 'touch' ? 'Fire' : 'Left mouse'}: put the ${tool.name.toLowerCase()} down`) : ''; once('packed', note, (t) => { $('#packed').textContent = t; $('#packed').hidden = !t; });
   once('nades', s.nades, (n) => { const c = cells.get('grenade'); c.b.lastChild.textContent = `Grenade ${n}`; c.b.style.opacity = n ? 1 : 0.45; }); once('use', use + input.mode + input.padStyle + s.air, () => { $('#use').hidden = !use || input.mode === 'touch' || s.hp === 0 || s.air > 0; $('#use').lastChild.textContent = use; }); once('dot', down || s.ride > 0 || s.air > 0 || !!gunOf(s) || (s.weapon === RECON && s.aim), (d) => $('#dot').classList.toggle('off', d));
   const car = s.ride ? client.map?.cars?.[s.ride - 1] : null; once('ride', !!car, (on) => { document.body.classList.toggle('riding', on); $('#ride').hidden = !on; }); if (car) { once('speed', Math.round(Math.abs(rides[s.ride - 1]?.speed || 0) * 3.6), (v) => { $('#ride b').textContent = v; }); once('seats', car.seats.join() + s.seat + input.mode + input.padStyle, () => {   // (the car from above, its nose up: his own seat lit, mates as heads, a free one with the key that takes him there)
     const free = car.seats.some((id) => !id), key = input.mode === 'pad' ? input.padLabel(3) : '1–5'; $('#ride strong').textContent = SEATS[s.seat].name; $('#ride small').textContent = free && input.mode !== 'touch' ? `${key} to change seat` : '';
@@ -449,7 +473,7 @@ function size() {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
 addEventListener('resize', size); size();
-// Houses and the camera, in two ways to compare (V, only where things may be put down for testing). Close: walls stop it as
+// Houses and the camera, in two ways to compare (P, Village, only where things may be put down for testing). Close: walls stop it as
 // anything solid does, and under a roof it comes in behind the shoulder. Cut away: it keeps its distance, and the blocks
 // between it and the soldier are not drawn. That one shows what is behind a wall, so it is unfair against people.
 const room = { d: 9, cut: false, in: 0 }, corner = new THREE.Vector3();
@@ -459,7 +483,7 @@ function walls(s, d, fx, fy, fz, dt) {
   for (const [a, b] of [[0, 0], [0.16, 0.1], [-0.16, 0.1], [0.16, -0.1], [-0.16, -0.1]]) { const m = houseHit(map, focus.x, focus.y, focus.z, -fx * l + rx * a, -fy * l + b, -fz * l + rz * a); if (m) most = Math.min(most, Math.max(0.12, m.t * l - 0.2)); }
   room.d = most < d ? (most < room.d ? most : lerp(room.d, most, 1 - Math.exp(-dt * 7))) : lerp(room.d, 9, 1 - Math.exp(-dt * 5)); return Math.min(d, room.d);
 }
-function cutAway() { if (!G.testing || !world) return; room.cut = !room.cut; room.d = 9; say(room.cut ? 'Camera indoors: walls cut away (unfair in a match: you see what is behind a wall)' : 'Camera indoors: close behind the shoulder'); setTimeout(() => say(''), 2600); }
+function cutAway() { room.cut = !room.cut; room.d = 9; return room.cut ? 'Walls cut away (unfair in a match: you see what is behind a wall)' : 'Close behind the shoulder'; }
 function look(s, off, dt) {   // over the right shoulder, pulled in before anything solid (firing brings the weapon up without coming closer)
   const scope = scopeOf(s); if (sights.of !== scope) { sights.of = scope; sights.step = 0; sights.fov = scope.zoom[0]; } sights.fov = lerp(sights.fov, scope.zoom[sights.step], 1 - Math.exp(-dt * 16));
   aim = lerp(aim, s.aim && s.buttons & BTN.AIM ? 1 : 0, 1 - Math.exp(-dt * scope.lift)); shake *= Math.exp(-dt * 9);   // (how high and how far aside is the soldier's own: bullets start on this line)
@@ -545,7 +569,7 @@ function turn(now) {
   const posed = timing ? performance.now() : 0;
   if (s.air !== 3 || !client.alive) mine.hang = null; was.air = client.alive ? s.air : 0; chutes.update([mine, ...others.values()].filter((v) => v.hang).map((v) => v.hang), dt, (x, z) => Math.max(floorAt(world.map, x, z, 1e4, heightAt(world.map, x, z)), waterAt(world.map, x, z) ?? -1e9)); once('lamp', client.alive && s.air === 1 ? P.green : null, (g) => { if (g !== null && g !== undefined) sound.buzzer(g); });
   world.ruins.update(dt, camera); if (world.ruins.jolt) { shake = Math.max(shake, Math.min(1.1, shake + world.ruins.jolt)); world.ruins.jolt = 0; }
-  world.burn(world.map.fire, client.net.serverTick() / TICK_RATE, dt, camera.position); fight.update(dt, world.map, bodies.filter((b) => b.air !== 1), camera.position);
+  world.burn(world.map.fire, client.net.serverTick() / TICK_RATE, dt, camera.position); glints(bodies.filter((b) => b !== s)); packs.update(client.packs, dt, camera.position, useful); refill(s, client.offset); fight.update(dt, world.map, bodies.filter((b) => b.air !== 1), camera.position);
   for (const [id, v] of others) if (!here.has(id)) { v.dispose(); others.delete(id); }
   mine.wear(client.team); bareheaded(mine, s, client.alive); helmets.update(dt); world.raise(client.battle, client.team, dt);
   if (!$('#drop').hidden) { again.battle(client.battle, client.team); again.people(client.waits ? null : s, bodies.filter((b) => b !== s && (!client.team || b.team === client.team)), client.team, client.squad); again.plane(P); once('fly', P.green ? 'Jump from the plane now' : `Jump from the plane, in ${Math.max(1, Math.ceil(P.wait))} s`, (t) => { $('#jump').textContent = t; }); $('#jump').disabled = s.air > 0 && !s.dead; squadList.update(client.battle && client.team ? client.squad : null, client.id, nameOf, kitOf, selection?.mate, selectMate);
@@ -582,5 +606,5 @@ function turn(now) {
   frames++; if (now - fpsAt > 500) { fps = Math.round(frames * 1000 / (now - fpsAt)); frames = 0; fpsAt = now; const c = CLIPS[(s.act || mine.low.id) - 1]; $('#hud').textContent = `${fps} fps   ${Math.round(client.net.rtt)} ms   ${client.last?.players.size || 1} here\n${world.map.meta.name}   ${c ? c.name.replaceAll('_', ' ') : ''}\n${version}${sound.trouble ? `\n${sound.trouble}` : ''}`; }
 }
 device();
-export const G = { weather: (kind) => fix({ kind }), phases, client, input, renderer, camera, get world() { return world; }, get mine() { return mine; }, others, seen, sound, get fight() { return fight; }, get helmets() { return helmets; }, deathcam, small, sizes, sights, sway, get free() { return input.free; }, set free(v) { input.free = v; }, do: (c) => { input.orders.cmd = c; }, crouch: (v) => { input.orders.crouch = v; }, fps: () => fps, stairAt, pace, chip, choice, Q, get log() { return log; }, get version() { return version; } }; window.G3 = G;
+export const G = { indoors: cutAway, get packs() { return packs; }, weather: (kind) => fix({ kind }), phases, client, input, renderer, camera, get world() { return world; }, get mine() { return mine; }, others, seen, sound, get fight() { return fight; }, get helmets() { return helmets; }, deathcam, small, sizes, sights, sway, get free() { return input.free; }, set free(v) { input.free = v; }, do: (c) => { input.orders.cmd = c; }, crouch: (v) => { input.orders.crouch = v; }, fps: () => fps, stairAt, pace, chip, choice, Q, get log() { return log; }, get version() { return version; } }; window.G3 = G;
 requestAnimationFrame(frame);

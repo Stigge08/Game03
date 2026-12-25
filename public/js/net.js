@@ -9,7 +9,7 @@ import { ID } from '../../shared/clips.js';
 import { travels } from '../../shared/car.js';
 import { outside, planeAt } from '../../shared/plane.js';
 import { alter, change, setHouses, unpackHouses } from '../../shared/houses.js';
-import { LEFT, VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePlace, readSelf, readPlayers, readCars, readDown, readFire, readBattle, readEvent } from '../../shared/protocol.js';
+import { LEFT, VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePlace, readSelf, readPlayers, readCars, readDown, readFire, readBattle, readPacks, readEvent } from '../../shared/protocol.js';
 
 class Net extends Connection {
   constructor(h, o) { super(h, { types: { welcome: S.WELCOME, snapshot: S.SNAPSHOT, delta: S.DELTA, pong: S.PONG }, tickMs: 1000 / TICK_RATE, snapshotEvery: SNAPSHOT_EVERY, tokenKey: 'game03.token', ...o }); }
@@ -27,7 +27,7 @@ export class Client {
   // onShot(bullet or grenade, soldier): the own soldier fires (predicted); onEvent(e): protocol.js EV
   constructor({ url = null, onMap, onKick, onStatus, onShot, onEvent, onHouses, onBroke } = {}) {
     this.kit = 0;   // the class he wants from the next drop on
-    this.blood = 0; this.helped = 0; this.squad = null; this.onShot = onShot;
+    this.blood = 0; this.helped = 0; this.squad = null; this.packs = []; this.onShot = onShot;
     this.onHouses = onHouses; this.s = newSoldier(); this.map = null; this.alive = false; this.id = 0; this.seq = 0; this.offset = [0, 0, 0]; this.pending = new InputQueue(180); this.last = null; this.hash = null; this.place = null; this.waits = false;   // waits: joined, but he hasn't chosen yet where to drop in; place: where to drop in when the map is ready (null: at its spawn)
     this.net = new Net({
       welcome: (w) => { this.id = this.s.id = w.id; this.seq = 0; this.alive = false; this.pending.clear(); },
@@ -55,7 +55,7 @@ export class Client {
   joinSquad(k) { this.net.send(new Writer(2).u8(C.SQUAD).u8(k).bytes()); }   // (would rather be in that one, 0 to 7: the server decides)
   seen() { return Math.max(0, this.net.serverTick() - this.net.interpDelay()); }   // the tick the others are drawn at
   snapshot(r) {
-    const tick = r.u32(), me = readSelf(r), players = readPlayers(r), cars = readCars(r), down = readDown(r), fire = readFire(r), battle = readBattle(r); this.last = { tick, players, cars, down, battle }; this.battle = battle; this.team = this.s.team = players.get(this.id)?.team || 0; this.net.pushSnapshot(this.last);
+    const tick = r.u32(), me = readSelf(r), players = readPlayers(r), cars = readCars(r), down = readDown(r), fire = readFire(r), battle = readBattle(r); this.packs = readPacks(r); this.last = { tick, players, cars, down, battle }; this.battle = battle; this.team = this.s.team = players.get(this.id)?.team || 0; this.net.pushSnapshot(this.last);
     if (!this.map) return; this.map.cars = cars.map((c) => ({ ...c, seats: [...c.seats], load: [...c.load] })); if (this.map.trees) this.map.trees.down = new Map(down); this.map.fire = fire; this.map.teamOf = (id) => players.get(id)?.team || 0; const near = [...players.values()].filter((p) => p.alive && !p.dead && !p.air && !p.ride).map((p) => person(p.id, p.team, p, isDown(p))); this.map.people = () => near;   // (to walk into, and to drive on from here)
     const was = this.alive, { x, y, z } = this.s; this.alive = me.alive; this.squad = me.squad; if (!me.alive) { this.pending.clear(); return; }
     this.pending.ack(me.lastSeq); this.blood = me.blood; this.helped = me.helped; Object.assign(this.s, me.s); if (me.car) Object.assign(this.map.cars[me.s.ride - 1], me.car); this.pending.replay((i) => step(this.map, this.s, i));

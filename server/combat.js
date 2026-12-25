@@ -23,7 +23,7 @@ export class Combat {
   // harmless: hits count and show, but nobody loses anything (the benchmark, which must stay the same fight)
   constructor(game, { harmless = false } = {}) { this.game = game; this.harmless = harmless; this.bullets = []; this.nades = []; this.pose = {}; }
   fresh(p) { Object.assign(p, { blood: 0, helped: 0, help: 0, quit: 0, felledBy: null, hurtAt: -1e9, deadAt: 0, safeTill: this.game.tick + SAFE, spottedTill: 0, past: p.past || Array.from({ length: KEEP }, () => ({ tick: -1 })) }); for (const q of p.past) q.tick = -1; }
-  shoot(p, b, back) { p.safeTill = 0; p.fired = this.game.tick; b.by = p; if (b.flare) return this.game.strikes.call(p, b); if (b.nade) { this.nades.push(b); writeThrown(this.game.events.push(), p.id, b); return; } const rocket = GUNS[b.gun].blast; p.loud = this.game.tick; if (b.met) { if (rocket !== undefined) this.blast(rocket, b.met.x, b.met.y, b.met.z, p); else if (b.met.house && !this.harmless) this.game.ruins.bullet(b.met.house, b.met.block, b.met.x, b.met.y, b.met.z, p); return; } b.back = rocket === undefined ? back : 0; this.bullets.push(b); }
+  shoot(p, b, back) { if (b.pack) return this.game.packs.drop(p, b); p.safeTill = 0; p.fired = this.game.tick; b.by = p; if (b.flare) return this.game.strikes.call(p, b); if (b.nade) { this.nades.push(b); writeThrown(this.game.events.push(), p.id, b); return; } const rocket = GUNS[b.gun].blast; p.loud = this.game.tick; if (b.met) { if (rocket !== undefined) this.blast(rocket, b.met.x, b.met.y, b.met.z, p); else if (b.met.house && !this.harmless) this.game.ruins.bullet(b.met.house, b.met.block, b.met.x, b.met.y, b.met.z, p); return; } b.back = rocket === undefined ? back : 0; this.bullets.push(b); }
 
   // soldier p as it was at a tick (between two: in between)
   at(p, tick) {
@@ -70,7 +70,7 @@ export class Combat {
     if (this.harmless) return; if (B.heat && y - heightAt(map, x, z) < 2.5) game.fire.kindle(x, z, B.heat, by, B.lights);
     for (const c of map.cars || []) { const l = [[0, 0.8, 1.7], [0, 0.9, 0], [0, 0.8, -1.7]].map((q) => toWorld(c, q)).reduce((m, q) => Math.min(m, Math.hypot(q[0] - x, q[1] - y, q[2] - z)), 99), k = fades(B, Math.max(0, l - 0.7)); if (!k) continue; shove(c, x, y, z, B.push * 0.12 * k); game.garage.hurt(c, B.car * k * (straight ? 1 : 0.7), by); }
     game.ruins.blast(kind, x, y, z, by);
-    if (map.trees) for (const i of near(map, x, z, B.reach)) { const T = map.trees, dx = T.x[i] - x, dz = T.z[i] - z, d = Math.hypot(dx, dz) || 1, k = 1 - d / B.reach; if (k > 0 && y - T.y[i] < 5) fell(map, i, B.push * k * k, dx / d, dz / d); }
+    if (map.trees) for (const i of near(map, x, z, B.reach)) { const T = map.trees, dx = T.x[i] - x, dz = T.z[i] - z, d = Math.hypot(dx, dz) || 1, k = 1 - d / B.reach; if (k > 0 && y - T.y[i] < 5) fell(map, i, (B.fells ?? B.push) * k * k, dx / d, dz / d); }
   }
   die(p, way = null) { perish(this.game.current.map, p.s, way); p.blood = p.helped = p.help = 0; p.deadAt = this.game.tick; this.game.battle?.died(p); }
   live(p, now) {

@@ -28,7 +28,8 @@ The maps everyone plays are in `maps/official/`. The editor opens them but saves
 | Move, look | WASD, mouse | Left stick, right stick | Left thumb, drag on the right |
 | Fire, aim | Left, right mouse button | RT, LT | Buttons; drag on Fire to look too |
 | Your class's gun, pistol, launcher | 1, 2, 3 or the wheel | D-pad left, up, right, or Y | The bar at the bottom |
-| Tool, grenade | 4, G | RB, LB | The bar, a button |
+| Medpack (Medic) or ammo pack (Support): take it out, then fire puts it down | 4 | RB | The bar |
+| Grenade | G | LB | A button |
 | Binoculars (Recon) | 5 or B | D-pad down | The bar |
 | Last weapon, put away | Q, X | | |
 | Reload, use (hold to help someone up) | R, E | X for both | Buttons |
@@ -54,7 +55,7 @@ In a car:
 
 Young trees fall when the car hits them fast enough; big ones stop it.
 
-The class guns fire as long as you hold, except Recon's long rifle; it, the pistol and the launcher fire once a press. Grenades go off 3.2 seconds after leaving the hand. Two rockets destroy a car; under 30% it burns, and soon blows up with everyone in it. Your own blasts hurt you too.
+The class guns fire as long as you hold, except Recon's long rifle; it, the pistol and the launcher fire once a press. Grenades go off 3.2 seconds after leaving the hand. The grenade launcher fires in an arc and goes off where it lands: it hurts people, opens small holes in houses and needs four or five hits for a car. Two rockets destroy a car; under 30% it burns, and soon blows up with everyone in it. Your own blasts hurt you too.
 
 On dry ground, rockets, burning wrecks and some grenades set the grass and trees alight. The fire runs with the wind, hurts whoever stands in it (about 10 a second) and cars too, burns through thin trees, and dies in rain or snow. The grass is back after five minutes.
 
@@ -62,14 +63,18 @@ On dry ground, rockets, burning wrecks and some grenades set the grass and trees
 
 Choose one on the map before you drop in. To change, open the map again (M): the new class is yours the next time you drop in.
 
-| Class | Its gun | Rounds | Good at |
-| --- | --- | --- | --- |
-| Assault | Rifle | 30 | Every distance |
-| Medic | Light gun | 30 | Close by and on the move |
-| Support | Machine gun | 100 | Holding a place, best crouched or lying down. Slow to reload |
-| Recon | Long rifle with a sight, two steps of zoom | 10 | Far away, one shot at a time. Calls in fire. Fewer grenades and rockets |
+| Class | Its gun | Rounds | Launcher | Tool | Good at |
+| --- | --- | --- | --- | --- | --- |
+| Assault | Rifle | 30 | Grenades | | Every distance |
+| Medic | Light gun | 30 | Grenades | Medpack | Close by and on the move |
+| Support | Machine gun | 100 | Rockets | Ammo pack | Holding a place, best crouched or lying down. Slow to reload |
+| Recon | Long rifle with a sight, two steps of zoom | 10 | None | Binoculars | Far away, one shot at a time. Calls in fire. Fewer grenades |
 
-Everyone also has the pistol, the launcher and grenades, and can help others up.
+Everyone also has the pistol and grenades, and can help others up.
+
+**Packs** help everyone of your side within 4 m, bots too. A medpack gives 12 health a second, from one second after you were last hit, 400 in all. An ammo pack gives a magazine for each gun every 1.25 s, and every third time a round for the launcher and a grenade; what you see flying to you is just what you get. You can put one down every 20 seconds and have one lying at a time. A sign hangs over a pack you have use for.
+
+**Glint.** Look through the long rifle at an enemy and they see your scope shine, at any distance over 25 m, for as long as it points roughly at them. Hills, trees, houses and smoke hide it. Bots notice it too, but not what smoke hides.
 
 ## Starting and joining
 

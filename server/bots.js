@@ -14,8 +14,10 @@ import { pushOut } from '../shared/houses.js';
 import { wayOut } from './nav.js';
 import { heightAt } from '../shared/terrain.js';
 import { KINDS, near, treeAt } from '../shared/trees.js';
-import { gunOf } from '../shared/weapons.js';
+import { LOBS, gunOf } from '../shared/weapons.js';
 import { CLASSES, classOf, helpTime } from '../shared/classes.js';
+import { MEDPACK, TOOL } from '../shared/packs.js';
+import { glassUp, shines } from '../shared/glint.js';
 import { MATE, SQUAD } from '../shared/squad.js';
 import { ZONE, friends, inZone, other } from '../shared/battle.js';
 import { inGrass } from '../shared/prone.js';
@@ -47,7 +49,7 @@ export class Bots {
   idle(p) { const { s } = p, c = s.ride && this.game.current.map.cars?.[s.ride - 1], v = c ? speedOf(c) : 0; return { seq: 0, mx: 0, mz: c && !s.seat && Math.abs(v) > 0.5 ? -Math.sign(v) : 0, yaw: p.bot.yaw, pitch: p.bot.pitch || 0, buttons: c && !s.seat ? BTN.JUMP : 0, cmd: 0 }; }
   // his class: one that nobody else in his squad has, people first; he keeps his own if he can
   kit(p) { const has = new Set([...this.battle.squads.members(p)].filter((q) => q !== p && (!q.bot || q.alive)).map((q) => q.kit)); if (p.bot.told && !has.has(p.kit)) return p.kit; const free = CLASSES.map((c, k) => k).filter((k) => !has.has(k)); p.bot.told = true; return free.length ? free[Math.floor(this.luck() * free.length)] : Math.floor(this.luck() * CLASSES.length); }
-  wake(p, place) { p.kit = this.kit(p); this.game.spawn(p, place); const b = p.bot, [near, far] = CLASSES[p.kit].bot.from; b.range = near + b.eager * (far - near); Object.assign(b, { close: false, yaw: p.s.x > 0 ? -1.5 : 1.5, pitch: 0, foe: null, seen: null, react: 0, track: 0, way: null, spot: null, cover: null, coverTill: 0, aid: null, stuck: 0, dodge: 0, dodgeTill: 0, throwing: 0, burst: 0, rest: 0, side: 1, sideTill: 0, low: 0, run: null, px: p.s.x, pz: p.s.z, again: 40 + this.luck() * 260, with: null, aimsFor: undefined, noAid: 0, calling: 0, under: 0, alarm: 0, heard: -99, notice: null, flank: 0, rocket: 0, trip: null, in: null }); }
+  wake(p, place) { p.kit = this.kit(p); this.game.spawn(p, place); const b = p.bot, [near, far] = CLASSES[p.kit].bot.from; b.range = near + b.eager * (far - near); Object.assign(b, { close: false, yaw: p.s.x > 0 ? -1.5 : 1.5, pitch: 0, foe: null, seen: null, react: 0, track: 0, way: null, spot: null, cover: null, coverTill: 0, aid: null, stuck: 0, dodge: 0, dodgeTill: 0, throwing: 0, burst: 0, rest: 0, side: 1, sideTill: 0, low: 0, run: null, px: p.s.x, pz: p.s.z, again: 40 + this.luck() * 260, with: null, aimsFor: undefined, noAid: 0, calling: 0, hand: 0, shell: null, shelled: 0, fetch: 0, stare: null, under: 0, alarm: 0, heard: -99, notice: null, flank: 0, rocket: 0, trip: null, in: null }); }
   update() {
     const { game } = this, now = game.tick; if (now % (TICK_RATE * 5) === 0 || !this.told) { this.told = true; const w = weatherAt(now / TICK_RATE), night = sunAt(w.hour)[1] < 0 ? 0.6 : 1; this.sight = SIGHT * night * clamp(1.25 - w.haze * 0.13, 0.35, 1); }
     if (now % TICK_RATE === 0) for (const p of this.all()) this.tune(p); this.whiz(now); for (const c of game.current.map.cars || []) if (c.horn) c.calls = now + 6 * TICK_RATE;
@@ -96,9 +98,10 @@ export class Bots {
     // cover: shot at, hurt, or an empty magazine with someone there. The bold sometimes stand and fight; from cover some go round
     if (b.seen && now > b.coverTill && now - b.seen.at < 3 * TICK_RATE && ((b.alarm && this.luck() < b.alarm - b.bold * 0.35) || s.hp < 45 || (b.foe && s.weapon === 1 && s.mag === 0))) { b.cover = this.cover(p, b.seen); b.coverTill = now + (b.cover ? 2.6 + this.luck() * 2.6 + (s.hp < 45 ? 2 : 0) : 1.5) * TICK_RATE; } b.alarm = 0;
     if (b.cover && now > b.coverTill) { b.cover = null; if (this.luck() < 0.45) { b.flank = now + (4 + this.luck() * 3) * TICK_RATE; b.round = this.luck() < 0.5 ? -1 : 1; } }
-    // a rocket for a car: when it is a danger, one of us at a time, and not again for a while
-    if (b.foe?.s.ride && !b.rocket && !b.aid && s.mag3 + s.spare3 > 0) { const c = map.cars[b.foe.s.ride - 1]; if (c && c.hp > 0 && b.far > 17 && b.far < 80 && now > (c.quiet || 0) && (b.far < 50 || now < b.under) && this.luck() < 0.3 && ![...game.players.values()].some((q) => friends(p, q) && q.alive && !q.s.dead && Math.hypot(q.s.x - c.x, q.s.z - c.z) < 10)) { c.quiet = now + (13 + this.luck() * 9) * TICK_RATE; b.rocket = now + 5 * TICK_RATE; b.had = s.mag3 + s.spare3; } }
+    // a rocket for a car: when it is a danger, one of us at a time, and not again for a while. The grenade launcher is no more than a help there, from close by
+    if (b.foe?.s.ride && !b.rocket && !b.aid && s.mag3 + s.spare3 > 0) { const lobs = classOf(s).launcher === LOBS, late = lobs ? 'pelted' : 'quiet', c = map.cars[b.foe.s.ride - 1]; if (c && c.hp > 0 && b.far > 17 && b.far < (lobs ? 50 : 80) && now > (c[late] || 0) && (b.far < 50 || now < b.under) && this.luck() < 0.3 && ![...game.players.values()].some((q) => friends(p, q) && q.alive && !q.s.dead && Math.hypot(q.s.x - c.x, q.s.z - c.z) < 10)) { c[late] = now + (lobs ? 5 + this.luck() * 5 : 13 + this.luck() * 9) * TICK_RATE; b.rocket = now + 5 * TICK_RATE; b.had = s.mag3 + s.spare3; } }
     if (b.rocket && (now > b.rocket || !b.foe?.s.ride || s.mag3 + s.spare3 < b.had)) b.rocket = 0;
+    this.shells(p, now); this.gives(p, now); this.glints(p, now);
     // a car to get into
     if (b.foe && b.far < b.range) b.trip = null; else if (!b.run && !b.cover && !b.aid && !b.trip) b.trip = this.motor.wants(p, f, now); if (b.aid || b.run) b.trip = null;
     // the way on: with the leader, if he is a person, or on his order with the first of those he sent; else to the flag, and round about it
@@ -106,12 +109,38 @@ export class Bots {
     else if (inZone(flag, s) || Math.hypot(flag.x - s.x, flag.z - s.z) < ZONE * 0.8) { if (!b.spot || b.spotAt !== f || now > b.spotTill) { const a = this.luck() * Math.PI * 2, r = 3 + this.luck() * 9, x = flag.x + Math.sin(a) * r, z = flag.z + Math.cos(a) * r; if (battle.nav.open(x, z)) { b.spot = [x, z]; b.spotAt = f; b.spotTill = now + (5 + this.luck() * 9) * TICK_RATE; } } b.way = b.spot; }
     else { b.spot = null; const w = battle.nav.next(battle.ways[f], s.x, s.z, 3); b.way = w && [w[0] + Math.sin(b.off + now * 0.002) * 2.6, w[1] + Math.cos(b.off * 1.7 + now * 0.0017) * 2.6]; if (b.way && !battle.nav.free(s.x, s.z, ...b.way)) b.way = w;
       if (now < b.flank && b.seen && b.way) { const x = b.seen.x - s.x, z = b.seen.z - s.z, l = Math.hypot(x, z), a = Math.atan2(x, z) + b.round * 1.05, X = s.x + Math.sin(a) * 9, Z = s.z + Math.cos(a) * 9; if (l > 22 && battle.nav.open(X, Z)) b.way = [X, Z]; } }
+    this.fetches(p);
     b.leaves = false; if (map.houses) { const out = wayOut(map, s); if (out) { b.way = out; b.leaves = true; } }   // (bots have no business indoors yet)
     // stuck: something the squares don't know of
     if (b.moving && Math.hypot(s.x - b.px, s.z - b.pz) < 0.12) { if (++b.stuck > 4) { if (!(Math.hypot(s.x - b.jx, s.z - b.jz) < 3)) { b.jams = 0; b.jx = s.x; b.jz = s.z; } b.dodge = (this.luck() < 0.5 ? -1 : 1) * (b.jams++ < 2 ? 1.6 : 0.4 + this.luck() * 2.7);   // (still there after two tries: any way at all, as out of a hole in a stream bed)
       b.dodgeTill = now + 45; b.stuck = 0; b.hop = true; } } else b.stuck = 0; b.px = s.x; b.pz = s.z;
     // a grenade at someone who has gone behind something
     if (b.seen && !b.foe && s.nades && !b.throwing && s.weapon === 1 && !s.act && now - b.seen.at > 50 && now - b.seen.at < 260 && this.luck() < 0.14) { const d = Math.hypot(b.seen.x - s.x, b.seen.z - s.z); if (d > 11 && d < 27 && ![...game.players.values()].some((q) => friends(p, q) && q.alive && Math.hypot(q.s.x - b.seen.x, q.s.z - b.seen.z) < 9)) { b.throwing = now + 75; b.lob = [Math.atan2(b.seen.x - s.x, b.seen.z - s.z), clamp(Math.asin(Math.min(1, GRAVITY * d / 272)) / 2 - 0.16 + Math.atan2(b.seen.y - s.y, d) * 0.8, -0.6, 0.7)]; b.cast = false; } }
+  }
+  // the grenade launcher: at someone who has gone behind something, or at several together
+  shells(p, now) {
+    const b = p.bot, s = p.s, q = b.seen; if (classOf(s).launcher !== LOBS || b.shell || b.rocket || b.aid || b.run || b.hand || b.throwing || !(s.mag3 + s.spare3) || s.weapon !== 1 || s.act || now < b.shelled || !q || q.rough || q.who.s.ride || now - q.at > 240) return; const d = Math.hypot(q.x - s.x, q.z - s.z); if (d < 24 || d > 85) return;
+    let n = 0; for (const o of this.game.players.values()) { if (!o.alive || o.s.dead) continue; const l = Math.hypot(o.s.x - q.x, o.s.z - q.z); if (friends(p, o) && l < 9) return; if (o.team === q.who.team && o.s.hp > 0 && l < 6) n++; }
+    if (b.foe ? n < 2 || this.luck() > 0.12 : now - q.at < 40 || this.luck() > 0.12) return; b.shell = { x: q.x, y: q.y + 0.3, z: q.z, till: now + 7 * TICK_RATE, had: s.mag3 + s.spare3 };
+  }
+  // the medic's and Support's packs: put down when he or someone of ours close by needs it, people first of all
+  gives(p, now) {
+    const b = p.bot, s = p.s, { tool } = classOf(s), { packs } = this.game; if (!tool || s.wait || b.hand || b.run || b.aid || b.shell || b.rocket || b.calling || s.weapon !== 1 || s.act || (b.foe && b.far < 45 && !b.cover) || packs.near(p, tool, 9)) return;
+    for (const q of this.game.players.values()) if ((q === p || friends(p, q)) && Math.hypot(q.s.x - s.x, q.s.z - s.z) < 7 && Math.abs(q.s.y - s.y) < 2 && packs.need(q, tool) > (q.bot ? 0.4 : 0.2)) { b.hand = now + 4 * TICK_RATE; return; }
+  }
+  // hurt or short of rounds, with one of ours lying near by: there first, until he has had enough
+  fetches(p) {
+    const b = p.bot, s = p.s; if (b.foe || b.run || b.aid || b.cover || b.hand) { b.fetch = 0; return; } const { packs } = this.game, was = b.fetch; b.fetch = 0;
+    for (const kind of [1, 2]) { const need = packs.need(p, kind); if (need < (was === kind ? 0.06 : kind === MEDPACK ? 0.35 : 0.5)) continue; const q = packs.near(p, kind, b.with ? 14 : 26); if (!q || !this.battle.nav.free(s.x, s.z, q.x, q.z)) continue; b.fetch = kind; b.trip = null; b.way = [q.x, q.z]; return; }
+  }
+  // the glint of a scope that points at him (shared/glint.js): he knows roughly from where, as if he had been shot at, and takes cover
+  glints(p, now) {
+    const b = p.bot, s = p.s; if (b.foe || now < (b.dazzled || 0)) return; const { map } = this.game.current, y = s.y + s.eye;
+    for (const q of this.game.players.values()) {
+      if (!q.alive || q.s.dead || q.target || friends(p, q) || q === p || !glassUp(q.s)) continue; const k = shines(q.s, s.x, y, s.z); if (k < 0.15) continue; const x = q.s.x - s.x, z = q.s.z - s.z, d = Math.hypot(x, z);
+      if ((x * Math.sin(b.yaw) + z * Math.cos(b.yaw)) / d < 0.3 || this.luck() > k * 0.3 * b.skill) continue; const h = q.s.y + (q.s.prone ? 0.5 : q.s.crouch ? 1.14 : 1.6); if (meet(map, s.x, y, s.z, q.s.x, h, q.s.z) || this.clear(map, s, q.s, d, y, h) < 0.3) continue;
+      b.dazzled = now + 4 * TICK_RATE; this.shotAt(p, q, q.s, 0.6, now); return;
+    }
   }
   // would p have him on his feet well before the one who is at it, way there and all?
   sooner(p, r, q) { if (!r.alive || r.s.dead || r.s.hp <= 0) return true; const left = (o) => toFallen(q.s, o.s.x, o.s.z) / RUN + helpTime(o.s) * (o.whom === q ? 1 - o.helped / 100 : 1); return left(p) + 1.5 < left(r); }
@@ -141,12 +170,12 @@ export class Bots {
   // who is in sight: the nearest first, at most four looks
   see(p, now) {
     const { game } = this, { map } = game.current, b = p.bot, s = p.s, sight = this.sight * (classOf(s).bot.sees ?? 1), list = []; for (const q of game.players.values()) {
-      if (!q.alive || q === p || q.target || q.s.air === AIR.RIDE || friends(p, q) || q.s.dead || q.s.hp === 0) continue; const x = q.s.x - s.x, z = q.s.z - s.z, d = Math.hypot(x, z), loud = now - (q.fired ?? -999) < 45; if (d > (loud ? sight * 1.15 : sight * (q.s.air ? 0.6 : q.s.prone ? (hid(q.s, map) ? 0.2 : 0.32) : q.s.crouch && !q.s.ride ? 0.45 : 1))) continue; const front = (x * Math.sin(b.yaw) + z * Math.cos(b.yaw)) / (d || 1); if (front < 0.2 && d > 9 && !(loud && d < 70) && q !== b.foe) continue; list.push([d * (q === b.foe ? 0.6 : 1), d, q]);
+      if (!q.alive || q === p || q.target || q.s.air === AIR.RIDE || friends(p, q) || q.s.dead || q.s.hp === 0) continue; const x = q.s.x - s.x, z = q.s.z - s.z, d = Math.hypot(x, z), loud = now - (q.fired ?? -999) < 45, glint = glassUp(q.s) && shines(q.s, s.x, s.y + s.eye, s.z) > 0.3; if (d > (loud || glint ? sight * 1.15 : sight * (q.s.air ? 0.6 : q.s.prone ? (hid(q.s, map) ? 0.2 : 0.32) : q.s.crouch && !q.s.ride ? 0.45 : 1))) continue; const front = (x * Math.sin(b.yaw) + z * Math.cos(b.yaw)) / (d || 1); if (front < 0.2 && d > 9 && !(loud && d < 70) && q !== b.foe) continue; list.push([d * (q === b.foe ? 0.6 : 1), d, q]);
     }
     list.sort((a, c) => a[0] - c[0]); let foe = null, far = 0; const y = s.y + s.eye; for (const [, d, q] of list.slice(0, 4)) {
       const m = q.s, h = m.ride ? 1 : m.prone ? 0.4 : m.crouch ? 0.9 : 1.35, hit = meet(map, s.x, y, s.z, m.x, m.y + h, m.z); if (hit && !(m.ride && hit.what === 'metal')) continue; const clear = this.clear(map, s, m, d, y, m.y + h); if (clear < 0.3) continue;
       // not at once: someone far off, still, low or half behind branches takes a while to make out; someone he just saw doesn't
-      if (q !== b.foe && !(b.seen?.who === q && !b.seen.rough && now - b.seen.at < 3 * TICK_RATE) && d > 9) { if (b.notice?.who !== q || now - b.notice.at > 90) b.notice = { who: q, n: 0, at: now }; b.notice.at = now; b.notice.n += clamp(1.15 - d / 125, 0.15, 1) * (Math.hypot(m.vx, m.vz) > 2.5 ? 1.2 : 0.7) * (m.prone ? (hid(m, map) ? 0.25 : 0.45) : m.crouch && !m.ride ? 0.6 : 1) * (now - (q.fired ?? -999) < 45 ? 2 : 1) * clear * b.skill; if (b.notice.n < 1) continue; }
+      if (q !== b.foe && !(b.seen?.who === q && !b.seen.rough && now - b.seen.at < 3 * TICK_RATE) && d > 9) { if (b.notice?.who !== q || now - b.notice.at > 90) b.notice = { who: q, n: 0, at: now }; b.notice.at = now; b.notice.n += clamp(1.15 - d / 125, 0.15, 1) * (Math.hypot(m.vx, m.vz) > 2.5 ? 1.2 : 0.7) * (m.prone ? (hid(m, map) ? 0.25 : 0.45) : m.crouch && !m.ride ? 0.6 : 1) * (now - (q.fired ?? -999) < 45 || (glassUp(m) && shines(m, s.x, y, s.z) > 0.3) ? 2 : 1) * clear * b.skill; if (b.notice.n < 1) continue; }
       foe = q; far = d; break; }
     if (foe && foe !== b.foe) { b.track = 0; b.react = now + (13 + far * 0.13 + this.luck() * 16) / b.skill * (b.seen?.who === foe ? 0.4 : 1); } b.foe = foe; if (foe) b.seen = { who: foe, x: foe.s.x, y: foe.s.y, z: foe.s.z, at: now }; else if (b.seen && (now - b.seen.at > KEEP || b.seen.who.s.dead)) b.seen = null; b.far = far;
     if (now - p.hurtAt < THINK + 1 && p.hurtFrom && p.hurtBy !== p && p.hurtAt !== b.felt) { b.felt = p.hurtAt; this.shotAt(p, p.hurtBy, p.hurtFrom, 1.1, now); }
@@ -182,6 +211,20 @@ export class Bots {
     const foe = b.foe && b.foe.alive && !b.foe.s.dead && b.foe.s.hp > 0 ? b.foe : null, own = classOf(s), slot = b.rocket && foe?.s.ride ? 3 : (b.close = !!foe && !foe.s.ride && s.mag2 + s.spare2 > 0 && b.far < (own.bot.close || 0) * (b.close ? 1.7 : 1)) ? 2 : 1, cold = foe && b.far > (now < b.under ? Math.max(ANSWER, b.range) : b.range); let go = null, fast = false, look = null;
     if (b.calling) {   // binoculars up, the spot in the middle, marked; then the rifle again
       if (now > b.calling || b.run || s.hp < 40 || (s.wait && !s.flare)) b.calling = 0; else { const [x, y, z] = shoulder(s), M = b.mark, d = Math.hypot(M.x - x, M.z - z); this.turn(b, Math.atan2(M.x - x, M.z - z), Math.atan2(M.y - y, d), 0.1); i.yaw = b.yaw; i.pitch = b.pitch; if (s.flare) return i; if (s.weapon !== RECON) { if (!s.act && !s.next) i.cmd = CMD.HANDS + RECON; } else if (s.call !== b.call) i.cmd = CMD.CALL + b.call; else { i.buttons |= BTN.AIM; if (s.up > 20 && Math.abs(wrapAngle(Math.atan2(M.x - x, M.z - z) - b.yaw)) < 0.01 && now % 10 < 5) i.buttons |= BTN.FIRE; } return i; }
+    }
+    if (b.stare) {   // (testing.js: only looks at him through the glass)
+      const q = b.stare.who.s; if (now > b.stare.till || q.dead || !b.stare.who.alive || s.hp < 60) b.stare = null; else { const [x, y, z] = shoulder(s); this.turn(b, Math.atan2(q.x - x, q.z - z), Math.atan2(q.y + 1.3 - y, Math.hypot(q.x - x, q.z - z)), 0.1); i.yaw = b.yaw; i.pitch = b.pitch; i.buttons = BTN.AIM; if (s.weapon !== 1 && !s.act && !s.next) i.cmd = CMD.HANDS + 1; return i; }
+    }
+    if (b.hand) {   // a pack: in hand, down, and the gun again (which comes by itself)
+      if (now > b.hand || s.wait || b.run) b.hand = 0; else { if (s.weapon !== TOOL) { if (!s.act && !s.next) i.cmd = CMD.HANDS + TOOL; } else if (now % 10 < 5) i.buttons |= BTN.FIRE; return i; }
+    }
+    if (b.shell) {   // the grenade launcher, in an arc to where he saw them
+      const M = b.shell; if (now > M.till || b.run || s.mag3 + s.spare3 < M.had || (foe && b.far < 20)) { b.shell = null; b.shelled = now + (10 + this.luck() * 14) * TICK_RATE; }
+      else if (s.weapon !== 3) { if (!s.act && !s.next) i.cmd = CMD.HANDS + 3; return i; }
+      else {
+        const g = gunOf(s), [x, y, z] = shoulder(s), d = Math.hypot(M.x - x, M.z - z), to = Math.atan2(M.x - x, M.z - z), up = Math.asin(Math.min(1, GRAVITY * d / (g.speed * g.speed))) / 2 + Math.atan2(M.y - y, d); this.turn(b, to, up, 0.12); i.yaw = b.yaw; i.pitch = b.pitch; i.buttons |= BTN.AIM;
+        if (s.mag3 && !s.act && s.up >= g.raise && Math.abs(wrapAngle(to - b.yaw)) < 0.02 && Math.abs(up - b.pitch) < 0.015 && now % 10 < 5) { const c = Math.cos(b.pitch) * 12; if (meet(map, x, y, z, x + Math.sin(b.yaw) * c, y + Math.sin(b.pitch) * 12, z + Math.cos(b.yaw) * c, true)) M.till = 0; else i.buttons |= BTN.FIRE; } return i;   // (not into the wall he stands at)
+      }
     }
     if (!s.act && !s.next && s.weapon !== slot) i.cmd = CMD.HANDS + slot;
     if (b.throwing) { if (now > b.throwing) b.throwing = 0; else { this.turn(b, b.lob[0], b.lob[1], 0.14); i.yaw = b.yaw; i.pitch = b.pitch; if (!b.cast && Math.abs(wrapAngle(b.lob[0] - b.yaw)) < 0.04) { i.cmd = CMD.GRENADE; b.cast = true; } if (!b.run) return i; } }

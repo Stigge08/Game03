@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import { fly, lost, strike } from '/shared/bullets.js';
 import { heightAt } from '/shared/terrain.js';
 import { kindOf, topAt as floorAt } from '/shared/houses.js';
-import { FUSE, toss } from '/shared/blast.js';
-import { GUNS } from '/shared/weapons.js';
+import { FUSE, toss, BOOM } from '/shared/blast.js';
+import { GUNS, LOBS } from '/shared/weapons.js';
 import { SHADE, lit } from './light.js';
 import { Blasts } from './blast.js';
 import { Skidmarks } from './skidmarks.js';
@@ -24,7 +24,7 @@ const ON = {
 };
 export class Fight {
   constructor(world, sound = null) {
-    this.world = world; this.sound = sound; this.shots = []; this.bits = []; this.stand = []; this.flashes = []; this.group = new THREE.Group(); this.cases = []; this.nextHole = 0; this.nextCase = 0;
+    this.world = world; this.sound = sound; this.shots = []; this.bits = []; this.stand = []; this.glints = []; this.flashes = []; this.group = new THREE.Group(); this.cases = []; this.nextHole = 0; this.nextCase = 0;
     // marks darken what is under them, so they are right in any light without working it out
     const hole = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
       vertexShader: 'varying vec2 at; varying float near; varying float seed; void main(){ at = position.xy * 2.; seed = fract(instanceMatrix[3].x * 7.13 + instanceMatrix[3].z * 3.71) * 6.28; vec4 v = modelViewMatrix * instanceMatrix * vec4(position, 1.); near = 1. - smoothstep(25., 55., -v.z); gl_Position = projectionMatrix * v; }',
@@ -40,15 +40,15 @@ export class Fight {
   // the server says something went off: what was on its way to it is gone
   boom(kind, x, y, z, by, eye) {
     if (kind === 1) { let k = -1, d = 12; this.nades.forEach((q, i) => { const l = Math.hypot(q.g.x - x, q.g.y - y, q.g.z - z) + (q.id === by ? 0 : 6); if (l < d) { d = l; k = i; } }); if (k >= 0) this.group.remove(this.nades.splice(k, 1)[0].o); }
-    if (kind === 0) { const k = this.shots.findIndex((q) => q.o && q.id === by); if (k >= 0) this.group.remove(this.shots.splice(k, 1)[0].o); } this.blasts.boom(kind, x, y, z, eye || this.eye || { x, y, z });
+    if (kind === 0 || kind === BOOM.launched) { const k = this.shots.findIndex((q) => q.o && q.id === by && GUNS[q.b.gun].blast === kind); if (k >= 0) this.group.remove(this.shots.splice(k, 1)[0].o); } this.blasts.boom(kind, x, y, z, eye || this.eye || { x, y, z });
   }
   chip(x, z) { for (let i = this.holes.count - 1; i >= 0; i--) { this.holes.getMatrixAt(i, m1); if (Math.hypot(m1.elements[12] - x, m1.elements[14] - z) < 2) this.holes.setMatrixAt(i, NONE); } this.holes.instanceMatrix.needsUpdate = true; }   // (bullet marks go with the ground they were in)
   rocket(b, view, own, id, at, far) {
-    this.sound?.launch(b.x, b.y, b.z, own); if (b.met) { if (this.alone) this.boom(0, b.met.x, b.met.y, b.met.z, id); return; } const l = Math.hypot(b.vx, b.vy, b.vz), d = [b.vx / l, b.vy / l, b.vz / l], o = new THREE.Mesh(this.shell[0], this.shell[1]); o.position.set(b.x, b.y, b.z); this.group.add(o);
+    const lobbed = b.gun === LOBS; this.sound?.launch(b.x, b.y, b.z, own, lobbed); if (b.met) { if (this.alone) this.boom(GUNS[b.gun].blast, b.met.x, b.met.y, b.met.z, id); return; } const l = Math.hypot(b.vx, b.vy, b.vz), d = [b.vx / l, b.vy / l, b.vz / l], o = new THREE.Mesh(this.shell[0], this.shell[1]); o.position.set(b.x, b.y, b.z); if (lobbed) o.scale.set(0.8, 0.8, 0.45); this.group.add(o);
     const hid = !!this.secret?.(id); if (hid) { o.visible = false; at = null; }
     this.shots.push({ b, id, own, o, hid, off: at ? [at.x - b.x, at.y - b.y, at.z - b.z] : [0, 0, 0], d, passed: own, laid: 0 }); if (!at || far > 260) return; this.flashes.push({ view, t: 0, seed: Math.random() * 9, d });
-    const wind = this.wind(); for (const [s, n] of [[1, 5], [-1, 13]]) for (let i = 0; i < n; i++) { const v = rnd(3, 13) * s, g = rnd(0.5, 0.72), a = s < 0 ? 1.05 : 0; this.bit({ x: at.x - d[0] * a, y: at.y - d[1] * a, z: at.z - d[2] * a, vx: d[0] * v + rnd(-1.4, 1.4), vy: d[1] * v + rnd(-0.8, 1.2), vz: d[2] * v + rnd(-1.4, 1.4), wind, life: rnd(0.8, 2), size: 0.09, grow: rnd(0.6, 1.25), c: [g, g, g], a: 0.42, drag: 4 }); }
-    for (let i = 0; i < 5; i++) this.bit({ x: at.x - d[0] * 1.05, y: at.y - d[1] * 1.05, z: at.z - d[2] * 1.05, vx: -d[0] * rnd(6, 14), vy: -d[1] * 9 + rnd(-1, 1), vz: -d[2] * rnd(6, 14), life: rnd(0.08, 0.18), size: 0.1, grow: 0.2, fire: 0.8, drag: 5 });   // (and out of the back)
+    const wind = this.wind(); for (const [s, n] of lobbed ? [[1, 4]] : [[1, 5], [-1, 13]]) for (let i = 0; i < n; i++) { const v = rnd(3, 13) * s, g = rnd(0.5, 0.72), a = s < 0 ? 1.05 : 0; this.bit({ x: at.x - d[0] * a, y: at.y - d[1] * a, z: at.z - d[2] * a, vx: d[0] * v + rnd(-1.4, 1.4), vy: d[1] * v + rnd(-0.8, 1.2), vz: d[2] * v + rnd(-1.4, 1.4), wind, life: rnd(0.8, 2), size: 0.09, grow: rnd(0.6, 1.25), c: [g, g, g], a: 0.42, drag: 4 }); }
+    if (!lobbed) for (let i = 0; i < 5; i++) this.bit({ x: at.x - d[0] * 1.05, y: at.y - d[1] * 1.05, z: at.z - d[2] * 1.05, vx: -d[0] * rnd(6, 14), vy: -d[1] * 9 + rnd(-1, 1), vz: -d[2] * rnd(6, 14), life: rnd(0.08, 0.18), size: 0.1, grow: 0.2, fire: 0.8, drag: 5 });   // (and out of the back)
   }
   // secret(id): whose shots, rockets and grenades are not to be seen, while the map is looked at (main.js); null: nobody's
   // b: the bullet (bulletOf); view: who fired it (SoldierView); own: the player's
@@ -80,7 +80,7 @@ export class Fight {
     this.eye = eye; const steps = Math.max(1, Math.ceil(dt * 60 - 0.01)), h = dt / steps;
     this.shots = this.shots.filter((q) => { const b = q.b; for (let i = 0; i < steps; i++) {
       const ax = b.x, ay = b.y, az = b.z, met = fly(map, b, h), ex = met ? met.x : b.x, ey = met ? met.y : b.y, ez = met ? met.z : b.z; let hit = null; for (const s of bodies) { if (s.id === q.id || s.dead) continue; const k = strike(s, ax, ay, az, ex, ey, ez, map); if (k && (!hit || k.t < hit.t)) hit = k; }
-      if (q.o) { if (!q.hid) this.trail(q, ax, ay, az, ex, ey, ez); if (!hit && !met && !lost(map, b)) continue; this.group.remove(q.o); if (this.alone && (hit || met)) { const t = hit ? hit.t : 0.97; q.o = null; this.blasts.boom(0, ax + (ex - ax) * t, ay + (ey - ay) * t, az + (ez - az) * t, eye); } return false; }
+      if (q.o) { if (!q.hid) this.trail(q, ax, ay, az, ex, ey, ez); if (!hit && !met && !lost(map, b)) continue; this.group.remove(q.o); if (this.alone && (hit || met)) { const t = hit ? hit.t : 0.97; q.o = null; this.blasts.boom(GUNS[q.b.gun].blast, ax + (ex - ax) * t, ay + (ey - ay) * t, az + (ez - az) * t, eye); } return false; }
       if (!q.passed) { const dx = ex - ax, dy = ey - ay, dz = ez - az, t = Math.min(1, Math.max(0, ((eye.x - ax) * dx + (eye.y - ay) * dy + (eye.z - az) * dz) / (dx * dx + dy * dy + dz * dz || 1))), px = ax + dx * t, py = ay + dy * t, pz = az + dz * t, d = Math.hypot(px - eye.x, py - eye.y, pz - eye.z); if (t > 0 && t < 1) { q.passed = true; if (d < 9 && b.gone > 12) this.sound?.crack(px, py, pz, d); } }
       if (hit) { this.flesh(ax + (ex - ax) * hit.t, ay + (ey - ay) * hit.t, az + (ez - az) * hit.t, q.d); return false; } if (met) { this.land(met, b, q.own); return false; } if (lost(map, b)) return false;
     } return true; });
@@ -93,10 +93,13 @@ export class Fight {
     }
   }
   trail(q, ax, ay, az, x, y, z) {   // a rocket's: smoke that hangs in the air, and the glow at its tail
-    const b = q.b, k = Math.exp(-b.gone / 18), X = x + q.off[0] * k, Y = y + q.off[1] * k, Z0 = z + q.off[2] * k; q.o.position.set(X, Y, Z0); q.o.lookAt(X + b.vx, Y + b.vy, Z0 + b.vz); q.laid += Math.hypot(x - ax, y - ay, z - az); const wind = this.wind();
-    while (q.laid > 1.15) { q.laid -= 1.15; const t = q.laid / 1.75, g = rnd(0.55, 0.75); this.bit({ x: X - (x - ax) * t + rnd(-0.05, 0.05), y: Y - (y - ay) * t + rnd(-0.05, 0.05), z: Z0 - (z - az) * t + rnd(-0.05, 0.05), vx: rnd(-0.3, 0.3), vy: rnd(0, 0.4), vz: rnd(-0.3, 0.3), wind, life: rnd(0.9, 2.1), size: 0.07, grow: rnd(0.3, 0.6), c: [g, g, g], a: 0.34, drag: 1 }); }
+    const b = q.b, k = Math.exp(-b.gone / 18), X = x + q.off[0] * k, Y = y + q.off[1] * k, Z0 = z + q.off[2] * k; q.o.position.set(X, Y, Z0); q.o.lookAt(X + b.vx, Y + b.vy, Z0 + b.vz); q.laid += Math.hypot(x - ax, y - ay, z - az); const wind = this.wind(), thin = b.gun === LOBS, gap = thin ? 2.6 : 1.15;
+    while (q.laid > gap) { q.laid -= gap; const t = q.laid / 1.75, g = rnd(0.55, 0.75); this.bit({ x: X - (x - ax) * t + rnd(-0.05, 0.05), y: Y - (y - ay) * t + rnd(-0.05, 0.05), z: Z0 - (z - az) * t + rnd(-0.05, 0.05), vx: rnd(-0.3, 0.3), vy: rnd(0, 0.4), vz: rnd(-0.3, 0.3), wind, life: thin ? rnd(0.4, 0.8) : rnd(0.9, 2.1), size: thin ? 0.03 : 0.07, grow: thin ? 0.16 : rnd(0.3, 0.6), c: [g, g, g], a: thin ? 0.2 : 0.34, drag: 1 }); }
   }
   draw(S) {   // into the world's sparks (sparks.js), once a frame
+    // The glint of a scope: it flashes as the glass moves a little, never quite out while it points this way. As wide on the
+    // screen however far off (or the picture's sharpness would decide who sees it), and the same on every graphics setting
+    for (const g of this.glints) { const e = this.eye, d = Math.hypot(g.x - e.x, g.y - e.y, g.z - e.z), t = performance.now() / 1000 + g.seed, flash = 0.34 + 0.66 * Math.max(0, Math.sin(t * 5.3) * Math.sin(t * 3.1 + 1)) ** 1.5, l = 6 * g.k * flash; S.shine(g.x, g.y, g.z, d * 0.03 * (0.55 + 0.45 * flash) * (0.5 + 0.5 * g.k), l, l * 0.985, l * 0.94, 0.12 * Math.sin(t * 1.3)); }
     this.strikes.draw(S);
     const L = SHADE.bright.value, night = SHADE.night.value;
     // Smoke over smoke over smoke is what costs the graphics chip most: past COVER screens' worth of it, some are left out
@@ -108,7 +111,7 @@ export class Fight {
       if (o.kind === 3) { S.streak(o.x, o.y, o.z, o.x + o.vx * 0.016, o.y + o.vy * 0.016, o.z + o.vz * 0.016, 0.003, 0.003, o.c[0] * (1 - t), o.c[1] * (1 - t), o.c[2] * (1 - t)); continue; }
       if (o.long) { const a = o.seed * 40 + o.t * (9 + o.seed * 16), b = o.seed * 90 + o.t * 7, c = Math.cos(b), l = o.long * o.size, x = Math.cos(a) * c * l, y = Math.sin(a) * l, z = Math.cos(a) * Math.sin(b) * l; S.streak(o.x - x, o.y - y, o.z - z, o.x + x, o.y + y, o.z + z, o.size * 0.55, o.size * 0.25, o.c[0] * L.x, o.c[1] * L.y, o.c[2] * L.z, 1 - t ** 4); continue; }   // (a splinter, turning over as it flies)
       const kind = o.kind ?? 1, full = kind === 2 ? 1 - t ** 4 : o.a * Math.min(1, t * 14) * (1 - t) ** (o.thick ? 0.8 : 1.5), a = dense > 1 && kind === 1 ? 1 - (1 - Math.min(1, full)) ** dense : full; S.puff(o.x, o.y, o.z, o.size + (o.grow || 0) * Math.sqrt(t), o.c[0] * L.x, o.c[1] * L.y, o.c[2] * L.z, Math.max(0.004, a), kind, o.seed, o.spin + t * (o.seed - 0.5)); }
-    this.voices = (this.voices || []).filter((q) => this.shots.includes(q) || void q.voice.end()); for (const q of this.shots) if (q.o) { const { x, y, z } = q.o.position, d = q.d; if (q.voice === undefined) { q.voice = this.sound?.rocket() || null; if (q.voice) this.voices.push(q); } q.voice?.at(x, y, z); if (q.hid) continue; S.puff(x - d[0] * 0.3, y - d[1] * 0.3, z - d[2] * 0.3, 0.16, 9, 5.5, 2.4); S.puff(x - d[0] * 0.4, y - d[1] * 0.4, z - d[2] * 0.4, 0.9, 0.9, 0.42, 0.12, 0, 0, 1); }
+    this.voices = (this.voices || []).filter((q) => this.shots.includes(q) || void q.voice.end()); for (const q of this.shots) if (q.o && q.b.gun !== LOBS) { const { x, y, z } = q.o.position, d = q.d; if (q.voice === undefined) { q.voice = this.sound?.rocket() || null; if (q.voice) this.voices.push(q); } q.voice?.at(x, y, z); if (q.hid) continue; S.puff(x - d[0] * 0.3, y - d[1] * 0.3, z - d[2] * 0.3, 0.16, 9, 5.5, 2.4); S.puff(x - d[0] * 0.4, y - d[1] * 0.4, z - d[2] * 0.4, 0.9, 0.9, 0.42, 0.12, 0, 0, 1); }
     for (const { b, off, d, bright, own, o, hid } of this.shots) {
       if (o || hid) continue;   // from the barrel onto the bullet's own line within 30 m
       const k = Math.exp(-b.gone / 14), len = Math.min(b.gone * 0.8, bright ? 16 : 9), kb = Math.exp(-(b.gone - len) / 14), p = bright ? 1 : 0.35, w = 0.011; if (b.gone < 3) continue;

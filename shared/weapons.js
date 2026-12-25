@@ -1,4 +1,4 @@
-// The guns: what their numbers mean, and those that everyone has. The rest are in classes.js.
+// The guns: what their numbers mean, the pistol and the launchers. The rest are in classes.js.
 import { hash } from './weather.js';
 import { CLASSES, classOf } from './classes.js';
 import { clipOf, reloads } from './clips.js';
@@ -10,16 +10,21 @@ const RAD = Math.PI / 180;
 //   once     a shot for each press; raise: ticks to bring it up; falls: how much of gravity it feels; life: seconds it flies
 //   blast    what it does where it lands (blast.js) instead of hitting like a bullet
 //   kick     how far a shot throws the view: degrees up, and at most to either side
-// What is in slot 1 is the class's own (classes.js); those have their places from 6 on
+// What is in slot 1 is the class's own (classes.js); those have their places from 6 on. So is the launcher in slot 3: the rocket
+// launcher (3) is for cars and walls; the grenade launcher (9) throws in an arc, for people behind something
 export const GUNS = [null, CLASSES[0].gun, {
   name: 'Pistol', once: true, every: 8, mag: 15, spare: 60, speed: 370, drag: 0.0018, damage: [30, 13], near: 18, far: 80, legs: 0.85,
   aimed: 0.12, hip: 1, moving: 0.7, heat: 1.1, kick: [0.75, 0.3],
 }, {
-  name: 'Launcher', once: true, every: 45, mag: 1, spare: 5, speed: 105, drag: 0, falls: 0.22, life: 6, blast: 0, raise: 16, damage: [0, 0], near: 1, far: 2, legs: 1,
+  name: 'Rocket launcher', once: true, every: 45, mag: 1, spare: 5, speed: 105, drag: 0, falls: 0.22, life: 6, blast: 0, raise: 16, damage: [0, 0], near: 1, far: 2, legs: 1,
   aimed: 0.1, hip: 1.8, moving: 1, heat: 0, kick: [1.7, 0.5],
-}, null, null, CLASSES[1].gun, CLASSES[2].gun, CLASSES[3].gun];
+}, null, null, CLASSES[1].gun, CLASSES[2].gun, CLASSES[3].gun, {
+  name: 'Grenade launcher', once: true, every: 40, mag: 1, spare: 5, speed: 76, drag: 0, life: 9, blast: 5, raise: 12, damage: [0, 0], near: 1, far: 2, legs: 1,
+  aimed: 0.15, hip: 1.6, moving: 0.9, heat: 0, kick: [1.2, 0.4],
+}];
+export const LOBS = 9;   // the grenade launcher's number here
 // which gun is in slot k of soldier s, and the one in his hands: its number here, and the gun itself (undefined or null: none)
-export const gunIn = (s, k) => (k === 1 ? classOf(s).gun : GUNS[k]), gunId = (s) => (s.weapon === 1 ? classOf(s).gun.id : s.weapon), gunOf = (s) => gunIn(s, s.weapon);
+export const gunIn = (s, k) => (k === 1 ? classOf(s).gun : k === 3 ? GUNS[classOf(s).launcher] : GUNS[k]), gunId = (s) => (s.weapon === 1 ? classOf(s).gun.id : s.weapon === 3 ? classOf(s).launcher : s.weapon), gunOf = (s) => gunIn(s, s.weapon);
 // how many times as fast as it was made his clip is played, and where in it he is, in the clip's own seconds
 export const rateOf = (s) => (reloads(s.act) && gunOf(s)?.reload) || clipOf(s.act)?.rate || 1, secondsIn = (s) => s.actT / 60 * rateOf(s);
 // each gun's rounds are the soldier's own: s[MAG[slot]] in it, s[SPARE[slot]] carried

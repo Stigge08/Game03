@@ -64,7 +64,7 @@ export class Battle {
         if (f.owner === other(team) && f.hold * way >= 0) { f.owner = 0; writeFlag(this.game.events.push(), i, 0, team); } if (!f.owner && Math.abs(f.hold) === 100 && Math.abs(was) < 100) { f.owner = team; writeFlag(this.game.events.push(), i, team, team); for (const p of who) if (p.team === team) this.gain(p, POINTS.flag, WHY.FLAG, i); } }
       else if (!here[1] && !here[2] && f.owner && Math.abs(f.hold) < 100) f.hold += (f.owner === 2 ? 1 : -1) * 0.6; f.hold = Math.max(-100, Math.min(100, f.hold));
       // rounds, rockets and grenades at a flag of one's own
-      if (now % (LOOK * 12) === 0) for (const p of who) if (p.team === f.owner && !here[other(p.team)] && p.s.hp > 0) for (const k of [1, 2, 3]) { const g = gunIn(p.s, k), n = k === 3 ? classOf(p.s).rockets : g.spare; if (p.s[SPARE[k]] < n && (k < 3 || now % (LOOK * 48) === 0)) p.s[SPARE[k]] = Math.min(n, p.s[SPARE[k]] + g.mag); if (k === 3 && p.s.nades < classOf(p.s).nades && now % (LOOK * 96) === 0) p.s.nades++; }
+      if (now % (LOOK * 12) === 0) for (const p of who) if (p.team === f.owner && !here[other(p.team)] && p.s.hp > 0) for (const k of [1, 2, 3]) { const g = gunIn(p.s, k); if (!g) { if (p.s.nades < classOf(p.s).nades && now % (LOOK * 96) === 0) p.s.nades++; continue; } const n = k === 3 ? classOf(p.s).rockets : g.spare; if (p.s[SPARE[k]] < n && (k < 3 || now % (LOOK * 48) === 0)) p.s[SPARE[k]] = Math.min(n, p.s[SPARE[k]] + g.mag); if (k === 3 && p.s.nades < classOf(p.s).nades && now % (LOOK * 96) === 0) p.s.nades++; }
     });
   }
   // where cars stand at either base: a few places off the road but close to it, turned the way they drive out (garage.js keeps one there)
@@ -78,7 +78,7 @@ export class Battle {
   }
   // the sides change ends: one base is always a little better than the other
   again() { this.bases = [this.bases[1], this.bases[0]]; this.begin(); }
-  begin() { this.fresh(); const { game } = this; game.combat.bullets = []; game.combat.nades = []; game.strikes.clear(); game.ruins.mendAll(); game.garage.open(); this.park(); game.fire.open(); for (const p of game.players.values()) { p.s.ride = 0; if (p.alive && !p.target) game.spawn(p, null); } }
+  begin() { this.fresh(); const { game } = this; game.combat.bullets = []; game.combat.nades = []; game.strikes.clear(); game.packs.clear(); game.ruins.mendAll(); game.garage.open(); this.park(); game.fire.open(); for (const p of game.players.values()) { p.s.ride = 0; if (p.alive && !p.target) game.spawn(p, null); } }
   // as many bots as there are empty places, evenly
   fill() {
     if (this.rest === 'away') { for (const p of [...this.bots.all()]) if (!p.bot.called || (p.s.dead && this.game.tick - p.deadAt > 5 * TICK_RATE)) this.bots.leave(p); return; }

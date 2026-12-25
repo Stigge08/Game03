@@ -5,17 +5,17 @@ import { clipOf, reloads } from './clips.js';
 const RAD = Math.PI / 180;
 //   every    ticks between shots (60 a second)        mag, spare   rounds in it, and carried besides
 //   speed    m/s from the barrel; drag: how quickly the air slows it (1/m); it falls as anything does
-//   damage   of 100, up to near metres, falling to far's; head, legs: times that
+//   damage   of 100, up to near metres, falling to far's; legs: times that (the head has a rule of its own: `wound` in server/combat.js)
 //   aimed, hip, moving   degrees off the line: aiming, from the hip, and added when running; heat: added when hot
 //   once     a shot for each press; raise: ticks to bring it up; falls: how much of gravity it feels; life: seconds it flies
 //   blast    what it does where it lands (blast.js) instead of hitting like a bullet
 //   kick     how far a shot throws the view: degrees up, and at most to either side
 // What is in slot 1 is the class's own (classes.js); those have their places from 6 on
 export const GUNS = [null, CLASSES[0].gun, {
-  name: 'Pistol', once: true, every: 8, mag: 15, spare: 60, speed: 370, drag: 0.0018, damage: [30, 13], near: 18, far: 80, head: 2, legs: 0.85,
+  name: 'Pistol', once: true, every: 8, mag: 15, spare: 60, speed: 370, drag: 0.0018, damage: [30, 13], near: 18, far: 80, legs: 0.85,
   aimed: 0.12, hip: 1, moving: 0.7, heat: 1.1, kick: [0.75, 0.3],
 }, {
-  name: 'Launcher', once: true, every: 45, mag: 1, spare: 5, speed: 105, drag: 0, falls: 0.22, life: 6, blast: 0, raise: 16, damage: [0, 0], near: 1, far: 2, head: 1, legs: 1,
+  name: 'Launcher', once: true, every: 45, mag: 1, spare: 5, speed: 105, drag: 0, falls: 0.22, life: 6, blast: 0, raise: 16, damage: [0, 0], near: 1, far: 2, legs: 1,
   aimed: 0.1, hip: 1.8, moving: 1, heat: 0, kick: [1.7, 0.5],
 }, null, null, CLASSES[1].gun, CLASSES[2].gun, CLASSES[3].gun];
 // which gun is in slot k of soldier s, and the one in his hands: its number here, and the gun itself (undefined or null: none)

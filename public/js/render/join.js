@@ -51,6 +51,11 @@ export function common(skeleton) {
 export function weaponLevels(g) { const k = Math.min(1, 5400 / g.index.count); return [g, simpler(g, 0.6 * k, 0.004), simpler(g, 0.35 * k, 0.012), simpler(g, 0.15 * k, 0.03)]; }
 // Skinned meshes made for the same bones, as one.
 export function joinSkins(meshes, rig, plain = false) { const list = meshes.map((o) => shape(o, rig.fit(o))); for (const g of list) for (const k of Object.keys(g.attributes)) if (plain && !/^(position|normal|skin)/.test(k)) g.deleteAttribute(k); return list.length > 1 ? mergeGeometries(list) : list[0]; }
+// What of several meshes joined into g (in this order) is to be seen: the same points, with only the triangles of some
+export function only(g, meshes, wanted) {
+  const I = []; let at = 0; for (const o of meshes) { const n = o.geometry.index?.count ?? o.geometry.attributes.position.count; if (wanted(o)) for (let i = at; i < at + n; i++) I.push(g.index.array[i]); at += n; }
+  const out = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) out.setAttribute(k, a); out.setIndex(new THREE.BufferAttribute(new g.index.array.constructor(I), 1)); return out;
+}
 // The same shape with about `keep` of its triangles, off by at most `off` metres. It uses the same points, so it costs
 // next to no memory. For what is too far away, or too coarse (a shadow), for the difference to be seen.
 export const simplifierReady = MeshoptSimplifier.ready;

@@ -36,7 +36,7 @@ export class Combat {
     this.nades = this.nades.filter((g) => { toss(map, g, DT); if (g.t < FUSE) return true; ends.push([BOOM.grenade, g.x, g.y + 0.05, g.z, g.by]); return false; });
     this.bullets = this.bullets.filter((b) => {
       const then = b.back > 0 && this.boxes[(now - Math.round(b.back) + KEEP) % KEEP]; if (then && then.length === cars.length) cars.forEach((c, i) => { c.box = then[i]; }); const ax = b.x, ay = b.y, az = b.z, from = b.gone, met = fly(map, b, DT), bx = met ? met.x : b.x, by = met ? met.y : b.y, bz = met ? met.z : b.z; let hit = null, who = null;
-      for (const p of game.players.values()) { if (p === b.by || !p.alive || p.s.dead || p.s.air === AIR.RIDE || friends(b.by, p)) continue; const h = strike(this.at(p, now - b.back), ax, ay, az, bx, by, bz, map); if (h && (!hit || h.t < hit.t)) { hit = h; who = p; } }
+      for (const p of game.players.values()) { if (p === b.by || !p.alive || p.s.dead || p.s.air === AIR.RIDE) continue; const mate = friends(b.by, p); if (mate && (b.by.bot || !p.s.helmet || GUNS[b.gun].blast !== undefined)) continue; const h = strike(this.at(p, now - b.back), ax, ay, az, bx, by, bz, map); if (h && (!mate || h.part === 'head') && (!hit || h.t < hit.t)) { hit = h; who = p; } }
       for (const c of cars) { const x = bx - ax, z = bz - az, t = Math.max(0, Math.min(1, ((c.x - ax) * x + (c.z - az) * z) / (x * x + z * z || 1))); if (Math.hypot(ax + x * t - c.x, az + z * t - c.z) < 4 && Math.abs(ay + (by - ay) * t - c.y) < 3 && !c.seats.includes(b.by.id)) c.shotAt = now; }   // (nobody drops in on a car under fire: squads.js)
       const kind = GUNS[b.gun].blast; if (kind !== undefined && (hit || met)) { const t = hit ? Math.max(0, hit.t - 0.02) : 1, v = Math.hypot(b.vx, b.vy, b.vz) || 1, off = hit ? 0 : 0.15; ends.push([kind, ax + (bx - ax) * t - b.vx / v * off, ay + (by - ay) * t - b.vy / v * off, az + (bz - az) * t - b.vz / v * off, b.by, !hit && met.what === 'metal']); return false; }
       if (!hit && met?.house && !this.harmless) game.ruins.bullet(met.house, met.block, met.x, met.y, met.z, b.by);
@@ -45,7 +45,8 @@ export class Combat {
     for (const p of game.players.values()) if (p.alive) this.live(p, now);
   }
   wound(p, by, gun, dist, hit, b) {
-    const now = this.game.tick; if (now < p.safeTill || p.s.dead) return; const head = hit.part === 'head', n = Math.round(damageAt(gun, dist) * (head ? gun.head : hit.part === 'legs' ? gun.legs : 1)); let flags = head ? 1 : 0;
+    const now = this.game.tick; if (now < p.safeTill || p.s.dead) return; const head = hit.part === 'head', off = head && p.s.helmet && !this.harmless, n = off ? 0 : head ? 100 : Math.round(damageAt(gun, dist) * (hit.part === 'legs' ? gun.legs : 1)), flags = (head ? 1 : 0) | (off ? 128 : 0); if (off) p.s.helmet = false;   // (whatever the gun: the first in the head takes the helmet, and without one it is the end)
+    if (friends(by, p)) { if (off) { flinch(p.s, hit.part, hit.arm); writeHit(by.events.push(), p.id, flags); } return; }   // (a mate's, shot off by a person: for fun, so it is no attack: nobody counts it or takes cover)
     const v = Math.hypot(b.vx, b.vz) || 1, way = Math.atan2(b.vx / v * 2.5 + p.s.vx, b.vz / v * 2.5 + p.s.vz);   // he falls the way the shot and his own speed carry him
     flinch(p.s, hit.part, hit.arm); this.harm(p, by, n, way, flags);
   }

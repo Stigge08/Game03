@@ -72,11 +72,11 @@ export class Physics {
       R.ColliderDesc.capsule(half, radius).setMass(mass).setFriction(0.8).setRestitution(0.3).setCollisionGroups(groups(G.LOOSE, ALL)));
   }
 
-  // A piece torn off something: a box, or a wheel (round, its axle along x). centre: from where p is, along its own axes; yaw: how the box is turned about its y
-  loose(p, q, v, spin, { centre, size, yaw = 0, mass, round = false }) {
+  // A piece torn off something: a box, or a wheel (round, its axle along x). centre: from where p is, along its own axes; yaw: how the box is turned about its y; hull: points round it instead, for what is neither
+  loose(p, q, v, spin, { centre = [0, 0, 0], size = [0, 0, 0], yaw = 0, mass, round = false, hull = null }) {
     const [x, y, z] = size, turn = round ? { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 } : { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
     return Object.assign(this.add(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(q).setLinvel(v.x, v.y, v.z).setAngvel(spin).setAngularDamping(round ? 0.5 : 0.8).setLinearDamping(round ? 0.25 : 0.08).setCcdEnabled(true),
-      (round ? R.ColliderDesc.cylinder(x / 2, z / 2) : R.ColliderDesc.cuboid(x / 2, y / 2, z / 2)).setTranslation(...centre).setRotation(turn).setMass(mass).setFriction(0.8).setRestitution(0.25).setCollisionGroups(groups(G.LOOSE, G.WORLD))), { round });
+      (hull ? R.ColliderDesc.convexHull(hull) : round ? R.ColliderDesc.cylinder(x / 2, z / 2) : R.ColliderDesc.cuboid(x / 2, y / 2, z / 2)).setTranslation(...centre).setRotation(turn).setMass(mass).setFriction(0.8).setRestitution(0.25).setCollisionGroups(groups(G.LOOSE, G.WORLD))), { round });
   }
 
   // A body gone limp. data: the workbench's ragdoll file. pose: { bone: { p, q } } in the world, for each body's bone.

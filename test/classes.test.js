@@ -14,7 +14,7 @@ import { Reader, Writer } from '../fieldkit/wire/codec.js';
 const flat = () => { const m = blankMap(1024); m.meta.course = null; m.meta.spawn = { x: 0, z: 0 }; return m; }, idle = { seq: 0, mx: 0, mz: 0, yaw: 0, pitch: 0, buttons: 0, cmd: 0 };
 const dice = (n = 11) => () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return n / 0x7fffffff; };
 test('the table: every gun has its own place, fits in a byte, and says all that is asked of it', () => {
-  for (const [k, c] of CLASSES.entries()) { const g = c.gun; assert.equal(GUNS[g.id], g, c.name); assert.ok(g.mag <= 255 && g.spare <= 255); for (const f of ['every', 'speed', 'drag', 'near', 'far', 'head', 'legs', 'aimed', 'hip', 'moving', 'heat']) assert.ok(Number.isFinite(g[f]), `${c.name} ${f}`); assert.ok(g.take && g.cross); const s = newSoldier(k); assert.equal(s.mag, g.mag); assert.equal(s.nades, c.nades); assert.equal(s.spare3, c.rockets); }
+  for (const [k, c] of CLASSES.entries()) { const g = c.gun; assert.equal(GUNS[g.id], g, c.name); assert.ok(g.mag <= 255 && g.spare <= 255); for (const f of ['every', 'speed', 'drag', 'near', 'far', 'legs', 'aimed', 'hip', 'moving', 'heat']) assert.ok(Number.isFinite(g[f]), `${c.name} ${f}`); assert.ok(g.take && g.cross); const s = newSoldier(k); assert.equal(s.mag, g.mag); assert.equal(s.nades, c.nades); assert.equal(s.spare3, c.rockets); }
   assert.equal(new Set(CLASSES.map((c) => c.gun.id)).size, 4); assert.equal(CLASSES.filter((c) => c.calls).length, 1);
 });
 test('each gun at its own pace: a magazine, then a reload that lasts as long as the table says', () => {
@@ -24,7 +24,7 @@ test('each gun at its own pace: a magazine, then a reload that lasts as long as 
 });
 test('no gun is best at every distance: in the time it takes to bring someone down', () => {
   const secs = (g, d) => (Math.ceil(100 / damageAt(g, d)) - 1) * g.every, best = (d) => CLASSES.map((c) => c.gun).sort((a, b) => secs(a, d) - secs(b, d))[0].name; assert.notEqual(best(10), 'Long rifle'); const s = { vx: 0, vz: 0, heat: 0 }, G = CLASSES.map((c) => c.gun); assert.ok(spreadOf(G[1], s, false) < spreadOf(G[0], s, false) && spreadOf(G[2], s, false) > spreadOf(G[0], s, false) * 2);
-  assert.ok(spreadOf(G[2], { ...s, prone: true }, true) < spreadOf(G[0], s, true)); assert.ok(spreadOf(G[3], s, true) < spreadOf(G[0], s, true) / 3); assert.ok(damageAt(G[3], 300) > 2 * damageAt(G[0], 300)); assert.ok(damageAt(G[3], 300) * G[3].head >= 100, 'a head shot is enough');
+  assert.ok(spreadOf(G[2], { ...s, prone: true }, true) < spreadOf(G[0], s, true)); assert.ok(spreadOf(G[3], s, true) < spreadOf(G[0], s, true) / 3); assert.ok(damageAt(G[3], 300) > 2 * damageAt(G[0], 300));
 });
 test('only Recon has the binoculars; asking for them as another does nothing and the wheel goes past them', () => {
   for (const k of [0, 1, 2, 3]) { const s = Object.assign(newSoldier(k), { weapon: 1 }); assert.equal(canTake(s, RECON), k === 3); step(flat(), s, { ...idle, cmd: CMD.RECON }); assert.equal(s.act > 0, k === 3); const o = new Orders(Object.assign(newSoldier(k), { weapon: 1 })); o.turn(-1); assert.equal(o.want, k === 3 ? 5 : 4); o.want = null; o.take(5); assert.equal(o.want, k === 3 ? 5 : null); }
@@ -49,5 +49,5 @@ test('another class at once (testing): whatever he is doing, he ends with its fu
   assert.ok(seen.size > 12, `only ${seen.size} kinds of moment tried`);
   // in a car: he sits on, with nothing in his hands; in the plane: the same
   const m = flat(); m.cars = [newCar(m, 0, 0, 0)]; const s = newSoldier(3); s.id = 1; spawnSoldier(s, m); s.x = 3; sit(m, s, { car: 1, seat: 0 }); for (let t = 0; t < 30; t++) step(m, s, idle); outfit(s, 2); assert.equal(s.ride, 1); for (let t = 0; t < 60; t++) step(m, s, idle); assert.equal(s.ride, 1); assert.equal(s.mag, 100); assert.equal(s.weapon, 0);
-  const p = newSoldier(0); p.id = 2; board(m, p, 0); outfit(p, 3); assert.equal(p.air, 1); assert.equal(p.weapon, 0); assert.equal(p.mag, 10);
+  const p = newSoldier(0); p.id = 2; board(m, p, 0); assert.equal(p.helmet, true); outfit(p, 3); assert.equal(p.helmet, false); assert.equal(p.air, 1); assert.equal(p.weapon, 0); assert.equal(p.mag, 10);
 });

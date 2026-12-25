@@ -19,7 +19,7 @@ export async function testing(client, input, G, radio) {
   const aims = (list = []) => { if (list.length === targets.length && list.every((t, i) => t.id === targets[i].id && t.x === targets[i].x && t.z === targets[i].z)) return; for (const t of targets) t.e.remove(); targets = list.map((t) => { const e = document.createElement('div'); e.className = 'panel aimed'; e.style.cssText = 'position:fixed;left:0;top:0;padding:3px 8px;pointer-events:none;white-space:pre;text-align:center;font-size:12px;line-height:1.3'; e.textContent = `${t.m} m`; document.body.append(e); return { ...t, e, n: 0, from: 0, last: 0, fell: '' }; }); if (targets.length && !drawing) frame(); };
   const hit = ({ id, flags, n }) => {
     const t = targets.find((q) => q.id === id); if (!t) return; const now = performance.now(); if (!t.n || now - t.last > 2000) { t.n = 0; t.from = now; } t.n++; t.last = now; if (flags & 2) { t.fell = `Down: ${t.n} ${t.n === 1 ? 'hit' : 'hits'}, ${((now - t.from) / 1000).toFixed(2)} s`; t.n = 0; }
-    t.e.textContent = `${t.m} m   ${n}${flags & 1 ? ' head' : ''}${t.fell ? `\n${t.fell}` : ''}`;
+    t.e.textContent = `${t.m} m   ${flags & 128 ? 'helmet off' : `${n}${flags & 1 ? ' head' : ''}`}${t.fell ? `\n${t.fell}` : ''}`;
   };
   const tell = (text) => { said.textContent = text; show(false); timer = setTimeout(close, 1800); };
   const ask = async (what) => {

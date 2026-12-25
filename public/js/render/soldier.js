@@ -14,7 +14,8 @@ import { heightAt } from '/shared/terrain.js';
 import { clamp, wrapAngle } from '/fieldkit/core/math.js';
 import { Ragdoll, ragdollRig } from './ragdoll.js';
 import { Q } from './quality.js';
-import { common, joinPieces, joinSkins, simpler, weaponLevels, simplifierReady } from './join.js';
+import { only, common, joinPieces, joinSkins, simpler, weaponLevels, simplifierReady } from './join.js';
+import { helmetOf } from './helmets.js';
 import { lit } from './light.js';
 import { json, models } from './load.js';
 import { SHADOW_ONLY } from './world.js';
@@ -43,14 +44,18 @@ export async function loadSoldierAssets(renderer, compact = false) {
   { const a = mirrored(lod0.scene, anims.animations.find((q) => q.name === 'vehicle_enter_driver'), 1.5, HOP.end / 60); clips[MIRROR - 1] = { low: part(a, 'low'), up: part(a, 'up'), grip: part(a, 'grip') }; }
   const gear = new Map();   // a weapon's mesh: its levels
   for (const w of weapons) w.scene.traverse((q) => { if (q.isMesh) { q.castShadow = true; gear.set(q.geometry, weaponLevels(q.geometry)); } });
-  // the far model: one mesh a material, and a shape of its own for the shadow
-  const parts = [], mats = new Map(), hidden = (o) => { for (let p = o; p; p = p.parent) if (m.defaultHidden.includes(p.name)) return true; return false; }; lod1.scene.traverse((o) => { if (o.isSkinnedMesh && !hidden(o)) { parts.push(o); if (!mats.has(o.material)) mats.set(o.material, []); mats.get(o.material).push(o); } });
+  // one mesh a material, for near by and far off, and a shape of its own for the shadow. Each comes twice: as he is, and
+  // `bare`, without his helmet and with the hair that was under it. They share their points, so that is nearly free
+  const cap = m.removable.find((r) => r.node === 'helmet'), piece = (o) => { for (let p = o; p; p = p.parent) if (m.meshNodes.includes(p.name)) return p.name; return ''; }, worn = (o) => !m.defaultHidden.includes(piece(o)), bare = (o) => (piece(o) === cap.hairWhenRemoved || worn(o)) && ![cap.node, cap.hairWhenWorn].includes(piece(o));
+  const both = (list, f, plain) => { const g = joinSkins(list, rig, plain), a = f(only(g, list, worn)); return [a, list.every((o) => worn(o) === bare(o)) ? a : f(only(g, list, bare))]; };
+  const parts = [], mats = new Map(); lod1.scene.traverse((o) => { if (o.isSkinnedMesh) { parts.push(o); if (!mats.has(o.material)) mats.set(o.material, []); mats.get(o.material).push(o); } });
   for (const s of new Set([lod0.scene, lod1.scene, ...weapons.map((w) => w.scene)])) s.traverse((o) => { if (o.isMesh) lit(o.material, { rim: true }); });
   const rig = common(parts[0].skeleton); for (const s of [lod0.scene, lod1.scene]) s.traverse((o) => { if (o.isSkinnedMesh && !rig.same(o)) throw new Error(`${o.name}: not the same bones as the rest`); });
-  const fist = fingersIn(lod0.scene, clips[CARRY[1] - 1].grip), near = new Map(); lod0.scene.traverse((o) => { if (o.isSkinnedMesh && !hidden(o)) { if (!near.has(o.material)) near.set(o.material, []); near.get(o.material).push(o); } });
-  const far = [...mats].map(([material, list]) => { const g = joinSkins(list, rig); return { material, lods: [null, g, simpler(g, 0.4, 0.012), closed(simpler(g, 0.15, 0.03), rig, fist)] }; }), body = joinSkins(parts, rig, true), shade = [simpler(body, 0.4, 0.008), simpler(body, 0.2, 0, true), simpler(body, 0.08, 0, true)];
+  const fist = fingersIn(lod0.scene, clips[CARRY[1] - 1].grip), near = new Map(); lod0.scene.traverse((o) => { if (o.isSkinnedMesh) { if (!near.has(o.material)) near.set(o.material, []); near.get(o.material).push(o); } });
+  const far = [...mats].map(([material, list]) => { const [lods, bald] = both(list, (g) => [null, g, simpler(g, 0.4, 0.012), closed(simpler(g, 0.15, 0.03), rig, fist)]); return { material, lods, bare: bald }; }), body = joinSkins(parts, rig, true), dressed = only(body, parts, worn), shade = [simpler(dressed, 0.4, 0.008), simpler(dressed, 0.2, 0, true), simpler(dressed, 0.08, 0, true)]; shade.push(closed(shade[2], rig, fist));   // (from 12 m on nobody can tell a helmet's shadow)
+  let loose = null; lod1.scene.traverse((o) => { if (o.isSkinnedMesh && piece(o) === cap.node) loose = helmetOf(o, rig); });
   const doors = Object.fromEntries(moves.clips.filter((c) => c.vehicle?.doorTrack).map((c) => [ID[c.name], c.vehicle.doorTrack]));
-  return { m, doors, physics: null, ragdoll: ragdollRig(doll, lod0.scene), lod0: lod0.scene, far, shade: [...shade, closed(shade[2], rig, fist)], near: [...near].map(([material, list]) => ({ material, geometry: joinSkins(list, rig) })), rig, gear, clips, weapons: [null, ...weapons.map((w) => ({ scene: w.scene, pair: m.pairings.find((p) => p.with === w.id) }))] };
+  return { m, doors, physics: null, ragdoll: ragdollRig(doll, lod0.scene), lod0: lod0.scene, far, shade, shadeBare: [simpler(only(body, parts, bare), 0.4, 0.008), ...shade.slice(1)], helmet: loose, near: [...near].map(([material, list]) => { const [geometry, bald] = both(list, (g) => g); return { material, geometry, bare: bald }; }), rig, gear, clips, weapons: [null, ...weapons.map((w) => ({ scene: w.scene, pair: m.pairings.find((p) => p.with === w.id) }))] };
 }
 
 // How each finger bone sits on its hand in the first picture of a clip
@@ -133,7 +138,7 @@ const K1 = new THREE.Vector3(), K2 = new THREE.Vector3(), Q1 = new THREE.Quatern
 const turnBy = (b, q) => { b.parent.getWorldQuaternion(Q1); b.getWorldQuaternion(Q2).premultiply(q); b.quaternion.copy(Q1.invert().multiply(Q2)); b.updateMatrixWorld(true); };
 const TURNS = new Set([ID.turn_l_90, ID.turn_r_90]);
 
-const SAND = new THREE.Color(3.3, 2.75, 2);
+export const SAND = new THREE.Color(3.3, 2.75, 2);
 const ELBOW = clipOf(ID.downed_recover).marks.downed_elbow, KNEE = clipOf(ID.revive_other_enter).marks.knee_down, UPS = [clipOf(ID.downed_get_up).marks.hand_l_down, clipOf(ID.downed_get_up).marks.knee_down];
 export class SoldierView {
   constructor(A, scene) {
@@ -180,8 +185,13 @@ export class SoldierView {
   recoil() { this.push = Math.min(2.4, (this.push || 0) + (this.held === 3 ? 2.2 : this.held === 2 ? 1.3 : 1)); }
   level(away) { let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; return l; }   // (a little nearer to go back, so it doesn't flicker between two)
   setLod(l) {
-    if (l === this.lod) return; this.lod = l; for (const o of this.near) o.visible = l === 0; this.far.forEach((o, i) => { o.visible = l > 0; if (l) o.geometry = this.A.far[i].lods[l]; });
-    this.shade.geometry = this.A.shade[l];
+    if (l === this.lod) return; this.lod = l; for (const o of this.near) o.visible = l === 0; this.far.forEach((o, i) => { o.visible = l > 0; if (l) o.geometry = (this.bare ? this.A.far[i].bare : this.A.far[i].lods)[l]; });
+    this.shade.geometry = (this.bare ? this.A.shadeBare : this.A.shade)[l];
+  }
+  // with his helmet on or not. True when it was on until now, in the same life
+  helm(s) {
+    const off = !s.helmet, lost = off && this.bare === false && this.kit === s.kit; this.kit = s.kit; if (off === !!this.bare) { this.bare = off; return false; }
+    this.bare = off; this.near.forEach((o, i) => { o.geometry = off ? this.A.near[i].bare : this.A.near[i].geometry; }); const l = this.lod; this.lod = -1; this.setLod(l); return lost;
   }
   put(it, at) {   // hand: in the right hand, by the grip; left, right: that hand carries it, as it was; stow: in its place on the body
     if (it.at === at) return; it.at = at; const B = this.bones;

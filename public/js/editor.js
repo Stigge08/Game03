@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeRenderer, World } from './render/world.js';
 import { loadTrees } from './render/trees.js';
+import { loadHouses } from './render/masonry.js';
 import { loadRock } from './render/rock.js';
 import { plant } from '/shared/trees.js';
 import { decodeMap, encodeMap, quantize, dab, heightAt, waterAt, DEFAULTS } from '/shared/terrain.js';
@@ -12,6 +13,8 @@ const SLIDERS = [['hills', 'Hills', 0, 1, 0.05], ['mountains', 'Mountains', 0, 1
 const H = { 'x-game03-editor': '1' }, params = { ...DEFAULTS }; let map = null, world = null, tool = '', job = 0, undo = [], dirty = false;
 const status = (t, bad) => { $('#status').textContent = t; $('#status').classList.toggle('bad', !!bad); };
 const api = async (path, o = {}) => { const r = await fetch(`/api/editor/${path}`, { ...o, headers: H }); if (!r.ok) throw new Error(r.status === 404 ? 'The editor only works with "npm run dev", opened on this computer.' : (await r.json()).error); return r; };
+
+await loadHouses(renderer);
 
 // ---- the map on screen ----
 const woods = () => { map.trees = plant(map); };   // (they follow the land: trees.js)

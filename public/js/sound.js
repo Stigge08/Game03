@@ -16,13 +16,13 @@ const RADIO = { order: [660, 880, 880], idea: [700, 700], yes: [620, 830], no: [
 // Which kind each sound is of, for the volumes (volumes.js): by the method that makes it. What isn't here is of the
 // surroundings; test/volumes.test.js asks for a line for every new one. (the war far off: distant, by its own level)
 const OF = {
-  weapons: ['shot', 'crack', 'impact', 'boom', 'ring', 'launch', 'rocket', 'pin', 'clink', 'flare', 'whistle', 'casing', 'draw', 'struck', 'helmetOff', 'helmetLands', 'click', 'crumble', 'breaks', 'slam', 'creak'],
+  weapons: ['shot', 'crack', 'impact', 'boom', 'ring', 'launch', 'rocket', 'pin', 'clink', 'flare', 'whistle', 'casing', 'draw', 'struck', 'helmetOff', 'helmetLands', 'click', 'crumble', 'breaks', 'glass', 'slam', 'creak'],
   vehicles: ['motors', 'motor', 'clang', 'crash', 'door', 'aloft', 'buzzer', 'jet'],
   around: ['happen', 'step', 'fall', 'landed', 'canopy', 'rustle', 'snap', 'thud', 'song', 'owl', 'blaze', 'burn', 'weather', 'update'],
   radio: ['speak', 'radio', 'flag'], screen: ['marked', 'pick'],
 };
 export class Sound extends AudioCore {
-  constructor() { super({ maxVoices: { placed: Infinity, flat: Infinity, amb: Infinity } }); this.playing = []; this.level = Object.fromEntries(VOLUMES.map(({ id }) => [id, volume(id)])); this.kind = 'around'; this.moving = []; this.beds = null; this.spoken = new Voices(); this.next = { bird: 0, look: 0, owl: 0 }; this.falls = []; this.rec = new Recorded(); }
+  constructor() { super({ maxVoices: { placed: Infinity, flat: Infinity, amb: Infinity } }); this.playing = []; this.level = Object.fromEntries(VOLUMES.map(({ id }) => [id, volume(id)])); this.kind = 'around'; this.moving = []; this.beds = null; this.under = 0; this.spoken = new Voices(); this.next = { bird: 0, look: 0, owl: 0 }; this.falls = []; this.rec = new Recorded(); }
   ready() {
     // One value that is no number stays in a filter for good, and the browser then plays nothing at all. The engine's muffling
     // filter lies in the way of every sound and the game never closes it, so it is left out; tend() watches the rest.
@@ -163,6 +163,11 @@ export class Sound extends AudioCore {
     const c = this._chain([x, y, z], 6 + size * 5, 300, 0.25, false, 1.3); if (!c) return; const t = c.when; this._noise(c.out, t, 0.05, { type: 'highpass', freq: 1500, q: 0.5, gain: 1, attack: 0.0005 }); this._noise(c.out, t + 0.012, 0.2, { type: 'bandpass', freq: 620, q: 0.8, gain: 0.9, attack: 0.001, sweepTo: 170 });
     if (d < 140) for (let i = 0; i < 4 + size * 5; i++) this._noise(c.out, t + 0.03 + Math.random() ** 2 * 0.5, rnd(0.015, 0.05), { type: 'bandpass', freq: rnd(500, 2600), q: 1.8, gain: rnd(0.15, 0.6), attack: 0.0008 });
   }
+  // a window pane: the crack, the shards ringing, and again when they land
+  glass(x, y, z, d) {
+    if (d > 110) return; const c = this._chain([x, y, z], 2.6, 110, 0.12, false, 1.2); if (!c) return; const t = c.when; this._noise(c.out, t, 0.03, { type: 'highpass', freq: 3200, q: 0.5, gain: 0.9, attack: 0.0004 }); this._noise(c.out, t + 0.006, 0.16, { type: 'bandpass', freq: 5200, q: 0.7, gain: 0.5, attack: 0.001, sweepTo: 3000 });
+    for (let i = 0; i < 9; i++) { const at = i < 4 ? rnd(0.005, 0.12) : 0.32 + Math.random() ** 1.5 * 0.35, f = rnd(2600, 7400); this._tone(c.out, t + at, rnd(0.04, 0.16), f, f * 0.985, rnd(0.03, 0.1)); this._noise(c.out, t + at, 0.012, { type: 'highpass', freq: 4200, q: 0.6, gain: rnd(0.08, 0.28), attack: 0.0004 }); }
+  }
   // a heavy part lands. force: its size in cubic metres times its speed (a wall's panel: 10 to 20)
   slam(x, y, z, force, d) {
     const k = Math.min(1, force / 14), c = this._chain([x, y, z], 4 + 16 * k, 160 + 260 * k, 0.25, false, 1.4); if (!c) return; const t = c.when; this._tone(c.out, t, 0.18 + 0.3 * k, 92 - 34 * k, 28, 1); this._noise(c.out, t, 0.16 + 0.3 * k, { type: 'lowpass', freq: 520 - 200 * k, q: 0.4, gain: 1, attack: 0.002, sweepTo: 70, buffer: this.brown }); this._noise(c.out, t, 0.07, { type: 'bandpass', freq: 1300, q: 0.6, gain: 0.55, attack: 0.0008 });
@@ -301,7 +306,7 @@ export class Sound extends AudioCore {
 
   // the recorded wind and rain, all round you: true while they are what is heard. Rain begins to play when it first rains
   weather(w, roof, t) {
-    const on = this.rec.has('wind_low'), rain = w.rain ** 0.7; if (!on) { if (this.air) { for (const q of Object.values(this.air)) q.src?.stop(); this.air = null; } return false; } const A = (this.air ??= {}), k = clamp01((roof - 0.25) / 0.6), all = [];
+    const on = this.rec.has('wind_low'), rain = w.rain ** 0.7 * (1 - 0.6 * this.under); if (!on) { if (this.air) { for (const q of Object.values(this.air)) q.src?.stop(); this.air = null; } return false; } const A = (this.air ??= {}), k = clamp01((roof - 0.25) / 0.6), all = [];
     for (const [id, v] of [['wind_low', (0.15 + 1.1 * roof) * Math.cos(k * Math.PI / 2)], ['wind_high', (0.15 + 1.1 * roof) * Math.sin(k * Math.PI / 2)], ['rain', rain]]) { if (!A[id] && v < 0.004) continue; (A[id] ??= this.round(id, this.bus.around, all)).g.gain.setTargetAtTime(v, t, 0.4); } return true;
   }
   // ---- what goes on all the time ----  world: the World; speed: how fast you move yourself
@@ -309,7 +314,7 @@ export class Sound extends AudioCore {
     this.tend(); if (!this.beds || !this._live()) return; const e = camera.position, w = world.air.w, t = this.ctx.currentTime, B = this.beds, set = (b, v) => b.g.gain.setTargetAtTime(v, t, 0.25); this.setListener(e.x, e.y, e.z, yaw + Math.PI); this.facing = yaw;
     const high = clamp01((e.y - 30) / 90), gust = 0.5 + 0.28 * Math.sin(time * 0.31) + 0.22 * Math.sin(time * 0.83 + 2) * Math.sin(time * 0.17), wind = clamp01(w.wind * (0.7 + 0.5 * high) + 0.2 * high), roof = wind * (0.55 + 0.75 * gust), night = clamp01(world.nightNow), dry = 1 - clamp01(w.rain * 3 + w.snow * 2), made = this.weather(w, roof, t) ? 0 : 1;
     set(B.low, made * (0.1 + 1.15 * roof ** 1.5)); B.low.f.frequency.setTargetAtTime(170 + 420 * roof, t, 0.4); set(B.high, made * (0.012 + 0.22 * roof ** 2)); B.high.f.frequency.setTargetAtTime(500 + 900 * roof, t, 0.4); set(B.whistle, made * 0.16 * Math.max(0, roof - 0.72)); B.whistle.f.frequency.setTargetAtTime(480 + 460 * roof, t, 0.5); set(B.grass, 0.05 * roof * (1 - w.lying) * (1 - high));
-    set(B.rain, made * 0.17 * w.rain ** 0.8); set(B.drum, made * 0.2 * w.rain ** 1.3); set(B.drips, made * 0.55 * w.rain ** 0.6); set(B.crickets, 0.55 * night * dry * clamp01(1.3 - wind * 2) * (1 - w.lying) * (1 - high));
+    const out = 1 - 0.75 * this.under; set(B.rain, made * 0.17 * w.rain ** 0.8 * out); set(B.drum, made * 0.2 * w.rain ** 1.3); set(B.drips, made * 0.55 * w.rain ** 0.6 * out); set(B.crickets, 0.55 * night * dry * clamp01(1.3 - wind * 2) * (1 - w.lying) * (1 - high));
     if (time > this.next.look || time < this.next.look - 2) {   // falling water: the nearest, and whether rivers are near
       this.next.look = time + 0.5; let best = null, d2 = 220 * 220, n = 0; for (const f of world.water.falls) { const q = (f.x - e.x) ** 2 + (f.y - e.y) ** 2 + (f.z - e.z) ** 2; if (q < 90 * 90) n += Math.min(1, f.fall); if (f.fall > 0.2 && q < d2) { d2 = q; best = f; } }
       const v = best ? 0.5 + Math.min(1.6, n * 0.012) : 0; this.pour = v; if (best) { const p = this.fallAt.pan; p.positionX.setTargetAtTime(best.x, t, 0.3); p.positionY.setTargetAtTime(best.y, t, 0.3); p.positionZ.setTargetAtTime(best.z, t, 0.3); }

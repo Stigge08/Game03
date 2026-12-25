@@ -76,9 +76,9 @@ Decided by the owner on 2026-12-23. Each on its own branch.
 
 ## Houses
 
-Step 2 of the building plan: grey houses one can walk into, on every map from the testing list (P). Breaking them is step 3, proper use by bots step 5. A map keeps the finished list of blocks, never the seed.
+Houses one can walk into and break, on every map from the testing list (P), drawn with the workbench's blocks (`buildings/village`). Proper use by bots is step 5 of the building plan. A map keeps the finished list of blocks, never the seed.
 
-Limits to build within, for 60 fps on the M1 Air. They are a first estimate, and become final when the grey houses have been measured on a quiet computer:
+Limits to build within, for 60 fps on the M1 Air. They were a first estimate; what the finished houses cost stands after them:
 
 - 30 to 60 houses on a map, at most 150 blocks each and 6,000 in all. (The grey generator needs 69 to 181 a house, so either it gets fewer blocks or this limit changes.)
 - Triangles a block up to 40 m: wall or corner 300, floor 150, window or door 600, stairs or roof 500, damaged half as many again. 40 to 150 m: 60, or 120 for windows, doors and damaged ones. Beyond 150 m: a whole house at most 200. In shadows 12 to 24 a block. All buildings in one picture: at most 250,000.
@@ -87,14 +87,16 @@ Limits to build within, for 60 fps on the M1 Air. They are a first estimate, and
 - Nothing inside beyond 150 m, no furniture or inner walls beyond 25 m. Soldiers are never left out.
 - At most 6 solid boxes a block, 8 when damaged. The server: 0.5 ms a tick, 2 ms when one falls. The page: 0.5 ms, 2 ms when one falls. The graphics chip: 2 ms.
 
+The finished houses, measured on the M1 Air at 1440 × 813 against the grey ones: 1.0 to 1.4 ms more of the graphics chip with a wall filling the screen, in a room and in front of a house, nothing where none is in view. Each house is one draw call, so the village costs about 20 fewer than before. Four houses falling at once: longest picture 39 ms (47 with the grey ones), the slowest 1% 22 ms (25).
+
 ## Known gaps
 
 - Fast vehicle exits use the existing airborne movement and landing. They still need a dedicated bailout animation and an in-game comparison with a contemporary shooter. Hold and Toggle settings, seat swaps, and the commander panel still need a physical controller and phone playtest.
 
-- Breaking (step 3) is on trial. Gates, stairs, eaves, rails, the pointed ends of gables and the floors round the stairs have no pieces: they are whole or gone. The pieces are plain colours made in code (`breaks.js`) until the workbench's are here. Rubble is always one of two heaps to a cell. Fallen slabs lie through one another where many land, and one walks through them.
-- Houses are grey boxes without glass, doors, furniture or chimneys. Rooms are darkened by a constant, not by real light, and rain and snow come through the roof.
+- Breaking (step 3) is on trial. Gates, stairs, eaves, rails, the pointed ends of gables and the floors round the stairs have no pieces: they are whole or gone. Rubble is always one of two heaps to a cell. Fallen slabs lie through one another where many land, and one walks through them.
+- Houses have no door leaves and no furniture. Rooms are darkened by a constant, not by real light. Shots go through chimneys. A window loses its frame as soon as a piece beside it goes. Panes broken before a player joined are whole for them, and nobody breaks one by climbing through. The glass mirrors a sky made up in its shader, not the houses and trees across the street. A broken roof lets rain in, but the floor under it does not get wet. Rain falls through the roofs of cars. The stains on a wall move when a part of it falls off.
 - Indoors the camera has two ways to compare (P, Village, only with --dev). Close: with his back to a wall it goes in to his eyes, and neither he nor his weapon is seen. Cut away: it shows what is behind a wall, so it is unfair against people.
-- The village on the official map has 19 grey houses, 12 of them round a square in the middle, and no fences, gardens, wells or signs. Its roads are bare sandy ground without wheel ruts. No flag stands in the village: in simulated battles soldiers spend under a tenth of their time near the square.
+- The village on the official map has 19 houses, 12 of them round a square in the middle, and no fences, gardens, wells or signs. Its roads are bare sandy ground without wheel ruts. No flag stands in the village: in simulated battles soldiers spend under a tenth of their time near the square.
 - Bots walk round houses and out of them, and don't use them.
 - Dropping in by a mate inside a house one lands outside, near by, without seeing them: `landing` knows only the ground. Their name still shows where they are.
 - The radio speaks English only, and only about flags, the battle and the squad's orders: nobody calls out enemies yet. Past flag E the letter is not spoken, only written, with the old tone. Bots suggest only flags.

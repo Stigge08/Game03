@@ -6,25 +6,24 @@ import * as THREE from 'three';
 import { KINDS, KIT, bit, bits, gridOf, quarter, spot, toWorld, topAt, yawOf } from '/shared/houses.js';
 import { heightAt } from '/shared/terrain.js';
 import { build } from './breaks.js';
-import { tintOf } from './houses.js';
+import { empty, loose, shapeFrom } from './masonry.js';
 
 const MOST = 230, SLOTS = 110, ROOM = 2100, G = 9.81, STEP = 1 / 110, UP = new THREE.Vector3(0, 1, 0), rnd = (a, b) => a + Math.random() * (b - a);   // ROOM: corners there is room for in a part that was cut out
 const A = new THREE.Vector3(), B = new THREE.Vector3(), R = new THREE.Vector3(), V = new THREE.Vector3(), I = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1), TONE = new THREE.Color();
 // how large some parts are together: { c: their middle, e: half their size }
 function bounds(parts) { let x0 = 99, x1 = -99, y0 = 99, y1 = -99, z0 = 99, z1 = -99; for (const p of parts) { x0 = Math.min(x0, p.x0); x1 = Math.max(x1, p.x1); y0 = Math.min(y0, p.b0, p.b1); y1 = Math.max(y1, p.t0, p.t1); z0 = Math.min(z0, p.z0); z1 = Math.max(z1, p.z1); } return { c: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], e: [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2] }; }
-const geo = (p, n, c) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3, true)); g.setAttribute('color', new THREE.BufferAttribute(c, 3, true)); return g; };
 // the pieces of a block in lots that hang together, of about `size` pieces each
 export function lots(g, cells, size) {
   const want = new Set(cells), out = []; while (want.size) { const from = [...want][Math.floor(Math.random() * want.size)], lot = [from], most = Math.max(1, Math.round(size * rnd(0.6, 1.5))); want.delete(from); for (let i = 0; i < lot.length && lot.length < most; i++) { const c = lot[i], x = c % g.w; for (const q of [x > 0 ? c - 1 : -1, x < g.w - 1 ? c + 1 : -1, c - g.w, c + g.w]) if (lot.length < most && want.delete(q)) lot.push(q); } out.push(lot); } return out;
 }
 export class Slabs {
-  // kinds: the shapes of whole blocks (houses.js); on: { land(slab, x, y, z, force), broke(slab) }
-  constructor(world, kinds, mat, on) {
-    this.world = world; this.on = on; this.list = []; this.todo = []; this.groups = []; this.cut = new Map(); this.soon = []; const g0 = kinds.slice(0, KINDS.length), n = g0.reduce((s, o) => s + o.shape.attributes.position.count, 0);
+  // on: { land(slab, x, y, z, force), broke(slab) }
+  constructor(world, mat, on) {
+    this.world = world; this.on = on; this.list = []; this.todo = []; this.groups = []; this.cut = new Map(); this.soon = []; const g0 = KINDS.map((name) => { const b = bounds(KIT[name].parts); return { ...b, g: loose(name, b.c) }; }), n = g0.reduce((s, o) => s + o.g.attributes.position.count, 0);
     this.mesh = new THREE.BatchedMesh(MOST + 1, n + SLOTS * ROOM, 0, mat); this.mesh.perObjectFrustumCulled = false; this.mesh.sortObjects = false; this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.visible = false;
-    this.whole = g0.map((o, k) => { const S = o.shape.attributes, N = S.position.count, { c, e } = bounds(KIT[KINDS[k]].parts), p = new Float32Array(N * 3), m = new Int8Array(N * 3), q = new Uint8Array(N * 3); for (let i = 0; i < N * 3; i++) { p[i] = S.position.array[i] - c[i % 3]; m[i] = S.normal.array[i] * 127; q[i] = Math.min(255, S.color.array[i] * 255); } return { id: this.mesh.addGeometry(geo(p, m, q)), c, e }; });
-    const empty = geo(new Float32Array(9), new Int8Array(9), new Uint8Array(9)); this.slots = Array.from({ length: SLOTS }, () => this.mesh.addGeometry(empty, ROOM)); this.free = [...this.slots];
-    this.ids = Array.from({ length: MOST }, () => { const id = this.mesh.addInstance(this.whole[0].id); this.mesh.setVisibleAt(id, false); return id; }); const one = this.mesh.addInstance(this.slots[0]); this.mesh.setMatrixAt(one, M.makeTranslation(0, -900, 0)); this.mesh.setColorAt(one, TONE.setRGB(1, 1, 1));   // (always one to draw: so its shader is ready before the first wall breaks, warm.js)
+    this.whole = g0.map(({ g, c, e }) => ({ id: this.mesh.addGeometry(g), c, e }));
+    const none = empty(); this.slots = Array.from({ length: SLOTS }, () => this.mesh.addGeometry(none, ROOM)); this.free = [...this.slots];
+    this.ids = Array.from({ length: MOST }, () => { const id = this.mesh.addInstance(this.whole[0].id); this.mesh.setVisibleAt(id, false); return id; }); const one = this.mesh.addInstance(this.slots[0]); this.mesh.setMatrixAt(one, M.makeTranslation(0, -900, 0)); this.mesh.setColorAt(one, TONE.setRGB(0, 0, 0));   // (always one to draw: so its shader is ready before the first wall breaks, warm.js)
     world.scene.add(this.mesh);
   }
   get triangles() { return this.list.reduce((n, s) => n + s.tris, 0); }
@@ -39,14 +38,14 @@ export class Slabs {
     const b = h.b[n], g = gridOf(b, h.m); if (cells && !g) return null; let id, slot = -1, c, e, tris;
     if (!cells) { const o = this.whole[b.k]; if (!this.room(false)) return null; ({ id, c, e } = o); tris = this.mesh.getGeometryRangeAt(id).vertexCount / 3; } else {
       ({ c, e } = bounds(cells.map((q) => g.cells[q]))); let out = g.all; for (const q of cells) out &= ~(1 << q); const m = like ? this.alike(h, n, out >>> 0, c) : build(h, n, out >>> 0, c); if (!m.p.length) return null; if (m.p.length > ROOM * 3) { if (cells.length < 2) return null; const [p, ...q] = lots(g, cells, cells.length / 2); for (const lot of [p, ...q]) this.make(h, n, lot, { v, w, pivot, from }); return null; }
-      if (!this.room(true)) return null; id = slot = this.free.pop(); this.mesh.setGeometryAt(slot, geo(m.p, m.n, m.c)); tris = m.p.length / 9;
+      if (!this.room(true)) return null; id = slot = this.free.pop(); this.mesh.setGeometryAt(slot, shapeFrom(m)); tris = m.p.length / 9;
     }
     const s = { h, n, cells, id: this.ids.pop(), slot, c, e, tris, p: new THREE.Vector3(), q: new THREE.Quaternion(), v: new THREE.Vector3(...v), w: w ? w.clone() : new THREE.Vector3(), vol: 8 * e[0] * e[1] * e[2], t: 0, calm: 0, quiet: 0.15, still: false, hits: 0, lead: null };
     if (from) { s.q.copy(from.q); s.p.set(c[0] - from.c[0], c[1] - from.c[1], c[2] - from.c[2]).applyQuaternion(from.q); s.v.copy(from.v).add(A.crossVectors(from.w, s.p)).add(B.set(...v)); s.w.copy(from.w); if (w) s.w.add(w); s.p.add(from.p); s.quiet = 0.12; }
     else { const [X, Y, Z] = spot(h, b), [x, z] = quarter(b.s, c[0], c[2]), [wx, wz] = toWorld(h, X + x, Z + z); s.p.set(wx, h.y + Y + c[1], wz); s.q.setFromAxisAngle(UP, yawOf(h) + b.s * Math.PI / 2); if (pivot) s.v.add(A.crossVectors(s.w, B.copy(s.p).sub(pivot))); }
     // how unwilling it is to turn, as a box of weight 1
     const [x, y, z] = e; s.turn = [3 / (y * y + z * z), 3 / (x * x + z * z), 3 / (x * x + y * y)]; s.r = Math.sqrt(x * x + y * y + z * z);
-    this.mesh.setGeometryIdAt(s.id, id); this.mesh.setVisibleAt(s.id, true); if (cells) TONE.setRGB(1, 1, 1); else TONE.setRGB(...tintOf(KINDS[b.k], h.m)); this.mesh.setColorAt(s.id, TONE); this.mesh.setMatrixAt(s.id, M.compose(s.p, s.q, ONE)); this.list.push(s); this.mesh.visible = true; return s;
+    this.mesh.setGeometryIdAt(s.id, id); this.mesh.setVisibleAt(s.id, true); TONE.setRGB(h.m, 0, 0); this.mesh.setColorAt(s.id, TONE); this.mesh.setMatrixAt(s.id, M.compose(s.p, s.q, ONE)); this.list.push(s); this.mesh.visible = true; return s;
   }
   alike(h, n, out, c) { const key = `${h.b[n].k} ${h.m} ${out}`; let m = this.cut.get(key); if (!m) { if (this.cut.size > 160) this.cut.clear(); this.cut.set(key, (m = build(h, n, out, c))); } return m; }
   // a house creaks and will soon fall: its parts are cut now, a little in each picture. list: [block, its pieces that will go]

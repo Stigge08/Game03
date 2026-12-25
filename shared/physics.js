@@ -41,7 +41,7 @@ export class Physics {
   }
   // Runs as many fixed steps as dt holds, each in two halves (or a limb caught on the stairs is bent too far); read() then gives places between the last two, so any frame rate looks smooth.
   step(dt) {
-    this.far?.step(dt);
+    this.far?.step(dt); if (this.map.houses) this.broken();
     this.acc = Math.min(this.acc + dt, STEP * 2 + 1e-6);   // (after a late frame they fall a little slower: catching up would make the next one late too)
     for (; this.acc >= STEP - 1e-9; this.acc -= STEP) { for (const m of this.moving) { m.p = m.body.translation(); m.q = m.body.rotation(); } if (this.moving.size) { this.world.step(); if (!this.light) this.world.step(); } }
   }
@@ -54,10 +54,12 @@ export class Physics {
   trunks(x, z, r = 9) { const T = this.map.trees; this.stood ??= new Map(); for (const [k, c] of this.stood) if (T.down.has(k)) { this.world.removeCollider(c, false); this.stood.delete(k); } for (const k of near(this.map, x, z, r)) { if (this.stood.has(k)) continue; const h = KINDS[T.kind[k]].tall * T.scale[k] / 4; this.stood.set(k, this.world.createCollider(R.ColliderDesc.cylinder(h, T.r[k]).setTranslation(T.x[k], T.y[k] + h, T.z[k]).setFriction(0.9).setCollisionGroups(groups(G.WORLD, ALL)))); } }
   // the walls, floors and stairs near a place, likewise; all of them go when other houses stand there
   walls(x, z, r = 9) {
-    const V = this.map.houses; if (V !== this.houses) { for (const c of this.built?.values() || []) this.world.removeCollider(c, false); this.built = new Map(); this.houses = V; } if (!V) return;
+    const V = this.map.houses; if (V !== this.houses) { for (const c of this.built?.values() || []) this.world.removeCollider(c, false); this.built = new Map(); this.houses = V; this.broke = V?.again; } if (!V) return; this.broken();
     for (const [h, p] of partsBy(this.map, x, z, r, true)) { if (this.built.has(p)) continue; const P = []; for (const a of [0, 1]) for (const b of [0, 1]) { const k = p.axis === 'x' ? a : p.axis ? b : 0, [X, Z] = toWorld(h, a ? p.x1 : p.x0, b ? p.z1 : p.z0); P.push(X, h.y + (k ? p.b1 : p.b0), Z, X, h.y + (k ? p.t1 : p.t0), Z); }
       const d = R.ColliderDesc.convexHull(new Float32Array(P)); if (d) this.built.set(p, this.world.createCollider(d.setFriction(0.9).setRestitution(0.1).setCollisionGroups(groups(G.WORLD, ALL)))); }
   }
+  // what was blown out of a house is solid no more, and what lay on it falls
+  broken() { const n = this.map.houses?.again; if (n === this.broke || this.map.houses !== this.houses) return; this.broke = n; for (const [p, c] of this.built) if (p.off) { this.world.removeCollider(c, true); this.built.delete(p); } for (const m of this.moving) m.body.wakeUp(); }
   add(desc, collider) { const body = this.world.createRigidBody(desc), m = { body, p: body.translation(), q: body.rotation() }; this.world.createCollider(collider, body); this.moving.add(m); return m; }
   remove(m) { if (this.moving.delete(m)) this.world.removeRigidBody(m.body); }
 

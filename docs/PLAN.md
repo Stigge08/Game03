@@ -82,12 +82,13 @@ Limits to build within, for 60 fps on the M1 Air. They are a first estimate, and
 - 30 to 60 houses on a map, at most 150 blocks each and 6,000 in all. (The grey generator needs 69 to 181 a house, so either it gets fewer blocks or this limit changes.)
 - Triangles a block up to 40 m: wall or corner 300, floor 150, window or door 600, stairs or roof 500, damaged half as many again. 40 to 150 m: 60, or 120 for windows, doors and damaged ones. Beyond 150 m: a whole house at most 200. In shadows 12 to 24 a block. All buildings in one picture: at most 250,000.
 - At most 150 draw calls. Two materials, solid and glass, with repeating surfaces of 1024 points per 3 m.
-- When one falls: 40 loose pieces within 40 m for 4 to 6 s, 12 clouds of dust, two houses at once.
+- When one falls: 40 loose pieces within 40 m for 4 to 6 s, 12 clouds of dust, two houses at once. (Now up to 260 pieces and 15 clouds: the pieces are one draw call and moved by a few sums, not by Rapier. Measured on a quiet M1 Air, grey blocks: 40 walls with holes, 21 of them facing the camera, cost 12 draw calls, 16,000 triangles and 0.1 to 0.2 ms of the graphics chip, about what the measuring itself wavers; remaking one hit wall 0.4 ms, at most 3; three houses falling at once, longest frame 25 ms. `tools/ruins-cost.js` counts the server's part.)
 - Nothing inside beyond 150 m, no furniture or inner walls beyond 25 m. Soldiers are never left out.
 - At most 6 solid boxes a block, 8 when damaged. The server: 0.5 ms a tick, 2 ms when one falls. The page: 0.5 ms, 2 ms when one falls. The graphics chip: 2 ms.
 
 ## Known gaps
 
+- Breaking (step 3) is on trial. Gates, stairs, eaves, rails, the pointed ends of gables and the floors round the stairs have no pieces: they are whole or gone. The pieces are plain colours made in code (`breaks.js`) until the workbench's are here. Rubble is always one of two heaps to a cell. Fallen slabs lie through one another where many land, and one walks through them.
 - Houses are grey boxes without glass, doors, furniture or chimneys. Rooms are darkened by a constant, not by real light, and rain and snow come through the roof.
 - Indoors the camera has two ways to compare (V, only with --dev). Close: with his back to a wall it goes in to his eyes, and neither he nor his weapon is seen. Cut away: it shows what is behind a wall, so it is unfair against people.
 - On `valley`, bots can hang on a steep spot near (368, -251), for up to 145 s in a simulated battle. It has nothing to do with houses, and the cause is not known.

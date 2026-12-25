@@ -4,7 +4,7 @@
 import { mulberry32 } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from './terrain.js';
 import { treeAt } from './trees.js';
-import { K, M, TURNS, WHOLE, raise, snap, toWorld } from './houses.js';
+import { K, M, PLASTER, STONE, TURNS, WHOLE, WOOD, raise, snap, toWorld } from './houses.js';
 
 // as many cells wide and deep, and storeys; back: how often there is a second way in; inner: how often a wall across
 export const TYPES = {
@@ -15,7 +15,7 @@ export const TYPES = {
 };
 export const OFTEN = ['cottage', 'cottage', 'cottage', 'house', 'house', 'house', 'tall', 'barn'];
 const STEEP = 1.4, LIFT = 0.05, C = M.cell / 2, W = M.wall / 2;
-const block = (k, i, j, f, s = 0, h = 0) => ({ k: K[k], i, j, f, s, st: WHOLE, h });
+const block = (k, i, j, f, s = 0, h = 0) => ({ k: K[k], i, j, f, s, st: WHOLE, h, m: 0 });
 // the cell on the other side of side s
 const beyond = (i, j, s) => [i + (s === 1) - (s === 3), j + (s === 0) - (s === 2)];
 
@@ -59,9 +59,9 @@ export function site(map, x, z, t, w, d, room = 1.2) {
 export function apart(p, q, gap) {
   for (const o of [p, q]) for (const [ax, az] of [[TURNS[o.t][0], -TURNS[o.t][1]], [TURNS[o.t][1], TURNS[o.t][0]]]) { let far = Math.abs((p.x - q.x) * ax + (p.z - q.z) * az) - gap; for (const h of [p, q]) { const [c, s] = TURNS[h.t]; far -= (h.w * C + W) * Math.abs(c * ax - s * az) + (h.d * C + W) * Math.abs(s * ax + c * az); } if (far > 0) return true; } return false;
 }
-// One house at a place, or null if there is no room. o: { type, seed, x, z, t (0..15), face: the side that should have the door }
+// One house at a place, or null if there is no room. o: { type, seed, x, z, t (0..15), face: the side that should have the door, m: what it is built of (houses.js; as its kind and seed have it if left out) }
 export function place(map, o, gap = 3) {
-  const [c, s] = TURNS[o.t], first = design(o.type, o.seed), { w, d } = first, at = site(map, o.x, o.z, o.t, w, d); if (!at || (map.houses?.list || []).some((h) => !apart(h, { ...o, w, d }, gap))) return null; const h = snap({ x: o.x, z: o.z, y: at.y + 1 / 64, t: o.t, w, d, n: first.n, b: [] });
+  const [c, s] = TURNS[o.t], first = design(o.type, o.seed), { w, d } = first, at = site(map, o.x, o.z, o.t, w, d); if (!at || (map.houses?.list || []).some((h) => !apart(h, { ...o, w, d }, gap))) return null; const h = snap({ x: o.x, z: o.z, y: at.y + 1 / 64, t: o.t, w, d, n: first.n, m: o.m ?? (o.type === 'barn' ? WOOD : o.seed & 8 ? STONE : PLASTER), b: [] });
   const ground = (x, z) => heightAt(map, ...toWorld({ ...h, c, s }, x, z)), outward = (side, e) => (side === 0 ? [0, d * C + e] : side === 1 ? [w * C + e, 0] : side === 2 ? [0, -d * C - e] : [-w * C - e, 0]);
   // the door goes where it is asked for, or else where the land is highest: there the step is lowest
   const drop = [0, 1, 2, 3].map((side) => h.y - ground(...outward(side, 1.5))), fronts = [0, 1, 2, 3].sort((a, b) => drop[a] - drop[b] - (a === o.face ? 9 : 0) + (b === o.face ? 9 : 0)), plan = design(o.type, o.seed, fronts); h.b = plan.b;

@@ -131,6 +131,25 @@ export class Sound extends AudioCore {
     this._tone(c.out, t, 0.75, 88 * v, 24, 1); this._noise(c.out, t + 0.02, 1.5, { type: 'lowpass', freq: 240 * v, q: 0.4, gain: 1, attack: 0.01, sweepTo: 45, buffer: this.brown }); for (let i = 0, at = 0.25; i < 4; i++, at += rnd(0.2, 0.55)) this._noise(c.out, t + at, rnd(0.8, 1.7), { type: 'lowpass', freq: rnd(120, 340), q: 0.4, gain: 0.5 * (1 - i * 0.2) * (0.5 + far * 0.5), attack: rnd(0.04, 0.2), buffer: this.brown });
     if (d < 90) for (let i = 0; i < 16; i++) this._noise(c.out, t + rnd(0.5, 2.1), rnd(0.015, 0.05), { type: 'bandpass', freq: rnd(500, 2600), q: 1.4, gain: rnd(0.02, 0.09) });   // (what it threw up comes down)
   }
+  // masonry coming down: a rumble as long as there is much of it, and single stones in it. size: 0.5 a hole in a wall, 3 a whole house
+  crumble(x, y, z, size, d) {
+    const c = this._chain([x, y, z], 7 * size, 200 + 250 * size, 0.2, size > 2, 1.5); if (!c) return; const t = c.when + 0.03, long = 0.5 + size * 0.75; this._noise(c.out, t, long, { type: 'lowpass', freq: 420, q: 0.4, gain: 0.9, attack: 0.05 + size * 0.06, sweepTo: 90, buffer: this.brown }); this._noise(c.out, t, long * 0.9, { type: 'bandpass', freq: 900, q: 0.5, gain: 0.3, attack: 0.08, sweepTo: 350 });
+    if (size > 2) this._tone(c.out, t + 0.3, 0.9, 62, 26, 0.9); if (d < 120) for (let i = 0; i < 6 + size * 9; i++) { const at = rnd(0.02, long * 1.15), f = rnd(280, 2100); this._noise(c.out, t + at, rnd(0.02, 0.07), { type: 'bandpass', freq: f, q: 1.6, gain: rnd(0.1, 0.45) * (1 - at / long * 0.5), attack: 0.001 }); }
+  }
+  // a wall breaks where it was hit: a hard crack, stones grinding after it. What falls is heard when it lands (slam)
+  breaks(x, y, z, size, d) {
+    const c = this._chain([x, y, z], 6 + size * 5, 300, 0.25, false, 1.3); if (!c) return; const t = c.when; this._noise(c.out, t, 0.05, { type: 'highpass', freq: 1500, q: 0.5, gain: 1, attack: 0.0005 }); this._noise(c.out, t + 0.012, 0.2, { type: 'bandpass', freq: 620, q: 0.8, gain: 0.9, attack: 0.001, sweepTo: 170 });
+    if (d < 140) for (let i = 0; i < 4 + size * 5; i++) this._noise(c.out, t + 0.03 + Math.random() ** 2 * 0.5, rnd(0.015, 0.05), { type: 'bandpass', freq: rnd(500, 2600), q: 1.8, gain: rnd(0.15, 0.6), attack: 0.0008 });
+  }
+  // a heavy part lands. force: its size in cubic metres times its speed (a wall's panel: 10 to 20)
+  slam(x, y, z, force, d) {
+    const k = Math.min(1, force / 14), c = this._chain([x, y, z], 4 + 16 * k, 160 + 260 * k, 0.25, false, 1.4); if (!c) return; const t = c.when; this._tone(c.out, t, 0.18 + 0.3 * k, 92 - 34 * k, 28, 1); this._noise(c.out, t, 0.16 + 0.3 * k, { type: 'lowpass', freq: 520 - 200 * k, q: 0.4, gain: 1, attack: 0.002, sweepTo: 70, buffer: this.brown }); this._noise(c.out, t, 0.07, { type: 'bandpass', freq: 1300, q: 0.6, gain: 0.55, attack: 0.0008 });
+    if (d < 110) for (let i = 0; i < 3 + k * 8; i++) this._noise(c.out, t + 0.04 + Math.random() ** 1.6 * (0.3 + k * 0.7), rnd(0.015, 0.06), { type: 'bandpass', freq: rnd(350, 2300), q: 1.6, gain: rnd(0.08, 0.35), attack: 0.001 });
+  }
+  // a house about to give way: beams that bend and crack
+  creak(x, y, z, d) {
+    const c = this._chain([x, y, z], 8, 160, 0.2, true); if (!c) return; const t = c.when; for (let i = 0; i < 4; i++) { const at = i * 0.19 + rnd(0, 0.08), f = rnd(110, 210); this._tone(c.out, t + at, rnd(0.12, 0.3), f, f * rnd(0.72, 1.3), 0.3); this._noise(c.out, t + at, 0.16, { type: 'bandpass', freq: f * 5, q: 7, gain: 0.8, attack: 0.02, sweepTo: f * 3.4 }); } for (let i = 0; i < 6; i++) this._noise(c.out, t + rnd(0.1, 0.8), 0.018, { type: 'highpass', freq: rnd(900, 2400), q: 0.6, gain: rnd(0.3, 0.8), attack: 0.0005 });
+  }
   // Something went off d metres away, `wide` as big as a rocket: close by, the ears ring for a moment
   ring(d, wide = 1) {
     if (this.rec.ready) { const reach = 7 + 6 * wide; if (d < reach) this.deafen(1 - d / reach); return; } if (d >= 9) return; const k = 1 - d / 9, c = this._chain(null, 0.09 * k, 0); if (c) { this._tone(c.out, c.when, 2.6 * k + 0.4, 3900, 3850, 0.6); this._tone(c.out, c.when, 2 * k + 0.4, 5230, 5190, 0.3); }

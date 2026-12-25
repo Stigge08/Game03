@@ -40,7 +40,7 @@ void main(){
     gl_FragColor = vec4(gl_FragColor.rgb, .6) * a; return;
   }
   if (r > 1.) discard;
-  if (vKind.x < .5) a = pow(1. - r, 3.) * .6 + exp(-r * 26.) * (1. - vKind.y); else if (vKind.x < 1.5) { float f = texture2D(clouds, vAt * .42 + vKind.y * vec2(7.3, 3.7) + clock * .004).r; a = smoothstep(0., .75, 1. - r) * smoothstep(.2, .55, f + (1. - r) * .25); shade = .62 + .75 * f; } else if (vKind.x >= 3.) {
+  if (vKind.x < .5) a = pow(1. - r, 3.) * .6 + exp(-r * 26.) * (1. - vKind.y); else if (vKind.x < 1.5) { float f = texture2D(clouds, vAt * .42 + vKind.y * vec2(7.3, 3.7) + clock * .004).r; a = smoothstep(0., .6, (1. - r) * 1.1 + (f - .5) * 1.7 - .12) * smoothstep(1., .7, r); shade = .62 + .75 * f; } else if (vKind.x >= 3.) {
     float hot = vKind.x - 3., f = texture2D(clouds, vAt * .36 + vKind.y * vec2(5.1, 9.7) - vec2(0., clock * .12)).r * .6 + texture2D(clouds, vAt * .6 + vKind.y * vec2(3.3, 1.9) + clock * .1).g * .4, h = (1. - r) * .95 + (f - .5) * 1.5 - (1. - hot) * .85; a = smoothstep(-.02, .3, h) * smoothstep(1., .7, r);
     vec3 c = mix(vec3(.05, .035, .03), vec3(1.5, .24, .02), smoothstep(.02, .3, h)); c = mix(c, vec3(4.4, 1.7, .3), smoothstep(.25, .6, h)); c = mix(c, vec3(9., 6.2, 3.), smoothstep(.55, 1.05, h)); a *= vFar; gl_FragColor = vec4(c, 1.);
     #include <tonemapping_fragment>

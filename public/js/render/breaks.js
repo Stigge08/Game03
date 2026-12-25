@@ -1,0 +1,90 @@
+// Walls, floors and roofs that pieces are gone from (shared/houses.js, gridOf): each is made here as a mesh of the pieces that
+// are left, irregular but fitting together, rough where they broke. All of a house's broken blocks are one mesh, made anew
+// piece by piece as it is hit. A stand-in in plain colours until the workbench's pieces are here: they take the place of
+// `build`, and the rest stays.
+import * as THREE from 'three';
+import { KINDS, M, PLASTER, STONE, WOOD, bit, gridOf, quarter, spot, yawOf } from '/shared/houses.js';
+import { FLAT, GREY, INSIDE, tintOf } from './houses.js';
+
+const C = M.cell / 2, TILT = M.roof.rise / M.roof.row, CORE = [[0.36, 0.33, 0.29], [0.4, 0.39, 0.37], [0.45, 0.31, 0.18]];   // CORE: what it is made of inside
+const noise = (a) => { a = Math.imul(a ^ (a >>> 15), 0x2c1b3c6d); a = Math.imul(a ^ (a >>> 12), 0x297a2d39); return ((a ^ (a >>> 15)) >>> 0) / 4294967296 - 0.5; };
+// how a face lies: a place on it (u, v) and how deep under it (d) => x, y, z in the block's own frame; out: the way it looks
+const FACES = {
+  wall: (g) => ({ at: (u, v, d) => [u, v, C + g.half - d], out: [0, 0, 1], deep: g.half * 2 }),
+  floor: () => ({ at: (u, v, d) => [u, -d, v], out: [0, 1, 0], deep: M.slab }), roof: () => ({ at: (u, v, d) => [u, (C - v) * TILT + M.roof.thick - d, v], out: [0, 1, 0], deep: M.roof.thick }),
+};
+const P = [], N = [], K = [];   // what is being made: places, normals, colours
+function tri(a, b, c, way, ca, cb = ca, cc = ca) {
+  let x = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), y = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), z = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); const l = Math.sqrt(x * x + y * y + z * z); if (l < 1e-7) return; x /= l; y /= l; z /= l;
+  if (x * way[0] + y * way[1] + z * way[2] < 0) { [b, c, cb, cc] = [c, b, cc, cb]; x = -x; y = -y; z = -z; } P.push(...a, ...b, ...c); N.push(x, y, z, x, y, z, x, y, z); K.push(...ca, ...cb, ...cc);
+}
+const quad = (a, b, c, d, way, ca, cb = ca) => { tri(a, b, c, way, ca, ca, cb); tri(a, c, d, way, ca, cb, cb); }, times = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+// Block n of house h, in the house's frame: { p, n, c } as arrays. out: which pieces to leave out (as a rule those that are gone);
+// centre: then it is made for a part that flies off, in the block's own frame, round that point
+export function build(h, n, out = null, centre = null) {
+  P.length = N.length = K.length = 0; const b = h.b[n], g = gridOf(b, h.m), name = KINDS[b.k], { w, xs, ys } = g, rows = g.h, F = FACES[g.face](g), deep = F.deep, gone = ((out ?? b.m) | g.none) >>> 0, seed = Math.round(h.x * 32) * 7919 + Math.round(h.z * 32) * 104729 + n * 1299709, inner = /^inner/.test(name), mat = g.face === 'roof' || g.face === 'floor' ? (g.face === 'floor' ? WOOD : STONE) : inner ? PLASTER : h.m;
+  const wood = g.wood || g.face === 'floor', plaster = mat === PLASTER && g.face === 'wall', here = (i, j) => i >= 0 && j >= 0 && i < w && j < rows && !bit(gone, j * w + i), opening = (i, j) => i < 0 || j < 0 || i >= w || j >= rows || !!bit(g.none, j * w + i), r = (k) => noise(seed + k * 6151);
+  const face = times(tintOf(name, h.m), GREY[name] ?? 0.56), back = times(face, g.face === 'wall' && !inner ? INSIDE : g.face === 'roof' ? INSIDE : 1), core = times(CORE[mat], 1), front = FLAT.has(name) ? times(face, INSIDE) : face, under = [0.5, 0.47, 0.42].map((v) => v * 0.8);
+  // the corners of the grid, moved a little where nothing says where they are
+  const V0 = (i, j) => { if (wood || i === 0 || j === 0 || i === w || j === rows || opening(i, j) || opening(i - 1, j) || opening(i, j - 1) || opening(i - 1, j - 1)) return [xs[i], ys[j]]; const k = i * 61 + j * 977; return [xs[i] + r(k) * 0.2, ys[j] + r(k + 1) * Math.min(0.2, (ys[j] - ys[j - 1]) * 0.35)]; };
+  // Where the broken edge turns a corner it is cut off aslant, or a hole would look like a flight of stairs. (Boards break at
+  // different heights but keep their sides; a part that flies off keeps nearly all of itself)
+  const turned = [], V = (i, j) => (turned[j * (w + 1) + i] ??= (() => {
+    const v = V0(i, j); let k = 0, all = 0, one = null, hole = null; for (const [a, c] of [[i, j], [i - 1, j], [i, j - 1], [i - 1, j - 1]]) { if (a < 0 || c < 0 || a >= w || c >= rows) continue; if (opening(a, c)) return v; all++; if (here(a, c)) { k++; one = [a, c]; } else hole = [a, c]; }
+    if (!hole || !one || !(k === 1 || (all === 4 && k === 3))) return v; const [a, c] = k === 1 ? one : hole, f = (k === 1 ? 0.62 + r(i * 37 + j * 211) * 0.4 : 0.42) * (centre ? 0.35 : 1); return [wood && g.face === 'wall' || i === 0 || i === w ? v[0] : v[0] + ((xs[a] + xs[a + 1]) / 2 - v[0]) * f, j === 0 || j === rows ? v[1] : v[1] + ((ys[c] + ys[c + 1]) / 2 - v[1]) * f];
+  })());
+  // where the plaster still holds at a corner of the grid: drawn back from what is gone beside it, the same for all pieces that meet there
+  const PULL = inner ? 0.045 : 0.09, held = (i, j) => { const v = V(i, j); let x = 0, y = 0, k = 0; for (const [a, c] of [[i, j], [i - 1, j], [i, j - 1], [i - 1, j - 1]]) if (!opening(a, c) && !here(a, c)) { x += (xs[a] + xs[a + 1]) / 2; y += (ys[c] + ys[c + 1]) / 2; k++; } if (!k || k > 3) return [v, k > 0]; x = v[0] - x / k; y = v[1] - y / k; const l = Math.hypot(x, y) || 1; return [[Math.max(xs[0], Math.min(xs[w], v[0] + x / l * PULL)), Math.max(ys[0], Math.min(ys[rows], v[1] + y / l * PULL))], true]; };
+  // the line from one corner to the next where it broke. side: 0 as seen from outside, 1 half way in, 2 inside
+  const line = (i, j, up, side) => {
+    const a = V(i, j), z = up ? V(i, j + 1) : V(i + 1, j), id = (i * 131 + j * 17 + (up ? 7 : 0)) * 64, along = wood && up, m = along ? 0 : wood ? 5 : 4, out = [a], dx = z[0] - a[0], dy = z[1] - a[1], l = Math.hypot(dx, dy), size = wood ? 0.3 : 0.12;
+    for (let q = 1; q <= m; q++) { const t = (q + r(id + q) * 0.5) / (m + 1), o = (wood ? (q & 1 ? 0.5 : -0.5) * (0.5 + Math.abs(r(id + q + 9))) : r(id + q + 9)) * size + (side ? r(id + q + 20 * side) * (wood ? 0.05 : 0.11) : 0); out.push([a[0] + dx * t - dy / l * o, a[1] + dy * t + dx / l * o]); } out.push(z); return out;
+  };
+  for (let j = 0; j < rows; j++) for (let i = 0; i < w; i++) {
+    if (!here(i, j)) continue; const mid = [(xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2], sides = [[i, j - 1, i, j, false, false], [i + 1, j, i + 1, j, true, false], [i, j + 1, i, j + 1, false, true], [i - 1, j, i, j, true, true]], rings = [[], [], []], open = []; let broke = false;
+    for (const [e, [a, c, p, q, up, turn]] of sides.entries()) {
+      const edge = opening(a, c), cut = !edge && !here(a, c); let lines; if (cut) { broke = true; lines = [0, 1, 2].map((s) => { const l = line(p, q, up, s); return turn ? l.reverse() : l; }); } else { const l = [V(p, q), up ? V(p, q + 1) : V(p + 1, q)]; if (turn) l.reverse(); lines = [l, l, l]; }
+      if (edge || cut) open.push([lines, cut, [a - i, c - j]]);
+      const [P0, near] = plaster ? held(i + (e === 1 || e === 2 ? 1 : 0), j + (e > 1 ? 1 : 0)) : [lines[0][0], cut]; if (near) broke = true; rings.forEach((R, s) => { lines[s].slice(0, -1).forEach((v, k) => { const o = noise(seed + k * 77 + i * 991 + j * 3571 + e) * 0.05 + PULL; R.push([v, k ? cut : near, !plaster || s ? v : k ? [v[0] + (i - a) * o, v[1] + (j - c) * o] : P0]); }); });
+    }
+    const fan = (ring, d, way, c, pull = false) => { const m = F.at(...mid, d), pts = ring.map(([v, near, held]) => [pull ? held : v, near]);
+      if (pts.length === 4 && !pts.some((q) => q[1])) { const q = pts.map(([v]) => F.at(...v, d)); quad(q[0], q[1], q[2], q[3], way, c); } else pts.forEach(([v], k) => tri(m, F.at(...v, d), F.at(...pts[(k + 1) % pts.length][0], d), way, c)); return pts; };
+    const inwards = F.out.map((v) => -v);
+    if (plaster && broke) {   // the plaster came off further than the stone under it
+      fan(rings[0], 0.028, F.out, under); const pts = fan(rings[0], 0, F.out, front, true); pts.forEach(([v, near], k) => { const [u, next] = pts[(k + 1) % pts.length]; if (near || next) { const x = mid[0] - v[0], y = mid[1] - v[1]; quad(F.at(...v, 0), F.at(...u, 0), F.at(...u, 0.028), F.at(...v, 0.028), F.at(-x, -y, 0).map((q, e) => q - F.at(0, 0, 0)[e]), times(front, 0.85)); } });
+    } else fan(rings[0], 0, F.out, front);
+    fan(rings[2], deep, inwards, back);
+    // cracks run out from the hole along the lines where the next pieces will break, thinner the further they go
+    if (!centre && g.face === 'wall') for (const [a, c, up] of [[i + 1, j, true], [i, j + 1, false]]) {
+      if (!here(a, c) || (wood && !up)) continue; let near = 9; for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const p = i + x, q = j + y; if (!opening(p, q) && !here(p, q)) near = Math.min(near, Math.max(Math.abs(x), Math.abs(y))); } if (near > 2 || noise(seed + i * 53 + j * 389 + (up ? 5 : 0)) + 0.5 > (near === 1 ? 0.85 : 0.4)) continue;
+      const l = line(up ? i + 1 : i, up ? j : j + 1, up, 0), wide = near === 1 ? 0.011 : 0.006, dark = times(front, 0.22); for (let k = 0; k < l.length - 1; k++) { const [p, q] = [l[k], l[k + 1]], dx = q[0] - p[0], dy = q[1] - p[1], m = Math.hypot(dx, dy) || 1, ox = -dy / m * wide, oy = dx / m * wide; quad(F.at(p[0] - ox, p[1] - oy, -0.004), F.at(q[0] - ox, q[1] - oy, -0.004), F.at(q[0] + ox, q[1] + oy, -0.004), F.at(p[0] + ox, p[1] + oy, -0.004), F.out, dark); }
+    }
+    for (const [[a, m, z], cut, [ox, oy]] of open) { const way = F.at(ox, oy, 0).map((q, e) => q - F.at(0, 0, 0)[e]); if (!cut) { quad(F.at(...a[0], 0), F.at(...a[1], 0), F.at(...a[1], deep), F.at(...a[0], deep), way, times(front, 0.85), back); continue; }
+      const shade = (k) => times(core, 0.8 + noise(seed + k * 31 + i * 7 + j * 59) * 0.6); for (let k = 0; k < a.length - 1; k++) { quad(F.at(...a[k], 0.005), F.at(...a[k + 1], 0.005), F.at(...m[k + 1], deep * 0.5), F.at(...m[k], deep * 0.5), way, shade(k)); quad(F.at(...m[k], deep * 0.5), F.at(...m[k + 1], deep * 0.5), F.at(...z[k + 1], deep), F.at(...z[k], deep), way, shade(k + 9)); } }
+  }
+  // into the house's frame
+  const [X, Y, Z] = centre ? centre.map((v) => -v) : spot(h, b), s = centre ? 0 : b.s, n3 = P.length, p = new Float32Array(n3), nn = new Int8Array(n3), c = new Uint8Array(n3); for (let k = 0; k < n3; k += 3) { const [x, z] = quarter(s, P[k], P[k + 2]), [u, v] = quarter(s, N[k], N[k + 2]); p[k] = X + x; p[k + 1] = Y + P[k + 1]; p[k + 2] = Z + z; nn[k] = u * 127; nn[k + 1] = N[k + 1] * 127; nn[k + 2] = v * 127; for (let e = 0; e < 3; e++) c[k + e] = Math.min(255, Math.max(0, K[k + e]) * 255); }
+  return { p, n: nn, c };
+}
+const EACH = 2.5;   // ms a frame for making them, when a whole house is broken at once
+export class Breaks {
+  constructor(group, mat) {
+    this.group = group; this.mat = mat; this.of = new Map(); this.todo = []; this.triangles = 0; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(9), 3, true)); g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(9), 3, true)); const m = new THREE.Mesh(g, mat); m.visible = false; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; group.add(m);   // (nothing: so that its shader is ready before the first wall breaks, warm.js)
+  }
+  clear() { for (const o of this.of.values()) { this.group.remove(o.mesh); o.mesh.geometry.dispose(); } this.of.clear(); this.todo = []; }
+  // house h is not as it was: which of its blocks have to be made anew
+  change(h) {
+    let o = this.of.get(h); const list = h.b.flatMap((b, n) => (h.made[n].st <= 2 && b.st && gridOf(b, h.m) && !(b.f === 0 && b.k === FLOOR) ? [n] : [])); if (!o) { if (!list.length) return; const mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); mesh.position.set(h.x, h.y, h.z); mesh.rotation.y = yawOf(h); mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false; mesh.updateMatrixWorld(); mesh.matrixAutoUpdate = false; this.group.add(mesh); this.of.set(h, (o = { h, mesh, made: new Map(), room: 0, n: 0 })); }
+    const now = new Set(list); let any = false; for (const n of o.made.keys()) if (!now.has(n)) { o.made.delete(n); any = true; } for (const n of list) { const key = h.b[n].m, was = o.made.get(n); if (was?.key === key) continue; if (list.length > 1 && was) was.key = -1; if (!this.todo.some((q) => q.o === o && q.n === n)) this.todo.push({ o, n }); } o.dirty ||= any; this.work();
+  }
+  work() {
+    this.did = true; const t0 = performance.now(), fresh = new Set(); while (this.todo.length && performance.now() - t0 < EACH) { const { o, n } = this.todo.shift(), { h } = o; if (this.of.get(h) !== o) continue; o.made.set(n, { key: h.b[n].m, ...build(h, n) }); fresh.add(o); }
+    for (const o of this.of.values()) if (fresh.has(o) || o.dirty) this.pack(o);
+  }
+  pack(o) {
+    o.dirty = false; let n = 0; for (const m of o.made.values()) n += m.p.length; const g = o.mesh.geometry; if (n > o.room) { o.room = Math.max(Math.ceil(n * 1.6), 27000); g.dispose(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(o.room), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(o.room), 3, true)); g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(o.room), 3, true)); }
+    const { position: P, normal: N, color: C } = g.attributes; let k = 0; for (const m of o.made.values()) { P.array.set(m.p, k); N.array.set(m.n, k); C.array.set(m.c, k); k += m.p.length; } for (const a of [P, N, C]) { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; } g.setDrawRange(0, n / 3); o.n = n / 9; o.mesh.visible = n > 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, o.h.n * 1.6, 0), o.h.r + o.h.n * 1.6 + 3); this.triangles = [...this.of.values()].reduce((s, q) => s + q.n, 0);
+  }
+  update() { if (this.todo.length && !this.did) this.work(); this.did = false; }
+}
+const FLOOR = KINDS.indexOf('floor');

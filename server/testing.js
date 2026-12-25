@@ -6,12 +6,13 @@ import { BLASTS, BOOM } from '../shared/blast.js';
 import { heading, leave, newCar, sit, stand, upright } from '../shared/car.js';
 import { clamp } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
-import { knock, spawnSoldier, landing, outfit, restock } from '../shared/sim.js';
+import { TICK_RATE, knock, spawnSoldier, landing, outfit, restock } from '../shared/sim.js';
 import { CLASSES } from '../shared/classes.js';
 import { MATE } from '../shared/squad.js';
+import { gunIn } from '../shared/weapons.js';
 import { plotOf } from '../shared/fire.js';
 import { treeAt } from '../shared/trees.js';
-import { MOST_HOUSES, houseHit, toHouse } from '../shared/houses.js';
+import { K, M, MOST_HOUSES, houseHit, spot, toHouse, toWorld } from '../shared/houses.js';
 import { OFTEN, place, village } from '../shared/build.js';
 
 export const MOST_CARS = 12;   // (what a rider sits in is told in four bits: 15 at most)
@@ -38,8 +39,15 @@ const THINGS = {
   launcher: look('Weapons', 'Rocket launcher', 1.8, { kind: 'weapon', dir: `${ARMS}launcher_generic/` }), grenade: look('Weapons', 'Grenade', 1.6, { kind: 'weapon', dir: `${ARMS}grenade_generic/` }),
   cottage: { group: 'Houses', name: 'Cottage', does: (t, p, l) => t.house(p, l, 'cottage') }, house: { group: 'Houses', name: 'House, two storeys', does: (t, p, l) => t.house(p, l, 'house') }, tall: { group: 'Houses', name: 'House, three storeys', does: (t, p, l) => t.house(p, l, 'tall') }, barn: { group: 'Houses', name: 'Barn', does: (t, p, l) => t.house(p, l, 'barn') },
   random: { group: 'Houses', name: 'A random house here', does: (t, p, l) => t.house(p, l, OFTEN[Math.floor(Math.random() * OFTEN.length)]) }, village: { group: 'Houses', name: 'A small village here', does: (t, p, l) => t.village(p, l) }, another: { group: 'Houses', name: 'Another in place of the last', does: (t, p, l) => t.another(p, l) },
-  blast: { group: 'Effects', name: 'Explosion where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { t.game.combat.blast(BOOM.rocket, x, y + 0.1, z, p); return YES('Explosion'); }) },
-  fire: { group: 'Effects', name: 'Fire where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { const { fire } = t.game; if (fire.dry() <= 0) return NO('Too wet to burn'); return fire.light(plotOf(t.map, x, z), BLASTS[BOOM.car].heat, p) ? YES('Fire') : NO('Nothing burns there'); }) },
+  blast: { group: 'Breaking and effects', name: 'A rocket where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { t.game.combat.blast(BOOM.rocket, x, y + 0.1, z, p); return YES('Rocket'); }) },
+  heavy: { group: 'Breaking and effects', name: 'A heavy shell where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { t.game.combat.blast(BOOM.heavy, x, y + 0.3, z, p); return YES('Heavy shell'); }) },
+  gun: { group: 'Breaking and effects', name: 'My weapon fires where I look, 8 s', does: (t, p) => { if (p.s.weapon !== 1 || p.s.ride) return NO('Take your first weapon in hand'); clearInterval(p.refill); let n = 0; p.refill = setInterval(() => { if (p.s.weapon === 1) p.s.mag = gunIn(p.s, 1).mag; if (++n > 80) clearInterval(p.refill); }, 100); p.refill.unref?.(); return { ...YES('Firing for 8 seconds'), fire: 8 }; } },
+  fall: { group: 'Breaking and effects', name: 'Make this house fall', does: (t, p, l) => t.this(p, l, (h) => { h.by = p; return t.game.ruins.give(h) ? YES('It gives way') : NO('It has fallen already'); }) },
+  mend: { group: 'Breaking and effects', name: 'Repair this house', does: (t, p, l) => t.this(p, l, (h) => (t.game.ruins.mend(h) ? YES('As it was built') : NO('Nothing is broken'))) },
+  material: { group: 'Breaking and effects', name: 'This house in plaster, stone or wood', does: (t, p, l) => t.this(p, l, (h) => t.material(h)) },
+  inside: { group: 'Breaking and effects', name: 'Soldiers in this house', does: (t, p, l) => t.this(p, l, (h) => t.inside(p, h)) },
+  rain: { group: 'Breaking and effects', name: 'Rain, or dry again', does: () => ({ ...YES('Weather'), rain: true }) },
+  fire: { group: 'Breaking and effects', name: 'Fire where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { const { fire } = t.game; if (fire.dry() <= 0) return NO('Too wet to burn'); return fire.light(plotOf(t.map, x, z), BLASTS[BOOM.car].heat, p) ? YES('Fire') : NO('Nothing burns there'); }) },
   ...Object.fromEntries(CLASSES.map((c, kit) => [`class_${kit}`, { group: 'Classes', name: c.name, air: true, does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); p.kit = kit; outfit(p.s, kit); return { ...YES(`${c.name}, ${c.gunName.toLowerCase()}`), kit }; } }])),   // (at once, where he stands; in a match a class waits for the next drop)
   targets: { group: 'Classes', name: 'Targets, 25 to 200 m', does: (t, p, l) => t.targets(p, l) },
   full: { group: 'Classes', name: 'Full ammunition', air: true, does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); restock(p.s); return YES('All full'); } },
@@ -123,6 +131,21 @@ export class Testing {
   // where he looks, on the land
   at(p, { yaw, pitch }, then) {
     const { map } = this, { s } = p, k = Math.cos(pitch), dx = Math.sin(yaw) * k, dy = Math.sin(pitch), dz = Math.cos(yaw) * k, e = s.y + 1.6, wall = houseHit(map, s.x, e, s.z, dx * SIGHT, dy * SIGHT, dz * SIGHT); for (let d = 1; d < SIGHT; d += 0.5) { const x = s.x + dx * d, y = e + dy * d, z = s.z + dz * d; if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 2) break; if (wall && d > wall.t * SIGHT) return then(wall.x + wall.nx * 0.1, wall.y + wall.ny * 0.1, wall.z + wall.nz * 0.1); const h = heightAt(map, x, z); if (y <= h) return then(x, h, z); } return NO('Look at the ground');
+  }
+  // the house he looks at, or the one he stands in, or the nearest
+  this(p, { yaw, pitch }, then) {
+    const { map } = this, { s } = p, list = map.houses?.list || [], k = Math.cos(pitch); if (!list.length) return NO('Put down a house first'); const m = houseHit(map, s.x, s.y + 1.6, s.z, Math.sin(yaw) * k * SIGHT, Math.sin(pitch) * SIGHT, Math.cos(yaw) * k * SIGHT); if (m) return then(m.house);
+    return then([...list].sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0]);
+  }
+  // the same house, whole, of the next material
+  material(h) {
+    this.game.ruins.mend(h); const { x, y, z, t, w, d, n, b } = h, o = { x, y, z, t, w, d, n, m: (h.m + 1) % 3, b: b.map((q) => ({ ...q, st: 0, m: 0 })) }, list = this.map.houses.list.map((q) => (q === h ? o : q));
+    this.game.build(list); const now = this.map.houses.list[list.indexOf(o)]; for (const q of this.order) if (q.houses?.includes(h)) q.houses[q.houses.indexOf(h)] = now; return YES(['Plaster', 'Stone', 'Wood'][o.m]);
+  }
+  // up to four bots, enemies first, standing about on its floors for a minute (hold: bots.js, practice.js)
+  inside(p, h) {
+    const { map, game } = this, now = game.tick, free = [...game.players.values()].filter((q) => q.bot && q.alive && !q.s.dead && q.s.hp > 0 && !q.s.ride && !q.s.air && !(q.bot.hold > now)).sort((a, b) => (a.team === p.team) - (b.team === p.team)).slice(0, 4), floors = h.b.filter((b) => b.k === K.floor && b.st === 0).sort(() => Math.random() - 0.5); if (!free.length) return NO('No soldier is free'); if (!floors.length) return NO('No floor is left');
+    free.forEach((q, i) => { const b = floors[i % floors.length], [u, , v] = spot(h, b), [x, z] = toWorld(h, u + (Math.random() - 0.5) * 1.2, v + (Math.random() - 0.5) * 1.2), { s } = q; Object.assign(s, { x: Math.fround(x), z: Math.fround(z), y: Math.fround(h.y + b.f * M.storey), vx: 0, vz: 0, vy: 0, act: 0, grounded: true, prone: false }); q.bot.hold = now + 60 * TICK_RATE; q.bot.yaw = Math.random() * 6; if (q.bot.home) q.bot.home = { x, z }; }); return YES(`${free.length} soldiers, for a minute`);
   }
   // the car nearest to where he looks; his own when he sits in one
   with(p, { yaw, pitch }, then) {

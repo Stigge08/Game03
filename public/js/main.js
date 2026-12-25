@@ -85,6 +85,7 @@ let spare = null; function getReady() {
 function physics(map) { assets.physics?.free(); assets.physics = physicalFalls && physicsReady() ? new Physics(map) : null; }
 const client = new Client({
   onHouses: () => { world?.built(); },
+  onBroke: (o) => { world?.broke(o); for (const q of fight?.nades || []) if (Math.hypot(q.g.x - o.h.x, q.g.z - o.h.z) < o.h.r) q.g.still = false; if (o.why === 2 || o.why === 3) shake = Math.min(2.6, shake + (o.why === 2 ? 1.2 : 0.5) / (1 + (Math.hypot(o.h.x - eye.x, o.h.z - eye.z) / 14) ** 2)); },
   onMap: (hash) => { pendingMap = assets ? useMap(hash).catch(mapError) : hash; },
   onKick: (why) => { joined = false; client.waits = false; $('#drop').hidden = true; delete document.body.dataset.sheet; input.enabled = false; document.exitPointerLock?.(); playing(false); if (why === 'out of date' && reloadForUpdate({ key: 'game03.update' })) { loading('The game was updated. Loading the new version…'); document.body.classList.add('loading'); return; } ended(why === 'out of date' ? 'The game was updated, but the new version isn’t here yet. Trying again in a moment.' : why === 'server full' ? 'The server is full. Try again in a while.' : why); },
   onShot: (b, s) => { if (b.flare) { fight?.strikes.flare(b, client.team, client.battle?.bases[client.team - 1]); return; } if (b.nade) { fight?.nade(b, true, client.id); return; } fight?.shot(b, mine, true, client.id); kick(gunOf(s)); }, onEvent: happened,
@@ -492,6 +493,7 @@ function turn(now) {
     if (helps(o)) kneeling.push(o); v.wear(o.team); v.helped = tended(o); o.down = isDown(o); if (o.down && !o.dead && (!client.team || o.team === client.team) && toFallen(o, s.x, s.z) < REACH) client.nearDown = true; }
   const posed = timing ? performance.now() : 0;
   if (s.air !== 3 || !client.alive) mine.hang = null; was.air = client.alive ? s.air : 0; chutes.update([mine, ...others.values()].filter((v) => v.hang).map((v) => v.hang), dt, (x, z) => Math.max(floorAt(world.map, x, z, 1e4, heightAt(world.map, x, z)), waterAt(world.map, x, z) ?? -1e9)); once('lamp', client.alive && s.air === 1 ? P.green : null, (g) => { if (g !== null && g !== undefined) sound.buzzer(g); });
+  world.ruins.update(dt, camera); if (world.ruins.jolt) { shake = Math.max(shake, Math.min(1.1, shake + world.ruins.jolt)); world.ruins.jolt = 0; }
   world.burn(world.map.fire, client.net.serverTick() / TICK_RATE, dt, camera.position); fight.update(dt, world.map, bodies.filter((b) => b.air !== 1), camera.position);
   for (const [id, v] of others) if (!here.has(id)) { v.dispose(); others.delete(id); }
   mine.wear(client.team); world.raise(client.battle, client.team, dt);
@@ -527,5 +529,5 @@ function turn(now) {
   frames++; if (now - fpsAt > 500) { fps = Math.round(frames * 1000 / (now - fpsAt)); frames = 0; fpsAt = now; const c = CLIPS[(s.act || mine.low.id) - 1]; $('#hud').textContent = `${fps} fps   ${Math.round(client.net.rtt)} ms   ${client.last?.players.size || 1} here\n${world.map.meta.name}   ${c ? c.name.replaceAll('_', ' ') : ''}\n${version}${sound.trouble ? `\n${sound.trouble}` : ''}`; }
 }
 device();
-export const G = { phases, client, input, renderer, camera, get world() { return world; }, get mine() { return mine; }, others, seen, sound, get fight() { return fight; }, get free() { return input.free; }, set free(v) { input.free = v; }, do: (c) => { input.orders.cmd = c; }, crouch: (v) => { input.orders.crouch = v; }, fps: () => fps, stairAt, pace, chip, choice, Q, get log() { return log; }, get version() { return version; } }; window.G3 = G;
+export const G = { weather: (kind) => fix({ kind }), phases, client, input, renderer, camera, get world() { return world; }, get mine() { return mine; }, others, seen, sound, get fight() { return fight; }, get free() { return input.free; }, set free(v) { input.free = v; }, do: (c) => { input.orders.cmd = c; }, crouch: (v) => { input.orders.crouch = v; }, fps: () => fps, stairAt, pace, chip, choice, Q, get log() { return log; }, get version() { return version; } }; window.G3 = G;
 requestAnimationFrame(frame);

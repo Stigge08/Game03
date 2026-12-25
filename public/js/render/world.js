@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CELL, DRY, heightAt, waterAt } from '/shared/terrain.js';
 import { topAt as floorAt } from '/shared/houses.js';
 import { Houses, clearing } from './houses.js';
+import { Ruins } from './ruins.js';
 import { DRAWN, LABELS } from '/shared/course.js';
 import { Grass, NATURE } from './grass.js';
 import { Q } from './quality.js';
@@ -256,13 +257,15 @@ export class World {
     // These are identity containers. Rebuilding either matrix forces every skeleton
     // below it to update and undoes SoldierView.glide on frames between poses.
     if (compact) this.scene.matrixAutoUpdate = this.people.matrixAutoUpdate = false;
-    this.houses = new Houses(this.scene); this.wild = new Wildfires(this); this.sun = new THREE.DirectionalLight(0xffffff, 1); this.sun.castShadow = true; this.sun.shadow.mapSize.set(shadow, shadow); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.04; Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 260 });
+    this.houses = new Houses(this.scene); this.ruins = new Ruins(this); this.wild = new Wildfires(this); this.sun = new THREE.DirectionalLight(0xffffff, 1); this.sun.castShadow = true; this.sun.shadow.mapSize.set(shadow, shadow); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.04; Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 260 });
     this.sky = makeSky(); this.far = farMountains(compact); this.scene.add(this.far); this.open = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); this.scene.add(this.sun, this.sun.target, this.open, this.sky);
     this.land = new Land(map, compact); this.water = new Water(map, this.land); this.scene.add(this.land.group, this.water.mesh); this.spray = new Spray(this.water); this.scene.add(this.spray.group); this.rain = new Rain(this.land); this.sparks = new Sparks(); this.scene.add(this.rain.group, this.sparks.group); this.grass = grass ? new Grass(compact) : null; if (grass) { this.scene.add(this.grass.group); this.land.cover.cover.value = 1; this.land.cover.pad = this.grass.uniforms.pad; this.land.cover.nearer = this.grass.uniforms.nearer; this.land.soften(); this.scene.add(this.land.soft); this.front = new Front(this.sparks, (x, z) => (Math.hypot(x, z) > 1400 ? farAt(x, z) : heightAt(this.map || map, fold(x, map.half), fold(z, map.half)))); this.life = new Life(this.sparks); this.scene.add(this.front.group, this.life.mesh); } this.setMap(map, true); this.air.update(0, 0);
   }
-  setMap(map, first) { this.wild.setMap(map); this.life?.setMap(map); this.fight?.clear(); if (!first) { this.land.setMap(map); this.water.setMap(map); } this.map = map; this.houses.set(map); this.spray.setMap(map); this.grass?.setMap(map, this.land); this.trees?.setMap(map); if (this.course) this.scene.remove(this.course); this.course = map.meta.course ? makeCourse(map.meta.course) : null; if (this.course) this.scene.add(this.course); }
+  setMap(map, first) { this.wild.setMap(map); this.life?.setMap(map); this.fight?.clear(); if (!first) { this.land.setMap(map); this.water.setMap(map); } this.map = map; this.houses.set(map); this.ruins.clear(); this.ruins.first(); this.spray.setMap(map); this.grass?.setMap(map, this.land); this.trees?.setMap(map); if (this.course) this.scene.remove(this.course); this.course = map.meta.course ? makeCourse(map.meta.course) : null; if (this.course) this.scene.add(this.course); }
   // houses were put up or taken away
-  built() { this.houses.set(this.map); this.land.built(); }
+  built() { this.houses.set(this.map); this.ruins.clear(); this.ruins.first(); this.land.built(); }
+  // blocks of a house were broken (net.js, onBroke)
+  broke(o) { this.ruins.waits.push(o); }   // (drawn in turn, Ruins.update: two houses that fall at once would stop the picture)
   // the woods (trees.js, loadTrees): added when their models are here
   addTrees(A, antialias = true) { this.trees = new Trees(A, SHADOW_ONLY, antialias); this.scene.add(this.trees.group); this.trees.setMap(this.map); }
   // the trees run down (shared/trees.js): they crack, fall and throw up what lies there
@@ -280,7 +283,7 @@ export class World {
   }
   // parts switched off in the graphics panel (Q.off) leave the scene altogether, so they cost neither chip anything
   parts() {
-    const all = { grass: [this.grass?.group], trees: [this.trees?.group], houses: [this.houses.group], soldiers: [this.people], cars: [this.motors], water: [this.water.mesh, this.spray.group], sky: [this.sky], films: [this.sparks.group], life: [this.life?.mesh], weather: [this.rain.group, this.front?.group] };
+    const all = { grass: [this.grass?.group], trees: [this.trees?.group], houses: [this.houses.group, this.ruins.mesh, this.ruins.slabs.mesh], soldiers: [this.people], cars: [this.motors], water: [this.water.mesh, this.spray.group], sky: [this.sky], films: [this.sparks.group], life: [this.life?.mesh], weather: [this.rain.group, this.front?.group] };
     for (const k in all) if (!!Q.off[k] !== this.without.has(k)) { if (Q.off[k]) this.without.add(k); else this.without.delete(k); for (const o of all[k]) if (o) { if (Q.off[k]) this.scene.remove(o); else this.scene.add(o); } }
     if (Q.off.weather) { SHADE.flash.value.set(0, 0, 0); for (const g of DOME.guns.value) g.set(0, 0, 1, 0); }
     // plain ground: the land in one colour, lit as ever

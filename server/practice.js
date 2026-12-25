@@ -30,7 +30,7 @@ export class Practice {
     const { game } = this, now = game.tick, map = game.current.map; if (this.targets.length && this.on !== map) this.clear(); for (const t of this.targets) if (now - t.hurtAt > FORGETS) t.s.hp = 100;
     for (const p of this.list) {
       const b = p.bot, s = p.s, kind = b.post[2]; if (!p.alive || (s.dead && now - p.deadAt > WAIT + 60)) { this.place(p); continue; } b.t++;
-      const i = { seq: 0, mx: 0, mz: 0, yaw: b.yaw, pitch: b.pitch, buttons: 0, cmd: 0 }; if (s.hp === 0) { if (now - p.downAt > 480) i.buttons = BTN.USE; } else if (!s.weapon && !s.act) i.cmd = CMD.MEDIUM;
+      const i = { seq: 0, mx: 0, mz: 0, yaw: b.yaw, pitch: b.pitch, buttons: 0, cmd: 0 }; if (now < b.hold && s.hp > 0) { step(map, s, i); continue; } if (s.hp === 0) { if (now - p.downAt > 480) i.buttons = BTN.USE; } else if (!s.weapon && !s.act) i.cmd = CMD.MEDIUM;
       else if (kind === 'strafe') { i.buttons = BTN.AIM; i.mx = b.t % 240 < 120 ? 1 : -1; } else if (kind === 'crouch') i.buttons = b.t % 500 < 250 ? BTN.CROUCH : 0; else if (kind === 'pace') { i.yaw = b.t % 480 < 240 ? Math.PI / 2 : -Math.PI / 2; i.mz = 1; } else if (kind === 'fight') this.fight(p, i, map);
       step(map, s, i, (q) => game.combat.shoot(p, q, 0));
     }

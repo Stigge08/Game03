@@ -24,7 +24,7 @@ const MAX_MAP = 1.5 * 1024 * 1024;
 
 export async function createServer({ port = 8080, host, dev = false, map = 'valley', mapsDir = join(ROOT, 'maps'), trustProxy = false, maxPerIp = 8, practice = 0, harmless = false, battle = 0, log = () => {} } = {}) {
   const store = new MapStore(mapsDir); let current = prepare(store.read(map));
-  const game = new Game(current, { log, practice, harmless, battle });
+  const game = new Game(current, { log, practice, harmless, battle, guarded: true });
   const testing = dev ? new Testing(game) : null, strain = dev ? new Strain() : null;
   const dirs = (list, base) => list.map((d) => [`/${base ? base + '/' : ''}${d}/`, join(ROOT, base || '', d)]);
   const statics = createStaticHost({

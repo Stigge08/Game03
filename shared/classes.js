@@ -6,6 +6,7 @@
 //     cross    the shape of its crosshair (style.css)      zoom    degrees seen through its sight, if it has one to look through
 //     reload   how fast it is reloaded (1: as the clip was made)       pace    how fast he goes with it in his hands
 //     steady   what is left of its spread crouched and lying down      warms   how much one shot heats it
+//   helps    seconds it takes to help someone up (HELPS for those who have none)
 //   calls    has the binoculars, and may call in fire
 //   nades, rockets   carried besides what is loaded
 //   bot      how bots fight with it: from: metres, how far off they open fire; close: nearer than this they take the pistol; hold: ticks in a burst;
@@ -15,7 +16,7 @@ export const CLASSES = [{
   gun: { id: 1, name: 'Rifle', every: 5, mag: 30, spare: 210, speed: 820, drag: 0.0009, damage: [27, 17], near: 60, far: 250, head: 2.2, legs: 0.85,
     aimed: 0.05, hip: 1.1, moving: 0.8, heat: 0.75, kick: [0.42, 0.24], take: 'rifle_shot', cross: 'plain', reload: 1.23 },
 }, {
-  name: 'Medic', gunName: 'Light gun', text: 'Quick on the move, strong close by', nades: 3, rockets: 5, calls: false, bot: { from: [34, 50], hold: [22, 48], shakes: 0.9 },
+  name: 'Medic', gunName: 'Light gun', text: 'Quick on the move, strong close by. Helps up three times as fast', helps: 2.5, nades: 3, rockets: 5, calls: false, bot: { from: [34, 50], hold: [22, 48], shakes: 0.9 },
   gun: { id: 6, name: 'Light gun', every: 4, mag: 30, spare: 240, speed: 480, drag: 0.0016, damage: [24, 12], near: 30, far: 130, head: 2, legs: 0.9,
     aimed: 0.12, hip: 0.75, moving: 0.35, heat: 0.7, kick: [0.26, 0.3], take: 'rifle_shot', rate: 1.32, loud: 0.8, cross: 'dot', reload: 1.25, pace: 1.06 },
 }, {
@@ -28,3 +29,4 @@ export const CLASSES = [{
     aimed: 0.012, hip: 3.4, moving: 2.6, heat: 0.25, kick: [1.9, 0.5], raise: 15, take: 'rifle_shot_loud', rate: 0.86, loud: 1.25, cross: 'thin', zoom: 15, reload: 0.85, pace: 0.98 },
 }];
 export const classOf = (s) => CLASSES[s.kit] || CLASSES[0];
+const HELPS = 7.5; export const helpTime = (s) => classOf(s).helps ?? HELPS;

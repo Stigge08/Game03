@@ -65,6 +65,7 @@ Decided by the owner on 2026-12-23. Each on its own branch.
 ## Decided
 
 - **Physics engine: Rapier**, in this repo (`shared/physics.js`). The server decides what matters (what broke, where a vehicle is), and small debris is only for show.
+- **Falling buildings in Rapier: possible, put off by the owner (25 December 2026).** Measured in Node on a busy Mac, so rough, and still to be tried in the browser on the M1 Air. Slabs of 1.2 m, a step on average / the worst 1%: 40 took 0.2 / 0.4 ms, 80 0.4 / 0.6, 160 1.1 / 5.7, 300 2.3 / 15.8; 60 houses standing 0.4 ms. If it is taken up: at most about 80 large slabs near the player, put to sleep and then frozen, lumps and far houses with sums of their own. The server still decides what breaks and where rubble stands in the way, since slabs land differently for each player. First on one test house, beside the breaking without it.
 
 ## Asked of the asset workbench
 
@@ -121,7 +122,7 @@ Limits to build within, for 60 fps on the M1 Air. They are a first estimate, and
 - Falling, hanging under the parachute, looking through the binoculars, firing the flare and the jumpmaster's kick are poses set in code, not clips. There is no pack on the back, landing is the ordinary landing clip, and someone dead in the air only goes limp by a pose. The jumpmaster looks like any other soldier.
 - The parachute doesn't meet trees, hills or other parachutes, and folds up as one stiff piece. Wind doesn't move a jumper.
 - Nobody can shoot while falling or hanging, or shoot the plane down.
-- The four class guns look alike (all the rifle's model, also in the bar) and differ in pace, recoil, spread, sound, magazine, crosshair and sight. The long rifle's sight is drawn on the screen, not a model, and its owner gives no glint. Each needs a model from the workbench, and the machine gun clips of its own. Classes look the same on the body. The light gun borrows the rifle's recording, played higher. In twelve simulated battles the medic has the fewest kills for his falls (0.88) and recon the most (1.15); helping up and healing come with step B.
+- The four class guns look alike (all the rifle's model, also in the bar) and differ in pace, recoil, spread, sound, magazine, crosshair and sight. The long rifle's sight is drawn on the screen, not a model, and its owner gives no glint. Each needs a model from the workbench, and the machine gun clips of its own. Classes look the same on the body. The light gun borrows the rifle's recording, played higher. In twelve simulated battles the medic has the fewest kills for his falls (0.88) and recon the most (1.15); the medic's bag comes with step B. Helping up takes a medic 2.5 s and all others 7.5 s; over it they kneel in the same clip, which comes round every 2.4 s.
 - Shells come from outside the map, not from a tank or gun that stands somewhere. They dig no holes.
 - Through the binoculars, land beyond 70 m has no grass, and far slopes look smooth.
 - Bots call in fire and jump, by a guess of how often (`server/bots.js`). In simulated battles about one in five who jump is shot before landing.

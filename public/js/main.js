@@ -30,7 +30,7 @@ import { WHY, facing, inZone, drops, letter, toFace } from '/shared/battle.js';
 import { Fight } from './render/fight.js';
 import { BLASTS } from '/shared/blast.js';
 import { MAG, SPARE, gunOf, secondsIn, spreadOf } from '/shared/weapons.js';
-import { CLASSES, classOf } from '/shared/classes.js';
+import { CLASSES, classOf, helpTime } from '/shared/classes.js';
 import { KitPicker } from './kits.js';
 import { bulletOf } from '/shared/bullets.js';
 import { EV } from '/shared/protocol.js';
@@ -379,7 +379,7 @@ const mark = (id) => { if (id && !seen.has(id)) { seen.add(id); buttons.get(id)?
 // the weapon bar, the use button and the crosshair, touched only when something changed
 const shown = {}; const once = (k, v, f) => { if (shown[k] !== v) { shown[k] = v; f(v); } };
 function hud(s) {
-  const down = isDown(s), help = !down && !s.dead && client.nearDown, use = s.dead ? '' : s.hp === 0 ? 'Give up (hold)' : down ? 'Get up' : help ? 'Help up (hold)' : s.air ? (s.dead ? '' : s.air === 1 ? (s.ey || !planeNow?.green ? '' : 'Jump') : s.air === 2 && s.up > 40 ? 'Open the parachute' : '') : s.ride ? (s.act ? '' : 'Get out') : seatFor(world.map, s) ? 'Get in' : ''; input.helping = !!help; input.near = !!use; once('slot', input.orders.want ?? holding(s), (k) => { for (const [id, c] of cells) c.b.classList.toggle('on', id === k); }); once('throw', s.act === ID.grenade_throw, (on) => cells.get('grenade').b.classList.toggle('on', on));
+  const down = isDown(s), help = !down && !s.dead && client.nearDown, use = s.dead ? '' : s.hp === 0 ? 'Give up (hold)' : down ? 'Get up' : help ? `Help up (hold ${helpTime(s)} s)` : s.air ? (s.dead ? '' : s.air === 1 ? (s.ey || !planeNow?.green ? '' : 'Jump') : s.air === 2 && s.up > 40 ? 'Open the parachute' : '') : s.ride ? (s.act ? '' : 'Get out') : seatFor(world.map, s) ? 'Get in' : ''; input.helping = !!help; input.near = !!use; once('slot', input.orders.want ?? holding(s), (k) => { for (const [id, c] of cells) c.b.classList.toggle('on', id === k); }); once('throw', s.act === ID.grenade_throw, (on) => cells.get('grenade').b.classList.toggle('on', on));
   once('kit', s.kit, (k) => { cells.get(1).b.lastChild.textContent = CLASSES[k].gunName; cells.get(1).b.setAttribute('aria-label', CLASSES[k].gunName); cells.get(5).b.hidden = !CLASSES[k].calls; });
   once('nades', s.nades, (n) => { const c = cells.get('grenade'); c.b.lastChild.textContent = `Grenade ${n}`; c.b.style.opacity = n ? 1 : 0.45; }); once('use', use + input.mode + input.padStyle + s.air, () => { $('#use').hidden = !use || input.mode === 'touch' || s.hp === 0 || s.air > 0; $('#use').lastChild.textContent = use; }); once('dot', down || s.ride > 0 || s.air > 0 || !!gunOf(s) || (s.weapon === RECON && s.aim), (d) => $('#dot').classList.toggle('off', d));
   const car = s.ride ? client.map?.cars?.[s.ride - 1] : null; once('ride', !!car, (on) => { document.body.classList.toggle('riding', on); $('#ride').hidden = !on; }); if (car) { once('speed', Math.round(Math.abs(rides[s.ride - 1]?.speed || 0) * 3.6), (v) => { $('#ride b').textContent = v; }); once('seats', car.seats.join() + s.seat + input.mode + input.padStyle, () => {   // (the car from above, its nose up: his own seat lit, mates as heads, a free one with the key that takes him there)

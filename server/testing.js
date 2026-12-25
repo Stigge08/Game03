@@ -62,6 +62,7 @@ const THINGS = {
   fall: { group: 'Breaking and effects', name: 'Make this house fall', does: (t, p, l) => t.this(p, l, (h) => { h.by = p; return t.game.ruins.give(h) ? YES('It gives way') : NO('It has fallen already'); }) },
   mend: { group: 'Breaking and effects', name: 'Repair this house', does: (t, p, l) => t.this(p, l, (h) => (t.game.ruins.mend(h) ? YES('As it was built') : NO('Nothing is broken'))) },
   material: { group: 'Breaking and effects', name: 'This house in plaster, stone or wood', does: (t, p, l) => t.this(p, l, (h) => t.material(h)) },
+  camera: { group: 'Village', name: 'Camera indoors: close, or walls cut away', does: () => ({ ...YES('Camera'), indoors: true }) },
   inside: { group: 'Breaking and effects', name: 'Soldiers in this house', does: (t, p, l) => t.this(p, l, (h) => t.inside(p, h)) },
   rain: { group: 'Breaking and effects', name: 'Rain, or dry again', does: () => ({ ...YES('Weather'), rain: true }) },
   fire: { group: 'Breaking and effects', name: 'Fire where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { const { fire } = t.game; if (fire.dry() <= 0) return NO('Too wet to burn'); return fire.light(plotOf(t.map, x, z), BLASTS[BOOM.car].heat, p) ? YES('Fire') : NO('Nothing burns there'); }) },
@@ -70,6 +71,14 @@ const THINGS = {
   far: { group: 'Scopes', name: 'Targets, 200 to 400 m', does: (t, p, l) => t.targets(p, l, [200, 300, 400]) },
   sights: { group: 'Scopes', name: 'Every gun through its sight, or as it is', air: true, does: () => ({ ok: true, said: 'Sights', sights: true }) },
   full: { group: 'Classes', name: 'Full ammunition', air: true, does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); restock(p.s); return YES('All full'); } },
+  t_medic: { group: 'Class tools', name: 'Me as Medic, pack ready', air: true, does: (t, p) => t.as(p, 1) },
+  t_support: { group: 'Class tools', name: 'Me as Support, pack ready', air: true, does: (t, p) => t.as(p, 2) },
+  t_hurt: { group: 'Class tools', name: 'Hurt me: 30 health left', does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); p.s.hp = 30; p.hurtAt = t.game.tick; return YES('30 left'); } },
+  t_empty: { group: 'Class tools', name: 'Take my spare rounds and grenades', does: (t, p) => { Object.assign(p.s, { spare: 0, spare2: 0, spare3: 0, nades: 0 }); return YES('Only what is loaded'); } },
+  t_mate: { group: 'Class tools', name: 'I am hurt: a medic of ours comes', does: (t, p) => t.helper(p, 1) },
+  t_ammo: { group: 'Class tools', name: 'I am out of rounds: a Support comes', does: (t, p) => t.helper(p, 2) },
+  t_lobs: { group: 'Class tools', name: 'An enemy fires a grenade launcher at me', does: (t, p, l) => t.lobbed(p, l) },
+  t_glint: { group: 'Class tools', name: 'An enemy Recon far off aims at me', does: (t, p, l) => t.glint(p, l) },
   sounds: { group: 'Effects', name: 'One sound of each kind, for the volumes', air: true, does: () => ({ ok: true, said: 'A shot, a car door, steps, the radio, a hit. The volumes are under T', sounds: true }) },
   radio: { group: 'Effects', name: 'Every line on the radio', air: true, does: () => ({ ok: true, said: 'All the voices, one after another', radio: true }) },
   mini_size: { group: 'Small map', name: 'The next size', air: true, does: () => ({ ok: true, said: 'Small map', minimap: true }) },
@@ -175,6 +184,25 @@ export class Testing {
     const { map } = this, { s } = p, y = s.y + 1.58, bots = this.game.battle?.bots; if (!bots) return NO('Only in a battle');
     for (const d of [60, 52, 45, 38, 32, 26]) for (const o of [0, 0.12, -0.12, 0.25, -0.25]) { const a = yaw + o, q = landing(map, s.x + Math.sin(a) * d, s.z + Math.cos(a) * d), h = heightAt(map, q.x, q.z), far = Math.hypot(q.x - s.x, q.z - s.z); if (Math.abs(far - d) > 4 || meet(map, s.x, y, s.z, q.x, h + 0.9, q.z) || bots.clear(map, s, q, far, y, h + 1.2) < 0.8) continue; const r = this.enemy(p, { yaw: a }, undefined, d); return r.ok ? YES(`${r.said}, at ${Math.round(far)} m`) : r; }
     return NO('No clear view from here: try another way');
+  }
+  // his class, for the class tools, with the pack ready
+  as(p, kit) { if (p.s.hp <= 0) return NO('Not while you are down'); p.kit = kit; outfit(p.s, kit); return { ...YES(`${CLASSES[kit].name}: 4, then fire, puts it down`), kit }; }
+  // a bot of his side with a pack beside him, who sees for itself that he needs it
+  helper(p, kit) {
+    const { map, game } = this, { s } = p; if (s.hp <= 0 || s.ride) return NO('On your feet, please'); this.bring(p, true); const q = [...game.players.values()].filter((o) => o.team === p.team && this.fit(o) && !o.target && o !== p).sort((a, b) => Math.hypot(a.s.x - s.x, a.s.z - s.z) - Math.hypot(b.s.x - s.x, b.s.z - s.z))[0]; if (!q) return NO('No bot of your side is alive');
+    if (kit === 1) { s.hp = 30; p.hurtAt = game.tick; } else Object.assign(s, { spare: 0, spare2: 0, spare3: 0, nades: 0 }); game.packs.list = game.packs.list.filter((o) => o.kind !== CLASSES[kit].tool); game.garage.out(q); q.kit = q.s.kit = kit; spawnSoldier(q.s, map, [0, 0], landing(map, s.x + 2.5, s.z + 1)); q.s.wait = 0; q.s.hp = 100; q.hurtAt = q.shotAt = -1e9;
+    Object.assign(q.bot, { free: true, foe: null, seen: null, way: null, cover: null, run: null, trip: null, in: null, shell: null, hand: 0 }); return YES(`${q.name}, ${CLASSES[kit].name}`);
+  }
+  // an enemy 45 m off with the grenade launcher, who aims a little beside him
+  lobbed(p, { yaw }) {
+    const a = this.enemy(p, { yaw }, 0, 45); if (!a.ok) return a; const q = this.last, { s } = p, x = s.x + Math.cos(yaw) * 5, z = s.z - Math.sin(yaw) * 5; q.s.mag3 = 1; q.bot.yaw = yaw + Math.PI; q.bot.shell = { x, y: heightAt(this.map, x, z), z, till: this.game.tick + 480, had: q.s.mag3 + q.s.spare3 }; return YES(`${q.name}: look out`);
+  }
+  // an enemy Recon with a clear view of him, as far off as there is one, who only looks at him through the glass for a while
+  glint(p, { yaw }) {
+    const { map } = this, { s } = p, y = s.y + 1.58, bots = this.game.battle?.bots; if (!bots) return NO('Only in a battle');
+    for (const d of [320, 280, 240, 200, 170, 140, 110, 80]) for (let k = 0; k < 13; k++) { const a = yaw + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.07, q = landing(map, s.x + Math.sin(a) * d, s.z + Math.cos(a) * d), h = heightAt(map, q.x, q.z), far = Math.hypot(q.x - s.x, q.z - s.z); if (Math.abs(far - d) > 6 || meet(map, s.x, y, s.z, q.x, h + 1.5, q.z) || bots.clear(map, s, q, far, y, h + 1.5) < 0.9) continue;
+      const r = this.enemy(p, { yaw: a }, 3, d); if (!r.ok) return r; const o = this.last; o.s.x = Math.fround(q.x); o.s.z = Math.fround(q.z); o.s.y = Math.fround(h); o.s.weapon = 1; o.bot.yaw = a + Math.PI; o.bot.stare = { who: p, till: this.game.tick + 60 * TICK_RATE }; return YES(`${o.name}, ${Math.round(far)} m ahead, for a minute`); }
+    return NO('No clear view from here: look along open ground');
   }
   // ...and one behind him, who shoots away from him: seen on the small map because he was heard
   heard(p, { yaw }) {

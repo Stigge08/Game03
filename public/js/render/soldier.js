@@ -22,8 +22,11 @@ import { SHADOW_ONLY } from './world.js';
 import { rackOf } from './rack.js';
 import { pose } from './poses.js';
 import { flareGun, glasses } from './tools.js';
+import { packModel } from './packs.js';
 import { RECON } from '/shared/strike.js';
-import { secondsIn } from '/shared/weapons.js';
+import { TOOL } from '/shared/packs.js';
+import { classOf } from '/shared/classes.js';
+import { LOBS, secondsIn } from '/shared/weapons.js';
 
 const CHAR = '/assets/characters/rugged_operator/', MOVES = '/assets/animations/male_operator/', WEAPONS = [null, 'rifle_generic', 'pistol_generic', 'launcher_generic', 'grenade_generic'];
 const MOVING = ['magazine'];   // the parts of a weapon that move on their own (add the slide here when it does)
@@ -196,13 +199,15 @@ export class SoldierView {
   put(it, at) {   // hand: in the right hand, by the grip; left, right: that hand carries it, as it was; stow: in its place on the body
     if (it.at === at) return; it.at = at; const B = this.bones;
     if (at === 'left' || at === 'right') { this.group.updateMatrixWorld(true); B[at === 'left' ? 'socket_hand_l' : 'socket_hand_r'].attach(it.o); return; }
-    B[at === 'hand' ? it.pair.handSocket : it.pair.stowSockets[0]].add(it.o); it.o.position.set(0, 0, 0); it.o.quaternion.identity(); it.o.scale.set(1, 1, 1);
+    B[at === 'hand' ? it.pair.handSocket : it.pair.stowSockets[0]].add(it.o); it.o.position.set(0, 0, 0); it.o.quaternion.identity(); it.o.scale.setScalar(it.size || 1);
   }
+  // the launcher of his class: none, the rocket launcher, or the grenade launcher, which is the same model made shorter until it has its own
+  arm(s) { const it = this.items[3], L = classOf(s).launcher, size = L === LOBS ? 0.62 : 1; it.o.visible = L > 0; if (it.size !== size) { it.size = size; it.o.scale.setScalar(size); } }
   // his weapon goes on his back as he sits up: from where it lay to its place there, not in one jump
   slide(it) { this.group.updateMatrixWorld(true); it.slide = { p: it.o.getWorldPosition(new THREE.Vector3()), q: it.o.getWorldQuaternion(new THREE.Quaternion()), t: 0 }; }
   slid(it, dt) { const S = it.slide; if (it.at !== 'stow' || (S.t += dt / 0.45) >= 1) { it.slide = null; if (it.at === 'stow') { it.o.position.set(0, 0, 0); it.o.quaternion.identity(); } return; } const e = S.t * S.t * (3 - 2 * S.t), P = it.o.parent; P.updateWorldMatrix(true, false); P.getWorldQuaternion(q1).invert(); it.o.position.copy(P.worldToLocal(v2.copy(S.p))).multiplyScalar(1 - e); it.o.quaternion.copy(q1.multiply(S.q)).slerp(q2.identity(), e); }
   carry(s, t, dt) {   // where each weapon is, from what the soldier is doing
-    const c = clipOf(s.act), M = c?.marks || {};
+    const c = clipOf(s.act), M = c?.marks || {}; this.arm(s);
     for (let k = 1; k <= 3; k++) {
       let at = s.weapon === k && s.act !== ID.grenade_throw ? 'hand' : 'stow';
       if (s.act && (s.act === DRAW[k] || s.act === STOW[k])) { at = s.act === DRAW[k] ? 'stow' : 'hand'; let last = -1; for (const [n, to] of HANDS) if (M[n] <= t && M[n] > last) { last = M[n]; at = to; } }   // (the last marker passed)
@@ -230,7 +235,7 @@ export class SoldierView {
     const F = this.from; if (F && (F.t += dt) < 0.32) { const k = F.t / 0.32, e = k * k * (3 - 2 * k); G.position.lerpVectors(F.p, G.position, e); G.quaternion.slerpQuaternions(F.q, G.quaternion, e); } else this.from = null;   // (a step to where the clip begins)
     const away = G.position.distanceTo(eye) / this.zoom * Q.soldiers; this.setLod(this.level(away));
     const track = this.A.doors[id]; if (track) { let i = 1; while (i < track.length - 1 && track[i][0] < t) i++; const [a, x] = track[i - 1], [b, y] = track[i]; car.lead(0, x + (y - x) * clamp((t - a) / (b - a), 0, 1)); }
-    const M = clipOf(id).marks, away3 = id === ID.vehicle_drive || (D ? t >= M.gear_stow : t < M.gear_unstow); this.items.forEach((it, i) => { if (it) { this.put(it, 'stow'); it.o.visible = !away3 || i === 2 || i === 4; } }); this.drawn.follow();   // (long weapons would stick through the seat and the roof)
+    const M = clipOf(id).marks, away3 = id === ID.vehicle_drive || (D ? t >= M.gear_stow : t < M.gear_unstow); this.items.forEach((it, i) => { if (it) { this.put(it, 'stow'); it.o.visible = !away3 || i === 2 || i === 4; } }); if (!away3) this.arm(s); this.drawn.follow();   // (long weapons would stick through the seat and the roof)
     if (id === ID.vehicle_drive && !fresh && this.low.id === id && away > 25) return;   // (too far to see him breathe)
     for (const p of this.spine) if (p.set) { p.b.quaternion.copy(p.q); p.set = false; } this.unbend(); const o = { fade: D ? 0.14 : 0, time: id === ID.vehicle_drive ? null : t }; this.low.play(id, o); this.up.play(id, o); this.grasp(id, o, dt); this.low.blend(dt); this.up.blend(dt); this.mixer.update(dt);
   }
@@ -248,7 +253,7 @@ export class SoldierView {
     G.position.set(...at).applyQuaternion(C.quaternion).add(C.position); q1.setFromAxisAngle(UP, -Math.PI / 2 * L.side); G.quaternion.copy(C.quaternion).multiply(L.q ? q2.slerpQuaternions(L.q, q1, e) : q1);
     this.setLod(this.level(G.position.distanceTo(eye) / this.zoom * Q.soldiers)); const T = k < 1 ? 1.6 + (HOP.sill / 60 - 1.6) * k : t;
     const track = this.A.doors[ID.vehicle_enter_driver]; let i = 1; while (i < track.length - 1 && track[i][0] < T) i++; const [a, x] = track[i - 1], [b, y] = track[i]; car.lead(L.door, (x + (y - x) * clamp((T - a) / (b - a), 0, 1)) * Math.min(1, e * 1.6));
-    const away = T >= clipOf(ID.vehicle_enter_driver).marks.gear_stow; this.items.forEach((it, j) => { if (it) { this.put(it, 'stow'); it.o.visible = !away || j === 2 || j === 4; } });
+    const away = T >= clipOf(ID.vehicle_enter_driver).marks.gear_stow; this.items.forEach((it, j) => { if (it) { this.put(it, 'stow'); it.o.visible = !away || j === 2 || j === 4; } }); if (!away) this.arm(s);
     for (const p of this.spine) if (p.set) { p.b.quaternion.copy(p.q); p.set = false; } this.unbend(); if (L.was) for (const [o, q] of L.was) o.quaternion.copy(q); if (L.hips) this.bones.pelvis.position.copy(L.hips);
     const id = L.side > 0 ? ID.vehicle_enter_driver : MIRROR, o = { fade: 0.22, time: T }; this.low.play(id, o); this.up.play(id, o); this.grasp(id, o, dt); this.low.blend(dt); this.up.blend(dt); this.mixer.update(dt);
     // down into his seat: from the clip to the pose he keeps, across to it if he came in by another door
@@ -340,6 +345,11 @@ export class SoldierView {
   bend(want, frame, dt, quick = 7) { const M = (this.mixed ??= new Map()), k = 1 - Math.exp(-dt * quick); for (const n in want) if (!M.has(n)) M.set(n, 0); for (const [n, w] of M) { const to = want[n] || 0, v = w + (to - w) * k; if (v < 0.004 && !to) M.delete(n); else M.set(n, v); } if (!M.size || this.lod > 2 && !want.flat) return; this.group.updateMatrixWorld(true); pose(this.bones, [...M], frame, 1, (this.bent ??= [])); }
   // the binoculars and the flare gun: in his hands, wherever they are
   recon(s, dt) {
+    const kind = s.weapon === TOOL && !s.dead && s.act !== ID.downed && !this.limp && !s.air ? classOf(s).tool : 0; if (this.pack && this.pack.kind !== kind) { this.group.remove(this.pack.o); this.pack = null; }
+    if (kind) {   // (the pack, held in both hands before him)
+      if (!this.pack) { this.pack = { kind, o: packModel(kind) }; this.group.add(this.pack.o); } if (this.glass) this.glass.visible = this.gun.visible = false; q3.setFromEuler(E1.set(0, s.yaw, 0, 'YXZ')); this.bend({ low: 1 }, q3, dt, 11); this.group.updateMatrixWorld(true); const B = this.bones, o = this.pack.o;
+      B.middle_01_l.getWorldPosition(v2); B.middle_01_r.getWorldPosition(v3); v2.lerp(v3, 0.5).add(v4.set(0, -0.13, 0.1).applyQuaternion(q3)); o.position.copy(this.group.worldToLocal(v2)); o.quaternion.copy(this.group.quaternion).invert().multiply(q3); return;
+    }
     const on = s.weapon === RECON && !s.dead && s.act !== ID.downed && !this.limp && !s.air, f = on && s.flare > 0; if (!on && !this.glass?.visible && !this.mixed?.size) return; if (!this.glass) { this.glass = glasses(); this.gun = flareGun(); this.group.add(this.glass, this.gun); } this.glass.visible = on; this.gun.visible = !!f; if (s.air) return;
     q3.setFromEuler(E1.set(-s.aimPitch * (s.aim || f ? 1 : 0.2), s.aim || f ? s.aimYaw : s.yaw, 0, 'YXZ')); this.bend(on ? (f ? { flare: 1 } : s.aim ? { glass: 1 } : { low: 1 }) : {}, q3, dt, 11); if (!on) return; this.group.updateMatrixWorld(true); const B = this.bones, up = this.mixed?.get('glass') || 0;
     B.middle_01_l.getWorldPosition(v2); B.middle_01_r.getWorldPosition(v3); if (f) { B.spine_03.getWorldPosition(v2); v2.add(v4.set(0, -0.03, 0.2).applyQuaternion(this.group.quaternion)); } else v2.lerp(v3, 0.5); if (up > 0.02) { B.head.getWorldPosition(v4); v4.add(v5.set(0, 0.075, 0.17).applyQuaternion(q3)); v2.lerp(v4, up); }

@@ -3,8 +3,8 @@ export const SIDES = ['', 'Blue', 'Red'], ZONE = 14, TICKETS = 250, OVER = 15;  
 export const other = (team) => 3 - team, letter = (i) => 'ABCDEFGH'[i];
 // on one side? Without a battle nobody is (team 0), and everyone can hurt everyone
 // What is worth how much, and what the one who earned it is told (EV.POINTS)
-export const POINTS = { down: 100, revive: 100, mate: 125, flag: 250 };
-export const WHY = { DOWN: 1, KILLED: 2, HELPED: 3, FLAG: 4 };   // KILLED: for good. With no points: the one he shot down before
+export const POINTS = { down: 100, revive: 100, mate: 125, flag: 250, supply: 20 };
+export const WHY = { DOWN: 1, KILLED: 2, HELPED: 3, FLAG: 4, HEALED: 5, SUPPLIED: 6 };   // KILLED: for good. With no points: the one he shot down before
 export const friends = (a, b) => !!a && !!b && a !== b && a.team > 0 && a.team === b.team;
 export const inZone = (f, s) => (s.x - f.x) ** 2 + (s.z - f.z) ** 2 < ZONE * ZONE;
 // Told with every snapshot; bytes that don't change cost next to nothing. hold: -100 all side 1's to 100 all side 2's

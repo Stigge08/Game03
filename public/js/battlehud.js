@@ -37,7 +37,7 @@ export class BattleHud {
   say(text, cls, secs = 3) { this.news.hidden = false; this.newsFor = secs; if (this.news.textContent !== text) this.news.textContent = text; if (this.news.className !== `news ${cls}`) this.news.className = `news ${cls}`; }
   // what we earned, under the tickets. who: a name, or the flag's letter. Someone shot down whose end comes later: his line changes
   earned({ why, who: id, n }, who) {
-    const text = { [WHY.DOWN]: 'Down: ', [WHY.KILLED]: 'Killed ', [WHY.HELPED]: 'Helped up ', [WHY.FLAG]: 'Took ' }[why]; if (!text) return; let e = why === WHY.KILLED && !n && [...this.gains.children].find((q) => q.dataset.down === String(id));
+    const text = { [WHY.DOWN]: 'Down: ', [WHY.KILLED]: 'Killed ', [WHY.HELPED]: 'Helped up ', [WHY.FLAG]: 'Took ', [WHY.HEALED]: 'Healed ', [WHY.SUPPLIED]: 'Ammunition to ' }[why]; if (!text) return; let e = why === WHY.KILLED && !n && [...this.gains.children].find((q) => q.dataset.down === String(id));
     if (!e) { e = el('gain'); e.append(el('t'), el('p', n ? `+${n}` : '')); this.gains.prepend(e); while (this.gains.children.length > 3) this.gains.lastChild.remove(); } e.firstChild.replaceChildren(text, Object.assign(document.createElement('b'), { textContent: who })); if (why === WHY.DOWN) e.dataset.down = id; else delete e.dataset.down;
     e.classList.toggle('final', why === WHY.KILLED); clearTimeout(e.t); e.t = setTimeout(() => e.remove(), 4500);
   }

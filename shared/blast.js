@@ -5,7 +5,7 @@ import { MOVE, isDown } from './sim.js';
 import { GRAVITY, meet } from './bullets.js';
 
 // by number, as they are sent. reach: metres it hurts within; core: full damage this close; damage: of 100; car: of a
-// car's 100, right beside it; push: what it does to trunks and cars there (kg m/s, trees.js toBreak); breaks: what it does to a house, and within how many metres (server/ruins.js); wide: how big it looks;
+// car's 100, right beside it; push: what it does to trunks and cars there (kg m/s, trees.js toBreak); fells: the same for trunks alone, if it differs; breaks: what it does to a house, and within how many metres (server/ruins.js); wide: how big it looks;
 // heat, lights: how far a fire it starts can go, and how often it starts one on dry ground (fire.js)
 export const BLASTS = [
   { name: 'rocket', reach: 7.5, core: 1.6, damage: 135, car: 58, push: 95000, breaks: [84, 2.3], wide: 1.25, heat: 6, lights: 0.9 },
@@ -13,8 +13,9 @@ export const BLASTS = [
   { name: 'car', reach: 8, core: 2.4, damage: 120, car: 30, push: 60000, breaks: [95, 3], wide: 1.9, heat: 8, lights: 1 },
   { name: 'light shell', reach: 8.5, core: 2, damage: 125, car: 45, push: 70000, breaks: [110, 3], wide: 1.3, heat: 3, lights: 0.03 },
   { name: 'heavy shell', reach: 15, core: 4, damage: 190, car: 110, push: 240000, breaks: [250, 5], wide: 2.3, heat: 4, lights: 0.06 },
+  { name: 'launched grenade', reach: 5, core: 1.1, damage: 85, car: 25, push: 16000, fells: 95000, breaks: [62, 1.1], wide: 0.7, heat: 3, lights: 0.2 },
 ];
-export const BOOM = { rocket: 0, grenade: 1, car: 2, light: 3, heavy: 4 };
+export const BOOM = { rocket: 0, grenade: 1, car: 2, light: 3, heavy: 4, launched: 5 };
 export const FUSE = 3.2, THROW = 16.5;
 const R = 0.045, REST = { vx: 0, vy: 0, vz: 0 };
 

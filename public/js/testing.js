@@ -27,6 +27,7 @@ export async function testing(client, input, G, radio) {
     if (a.kit !== undefined) { client.kit = a.kit; localStorage.setItem('game03.kit', String(a.kit)); for (const t of targets) { t.n = 0; t.fell = ''; t.e.textContent = `${t.m} m`; } }   // (and so it stays at the next drop)
     if (a.fire) { const { yaw, pitch } = input, till = performance.now() + a.fire * 1000, hold = setInterval(() => { const on = performance.now() < till && client.alive; input.mouse.l = on; input.yaw = yaw; input.pitch = pitch; if (!on) clearInterval(hold); }, 16); }   // (his own rifle, held on that spot)
     if (a.minimap) { const q = G.small.next(); G.sizes(); a.said = `Small map: ${q.name.toLowerCase()}. Also in the menu, and in Settings on the launch page`; }
+    if (a.indoors) a.said = G.indoors();
     if (a.sights) { G.sights.all = !G.sights.all; a.said = G.sights.all ? 'Every class’s gun: through its sight' : 'Only the long rifle through its sight'; }
     if (a.rain) { raining = !raining; G.weather?.(raining ? 'rain' : null); a.said = raining ? 'Rain (only you see it)' : 'The weather of the match again'; }
     if (a.sounds) ['weapons', 'vehicles', 'around', 'radio', 'screen'].forEach((id, i) => setTimeout(() => { if (id === 'radio') radio.hear('yes', { who: 1 }); else G.sound.example(id); }, i * 1700));

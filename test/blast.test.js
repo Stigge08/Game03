@@ -11,14 +11,14 @@ import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { Game } from '../server/game.js';
 
 const flat = (course) => { const m = blankMap(1024); m.meta.course = course ? { x: 0, y: 0, z: 0 } : null; m.meta.spawn = { x: 0, z: 0 }; return m; }, idle = { seq: 0, mx: 0, mz: 0, yaw: 0, pitch: 0, buttons: 0, cmd: 0 };
-const match = () => { const g = new Game({ hash: 'x', map: flat() }), m = g.current.map; g.fire.luck = () => 1; m.cars.length = 0; const add = (n, x, z, w = 1) => { const p = g.add(n, null); g.spawn(p, { x, z }); p.s.x = x; p.s.z = z; p.s.y = 0; p.safeTill = 0; p.s.weapon = w; return p; };
+const match = () => { const g = new Game({ hash: 'x', map: flat() }), m = g.current.map; g.fire.luck = () => 1; m.cars.length = 0; const add = (n, x, z, w = 1) => { const p = g.add(n, null); p.kit = w === 3 ? 2 : 0; g.spawn(p, { x, z }); p.s.x = x; p.s.z = z; p.s.y = 0; p.safeTill = 0; p.s.weapon = w; return p; };
   const events = []; const tick = (n, f = () => ({})) => { for (let t = 0; t < n; t++) { for (const p of g.players.values()) step(m, p.s, { ...idle, ...f(p, t) }, (b) => g.combat.shoot(p, b, 0)); const blast = g.combat.blast; g.combat.blast = function (...a) { events.push(a); return blast.apply(this, a); }; g.update(); delete g.combat.blast; } }; return { g, m, add, tick, events }; };
 test('the pistol: a shot for each press, also one made a little early; fifteen, then a reload', () => {
   const m = flat(), s = Object.assign(newSoldier(), { weapon: 2 }), at = []; for (let t = 0; t < 60; t++) step(m, s, { ...idle, buttons: BTN.AIM | BTN.FIRE }, () => at.push(t)); assert.equal(at.length, 1, 'held down it fires once');
   for (let t = 0; t < 14 * 14; t++) step(m, s, { ...idle, buttons: BTN.AIM | (t % 14 < 5 ? 0 : BTN.FIRE) }, () => at.push(t)); assert.equal(at.length, 15); assert.equal(s.mag2, 0); assert.equal(s.mag, 30, 'the rifle keeps its own'); step(m, s, { ...idle }); for (let t = 0; t < 200; t++) step(m, s, { ...idle, buttons: t < 3 ? BTN.FIRE | BTN.AIM : 0 }); assert.equal(s.mag2, 15); assert.equal(s.spare2, 45);
 });
 test('the launcher: one rocket, then a loaded tube comes out by itself, until there are none', () => {
-  const m = flat(), s = Object.assign(newSoldier(), { weapon: 3 }), out = []; for (let t = 0; t < 1800; t++) step(m, s, { ...idle, buttons: BTN.AIM | (t % 20 < 10 ? BTN.FIRE : 0) }, (b) => out.push([t, b.gun])); assert.equal(out.length, 1 + GUNS[3].spare); assert.ok(out[1][0] - out[0][0] > 120 && out[1][0] - out[0][0] < 260, `${out[1][0] - out[0][0]} ticks between rockets`); assert.equal(s.weapon, 3); assert.equal(s.mag3 + s.spare3, 0);
+  const m = flat(), s = Object.assign(newSoldier(2), { weapon: 3 }), out = []; for (let t = 0; t < 1800; t++) step(m, s, { ...idle, buttons: BTN.AIM | (t % 20 < 10 ? BTN.FIRE : 0) }, (b) => out.push([t, b.gun])); assert.equal(out.length, 1 + GUNS[3].spare); assert.ok(out[1][0] - out[0][0] > 120 && out[1][0] - out[0][0] < 260, `${out[1][0] - out[0][0]} ticks between rockets`); assert.equal(s.weapon, 3); assert.equal(s.mag3 + s.spare3, 0);
 });
 test('a grenade leaves the hand, bounces, rolls to rest and does not go through walls or land', () => {
   const m = flat(true), s = Object.assign(newSoldier(), { x: 60, weapon: 1 }); let g = null; for (let t = 0; t < 200; t++) step(m, s, { ...idle, cmd: t ? 0 : CMD.GRENADE }, (b) => { g = b; g.at = t; }); assert.ok(g?.nade); assert.equal(s.nades, 2); assert.equal(s.weapon, 1, 'the rifle comes back'); assert.ok(g.at < 100, `out of the hand after ${g.at} ticks`);
@@ -40,7 +40,7 @@ test('a car is hurt, burns, blows up with those inside, and another stands ready
 });
 // a car at the middle, turned by `yaw` and driving at `v`, and what a rocket from (x, z) aimed at (tx, ty, tz) meets
 const lone = (yaw = 0, v = 0) => { const m = flat(), c = newCar(m, 0, 0, yaw); c.vx = Math.sin(yaw) * v; c.vz = Math.cos(yaw) * v; c.box = asTold(c); m.cars = [c]; return { m, c }; };
-const rocketAt = (m, x, y, z, tx, ty, tz, weapon = 3) => { const l = Math.hypot(tx - x, tz - z), s = Object.assign(newSoldier(), { x, y, z, weapon, eye: 1.6, side: 0 }); s.aimYaw = Math.atan2(tx - x, tz - z); s.aimPitch = Math.atan2(ty - y - 1.6 + 0.5 * 9.81 * GUNS[weapon].falls * (l / GUNS[weapon].speed) ** 2, l);   // (it falls a little on the way)
+const rocketAt = (m, x, y, z, tx, ty, tz, weapon = 3) => { const l = Math.hypot(tx - x, tz - z), s = Object.assign(newSoldier(weapon === 3 ? 2 : 0), { x, y, z, weapon, eye: 1.6, side: 0 }); s.aimYaw = Math.atan2(tx - x, tz - z); s.aimPitch = Math.atan2(ty - y - 1.6 + 0.5 * 9.81 * GUNS[weapon].falls * (l / GUNS[weapon].speed) ** 2, l);   // (it falls a little on the way)
   const b = bulletOf(m, s, 1, true), v = GUNS[weapon].speed; b.vx = Math.sin(s.aimYaw) * Math.cos(s.aimPitch) * v; b.vz = Math.cos(s.aimYaw) * Math.cos(s.aimPitch) * v; b.vy = Math.sin(s.aimPitch) * v; return b; };
 const goes = (m, b, move) => { for (let met = b.met; ; met = fly(m, b, 1 / 60)) { if (met) return met; if (lost(m, b)) return null; move?.(); } };
 test('a rocket bursts on the windows as on the doors, from every side; a bullet goes in', () => {
@@ -68,6 +68,13 @@ test('a blast fells thin trees beside it, and thick ones only right at the trunk
 test('what is told of it survives the wire', () => {
   const w = new Writer(200); writeThrown(w, 3, { x: 1.5, y: 2, z: -3, vx: 4, vy: 5, vz: -16 }); writeBlast(w, 2, 7, 10, 1, -20); const r = new Reader(w.bytes()); assert.deepEqual(readEvent(r), { type: EV.THROWN, id: 3, x: 1.5, y: 2, z: -3, vx: 4, vy: 5, vz: -16 }); assert.deepEqual(readEvent(r), { type: EV.BLAST, kind: 2, by: 7, x: 10, y: 1, z: -20 });
   const s = Object.assign(newSoldier(), { mag2: 3, spare2: 44, mag3: 0, spare3: 2, nades: 1, pull: 9 }), v = new Writer(300); writeSelf(v, { id: 1, s, lastSeq: 1, alive: true }); const o = readSelf(new Reader(v.bytes())).s; for (const k of ['mag2', 'spare2', 'mag3', 'spare3', 'nades', 'pull']) assert.equal(o[k], s[k]);
+});
+test('either launcher fells the tree it hits', () => {
+  for (const kit of [0, 1, 2]) {
+    const { g, m } = match(); m.trees = { n: 1, x: [0], y: [0], z: [30], scale: [0.9], turn: [0], kind: [0], r: [0.2], down: new Map(), w: 128, cells: new Map([[67 * 128 + 64, [0]], [67 * 128 + 63, [0]]]) };
+    const s = Object.assign(newSoldier(kit), { weapon: 3 }), p = g.add('x', null); let shot = null; for (let t = 0; t < 90 && !shot; t++) step(m, s, { ...idle, buttons: BTN.AIM | (t > 60 ? BTN.FIRE : 0) }, (b) => { shot = b; }); assert.ok(shot, 'fired');
+    g.combat.shoot(p, Object.assign(shot, { x: 0, y: 1.5, z: 20, vx: 0, vy: 0, vz: GUNS[shot.gun].speed }), 0); for (let t = 0; t < 60; t++) g.combat.update(); assert.equal(m.trees.down.size, 1, `class ${kit}, gun ${shot.gun}`);
+  }
 });
 test('what a blast struck: the ground, a trunk, a car, or nothing', async () => {
   const { struck } = await import('../shared/bullets.js'), { newCar, drive } = await import('../shared/car.js'), { blankMap } = await import('../shared/terrain.js'), { plant } = await import('../shared/trees.js'); void plant;

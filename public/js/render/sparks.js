@@ -14,7 +14,7 @@ const CLOUDS = (() => {
   const a = layer(1), b = layer(2); for (let i = 0; i < N * N; i++) { d[i * 4] = a[i] * 255; d[i * 4 + 1] = b[i] * 255; d[i * 4 + 3] = 255; } const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 })();
 
-const PUFFS = 2400, STREAKS = 620;
+const PUFFS = 2400, STREAKS = 620, GLINTS = 32;
 // (light is dimmed before the picture's tones are made, a thing's own colour after)
 const OUT = `
   gl_FragColor = vec4(vCol.a > 0. ? vCol.rgb * shade : vCol.rgb * a, 1.);
@@ -58,6 +58,12 @@ void main(){
 const STREAK_FS = `varying vec2 vAt; varying vec4 vCol; varying float vFade; varying float vThin;
 void main(){ float x = 1. - vAt.x * vAt.x, shade = 1., a = x * x * vThin * (vFade > 1.5 ? pow(1. - vAt.y, 1.6) : vFade > .5 ? vAt.y : 1.);${OUT}
 }`;
+// Sun on glass: a pin-sharp point with thin rays, the long ones across, and no ball of light round it (that is a torch)
+const GLINT_FS = `varying vec2 vAt; varying vec4 vCol;
+void main(){
+  float x = abs(vAt.x), y = abs(vAt.y), u = abs(vAt.x + vAt.y) * .7, v = abs(vAt.x - vAt.y) * .7, shade = 1., out1 = smoothstep(1., .7, length(vAt));
+  float a = (pow(1. - x, 2.5) * exp(-y * (13. + 30. * x)) + .6 * pow(1. - y, 5.) * exp(-x * (15. + 40. * y)) + .22 * exp(-min(u, v) * 26. - max(u, v) * 7.)) * .5 + exp(-dot(vAt, vAt) * 170.) * 1.5; a *= out1;${OUT}
+}`;
 function mesh(n, corners, attrs, vs, fs, uniforms) {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(corners, 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = 0; for (const [k, z] of attrs) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(n * z), z).setUsage(THREE.DynamicDrawUsage));
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor })); m.frustumCulled = false; m.renderOrder = 5; return m;   // (after the glass of cars)
@@ -65,12 +71,14 @@ function mesh(n, corners, attrs, vs, fs, uniforms) {
 export class Sparks {
   constructor() {
     this.uniforms = { ...SHADE, thick: { value: 0 }, clouds: { value: CLOUDS } }; this.group = new THREE.Group();
-    this.p = mesh(PUFFS, [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], [['at', 4], ['col', 4], ['kind', 3]], PUFF_VS, PUFF_FS, this.uniforms); this.s = mesh(STREAKS, [-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], [['from', 3], ['to', 3], ['col', 4], ['wide', 3]], STREAK_VS, STREAK_FS, this.uniforms); this.films = new Films(this.uniforms, 4.5); this.flames = new Films(this.uniforms, 5.5); this.group.add(this.p, this.s, this.films.mesh, this.flames.mesh); this.n = 0; this.m = 0;
+    this.p = mesh(PUFFS, [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], [['at', 4], ['col', 4], ['kind', 3]], PUFF_VS, PUFF_FS, this.uniforms); this.s = mesh(STREAKS, [-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], [['from', 3], ['to', 3], ['col', 4], ['wide', 3]], STREAK_VS, STREAK_FS, this.uniforms); this.films = new Films(this.uniforms, 4.5); this.flames = new Films(this.uniforms, 5.5); this.g = mesh(GLINTS, [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], [['at', 4], ['col', 4], ['kind', 3]], PUFF_VS, GLINT_FS, this.uniforms); this.g.renderOrder = 4; this.group.add(this.g, this.p, this.s, this.films.mesh, this.flames.mesh); this.n = 0; this.m = 0; this.k = 0;
   }
-  begin() { this.n = this.m = 0; }
+  begin() { this.n = this.m = this.k = 0; }
   puff(x, y, z, size, r, g, b, a = 0, kind = 0, seed = 0, spin = 0) { const i = this.n; if (i >= PUFFS) return; this.n++; const A = this.p.geometry.attributes; A.at.setXYZW(i, x, y, z, size); A.col.setXYZW(i, r, g, b, a); A.kind.setXYZ(i, kind, seed, spin); }
+  // a light under all smoke, so that any smoke in front hides it (the glint of a scope, fight.js)
+  shine(x, y, z, size, r, g, b, spin = 0) { const i = this.k; if (i >= GLINTS) return; this.k++; const A = this.g.geometry.attributes; A.at.setXYZW(i, x, y, z, size); A.col.setXYZW(i, r, g, b, 0); A.kind.setXYZ(i, 0, 0, spin); }
   // fade: 0 even along its length, 1 brightest at the far end (a tracer), 2 brightest at the near one (a beam)
   streak(x, y, z, u, v, w, wa, wb, r, g, b, a = 0, fade = 0) { const i = this.m; if (i >= STREAKS) return; this.m++; const A = this.s.geometry.attributes; A.from.setXYZ(i, x, y, z); A.to.setXYZ(i, u, v, w); A.col.setXYZW(i, r, g, b, a); A.wide.setXYZ(i, wa, wb, fade); }
   card(name, ...a) { (name === 'fire' ? this.flames : this.films).card(name, ...a); }   // (films.js)
-  end(thick) { if (Q.off.films) this.n = this.m = this.films.n = this.flames.n = 0; this.uniforms.thick.value = thick; this.films.end(); this.flames.end(); for (const [m, n] of [[this.p, this.n], [this.s, this.m]]) { m.geometry.instanceCount = n; m.visible = n > 0; if (n) for (const k in m.geometry.attributes) { const q = m.geometry.attributes[k]; if (k !== 'position') { q.clearUpdateRanges(); q.addUpdateRange(0, n * q.itemSize); q.needsUpdate = true; } } } }
+  end(thick) { if (Q.off.films) this.n = this.m = this.films.n = this.flames.n = 0; this.uniforms.thick.value = thick; this.films.end(); this.flames.end(); for (const [m, n] of [[this.g, this.k], [this.p, this.n], [this.s, this.m]]) { m.geometry.instanceCount = n; m.visible = n > 0; if (n) for (const k in m.geometry.attributes) { const q = m.geometry.attributes[k]; if (k !== 'position') { q.clearUpdateRanges(); q.addUpdateRange(0, n * q.itemSize); q.needsUpdate = true; } } } }
 }

@@ -49,7 +49,7 @@ test('from prone, only the rifle stays down and other slots wait for the crouch'
   const m = flat();
   for (const slot of [1, 2, 3, 4, 5]) {
     const s = man(m), o = new Orders(s);
-    s.kit = 3;   // (Recon: only it has the binoculars)
+    s.kit = slot === 5 ? 3 : 2;   // (only Recon has the binoculars, and it has no launcher and no pack)
     const tick = () => {
       const input = o.input({ mx: 0, mz: 0 });
       o.sent();

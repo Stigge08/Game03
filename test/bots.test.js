@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { blankMap, decodeMap } from '../shared/terrain.js';
 import { CELL_TREES } from './trees-at.js';
 import { newCar } from '../shared/car.js';
-import { knock } from '../shared/sim.js';
+import { BTN, knock, outfit } from '../shared/sim.js';
+import { CLASSES } from '../shared/classes.js';
+import { BOOM } from '../shared/blast.js';
 import { Game } from '../server/game.js';
 
 const dice = (n = 11) => () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return n / 0x7fffffff; };
@@ -37,7 +39,7 @@ test('bullets that pass close by are noticed', () => {
   const { g, bot, person, run } = field(), a = bot(1, 0, 0, 3.1), e = person(2, 0, 50); run(0.5, () => still(a, 0, 0)); g.combat.bullets.push({ by: e, x: 1, y: 1.4, z: 6, vx: 0, vy: 0, vz: -820, gun: 1, back: 0, gone: 44, t: 0 }); g.battle.bots.whiz(g.tick); g.combat.bullets[0].z = -5; g.battle.bots.whiz(g.tick); assert.ok(a.bot.under > g.tick); assert.ok(a.bot.seen?.rough);
 });
 test('a car draws one rocket at a time, with a long pause, not one from everybody', () => {
-  const { g, map, bot, person, run } = field({ cars: [[0, 40, 1.57]] }), p = person(2, 0, 40), all = [-9, -3, 3, 9].map((x) => bot(1, x, 0, 0)); sit(map, p, 0); let n = 0, first = 0; const at = []; const shoot = g.combat.shoot.bind(g.combat); g.combat.shoot = (q, b, k) => { if (q.s.weapon === 3) { n++; at.push(g.tick); first ||= g.tick; } return shoot(q, b, k); };
+  const { g, map, bot, person, run } = field({ cars: [[0, 40, 1.57]] }), p = person(2, 0, 40), all = [-9, -3, 3, 9].map((x) => bot(1, x, 0, 0)); sit(map, p, 0); let n = 0, first = 0; const at = []; const shoot = g.combat.shoot.bind(g.combat); g.combat.shoot = (q, b, k) => { if (q.s.weapon === 3 && q.s.kit === 2) { n++; at.push(g.tick); first ||= g.tick; } return shoot(q, b, k); };
   run(40, () => { p.s.hp = 100; map.cars[0].hp = 100; all.forEach((q, i) => still(q, -9 + i * 6, 0)); }); assert.ok(n >= 1 && n <= 4, `${n} rockets in 40 s`); for (let k = 1; k < at.length; k++) assert.ok(at[k] - at[k - 1] > 6 * 60, `${at}`);
 });
 test('friends get into a person’s car, and the horn calls them from further off', () => {
@@ -63,4 +65,16 @@ test('bots reckon with how long it takes: the medic goes, or takes over; nobody 
 test('on the real map each side has a car at its base, from which a flag can be driven to', () => {
   const raw = readFileSync(new URL('../maps/official/valley.g3map', import.meta.url)), map = decodeMap(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), g = new Game({ hash: 'x', map }, { battle: 2, luck: dice() }), M = g.battle.bots.motor;
   const check = () => g.battle.bases.forEach((q, i) => { const c = map.cars[2 + i]; assert.ok(Math.hypot(c.x - q.x, c.z - q.z) < 60, `${c.x} ${c.z}`); assert.ok(M.ways.some((w, k) => M.left(k, c.x, c.z) < 600)); }); check(); g.battle.again(); check();
+});
+
+// ---- the class tools (shared/packs.js) and the glint of a scope (shared/glint.js) ----
+const as = (p, kit) => { p.kit = kit; outfit(p.s, kit); return p; };
+test('a medic and a Support put their packs down for whoever needs them, and the one who needs it goes there', () => {
+  for (const kit of [1, 2]) { const { g, bot, run } = field(), helper = as(bot(1, 0, 0), kit), mate = as(bot(1, 4, 0), 0); if (kit === 1) mate.s.hp = 30; else Object.assign(mate.s, { spare: 0, spare2: 0, spare3: 0, nades: 0 }); mate.hurtAt = kit === 1 ? 0 : -1e9; let laid = 0; run(12, () => { if (kit === 1 && !laid) mate.s.hp = 30; laid = Math.max(laid, g.packs.list.length); still(helper, 0, 0); if (!laid) still(mate, 4, 0); }); assert.ok(laid, CLASSES[kit].name); assert.equal(helper.s.weapon, 1); if (kit === 1) assert.ok(mate.s.hp > 60, `${mate.s.hp}`); else assert.ok(mate.s.spare > 100, `${mate.s.spare}`); }
+});
+test('a bot lobs a grenade at someone who went behind something, and hits near him', () => {
+  const { g, bot, person, run } = field(), p = person(2, 0, 55), q = as(bot(1, 0, 0), 0), at = []; const blast = g.combat.blast; g.combat.blast = function (...a) { if (a[0] === BOOM.launched) at.push([a[1], a[3]]); return blast.apply(this, a); }; q.bot.shell = { x: 0, y: 0.3, z: 55, till: g.tick + 420, had: q.s.mag3 + q.s.spare3 }; run(8, () => { p.s.hp = 100; still(q, 0, 0); still(p, 0, 55); }); assert.ok(at.length >= 1); assert.ok(Math.hypot(at[0][0], at[0][1] - 55) < 6, `${at[0]}`);
+});
+test('a bot notices a scope that points at him, far out of sight, and not one that points elsewhere', () => {
+  for (const off of [0, 0.4]) { const { bot, person, run } = field(), p = as(person(2, 0, 260), 3), q = as(bot(1, 0, 0), 0); Object.assign(p.s, { weapon: 1, aim: true, up: 30, buttons: BTN.AIM, aimYaw: Math.PI + off, aimPitch: 0 }); let saw = false; run(10, () => { still(q, 0, 0); q.bot.yaw = 0; if (q.bot.seen?.who === p) saw = true; }); assert.equal(saw, off === 0); }
 });

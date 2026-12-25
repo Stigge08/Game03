@@ -8,8 +8,8 @@ import { Controls, Orders, WheelSteps, HELP, SLOTS, helpFor, holding, onMac } fr
 const map = blankMap(512), play = (o, s, n, held = {}) => { for (let t = 0; t < n; t++) { step(map, s, { seq: 0, yaw: 0, pitch: 0, ...o.input({ mx: 0, mz: 0, ...held }) }); o.sent(); } };
 test('weapons: what was asked for last ends up in the hands, however fast the wheel turned', () => {
   const s = newSoldier(3), o = new Orders(s); o.reset(); play(o, s, 60); assert.equal(s.weapon, 1); assert.equal(o.want, null);
-  o.turn(1); play(o, s, 3); o.turn(1); play(o, s, 20); assert.equal(holding(s), 3); play(o, s, 160); assert.equal(s.weapon, 3);
-  o.last(); play(o, s, 160); assert.equal(s.weapon, 1); o.last(); play(o, s, 160); assert.equal(s.weapon, 3); o.turn(-1); o.turn(-1); o.turn(-1); play(o, s, 160); assert.equal(s.weapon, 5, 'round past the first');
+  o.turn(1); play(o, s, 3); o.turn(1); play(o, s, 20); assert.equal(holding(s), 5, 'past the launcher he has not'); play(o, s, 160); assert.equal(s.weapon, 5);
+  o.last(); play(o, s, 160); assert.equal(s.weapon, 1); o.last(); play(o, s, 160); assert.equal(s.weapon, 5); o.turn(-1); o.turn(-1); o.turn(-1); play(o, s, 160); assert.equal(s.weapon, 5, 'round past the first');
   o.take(1); play(o, s, 60); o.cmd = CMD.GRENADE; play(o, s, 30); o.take(2); play(o, s, 260); assert.equal(s.weapon, 2, 'chosen during a throw'); o.take(0); play(o, s, 60); assert.equal(s.weapon, 0);
 });
 test('a choice made in the air waits for the ground', () => { const s = newSoldier(), o = new Orders(s); play(o, s, 1, { jump: true }); play(o, s, 15); assert.ok(!s.grounded); o.take(2); play(o, s, 200); assert.equal(s.weapon, 2); });

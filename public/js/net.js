@@ -48,7 +48,7 @@ export class Client {
     const see = Math.round(this.seen() * 4), i = quantizeInput({ ...raw, seq: ++this.seq, see }); i.at = see / 4; step(this.map, this.s, i, this.onShot); this.pending.push(i);
     const l = this.pending.list.slice(-3), w = new Writer(40).u8(C.INPUT).u8(l.length); for (const q of l) writeInput(w, q); this.net.send(w.bytes()); return true;
   }
-  order(flag) { if (this.alive) this.net.send(new Writer(2).u8(C.ORDER).u8(flag).bytes()); }   // (leading the squad: that flag)
+  say(what, flag = 255) { if (this.alive) this.net.send(new Writer(3).u8(C.ORDER).u8(what).u8(flag).bytes()); }   // (to the squad: SAY in shared/squad.js, and the flag it is about)
   joinSquad(k) { this.net.send(new Writer(2).u8(C.SQUAD).u8(k).bytes()); }   // (would rather be in that one, 0 to 7: the server decides)
   seen() { return Math.max(0, this.net.serverTick() - this.net.interpDelay()); }   // the tick the others are drawn at
   snapshot(r) {

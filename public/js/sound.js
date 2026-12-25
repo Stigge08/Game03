@@ -3,15 +3,26 @@
 // dulls it and delays it by its distance). Where there is a recorded sound (recorded.js) that is heard instead, through the
 // same places, limits and distances. Nothing here decides anything.
 import { AudioCore } from '/fieldkit/audio/core.js';
-import { ENGINE, Recorded } from './recorded.js';
+import { Voices, ENGINE, Recorded } from './recorded.js';
+import { VOLUMES, gain as loud, keep, volume } from './volumes.js';
 import { GUNS } from '/shared/weapons.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), clamp01 = (v) => Math.min(1, Math.max(0, v)), FAR = 9000, blend = (d, a, b) => { const t = clamp01((d - a) / (b - a)); return t * t * (3 - 2 * t); };   // (0 at a, 1 at b)
 // How many sounds may play at once: faint ones stop being let in first, then loud ones, and your own last. (amb: birds, thunder, explosions)
 const ENGINES = 5;   // (recorded engines heard at once)
 const ROOM = { faint: 48, loud: 72, own: 96, amb: 30 };
+const VOICE = 0.21;   // (how loud the voices are. With the slider where it begins, 0.7, about as one's own rifle; `most` in volumes.js lets it go 3 dB over that)
+const RADIO = { order: [660, 880, 880], idea: [700, 700], yes: [620, 830], no: [520, 390] };   // (Hz)
+// Which kind each sound is of, for the volumes (volumes.js): by the method that makes it. What isn't here is of the
+// surroundings; test/volumes.test.js asks for a line for every new one. (the war far off: distant, by its own level)
+const OF = {
+  weapons: ['shot', 'crack', 'impact', 'boom', 'ring', 'launch', 'rocket', 'pin', 'clink', 'flare', 'whistle', 'casing', 'draw', 'struck', 'click'],
+  vehicles: ['motors', 'motor', 'clang', 'crash', 'door', 'aloft', 'buzzer', 'jet'],
+  around: ['happen', 'step', 'fall', 'landed', 'canopy', 'rustle', 'snap', 'thud', 'song', 'owl', 'blaze', 'burn', 'weather', 'update'],
+  radio: ['speak', 'radio', 'flag'], screen: ['marked', 'pick'],
+};
 export class Sound extends AudioCore {
-  constructor() { super({ maxVoices: { placed: Infinity, flat: Infinity, amb: Infinity } }); this.playing = []; this.vol = Number(localStorage.getItem('game03.volume') ?? 0.7); this.beds = null; this.war = Number(localStorage.getItem('game03.warsound') ?? 0); this.next = { bird: 0, look: 0, owl: 0 }; this.falls = []; this.rec = new Recorded(); }
+  constructor() { super({ maxVoices: { placed: Infinity, flat: Infinity, amb: Infinity } }); this.playing = []; this.level = Object.fromEntries(VOLUMES.map(({ id }) => [id, volume(id)])); this.kind = 'around'; this.moving = []; this.beds = null; this.spoken = new Voices(); this.next = { bird: 0, look: 0, owl: 0 }; this.falls = []; this.rec = new Recorded(); }
   ready() {
     // One value that is no number stays in a filter for good, and the browser then plays nothing at all. The engine's muffling
     // filter lies in the way of every sound and the game never closes it, so it is left out; tend() watches the rest.
@@ -19,16 +30,28 @@ export class Sound extends AudioCore {
     // filters and places worked out 375 times a second instead of 48,000: it can't be heard, and it is much less work
     const slow = (o, keys) => { for (const k of keys) if (o[k]) try { o[k].automationRate = 'k-rate'; } catch { /* (not in every browser) */ } return o; }, x = this.ctx, B = x.createBiquadFilter.bind(x), P = x.createPanner.bind(x), where = ['positionX', 'positionY', 'positionZ'];
     x.createBiquadFilter = () => slow(B(), ['frequency', 'Q', 'gain', 'detune']); x.createPanner = () => slow(P(), where); slow(x.listener, [...where, 'forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ']);
-    this.setVolume(this.vol); const c = this.ctx, bed = (buffer, type, freq, q, out = this.master) => { const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = c.createGain(); g.gain.value = 0; f.connect(g).connect(out); this._loop(buffer, f); return { f, g }; };
+    this.setVolume(this.level.all); const c = this.ctx; this.bus = {}; for (const id of Object.keys(OF)) { const g = (this.bus[id] = c.createGain()); g.gain.value = loud(id, this.level[id]); g.connect(this.master); }
+    const bed = (buffer, type, freq, q, out = this.bus.around) => { const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = c.createGain(); g.gain.value = 0; f.connect(g).connect(out); this._loop(buffer, f); return { f, g }; };
     this.made = this.made?.rate === c.sampleRate ? this.made : { rate: c.sampleRate, long: this.buffer(7, (d) => { let a = 0, b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; a += (w - a) * 0.02; b += (w - b) * 0.25; d[i] = a * 2.2 + b * 0.35; } }), white: this.buffer(5, (d) => { for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.5; }), crickets: this.crickets(), drips: this.buffer(6, (d, r) => { for (let k = 0; k < 420; k++) { const at = Math.floor(Math.random() * d.length), f = rnd(900, 4200), v = Math.random() ** 3 * 0.5; for (let i = 0; i < r * 0.02; i++) d[(at + i) % d.length] += Math.sin(i / r * f * 6.283) * v * Math.exp(-i / r * 260); } }) };
-    const v = this._voiceOut(9), M = this.made; this.beds = { low: bed(M.long, 'lowpass', 260, 0.4), high: bed(M.white, 'bandpass', 900, 0.8), whistle: bed(M.white, 'bandpass', 640, 9), rain: bed(M.white, 'highpass', 1900, 0.3), drum: bed(M.white, 'bandpass', 520, 0.5), drips: bed(M.drips, 'highpass', 500, 0.3), grass: bed(M.white, 'bandpass', 3400, 0.6), crickets: bed(M.crickets, 'highpass', 1500, 0.3), fall: bed(M.white, 'lowpass', 1500, 0.3, v.out), roar: bed(M.long, 'lowpass', 340, 0.3, v.out) }; this.fallAt = v; v.out.gain.value = 1; this.beds.planes = bed(M.long, 'lowpass', 110, 0.5); this.beds.blaze = bed(M.long, 'bandpass', 320, 0.5);
+    const v = this._voiceOut(9), M = this.made; this.beds = { low: bed(M.long, 'lowpass', 260, 0.4), high: bed(M.white, 'bandpass', 900, 0.8), whistle: bed(M.white, 'bandpass', 640, 9), rain: bed(M.white, 'highpass', 1900, 0.3), drum: bed(M.white, 'bandpass', 520, 0.5), drips: bed(M.drips, 'highpass', 500, 0.3), grass: bed(M.white, 'bandpass', 3400, 0.6), crickets: bed(M.crickets, 'highpass', 1500, 0.3), fall: bed(M.white, 'lowpass', 1500, 0.3, v.out), roar: bed(M.long, 'lowpass', 340, 0.3, v.out) }; this.fallAt = v; v.out.gain.value = 1; this.beds.planes = bed(M.long, 'lowpass', 110, 0.5, this.master); this.beds.blaze = bed(M.long, 'bandpass', 320, 0.5);
     const n = Math.floor(c.sampleRate * 5), ir = c.createBuffer(2, n, c.sampleRate); for (let k = 0; k < 2; k++) { const q = ir.getChannelData(k); let a = 0, b2 = 0; for (let i = 0; i < n; i++) { const u = i / n; a += ((Math.random() * 2 - 1) - a) * (0.03 * (1 - u) + 0.008); b2 += (a - b2) * 0.08; q[i] = b2 * (1 - u) ** 2.2 * Math.min(1, i / (c.sampleRate * 0.12)) * (1 + 0.5 * Math.sin(u * 40 + k)); } }
     const far = c.createConvolver(), into = c.createGain(), wet = c.createGain(), dry = c.createGain(); far.buffer = ir; wet.gain.value = 1.5; dry.gain.value = 0.6; into.connect(dry).connect(this.master); into.connect(far); wet.connect(this.master); this.roll = { in: into, far, wet, on: false, busy: 0 }; this.rolls();
   }
-  forget() { this.playing = []; this.deaf = this.open = null; this.beds = null; this.sky = null; this.engines = null; this.turned = null; this.hearth = this.air = null; this.flying = 0; }
+  forget() { this.playing = []; this.deaf = this.open = null; this.beds = null; this.bus = null; this.moving = []; this.sky = null; this.engines = null; this.turned = null; this.hearth = this.air = null; this.flying = 0; }
   buffer(secs, fill) { const r = this.ctx.sampleRate, b = this.ctx.createBuffer(1, Math.floor(secs * r), r), d = b.getChannelData(0); fill(d, r); const n = Math.floor(r * 0.05); for (let i = 0; i < n; i++) d[i] = d[i] * (i / n) + d[d.length - n + i] * (1 - i / n); return b; }   // (the seam is blended, so a loop doesn't click)
   crickets() { return this.buffer(8, (d, r) => { for (let k = 0; k < 7; k++) { const f = 3300 + k * 230 + rnd(-60, 60), rate = rnd(1.1, 2.3), v = rnd(0.02, 0.075), off = Math.random(); for (let i = 0; i < d.length; i++) { const t = i / r, p = (t * rate + off) % 1; if (p > 0.34) continue; const trill = Math.max(0, Math.sin(p * rate ** -1 * 6.283 * 34)); d[i] += Math.sin(t * f * 6.283) * trill * trill * v * Math.sin(p / 0.34 * 3.1416); } } }); }
-  volumeUp(v) { this.vol = v; localStorage.setItem('game03.volume', String(v)); this.setVolume(v); }
+  get war() { return this.level.war; }
+  // one of the volumes is moved. What goes on all the time follows at once, what happens once the next time
+  turn(id, v) {
+    this.level[id] = v; keep(id, v); if (id === 'all') this.setVolume(v); if (id === 'war') this.rolls(); if (!this.ctx) return; const t = this.ctx.currentTime;
+    this.bus?.[id]?.gain.setTargetAtTime(loud(id, v), t, 0.03); for (const m of this.moving) if (m.kind === id) m.g.deref()?.gain.setTargetAtTime(v, t, 0.03);
+  }
+  // an example of that kind, close by, so one hears what one has chosen
+  example(id) {
+    const { x, y, z } = this.listener, a = this.facing || 0, at = [x + 3 * Math.sin(a), y - 1, z + 3 * Math.cos(a)]; if (id === 'weapons') this.shot(x, y, z, true, 0); else if (id === 'vehicles') this.door(...at); else if (id === 'around') for (const k of [0, 330, 660]) setTimeout(() => this.step(at[0], at[2], 4, 'grass', at[1]), k); else if (id === 'screen') this.marked(0);
+  }
+  // a voice that moves about goes through its kind's volume too, on its way to where it is
+  _voiceOut(ref) { const o = super._voiceOut(ref), g = this.ctx.createGain(), { kind } = this; g.gain.value = this.level[kind]; o.out.disconnect(); o.out.connect(g).connect(o.pan); this.moving = this.moving.filter((m) => m.g.deref()); this.moving.push({ g: new WeakRef(g), kind }); return o; }
 
   // The engine sends a placed sound to the echo at full strength however far off it is, so a battle 500 m away roared as
   // loudly as one next door. Here the echo fades with distance too, only slower than the sound itself: what is far off is
@@ -38,9 +61,9 @@ export class Sound extends AudioCore {
   // unheard. Here a sound holds its place only until its last layer ends (_until), and its nodes are free again soon after.
   // What plays is never cut short: when it is crowded, what would hardly be heard is left out.
   _chain(pos, gain, maxDist = 400, echo = 0, amb = false, air = 1) {
-    if (!this._live()) return null; const L = this.listener, now = this.ctx.currentTime, d = pos ? Math.hypot(pos[0] - L.x, pos[1] - L.y, pos[2] - L.z) : 0; if (pos && d > maxDist) return null;
+    const level = this.level[this.kind]; if (!level || !this._live()) return null; const L = this.listener, now = this.ctx.currentTime, d = pos ? Math.hypot(pos[0] - L.x, pos[1] - L.y, pos[2] - L.z) : 0; if (pos && d > maxDist) return null;
     const near = 4 / (4 + 1.1 * Math.max(0, d - 4)), kind = amb ? 'amb' : !pos ? 'own' : gain * near > 0.5 ? 'loud' : 'faint'; let n = 0, k = 0; for (const v of this.playing) if (v.end > now) { this.playing[k++] = v; if (v.amb === amb) n++; } this.playing.length = k; if (n >= (this.thin && !amb && pos ? ROOM[kind] / 3 : ROOM[kind])) return null;
-    const c = super._chain(pos, gain, maxDist, echo, amb, air); if (!c) return null; const v = c.out.voice = { amb, end: c.when, head: this.head }; this.playing.push(v); this.head.what = `${gain.toFixed(1)} at ${d.toFixed(0)} of ${maxDist} m`;
+    const c = super._chain(pos, gain * loud(this.kind, level), maxDist, echo, amb, air); if (!c) return null; const v = c.out.voice = { amb, end: c.when, head: this.head }; this.playing.push(v); this.head.what = `${gain.toFixed(1)} at ${d.toFixed(0)} of ${maxDist} m`;
     if (pos && maxDist !== FAR) this.head.send.gain.value *= near ** 0.8;
     return c;
   }
@@ -67,7 +90,6 @@ export class Sound extends AudioCore {
   }
   // (the long echo of the far war costs as much as a dozen shots at once: only while there is a war to hear)
   rolls() { const R = this.roll; if (R && R.on !== this.war > 0) { R.on = this.war > 0; if (R.on) R.far.connect(R.wet); else R.far.disconnect(); } }
-  warUp(v) { this.war = v; this.rolls(); localStorage.setItem('game03.warsound', String(v)); }
   // The far war. What reaches you from kilometres away has lost everything but its low end, and comes as a soft push that
   // rolls on between the mountains: no crack, only weight. Its own echo is long and dark. Silent unless it is turned up.
   distant(name, x, z, d, power) {
@@ -140,7 +162,7 @@ export class Sound extends AudioCore {
   deafen(k) {
     if (!this._live() || !this.open) return; const c = this.ctx, t = c.currentTime, secs = 1.2 + 4.3 * k, was = this.deaf; if (was && was.k * clamp01((was.till - t) / was.secs) > k) return;   // (still worse from the last one)
     let D = was; if (!D) { D = this.deaf = { f: c.createBiquadFilter(), g: c.createGain(), ring: c.createGain() }; D.f.type = 'lowpass'; D.f.Q.value = 0.4; D.f.frequency.value = 9000; D.g.gain.value = 0; this.master.connect(D.f).connect(D.g).connect(this.mix); D.ring.connect(this.mix); }
-    Object.assign(D, { k, secs, till: t + secs }); const on = t + 0.09,   // (the blow itself is heard first)
+    D.ring.gain.value = this.level.weapons; Object.assign(D, { k, secs, till: t + secs }); const on = t + 0.09,   // (the blow itself is heard first)
       hold = secs * 0.3, to = (p, v, at, tau) => p.setTargetAtTime(v, at, tau); for (const p of [this.open.gain, D.g.gain, D.f.frequency]) p.cancelScheduledValues(t);
     to(this.open.gain, 1 - Math.min(1, 0.55 + k), on, 0.03); to(D.g.gain, Math.min(1, 0.55 + k) * 0.85, on, 0.03); to(D.f.frequency, 1500 - 1080 * k, on, 0.03); to(D.f.frequency, 7000, t + hold, secs * 0.35); to(this.open.gain, 1, t + secs * 0.75, secs * 0.12); to(D.g.gain, 0, t + secs * 0.75, secs * 0.12);
     if (this.rec.ears && this.rec.play(c, D.ring, t + 0.03, this.rec.ears, k)) { /* (recorded) */ } else this._tone(D.ring, t + 0.03, secs, 3900, 3850, 0.045 * k), this._tone(D.ring, t + 0.03, secs * 0.8, 5230, 5190, 0.02 * k);
@@ -194,8 +216,8 @@ export class Sound extends AudioCore {
   clang(x, y, z, k, wheel) { const c = this._chain([x, y, z], 1 + 4 * k, 160, 0.15); if (!c || (!wheel && this._rec(c, 'metal_part_lands'))) return; const t = c.when; this._noise(c.out, t, 0.09, { type: 'lowpass', freq: 700, gain: 1, attack: 0.001, sweepTo: 130 }); if (wheel) { this._tone(c.out, t, 0.16, 120, 58, 0.8); return; } const f = rnd(210, 330); this._metal(c.out, t, [f, f * 1.72, f * 2.63, f * 4.1, f * 5.9], rnd(0.35, 0.7), 0.3); this._noise(c.out, t + 0.02, 0.12, { freq: rnd(2400, 3600), q: 2, gain: 0.35 }); }
   // ---- in the air ----  plane: its PlaneView; inside: in its cabin; rush: the air past the ears, 0..1; cloth: a parachute overhead
   aloft(plane, inside, rush, cloth, dt) {
-    if (!this.beds || !this._live() || !plane?.P) return; const c = this.ctx, t = c.currentTime; if (!this.sky) { const o = this._voiceOut(45), f = c.createBiquadFilter(), dull = c.createBiquadFilter(), hum = c.createGain(), room = c.createGain(), mix = c.createGain(); f.type = dull.type = 'lowpass'; f.frequency.value = 700; dull.frequency.value = 420; hum.gain.value = 0.16; room.gain.value = 0; for (const hz of [67, 68.3, 134.6, 203]) { const q = c.createOscillator(); q.type = 'sawtooth'; q.frequency.value = hz; q.connect(hum); q.start(); } const n = c.createGain(); n.gain.value = 0.9; this._loop(this.made.long, n); n.connect(mix); hum.connect(mix); mix.connect(f).connect(o.out); mix.connect(dull).connect(room).connect(this.master);
-      const bed = (buffer, type, freq, q) => { const b = c.createBiquadFilter(), g = c.createGain(); b.type = type; b.frequency.value = freq; b.Q.value = q; g.gain.value = 0; b.connect(g).connect(this.master); this._loop(buffer, b); return { b, g }; }; this.sky = { o, room, rush: bed(this.made.white, 'bandpass', 620, 0.4), roar: bed(this.made.long, 'lowpass', 300, 0.3), cloth: bed(this.made.white, 'bandpass', 1500, 0.8) }; }
+    if (!this.beds || !this._live() || !plane?.P) return; const c = this.ctx, t = c.currentTime; if (!this.sky) { const o = this._voiceOut(45), f = c.createBiquadFilter(), dull = c.createBiquadFilter(), hum = c.createGain(), room = c.createGain(), mix = c.createGain(); f.type = dull.type = 'lowpass'; f.frequency.value = 700; dull.frequency.value = 420; hum.gain.value = 0.16; room.gain.value = 0; for (const hz of [67, 68.3, 134.6, 203]) { const q = c.createOscillator(); q.type = 'sawtooth'; q.frequency.value = hz; q.connect(hum); q.start(); } const n = c.createGain(); n.gain.value = 0.9; this._loop(this.made.long, n); n.connect(mix); hum.connect(mix); mix.connect(f).connect(o.out); mix.connect(dull).connect(room).connect(this.bus.vehicles);
+      const bed = (buffer, type, freq, q) => { const b = c.createBiquadFilter(), g = c.createGain(); b.type = type; b.frequency.value = freq; b.Q.value = q; g.gain.value = 0; b.connect(g).connect(this.bus.around); this._loop(buffer, b); return { b, g }; }; this.sky = { o, room, rush: bed(this.made.white, 'bandpass', 620, 0.4), roar: bed(this.made.long, 'lowpass', 300, 0.3), cloth: bed(this.made.white, 'bandpass', 1500, 0.8) }; }
     const K = this.sky, p = plane.P; K.o.pan.positionX.setTargetAtTime(p.x, t, 0.05); K.o.pan.positionY.setTargetAtTime(p.y + 2, t, 0.05); K.o.pan.positionZ.setTargetAtTime(p.z, t, 0.05); K.o.out.gain.setTargetAtTime(inside ? 0 : 1.5, t, 0.15); K.room.gain.setTargetAtTime(inside ? 0.42 : 0, t, 0.12); const door = inside ? inside * 0.16 : 0, flap = 0.6 + 0.4 * Math.sin(t * 23) * Math.sin(t * 7.1);
     K.rush.g.gain.setTargetAtTime(0.34 * rush ** 1.4 + door, t, 0.12); K.rush.b.frequency.setTargetAtTime(420 + 900 * rush, t, 0.15); K.roar.g.gain.setTargetAtTime(1.1 * rush ** 1.6 + door, t, 0.12); K.cloth.g.gain.setTargetAtTime(cloth ? 0.035 * flap : 0, t, 0.03);
   }
@@ -235,8 +257,19 @@ export class Sound extends AudioCore {
   marked(flags) { const c = this._chain(null, 0.3, 0); if (!c) return; if (this.rec.has('hit_marker')) { if (flags & 6) this._rec(c, 'kill_marker'); else if (flags & 1) this._rec(c, 'head_marker'); else this._rec(c, 'hit_marker'); return; } this._noise(c.out, c.when, 0.025, { freq: flags & 1 ? 4600 : 3100, q: 3, gain: 0.9 }); if (flags & 6) { this._tone(c.out, c.when + 0.03, 0.12, 880, 860, 0.3); this._tone(c.out, c.when + 0.1, 0.16, 1175, 1160, 0.3); } else if (flags & 1) this._tone(c.out, c.when, 0.09, 2100, 2050, 0.35); }
   struck() { const c = this._chain(null, 0.6, 0); if (c && !this._rec(c, 'hit_taken') && !this._rec(c, 'impact_body', 3)) { this._noise(c.out, c.when, 0.09, { type: 'lowpass', freq: 520, gain: 1, sweepTo: 140 }); this._tone(c.out, c.when, 0.12, 110, 55, 0.6); } }
   draw() { const c = this._chain(null, 0.3, 0); if (c) this._rec(c, 'draw'); }   // (a weapon comes into your hands)
-  // a small click made in code for whatever has no recording of its own ("pick": an order, a squad chosen)
-  click(what) { const c = this._chain(null, 0.3, 0); if (!c) return; if (what === 'dry' ? this._rec(c, 'dry_fire') : what === 'out' ? this._rec(c, 'reload_out') : what === 'in' ? this._rec(c, 'reload_in') && this._rec(c, 'bolt', 1, 0.34) : false) return; const t = c.when, N = (at, freq, gain, dur = 0.03) => this._noise(c.out, t + at, dur, { freq, q: 2.5, gain }); if (what === 'dry') N(0, 3000, 0.7, 0.015); else if (what === 'out') { N(0, 1900, 0.8); N(0.04, 900, 0.5, 0.05); } else { N(0, 1300, 1, 0.05); N(0.05, 2700, 0.7); N(0.34, 2100, 0.8); N(0.42, 3100, 0.7); } }
+  // the squad's radio: a click of the set, then a tone or two for what was said (SAYS in shared/squad.js), where there is no voice for it (radio below).
+  // The voices (radio.js) are heard in both ears, a little over the battle and under one's own gun
+  get speaks() { return this.spoken.ready && this.rec.on; }
+  // k: which wording. Gives about how long it takes, and tells `said` the exact time once it begins (0: it can't be heard)
+  speak(id, k, said) {
+    if (!this.ctx || !this.spoken.has(id)) return 0;
+    this.spoken.buffer(id, k).then((b) => { const c = b && this.as('radio', () => this._chain(null, VOICE, 0)); if (!c) return said(0); const src = this.ctx.createBufferSource(); src.buffer = b; src.connect(c.out); src.start(c.when); this._until(c.out, c.when + b.duration); said(b.duration); }); return this.spoken.sounds[id].seconds;
+  }
+  radio(what) { const tones = RADIO[what], c = tones && this._chain(null, 0.22, 0); if (!c) return; this._noise(c.out, c.when, 0.03, { freq: 2400, q: 1.5, gain: 0.5 }); tones.forEach((f, i) => this._tone(c.out, c.when + 0.05 + i * 0.09, 0.09, f, f, 0.3)); this._noise(c.out, c.when + 0.08 + tones.length * 0.09, 0.05, { freq: 1700, q: 1, gain: 0.35 }); }
+  // a small click: a weapon's, or made in code for what is chosen on the screen ("pick": an order, a squad)
+  click(what) { if (what === 'pick') this.pick(); else this.clack(what); }
+  pick() { this.clack('pick'); }
+  clack(what) { const c = this._chain(null, 0.3, 0); if (!c) return; if (what === 'dry' ? this._rec(c, 'dry_fire') : what === 'out' ? this._rec(c, 'reload_out') : what === 'in' ? this._rec(c, 'reload_in') && this._rec(c, 'bolt', 1, 0.34) : false) return; const t = c.when, N = (at, freq, gain, dur = 0.03) => this._noise(c.out, t + at, dur, { freq, q: 2.5, gain }); if (what === 'dry') N(0, 3000, 0.7, 0.015); else if (what === 'out') { N(0, 1900, 0.8); N(0.04, 900, 0.5, 0.05); } else { N(0, 1300, 1, 0.05); N(0.05, 2700, 0.7); N(0.34, 2100, 0.8); N(0.42, 3100, 0.7); } }
   song() {   // a bird somewhere round you
     const a = rnd(0, 6.28), d = rnd(14, 60), c = this._chain([this.listener.x + Math.sin(a) * d, this.listener.y + rnd(0, 7), this.listener.z + Math.cos(a) * d], rnd(0.5, 1.1), 90, 0, true, 2); if (!c) return; let t = c.when; const kind = Math.floor(Math.random() * 4), f = rnd(2300, 4300);
     if (kind === 0) for (let i = 0; i < 3 + Math.random() * 5; i++) { this._tone(c.out, t, 0.09, f * 1.25, f * 0.85, 0.3); t += 0.14; } else if (kind === 1) for (let i = 0; i < 2; i++) { this._tone(c.out, t, 0.2, f, f * 1.3, 0.24); this._tone(c.out, t + 0.22, 0.26, f * 0.9, f * 0.8, 0.24); t += 0.75; }
@@ -247,7 +280,7 @@ export class Sound extends AudioCore {
   // the recorded wind and rain, all round you: true while they are what is heard. Rain begins to play when it first rains
   weather(w, roof, t) {
     const on = this.rec.has('wind_low'), rain = w.rain ** 0.7; if (!on) { if (this.air) { for (const q of Object.values(this.air)) q.src?.stop(); this.air = null; } return false; } const A = (this.air ??= {}), k = clamp01((roof - 0.25) / 0.6), all = [];
-    for (const [id, v] of [['wind_low', (0.15 + 1.1 * roof) * Math.cos(k * Math.PI / 2)], ['wind_high', (0.15 + 1.1 * roof) * Math.sin(k * Math.PI / 2)], ['rain', rain]]) { if (!A[id] && v < 0.004) continue; (A[id] ??= this.round(id, this.master, all)).g.gain.setTargetAtTime(v, t, 0.4); } return true;
+    for (const [id, v] of [['wind_low', (0.15 + 1.1 * roof) * Math.cos(k * Math.PI / 2)], ['wind_high', (0.15 + 1.1 * roof) * Math.sin(k * Math.PI / 2)], ['rain', rain]]) { if (!A[id] && v < 0.004) continue; (A[id] ??= this.round(id, this.bus.around, all)).g.gain.setTargetAtTime(v, t, 0.4); } return true;
   }
   // ---- what goes on all the time ----  world: the World; speed: how fast you move yourself
   update(world, camera, yaw, time, dt) {
@@ -264,3 +297,6 @@ export class Sound extends AudioCore {
     set(B.planes, this.war * 0.3 * (world.front?.level || 0)); B.planes.f.frequency.setTargetAtTime(105 + 30 * Math.sin(time * 0.21) + 18 * Math.sin(time * 0.57), t, 0.4);
   }
 }
+// while one of these runs, what it plays is of its kind
+Sound.prototype.as = function (kind, f) { const was = this.kind; this.kind = kind; try { return f(); } finally { this.kind = was; } };
+for (const [kind, names] of Object.entries(OF)) for (const name of names) { const f = Sound.prototype[name]; Sound.prototype[name] = function (...a) { return this.as(kind, () => f.apply(this, a)); }; }

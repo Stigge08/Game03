@@ -93,6 +93,7 @@ Limits to build within, for 60 fps on the M1 Air. They are a first estimate, and
 - On `valley`, bots can hang on a steep spot near (368, -251), for up to 145 s in a simulated battle. It has nothing to do with houses, and the cause is not known.
 - Bots walk round houses and out of them, and don't use them. Flags and bases are laid out without looking at houses.
 - Dropping in by a mate inside a house one lands outside, near by, without seeing them: `landing` knows only the ground. Their name still shows where they are.
+- The radio speaks English only, and only about flags, the battle and the squad's orders: nobody calls out enemies yet. Past flag E the letter is not spoken, only written, with the old tone. Bots suggest only flags.
 - There is no clip for running on stairs: the running clip plays, with each foot set on its tread in code. The hips and arms don't work harder uphill, and the gait is that of the flat.
 - The stair clips are made for treads of 28 cm and the houses have 26, so the sole sinks up to 2.6 cm.
 - The soil between the blades is drawn from noise until the ground textures arrive. The flowers are blades with a coloured head, seen within 15 m; there are no weeds or other plants.

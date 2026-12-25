@@ -1,5 +1,6 @@
 // The controls: keyboard and mouse, gamepad and touch, all turned into the same actions and one input a tick for
 // shared/sim.js. The lists here are also what the help and the menu show, so they can't say something else.
+import { SAY } from '../../shared/squad.js';
 import { InputDevices, PAD } from '../../fieldkit/input/devices.js';
 import { BTN, CMD, THROW, canTake, isDown } from '../../shared/sim.js';
 import { CALLS, RECON } from '../../shared/strike.js';
@@ -10,14 +11,14 @@ import { DRAW, STOW } from '../../shared/clips.js';
 export const SLOTS = [{ slot: 1, name: 'Rifle', key: '1', pad: 14 }, { slot: 2, name: 'Pistol', key: '2', pad: 12 }, { slot: 3, name: 'Launcher', key: '3', pad: 15 }, { slot: 4, name: 'Tool', key: '4', pad: 5 }, { slot: 5, name: 'Binoculars', key: '5', pad: 13 }];
 const KEYS = {
   Digit1: ['take', 1], Digit2: ['take', 2], Digit3: ['take', 3], Digit4: ['take', 4], Digit5: ['take', 5], KeyX: ['take', 0], KeyQ: ['last'], KeyR: ['cmd', CMD.RELOAD], KeyG: ['cmd', CMD.GRENADE], KeyE: ['cmd', CMD.USE], KeyC: ['crouch'], KeyZ: ['lie'], KeyB: ['take', 5],
-  KeyK: ['cmd', CMD.DOWN], KeyM: ['map'], KeyT: ['weather'], KeyH: ['help'], KeyP: ['test'], KeyV: ['indoors'], KeyO: ['graphics'], KeyF: ['order'],
+  KeyK: ['cmd', CMD.DOWN], KeyM: ['map'], KeyT: ['weather'], KeyH: ['help'], KeyP: ['test'], KeyV: ['indoors'], KeyO: ['graphics'],
 };
 // for the help: what, on the keyboard and mouse, on a gamepad (button numbers as in PAD, or words)
 export const HELP = [
   ['Move', ['W', 'A', 'S', 'D'], ['Left stick']], ['Look', ['Mouse'], ['Right stick']], ['Fire', ['Left mouse'], [7]], ['Aim', ['Right mouse'], [6]],
   ['Change weapon', ['Wheel'], [3]], ['Your class’s gun, pistol, launcher', ['1', '2', '3'], [14, 12, 15]], ['Tool', ['4'], [5]], ['As Recon: binoculars, to call in fire', ['5', 'B'], [13]], ['With them: look through, mark a spot', ['Right mouse', 'Left mouse'], [6, 7]], ['With them: tank, artillery or plane', ['Wheel', 'R'], [2]], ['Last weapon', ['Q'], null], ['Put away', ['X'], null],
   ['Reload', ['R'], [2]], ['Throw a grenade', ['G'], [4]], ['Use, get in or out, hold to help someone up', ['E'], [2]],
-  ['Leading a squad: send it to the flag you look at', ['F'], [11]],
+  ['Your squad: send it to the flag you look at, or suggest it', ['F'], [11]], ['Answer your squad: Confirm or Negative', ['Hold F'], [11, 'hold']],
   ['Sprint', ['Shift'], [10]], ['Jump, hold to vault', ['Space'], [0]], ['Crouch', ['C'], [1]], ['Crouch while held', ['Ctrl']], ['Lie down, with your class’s gun', ['Z', 'Hold C'], [1, 'hold']], ['Walk', ['Alt'], ['Left stick, a little']],
   ['In a car: drive', ['W', 'A', 'S', 'D'], [7, 6, 'Left stick']], ['Handbrake', ['Space'], [0]], ['Horn', ['Left mouse'], null], ['Change seat', ['1–5', 'Q'], [3]],
   ['In the plane or falling: jump, open the parachute', ['Space'], [0]], ['Drop in elsewhere', ['M'], [8]], ['Menu', ['Esc'], [9]], ['Score', ['Tab'], null], ['Time and weather', ['T'], null], ['Graphics', ['O'], null], ['Go down (test)', ['K'], null], ['Show or hide this', ['H'], null],
@@ -27,7 +28,7 @@ export const TESTING = [['Put things down (test)', ['P'], null], ['Camera indoor
 // ctrl: 'on' where Ctrl crouches, 'full' where it would in full screen (see Controls.ctrl)
 export const helpFor = (mode, style = 'xbox', ctrl = '') => HELP.map(([what, keys, pad]) => [what, mode === 'pad' ? pad?.map((b) => (typeof b === 'number' ? PAD[style][b] : b)) : what === 'Crouch while held' ? ctrl && [ctrl === 'on' ? 'Ctrl' : 'Ctrl, in full screen'] : keys]).filter((r) => r[1]);
 // Ctrl keeps him crouched for as long as it is held (duck in Orders). Where Ctrl+W closes the page (everywhere but on a Mac) only in full screen, with the keys locked to the game
-const CTRL = ['ControlLeft', 'ControlRight'], LOCKED = [...CTRL, ...Object.keys(KEYS), 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyN', 'KeyJ', 'KeyL', 'KeyU', 'Tab', 'Space'];
+const CTRL = ['ControlLeft', 'ControlRight'], LOCKED = [...CTRL, ...Object.keys(KEYS), 'KeyF', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyN', 'KeyJ', 'KeyL', 'KeyU', 'Tab', 'Space'];
 export const onMac = (n = globalThis.navigator) => /mac/i.test(n?.userAgentData?.platform || n?.platform || '');
 
 // the slot a soldier holds or is busy taking out
@@ -78,13 +79,26 @@ export class Orders {
   sent() { this.cmd = 0; }
 }
 
+// Talking to the squad with one key: a tap is about the flag he looks at; held, the view stands still, turning it picks one of
+// the answers, and letting go says it. Tests run it alone.
+export const ANSWERS = [SAY.YES, SAY.NO];
+export class Talk {
+  constructor() { this.held = 0; this.at = 0; }
+  get open() { return this.held > 16; }   // (ticks)
+  get pick() { return this.open ? (this.at > 0.07 ? 1 : 0) : -1; }   // (the first unless he turns right)
+  look(dx) { this.at = Math.max(-0.12, Math.min(0.16, this.at + dx)); }
+  drop() { this.held = 0; this.at = 0; }
+  // once a tick: is it down? What to say as it is let go, or null
+  tick(down) { if (down) { this.held++; return null; } if (!this.held) return null; const say = this.open ? ANSWERS[this.pick] : SAY.POINT; this.drop(); return say; }
+}
+
 export class Controls extends InputDevices {
-  // s: the player's soldier; on(name): the things that aren't the soldier's: map, weather, graphics, help, order (the squad's flag)
+  // s: the player's soldier; on(name): the things that aren't the soldier's: map, weather, graphics, help, order (what to say to the squad, SAY)
   constructor(canvas, s, on) {
     super(canvas, { sensKey: 'game03.sens', invertKey: 'game03.invert', preventKeys: ['Tab', 'Space', 'AltLeft', 'ArrowUp', 'ArrowDown'], pitchLimit: 1.35, adsLook: { mouse: 0.45, pad: 0.55, touch: 0.45 } });
-    this.orders = new Orders(s); this.on = on; this.wheelSteps = new WheelSteps(); this.free = false;   // free: mouse buttons count without a captured mouse (tests)
+    this.orders = new Orders(s); this.on = on; this.talk = new Talk(); this.wheelSteps = new WheelSteps(); this.free = false;   // free: mouse buttons count without a captured mouse (tests)
     this.still = true;   // nothing moves: a menu or the map is up
-    this.pad = { jump: false, fire: false, aim: false, use: false, low: false, sprint: false }; this.finger = { jump: false, fire: false, aim: false, use: false, low: false };
+    this.pad = { jump: false, fire: false, aim: false, use: false, low: false, sprint: false, talk: false }; this.finger = { jump: false, fire: false, aim: false, use: false, low: false, talk: false };
     this.mac = onMac(); this.locksKeys = false; if (!this.mac && navigator.keyboard?.lock) addEventListener('fullscreenchange', () => { const full = !!document.fullscreenElement, set = (v) => { this.locksKeys = v; if (!v) for (const k of CTRL) this.keys.delete(k); this.onDevice?.(this.device); }; if (full) navigator.keyboard.lock(LOCKED).then(() => set(!!document.fullscreenElement), () => set(false)); else { navigator.keyboard.unlock(); set(false); } });
     addEventListener('wheel', (e) => { if (e.ctrlKey && this.locked) e.preventDefault(); }, { passive: false });   // (or the page would be zoomed)
     this.near = false;   // there is something here to use (a gamepad's X reloads otherwise)
@@ -93,11 +107,12 @@ export class Controls extends InputDevices {
   }
   get mode() { return this.device === 'pad' ? 'pad' : this.isTouch ? 'touch' : 'kbm'; }
   do(name, arg) {
-    const o = this.orders; if (!['take', 'turn', 'last', 'cmd', 'crouch', 'lie'].includes(name)) return this.on(name); if (this.still) return; if (this.orders.s.ride) { if (name === 'take' && arg) o.cmd = CMD.SEAT + arg - 1; else if (name === 'turn' || name === 'last') o.cmd = CMD.NEXT_SEAT; else if (name === 'cmd' && arg === CMD.USE) o.cmd = arg; return; } const s = o.s; if (s.weapon === RECON && !s.next && !s.flare) {   // the binoculars: what the flare will ask for
+    const o = this.orders; if (!['take', 'turn', 'last', 'cmd', 'crouch', 'lie'].includes(name)) return this.on(name, arg); if (this.still) return; if (this.orders.s.ride) { if (name === 'take' && arg) o.cmd = CMD.SEAT + arg - 1; else if (name === 'turn' || name === 'last') o.cmd = CMD.NEXT_SEAT; else if (name === 'cmd' && arg === CMD.USE) o.cmd = arg; return; } const s = o.s; if (s.weapon === RECON && !s.next && !s.flare) {   // the binoculars: what the flare will ask for
       const n = CALLS.length - 1, turn = name === 'cmd' && arg === CMD.RELOAD ? 1 : name === 'turn' && s.aim ? arg : 0; if (turn) { o.cmd = CMD.CALL + (s.call - 1 + turn + n) % n + 1; return; } if (name === 'take' && s.aim && arg && arg <= n) { o.cmd = CMD.CALL + arg; return; } }
     if (name === 'cmd' && arg === CMD.USE && this.helping) return;   // (E beside someone down helps him up, by holding)
     if (name === 'cmd') o.cmd = arg; else if (name === 'crouch' || name === 'lie') { if (name === 'lie') o.lie(); else o.low(); this.pad.sprint = false; } else o[name](arg);
   }
+  addLook(dx, dy) { if (this.talk?.open) this.talk.look(dx); else super.addLook(dx, dy); }
   get ctrl() { return this.mac || this.locksKeys; }
   keyDown(e) {
     if (!this.enabled || e.metaKey) return; if (CTRL.includes(e.code)) return;
@@ -106,9 +121,9 @@ export class Controls extends InputDevices {
   wheel(dy) { const d = this.wheelSteps.turn(dy, performance.now()); if (d) this.do('turn', d); }
   padGame(g, b, edge) {
     const p = this.pad, use = this.near || isDown(this.orders.s) || this.orders.s.ride > 0; if (!this.enabled) return;
-    for (const [k, i] of [['jump', 0], ['fire', 7], ['aim', 6], ['use', 2], ['low', 1]]) p[k] = b(i) && (p[k] || edge(i));   // (a button still down from a menu doesn't count)
+    for (const [k, i] of [['jump', 0], ['fire', 7], ['aim', 6], ['use', 2], ['low', 1], ['talk', 11]]) p[k] = b(i) && (p[k] || edge(i));   // (a button still down from a menu doesn't count)
     if (edge(10)) p.sprint = !p.sprint; if (Math.hypot(this.gp.mx, this.gp.mz) < 0.4 || p.aim || p.fire) p.sprint = false;
-    if (edge(1)) this.do('crouch'); if (edge(2)) this.do('cmd', use ? CMD.USE : CMD.RELOAD); if (edge(3)) this.do('turn', 1); if (edge(4)) this.do('cmd', CMD.GRENADE); if (edge(8)) this.do('map'); if (edge(11)) this.do('order');
+    if (edge(1)) this.do('crouch'); if (edge(2)) this.do('cmd', use ? CMD.USE : CMD.RELOAD); if (edge(3)) this.do('turn', 1); if (edge(4)) this.do('cmd', CMD.GRENADE); if (edge(8)) this.do('map');
     for (const q of SLOTS) if (edge(q.pad)) this.do('take', q.slot);
   }
   connectPad(g) {
@@ -118,7 +133,7 @@ export class Controls extends InputDevices {
     this.onDevice?.(this.device);
   }
   padGone() {
-    Object.assign(this.pad, { jump: false, fire: false, aim: false, use: false, low: false, sprint: false });
+    Object.assign(this.pad, { jump: false, fire: false, aim: false, use: false, low: false, sprint: false, talk: false });
     if (!this.mobile || this.device !== 'pad') return;
     this.gpPrev.length = 0;
     this.isTouch = true;
@@ -130,7 +145,7 @@ export class Controls extends InputDevices {
   // what to send this tick (yaw and pitch included)
   tick() {
     const o = this.orders, k = this.keys, d = (a, b) => (k.has(a) ? 1 : 0) - (k.has(b) ? 1 : 0), p = this.pad, f = this.finger, t = this.touch, mouse = this.locked || this.free, has = (c) => k.has(c);
-    if (this.still) return { ...o.input({ mx: 0, mz: 0 }), yaw: this.yaw, pitch: this.pitch };
+    if (this.still) { this.talk.drop(); return { ...o.input({ mx: 0, mz: 0 }), yaw: this.yaw, pitch: this.pitch }; } const say = this.talk.tick(has('KeyF') || p.talk || f.talk); if (say !== null) this.do('order', say);
     let mx = d('KeyD', 'KeyA') || d('ArrowRight', 'ArrowLeft'), mz = d('KeyW', 'KeyS') || d('ArrowUp', 'ArrowDown'); if (t.move) { mx = t.mx; mz = t.mz; } else if (this.gp.mx || this.gp.mz) { mx = this.gp.mx; mz = this.gp.mz; }
     if (o.s.ride && this.device === 'pad') { mz = (p.fire ? 1 : 0) - (p.aim ? 1 : 0) || mz; return { ...o.input({ mx, mz, jump: p.jump }), yaw: this.yaw, pitch: this.pitch }; }   // (the triggers are the pedals)
     return { ...o.input({ mx, mz, jump: has('Space') || p.jump || f.jump, sprint: has('ShiftLeft') || has('ShiftRight') || p.sprint || t.sprint, walk: has('AltLeft'), aim: (this.mouse.r && mouse) || p.aim || f.aim, fire: (this.mouse.l && mouse) || p.fire || f.fire, use: has('KeyE') || p.use || f.use, low: has('KeyC') || p.low || f.low, duck: this.ctrl && CTRL.some(has), near: this.helping }), yaw: this.yaw, pitch: this.pitch };

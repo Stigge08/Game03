@@ -46,3 +46,22 @@ export class Recorded {
   // round and round into dst until its source is stopped; null: there is none. The caller sets how loud (LEVEL is in it already)
   loop(ctx, dst, id) { return this.has(id) ? this.bank(ctx, id).play(ctx, dst, ctx.currentTime, id, { gain: LEVEL[id] ?? 1, loop: true }) : null; }
 }
+// The voices on the radio (radio.js says when they are heard): a pack beside the others, fetched last. Decoded, all of them
+// would take some 25 MB, so they are kept as they came and each is decoded when it is about to be heard; the last few stay
+const KEPT = 6, VOICE_RATE = 24000;
+export class Voices {
+  constructor(dir = '/assets/sounds/radio/') { this.dir = dir; this.sounds = {}; this.bytes = new Map(); this.kept = new Map(); this.was = {}; this.ready = false; }
+  async load() {
+    if (this.asked) return; this.asked = true; try { const r = await fetch(`${this.dir}manifest.json`); if (!r.ok) return; const { sounds, formats } = await r.json(); this.formats = formats; const names = Object.values(sounds).flatMap((s) => s.files), next = async () => { for (let n; (n = names.shift());) this.bytes.set(n, await this.fetch(n, 0)); }; await Promise.all([next(), next(), next()]); this.sounds = sounds; this.ready = this.bytes.size > 0; } catch (e) { console.warn('no voices on the radio:', e?.message || e); }
+  }
+  async fetch(name, k) { try { const r = await fetch(`${this.dir}${name}.${this.formats[k]}`); return r.ok ? await r.arrayBuffer() : null; } catch { return null; } }
+  // how many wordings there are of it
+  has(id) { return this.sounds[id]?.files.length || 0; }
+  pick(id) { const n = this.has(id); let k = Math.floor(Math.random() * n); if (n > 1 && k === this.was[id]) k = (k + 1) % n; this.was[id] = k; return k; }
+  // one of them, ready to be played, or null
+  async buffer(id, k = this.pick(id)) {
+    const name = this.sounds[id]?.files[k]; if (!name) return null; let b = this.kept.get(name); this.kept.delete(name); const read = (x) => new OfflineAudioContext(1, 1, VOICE_RATE).decodeAudioData(x.slice(0)).catch(() => null);
+    for (let f = 0; !b && f < this.formats.length; f++) { const x = f ? await this.fetch(name, f) : this.bytes.get(name); b = x && await read(x); if (b && f) this.bytes.set(name, x); }   // (a browser without Ogg)
+    if (!b) return null; this.kept.set(name, b); if (this.kept.size > KEPT) this.kept.delete(this.kept.keys().next().value); return b;
+  }
+}

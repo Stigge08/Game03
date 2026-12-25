@@ -22,7 +22,7 @@ export class BattleHud {
     this.once('us', b.tickets[team], (v) => { this.us.textContent = v; }); this.once('them', b.tickets[other(team)], (v) => { this.them.textContent = v; });
     while (this.boxes.length < n) { const i = this.boxes.length, e = el('flag', letter(i)), p = el('pin'); p.append(el('flag', letter(i)), el('m', '')); this.boxes.push(e); this.row.append(e); this.pins.push(p); this.world.append(p); } let mine = -1;
     b.flags.forEach((f, i) => {
-      const own = whose(team, f.owner), full = Math.abs(f.hold), look = `flag ${own}${full < 100 && (f.owner || full) ? ' move' : ''}${squad?.flag === i ? ' goal' : ''}`; if (!s.air && inZone(f, s) && s.hp > 0) mine = i; const d = Math.hypot(f.x - s.x, f.z - s.z); this.once(`f${i}`, look, (c) => { this.boxes[i].className = c; this.pins[i].firstChild.className = c; });
+      const own = whose(team, f.owner), full = Math.abs(f.hold), look = `flag ${own}${full < 100 && (f.owner || full) ? ' move' : ''}${squad?.flag === i ? ' goal' : squad?.ideas >> i & 1 ? ' idea' : ''}`; if (!s.air && inZone(f, s) && s.hp > 0) mine = i; const d = Math.hypot(f.x - s.x, f.z - s.z); this.once(`f${i}`, look, (c) => { this.boxes[i].className = c; this.pins[i].firstChild.className = c; });
       if (this.place(this.pins[i], f.x, ground(f.x, f.z) + 7.4, f.z, camera)) this.once(`d${i}`, d > ZONE ? `${Math.round(d)} m` : '', (t) => { this.pins[i].lastChild.textContent = t; });
     });
     // what we stand in: whose it is, and how far along

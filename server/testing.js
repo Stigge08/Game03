@@ -13,6 +13,8 @@ import { plotOf } from '../shared/fire.js';
 import { treeAt } from '../shared/trees.js';
 import { MOST_HOUSES, houseHit, toHouse } from '../shared/houses.js';
 import { OFTEN, place, village } from '../shared/build.js';
+import { SAY } from '../shared/squad.js';
+import { letter } from '../shared/battle.js';
 
 export const MOST_CARS = 12;   // (what a rider sits in is told in four bits: 15 at most)
 const MOST_MODELS = 60, SPRUCE = '/assets/trees/spruce/', ROCKS = '/assets/rocks/valley/', PLANTS = '/assets/plants/valley/', ARMS = '/assets/weapons/';
@@ -29,6 +31,9 @@ const THINGS = {
   onfoot: { group: 'Soldiers', name: 'Squad mate on foot, 60 m ahead', does: (t, p, l) => t.onfoot(p, l) },
   wounded: { group: 'Soldiers', name: 'A wounded mate in front of me', does: (t, p, l) => t.wounded(p, l) },
   enemy: { group: 'Soldiers', name: 'An enemy 20 m in front of me', does: (t, p, l) => t.enemy(p, l) },
+  idea: { group: 'Soldiers', name: 'A mate suggests a flag (you lead)', does: (t, p) => t.idea(p) },
+  gather: { group: 'Soldiers', name: 'My squad here, ready for an order', does: (t, p, l) => t.gather(p, l) },
+  follow: { group: 'Soldiers', name: 'A mate leads my squad, or I again', does: (t, p) => t.follow(p) },
   down: { group: 'Soldiers', name: 'Wound me', does: (t, p) => { if (p.s.hp <= 0 || p.s.ride) return NO('Not now'); t.fell(p, p.s.yaw); return YES('Down'); } },
   spruce_a: look('Trees and plants', 'Spruce, 18 m', 9, { kind: 'tree', dir: SPRUCE, variant: 'a' }), spruce_b: look('Trees and plants', 'Spruce, 13 m', 9, { kind: 'tree', dir: SPRUCE, variant: 'b' }), spruce_c: look('Trees and plants', 'Spruce, 21 m', 9, { kind: 'tree', dir: SPRUCE, variant: 'c' }),
   juniper: look('Trees and plants', 'Juniper', 4, { kind: 'plant', dir: PLANTS, variant: 'juniper_a' }), fern: look('Trees and plants', 'Male fern', 3, { kind: 'plant', dir: PLANTS, variant: 'fern_a' }),
@@ -43,6 +48,8 @@ const THINGS = {
   ...Object.fromEntries(CLASSES.map((c, kit) => [`class_${kit}`, { group: 'Classes', name: c.name, air: true, does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); p.kit = kit; outfit(p.s, kit); return { ...YES(`${c.name}, ${c.gunName.toLowerCase()}`), kit }; } }])),   // (at once, where he stands; in a match a class waits for the next drop)
   targets: { group: 'Classes', name: 'Targets, 25 to 200 m', does: (t, p, l) => t.targets(p, l) },
   full: { group: 'Classes', name: 'Full ammunition', air: true, does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); restock(p.s); return YES('All full'); } },
+  sounds: { group: 'Effects', name: 'One sound of each kind, for the volumes', air: true, does: () => ({ ok: true, said: 'A shot, a car door, steps, the radio, a hit. The volumes are under T', sounds: true }) },
+  radio: { group: 'Effects', name: 'Every line on the radio', air: true, does: () => ({ ok: true, said: 'All the voices, one after another', radio: true }) },
   undo: { group: 'Remove', name: 'Remove the last one', does: (t) => t.undo(1) },
   clear: { group: 'Remove', name: 'Remove all I put down', does: (t) => t.undo(Infinity) },
 };
@@ -88,6 +95,22 @@ export class Testing {
   wounded(p, { yaw }) {
     const { map } = this, { s } = p, far = (q) => Math.hypot(q.s.x - s.x, q.s.z - s.z), q = [...this.game.players.values()].filter((o) => o.bot && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.ride && !o.s.air && o.team === p.team).sort((a, b) => far(a) - far(b))[0]; if (!q) return NO('No bot of your side is on foot');
     const at = landing(map, s.x + Math.sin(yaw) * 3.5, s.z + Math.cos(yaw) * 3.5); Object.assign(q.s, { x: Math.fround(at.x), z: Math.fround(at.z), y: Math.fround(heightAt(map, at.x, at.z)), act: 0, aid: 0, grounded: true }); this.fell(q, yaw + Math.PI / 2); return YES(q.name);
+  }
+  // a bot of his squad suggests the flag nearest to him that isn't the squad's already
+  idea(p) {
+    const b = this.game.battle, S = b?.squads; if (!S) return NO('Only in a battle'); if (S.lead(p) !== p) return NO('You don’t lead the squad now'); const q = [...S.members(p)].find((o) => o !== p && S.talks(o)); if (!q) return NO('No bot of your squad is alive just now');
+    const at = b.flags.map((f, i) => [i, Math.hypot(f.x - p.s.x, f.z - p.s.z)]).filter(([i]) => i !== S.ordered(p)).sort((a, c) => a[1] - c[1])[0]; if (!at) return NO('No flag to suggest'); q.said = {}; S.say(q, SAY.POINT, at[0]); return YES(`${q.name} suggests ${letter(at[0])}. Hold F to answer`);
+  }
+  // all bots of his squad on foot beside him, nothing ordered, and he leads
+  gather(p, { yaw }) {
+    const { map, game } = this, { s } = p, b = game.battle, S = b?.squads; if (!S) return NO('Only in a battle'); if (s.ride || s.air || !p.alive || s.hp <= 0) return NO('On foot, please'); for (const q of S.members(p)) if (q.heads) q.heads = null; if (S.lead(p) !== p) return NO('You don’t lead the squad now'); S.orders.delete(S.key(p));
+    const all = [...S.members(p)].filter((q) => q.bot); all.forEach((q, i) => { const a = yaw + (i - (all.length - 1) / 2) * 0.5; game.garage.out(q); if (!q.alive) b.bots.wake(q, null); spawnSoldier(q.s, map, [0, 0], landing(map, s.x + Math.sin(a) * 6, s.z + Math.cos(a) * 6)); q.s.hp = 100; q.hurtAt = q.shotAt = -1e9; Object.assign(q.bot, { yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null, in: null, home: false, with: null }); });
+    return all.length ? YES('Look at a flag and tap F: they go. The same again: they come back') : NO('No bot is in your squad');
+  }
+  // a bot leads his squad as a person would, and says yes to what he suggests
+  follow(p) {
+    const S = this.game.battle?.squads; if (!S) return NO('Only in a battle'); const was = S.lead(p); if (was?.heads) { was.heads = null; return YES('You lead the squad again'); }
+    if (was !== p) return NO('A person leads it already'); const q = [...S.members(p)].find((o) => o !== p && S.talks(o)); if (!q) return NO('No bot of your squad is alive just now'); q.heads = p; q.since = -1; return YES(`${q.name} leads. Look at a flag and tap F to suggest it`);
   }
   // a mate of his squad at the wheel of a car in front of him, the other seats free: to drop in on (M)
   ferry(p, l) {

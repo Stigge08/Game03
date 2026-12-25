@@ -95,7 +95,7 @@ let savingToLeave = false, leaving = false;
 let menuTab;
 function toMenu() {
   leaving = true;
-  location.assign('/#' + menuTab);
+  location.assign('/');
 }
 for (const tab of document.querySelectorAll('#editor-tabs [data-menu]')) tab.onclick = () => {
   menuTab = tab.dataset.menu;

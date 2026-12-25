@@ -1,23 +1,29 @@
-import { INPUT_MODES, preferenceKey } from './input-settings.js';
 // The launch page: who you are, your settings, the match that runs on this server and starting one. Play opens the game
 // itself (play.html, main.js), which reads the name, the settings and the difficulty from what is kept here.
 import { LEVELS } from '/shared/squad.js';
-import { SETTINGS, READY, readChoice, stepsOf } from './render/quality.js';
+import { readChoice } from './render/quality.js';
 import { mobileProfile } from './mobile.js';
 import { worker } from './app.js';
-import { VOLUMES, keep, shown, volume } from './volumes.js';
-import { SIZES, keepSize, mapSize } from './mapsize.js';
+import { load } from './bindings.js';
+import { Focus, PadKeys, footOf, hintsOn, showFoot, styleOf } from './focus.js';
+import { onMac } from './controls.js';
+import { controlsScreen } from './controls-screen.js';
+import { keep, volume } from './volumes.js';
+import { keepSize, mapSize } from './mapsize.js';
+import { FIGURES, WAR, graphicsRows, screenRows, soundRows, warLevel } from './settings-screen.js';
 const $ = selector => document.querySelector(selector);
 const dialog = $('dialog');
 const PLAY = '/play.html';
+let testing = false, keys = null;   // keys: the controls screen, while it is open
 worker(() => location.reload());   // a new version has come: nothing here is lost by reloading
 fetch('/api/version', { cache:'no-store' }).then(response => response.json()).then(info => {
   $('#version').textContent = 'v' + info.version;
-  if (info.testing !== true) return;   // the editor is for this computer only, where the server is run with --dev
+  testing = info.testing === true;
+  if (!testing) return;   // the editor is for this computer only, where the server is run with --dev
   const editor = document.createElement('button');
   editor.dataset.action = 'editor';
   editor.textContent = 'Map editor';
-  $('header nav').append(editor);
+  $('.profile').prepend(editor);
 }).catch(() => {});
 // What the server is doing, asked again every few seconds. A match is running when there are people in it: until then its
 // bots only wait, and whoever comes first starts it and chooses how good the enemy's bots are.
@@ -36,7 +42,7 @@ async function refresh() {
   const now = JSON.stringify([lost, status?.map, status?.battle, match && { ...match, ping:Math.round(match.ping/10) }]);
   if (now === seen) return;   // (what has the focus is only drawn again when something changed)
   seen = now;
-  layout();
+  home();
   if (page==='browse') again(() => act('browse'));
 }
 setInterval(() => { if (!document.hidden) refresh(); }, 3000);
@@ -57,57 +63,17 @@ const upcoming = {
   Mode: ['Set Pieces', 'Base Destruction', 'Rush', 'Convoy Protection'],
   Players: ['8', '16', '24', 'Humans only', 'Bots only']
 };
-// ---- settings: the same as in the game (quality.js, and the keys main.js reads) ----
-const settings = {};
-const inputChoices = INPUT_MODES.flatMap(({ device, label, aim, sprint }) => [
-  { key: preferenceKey(device, 'aim'), label: `${label} aim`, fallback: aim },
-  { key: preferenceKey(device, 'sprint'), label: `${label} sprint`, fallback: sprint },
-]);
-for (const { key, label, fallback } of inputChoices) settings[label] = localStorage.getItem(key) || fallback;
+// ---- settings: the list is the game's own (settings-screen.js) ----
 const graphicsKey = mobileProfile(navigator, matchMedia('(pointer: coarse)').matches) ? 'game03.graphics.mobile' : 'game03.graphics';
-const saved = readChoice(localStorage.getItem(graphicsKey));
-function preset(target, choice) {
-  const steps = stepsOf(choice);
-  for (const { id, name, steps:options } of SETTINGS) target[name] = options[steps[id]][0];
-}
-settings.Graphics = READY[saved.ready] ?? (saved.ready==='own' ? 'Custom' : 'Auto');
-preset(settings, saved);
-for (const { id, name } of VOLUMES) settings[name] = Math.round(volume(id)*100);
-settings['Small map'] = mapSize().name;
-settings['Look speed'] = Number(localStorage.getItem('game03.sens') ?? 1);
-settings['Invert look'] = localStorage.getItem('game03.invert')==='1' ? 'On' : 'Off';
-settings['Performance overlay'] = localStorage.getItem('game03.figures')==='1' ? 'On' : 'Off';
+function store(key, value) { try { localStorage.setItem(key, value); } catch { /* (it holds until the page is closed) */ } }
 $('#name').textContent = localStorage.getItem('game03.name') || 'Soldier';
-function savePreferences(before) {
-  if (settings.Graphics!==before.Graphics || SETTINGS.some(({ name }) => settings[name]!==before[name])) {
-    saved.ready = settings.Graphics==='Custom' ? 'own' : settings.Graphics==='Auto' ? 'auto' : READY.indexOf(settings.Graphics);
-    if (saved.ready==='own') saved.own = Object.fromEntries(SETTINGS.map(({ id, name, steps }) => [id, steps.findIndex(([label]) => label===settings[name])]));
-    localStorage.setItem(graphicsKey, JSON.stringify(saved));   // (level, where Auto has come to, is kept)
-  }
-  for (const { id, name } of VOLUMES) if (settings[name]!==before[name]) keep(id, settings[name]/100);
-  keepSize(SIZES.find(({ name }) => name===settings['Small map']).id);
-  for (const { key, label } of inputChoices) localStorage.setItem(key, settings[label]);
-  localStorage.setItem('game03.sens', String(settings['Look speed']));
-  localStorage.setItem('game03.invert', settings['Invert look']==='On' ? '1' : '0');
-  localStorage.setItem('game03.figures', settings['Performance overlay']==='On' ? '1' : '0');
-}
-function slider(label,min,max,step) {
-  return `<label class="slider">${label}<output>${format(label)}</output>
-    <input type="range" min="${min}" max="${max}" step="${step}" data-slider="${label}" value="${draft[label]}"></label>`;
-}
-function format(label) { return VOLUMES.some(({ name }) => name===label) ? shown(draft[label]/100) : draft[label].toFixed(2); }
-dialog.addEventListener('input',({target})=>{
-  const label = target.dataset.slider;
-  if (!label) return;
-  draft[label] = Number(target.value);
-  target.previousElementSibling.textContent = format(label);
-});
 const paths = {
   user:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21a8 7 0 0 1 16 0',
   settings:'M3 5h4m4 0h10M3 12h10m4 0h4M3 19h4m4 0h10 M7 3h4v4H7z M13 10h4v4h-4z M7 17h4v4H7z',
   flag:'M5 22V3q4-2 8 0t7 0v11q-3 2-7 0t-8 0',
   play:'M6 3l14 9-14 9z', arrow:'M3 12h18m-7-7 7 7-7 7',
   plus:'M4 12h16M12 4v16', list:'M4 5h16M4 12h16M4 19h16',
+  keys:'M2 6h20v12H2z M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10', exit:'M14 4h6v16h-6M3 12h12m-5-5 5 5-5 5',
   ping:'M3 20v-3m5 3v-7m5 7V9m5 11V5', close:'M5 5l14 14M5 19 19 5'
 };
 function icons() {
@@ -129,11 +95,7 @@ function list() {
         <button data-action="play" aria-label="Join ${escapeText(title(match.map))}">Join</button>
       </div>`);
 }
-function home(layout) {
-  document.body.classList.toggle('alt',layout === 'command');
-  for (const button of document.querySelectorAll('[data-layout]')) {
-    button.setAttribute('aria-pressed',button.dataset.layout === layout);
-  }
+function home() {
   const battle = status?.battle !== false;
   $('#map').textContent = title(status?.map);
   $('#mode').textContent = battle ? 'Conquest' : 'Free practice';
@@ -142,19 +104,22 @@ function home(layout) {
   $('[data-action=create]').disabled = !!match || lost || !battle;   // (one match a server: whoever comes now joins it)
   $('#hint').textContent = lost ? 'The server can’t be reached. Trying again…' : !status ? '' : !battle ? '' :
     match ? `Play joins the match that is running: ${some(match.people)}, ${match.bots ? match.level.toLowerCase() + ' enemy bots' : 'bots off'}` : `Play starts a match with ${status.bots ? LEVELS[level].toLowerCase() + ' enemy bots' : 'bots off'}`;
-  again(() => { $('#matches').innerHTML = list(); });
   icons();
 }
 function modal(title, content, wide=false) {
   if (!dialog.open) returnTo = document.activeElement===document.body ? $('[data-action=play]') : document.activeElement;
   dialog.classList.toggle('wide',wide);
   dialog.innerHTML = `<div class="bar"><h2 id="title">${title}</h2>
-    <button data-action="back" aria-label="Back"><i data-icon="close"></i></button></div>${content}`;
+    <button data-action="back" aria-label="Back"><i data-icon="close"></i></button></div>${content}<div class="foot"></div>`;
   icons();
   if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
   (dialog.querySelector('input:not([type=range]), [aria-pressed=true], .row button, button.primary') || dialog.querySelector('button')).focus();
 }
 function close() {
+  if (keys?.busy) return;
+  keys?.stop();
+  keys = null;
   page = '';
   dialog.close();
   (returnTo?.isConnected ? returnTo : $('[data-action=play]')).focus();
@@ -167,6 +132,18 @@ function choices(label, options) {
       `<button disabled>${value}</button>`).join('')}</div>` : '') + '</fieldset>';
 }
 function play() { location.assign(PLAY); }
+// A page may only close a window that was opened for it, as an installed game's is. Anywhere else the browser refuses without
+// saying so: then the game leaves the full screen and says that it is over, with a way back
+function quit() {
+  close();
+  window.close();
+  setTimeout(() => {
+    if (window.closed) return;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    document.body.classList.add('gone');
+    $('#gone button').focus();
+  }, 250);
+}
 function act(action) {
   if (action==='editor') return location.assign('/editor.html');
   if (action==='back') return close();
@@ -176,8 +153,19 @@ function act(action) {
     localStorage.setItem('game03.level', String(level));   // (main.js sends it; if someone was quicker, their match is as they chose)
     return play();
   }
-  if (action==='save') { const before = { ...settings }; Object.assign(settings,draft); savePreferences(before); return close(); }
+  if (action==='bye') return quit();
+  if (action==='stay') { document.body.classList.remove('gone'); return $('[data-action=play]').focus(); }
   page = action;
+  if (page==='controls') {
+    modal('Controls','<div id="keymap"></div>',true);
+    keys = controlsScreen(dialog.querySelector('#keymap'), { map:load(), mode:device, style, test:testing, onHints:hints,
+      ctrl:() => onMac() ? 'on' : navigator.keyboard?.lock ? 'full' : '' });
+    dialog.querySelector('.cs .tabs .on').focus();
+  }
+  if (page==='quit') {
+    modal('Quit the game?','<p>Your name, settings and controls are kept.</p><div class="choices"><button data-action="back">Stay</button><button data-action="bye">Quit game</button></div>');
+    dialog.querySelector('.choices button').focus();
+  }
   if (page==='browse') modal('Match browser',list(),true);
   if (page==='create') {
     const map = title(status?.map), players = `${status?.capacity || 32} player slots${status?.bots ? ', bots fill the empty places' : ''}`;
@@ -187,24 +175,15 @@ function act(action) {
       '<button class="primary" data-action="start">Start match</button>');
   }
   if (page==='settings') {
-    draft = {...settings};
-    modal('Settings',`<p>Settings apply when you enter the game.</p>
-      <div class="preferences">
-        <section><h3>Sound</h3>
-          ${VOLUMES.map(({ name }) => slider(name,0,100,5)).join('')}
-          <h3>Controls</h3>
-          ${slider('Look speed',0.2,3,0.05)}
-          ${choices('Invert look',['Off','On'])}
-          ${inputChoices.map(({ label }) => choices(label, ['Hold', 'Toggle'])).join('')}
-          ${choices('Small map',SIZES.map(({ name }) => name))}
-          ${choices('Performance overlay',['Off','On'])}
-        </section>
-        <section><h3>Graphics</h3>
-          ${choices('Graphics',['Auto',...READY])}
-          <p id="preset">${draft.Graphics==='Custom'?'Custom settings':''}</p>
-          ${SETTINGS.map(({ name, steps }) => choices(name, steps.map(([label]) => label))).join('')}
-        </section>
-      </div><button class="primary" data-action="save">Apply settings</button>`,true);
+    modal('Settings',`<div class="preferences"><section><h3>Graphics</h3><div class="set" id="look"></div></section>
+      <section><h3>Sound</h3><div class="set" id="volumes"></div><h3>On the screen</h3><div class="set" id="screen"></div></section>
+      </div><button class="primary" data-action="back">Done</button>`,true);
+    const choice = readChoice(localStorage.getItem(graphicsKey));
+    graphicsRows($('#look'), { choice, changed:() => store(graphicsKey, JSON.stringify(choice)) });
+    soundRows($('#volumes'), { get:volume, set:keep });
+    screenRows($('#screen'), { size:{ get:() => mapSize().id, set:keepSize }, war:{ get:warLevel, set:v => store(WAR, String(v)) },
+      figures:{ get:() => localStorage.getItem(FIGURES)==='1', set:on => store(FIGURES, on ? '1' : '0') } });
+    dialog.querySelector('.set button.on').focus();
   }
   if (page==='name') {
     modal('Your name',`<form><input aria-label="Player name" maxlength="16" required autocomplete="off">
@@ -226,14 +205,10 @@ function act(action) {
 document.addEventListener('click',event=>{
   const button = event.target.closest('button');
   if (!button) return;
-  const {layout,action,choice,char} = button.dataset;
-  if (layout) location.hash = layout;
+  const {action,choice,char} = button.dataset;
   if (action) act(action);
   if (choice) {
     draft[choice] = button.textContent;
-    if (choice==='Graphics') preset(draft,{ ...saved, ready:draft.Graphics==='Auto' ? 'auto' : READY.indexOf(draft.Graphics) });
-    if (SETTINGS.some(({ name }) => name===choice)) draft.Graphics='Custom';
-    if (page==='settings') $('#preset').textContent = draft.Graphics==='Custom'?'Custom settings':'';
     for (const item of dialog.querySelectorAll('[data-choice]')) {
       item.setAttribute('aria-pressed',draft[item.dataset.choice]===item.textContent);
     }
@@ -247,65 +222,42 @@ document.addEventListener('click',event=>{
   }
 });
 dialog.oncancel = e=>{ e.preventDefault(); act('back'); };
-function layout() { home(location.hash==='#field'?'field':'command'); }
-window.addEventListener('hashchange',layout);
-layout();
+if (location.hash) history.replaceState(null,'',location.pathname + location.search);   // (an old address: there were two layouts once)
+home();
 refresh();
 
-// Prefer the closest control in the same row or column, even after reflow.
-function move(dx,dy) {
-  const active = document.activeElement;
-  const controls = [...(dialog.open?dialog:document).querySelectorAll('button:enabled,input')].filter(el=>el.offsetWidth);
-  if (!controls.includes(active)) return (dialog.open ? controls[0] : $('[data-action=play]')).focus();
-  const a = active.getBoundingClientRect();
-  let best, score = Infinity;
-  for (const el of controls) {
-    const b = el.getBoundingClientRect();
-    const x = (b.left+b.right-a.left-a.right)/2, y = (b.top+b.bottom-a.top-a.bottom)/2;
-    const forward = x*dx+y*dy, across = Math.abs(x*dy-y*dx);
-    if (forward<2) continue;
-    const cost = forward + across*2 + (across>forward*4 ? 5000 : 0);
-    if (cost<score) { best=el; score=cost; }
-  }
-  best?.focus();
+// ---- without a mouse: the arrow keys and a gamepad, by the same rules as in the game (focus.js) ----
+// device: what was used last, which the hints at the foot go by; style: whose gamepad
+let device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'kbm', style = 'xbox', last = performance.now();
+const nav = new Focus(() => { if (dialog.open) act('back'); }), buttons = new PadKeys(), first = () => (dialog.open ? null : document.body.classList.contains('gone') ? $('#gone button') : $('[data-action=play]'));
+const rootNow = () => (dialog.open ? dialog : document.body.classList.contains('gone') ? $('#gone') : document.body);
+function use(now) { if (now !== device) { device = now; hints(); } }
+function hints() {
+  const root = rootNow(), rows = hintsOn() && !keys?.busy ? footOf({ mode:device, style, e:nav.now(root), back:dialog.open ? 'Back' : '' }) : [];
+  showFoot($('#keys'), rows); const foot = dialog.querySelector('.foot'); if (foot) showFoot(foot, rows);
 }
-const arrows = { ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowDown:[0,1],ArrowUp:[0,-1] };
-document.addEventListener('keydown',e=>{
-  if (e.target.matches('input') && ['ArrowLeft','ArrowRight'].includes(e.key)) return;
-  if (arrows[e.key]) { e.preventDefault(); move(...arrows[e.key]); }
-  if (e.key==='Enter' && e.target===document.body) act('play');
+document.addEventListener('focusin', hints);
+document.addEventListener('pointerdown', e => use(e.pointerType==='touch' ? 'touch' : 'kbm'));
+document.addEventListener('pointermove', e => { if (e.pointerType==='mouse' && (e.movementX || e.movementY)) use('kbm'); });
+const arrows = { ArrowLeft:'left', ArrowRight:'right', ArrowDown:'down', ArrowUp:'up' };
+document.addEventListener('keydown', e => {
+  use('kbm');
+  const way = arrows[e.key];
+  if (!way || keys?.busy || (e.target.matches('input:not([type=range])') && way.length>4)) return;   // (left and right in a text are the text's own)
+  e.preventDefault();
+  nav.go(rootNow(), way, first());
+  hints();
 });
-let previous = [], controller = false;
-function poll() {
-  const pad = Array.from(navigator.getGamepads?.() || []).find(p=>p?.connected);
-  if (!!pad!==controller) {
-    controller = !!pad;
-    $('#keys').textContent = controller ? 'D-pad   Navigate　 A   Select　 B   Back' : '↑ ↓ ← →   Navigate　 Enter   Select　 Esc   Back';
-  }
+document.addEventListener('keydown', e => { if (e.key==='Enter' && e.target===document.body) act('play'); });
+function poll(now) {
+  const pad = Array.from(navigator.getGamepads?.() || []).find(p=>p?.connected), dt = Math.min(.1, (now - last) / 1000 || 0);
+  last = now;
   if (pad) {
-    const down = i=>pad.buttons[i]?.pressed;
-    const [x,y] = pad.axes;
-    const now = [down(14)||x<-.6,down(15)||x>.6,down(13)||y>.6,down(12)||y<-.6,down(0),down(1),down(4),down(5)];
-    const edge = now.findIndex((v,i)=>v&&!previous[i]);
-    if (edge>=0) document.body.classList.add('controller');
-    if (edge===6 || edge===7) {
-      const items = [...(dialog.open?dialog:document).querySelectorAll('button:enabled,input')].filter(el=>el.offsetWidth);
-      const index = items.indexOf(document.activeElement);
-      items[(index+items.length+(edge===6?-1:1))%items.length].focus();
-    }
-    const active = document.activeElement;
-    if ((edge===0 || edge===1) && active.type==='range') {
-      if (edge===0) active.stepDown(); else active.stepUp();
-      active.dispatchEvent(new Event('input',{bubbles:true}));
-    } else if (edge>=0 && edge<4) move(...Object.values(arrows)[edge]);
-    if (edge===4) {
-      if (document.activeElement===document.body) act('play');
-      else document.activeElement.click();
-    }
-    if (edge===5 && dialog.open) act('back');
-    previous = now;
-  } else previous = [];
+    if (PadKeys.used(pad)) { if (styleOf(pad.id)!==style) { style = styleOf(pad.id); device = ''; } use('pad'); }
+    const pressed = buttons.read(pad, dt);
+    if (!keys?.busy) for (const key of pressed) { nav.go(rootNow(), key, first()); hints(); }   // (or the button is for the controls screen)
+  } else if (device==='pad') use('kbm');
   requestAnimationFrame(poll);
 }
-document.addEventListener('pointerdown',()=>document.body.classList.remove('controller'));
-poll();
+hints();
+requestAnimationFrame(poll);

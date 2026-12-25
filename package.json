@@ -11,6 +11,7 @@
     "dev": "node server/index.js --dev",
     "start": "node server/index.js",
     "test": "node --test test/*.test.js",
+    "test:pad": "node tools/pad-tour.js",
     "test:engine": "node --test fieldkit/test/*.test.js",
     "postinstall": "node tools/vendor.js",
     "make-map": "node tools/make-map.js",

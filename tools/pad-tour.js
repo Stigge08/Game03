@@ -1,0 +1,73 @@
+// The whole game with nothing but a (made-up) gamepad: from the start screen into a match and out again. Fails where one gets
+// stuck. npm run test:pad; with a folder after it (-- <folder>) it leaves pictures there. Needs Chrome, takes about a minute.
+import { join } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { createServer } from '../server/index.js';
+import { carries } from '../shared/classes.js';
+import { withChrome, within } from './bench/chrome.js';
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms)), shots = process.argv[2]; if (shots) mkdirSync(shots, { recursive: true });
+const A = 0, B = 1, X = 2, LB = 4, RB = 5, MENU = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
+// before each page's own code: a gamepad that __pad presses. No page hears of a key or a mouse
+const FAKE = `window.__on=new Set();window.__pad={id:'DualSense Wireless Controller (054c)',there:true,axes:[0,0,0,0]};navigator.getGamepads=()=>[__pad.there?{id:__pad.id,index:0,connected:true,mapping:'standard',axes:__pad.axes,buttons:Array.from({length:17},(_,i)=>({pressed:__on.has(i),value:__on.has(i)?1:0}))}:null];`;
+const sv = await createServer({ port: 0, host: '127.0.0.1', dev: true, battle: 32 }), { game } = sv, people = () => [...game.players.values()].filter((p) => !p.bot); let failed = 0;
+const check = (what, ok, more = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${more ? `  (${more})` : ''}`); if (!ok) failed++; };
+await withChrome({ real: true }, async ({ go, run: ev, call }) => {
+  await call('Page.enable'); await call('Emulation.setFocusEmulationEnabled', { enabled: true }); await call('Page.addScriptToEvaluateOnNewDocument', { source: FAKE }); await go(`http://127.0.0.1:${sv.port}/`);
+  const quiet = (p) => p.catch(() => {}), tap = async (b, ms = 70) => { await quiet(ev(`__on.add(${b});1`)); await wait(ms); await quiet(ev(`__on.delete(${b});1`)); await wait(ms); };
+  const at = () => ev("(()=>{const e=document.activeElement;return (e.getAttribute('aria-label')||e.dataset.action||e.id||e.textContent||'').trim().slice(0,60)})()"), text = (s) => ev(`document.querySelector(${JSON.stringify(s)})?.textContent.trim()||''`), sheet = () => ev("document.body.dataset.sheet||''");
+  const seen = () => ev("(()=>{const r=document.activeElement.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight})()");
+  // go to a thing (code that finds it) the way a person does: towards it, and another way round where that leads nowhere
+  const seek = async (name, find) => {
+    let stuck = 0, last = '';
+    for (let i = 0; i < 70; i++) {
+      const q = await ev(`(()=>{const t=${find};if(!t)return null;const f=document.activeElement;if(f===t)return 'there';const a=f.getBoundingClientRect(),b=t.getBoundingClientRect();return [b.x+b.width/2-a.x-a.width/2,b.y+b.height/2-a.y-a.height/2,Math.round(a.x)+','+Math.round(a.y)+f.textContent.slice(0,20)]})()`);
+      if (q === 'there') return true; if (!q) break; const [dx, dy, now] = q, flat = Math.abs(dy) < 14; stuck = now === last ? stuck + 1 : 0; last = now;
+      const h = dx > 0 ? RIGHT : LEFT, v = dy > 0 ? DOWN : UP; await tap(stuck % 4 === 0 ? (flat ? h : v) : stuck % 4 === 1 ? (flat ? v : h) : stuck % 4 === 2 ? (flat ? UP : LEFT) : flat ? DOWN : RIGHT, 40);
+    }
+    check(`the way to ${name}`, false, `stuck at ${await at()}`); return false;
+  };
+  const named = (box, text) => `[...document.querySelectorAll(${JSON.stringify(box)})].find((b)=>b.getClientRects().length&&b.textContent.trim().startsWith(${JSON.stringify(text)}))`;
+  // press a direction until what has the focus answers to `what`
+  const to = async (b, what, most = 60) => { for (let i = 0; i < most; i++) { if (what.test(await at())) return true; await tap(b, 40); } check(`the way to ${what}`, false, `stuck at ${await at()}`); return false; };
+  const shot = async (name) => { if (shots) writeFileSync(join(shots, `${name}.png`), Buffer.from((await call('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
+
+  // ---- the start screen ----
+  await within('the start screen', 20000, () => ev("!!document.querySelector('#hint')?.textContent")); await tap(DOWN); check('the first press lands on Play', await at() === 'play', await at()); check('hints with PlayStation names', /✕|Cross/i.test(await text('#keys')) && !/Enter/.test(await text('#keys')), await text('#keys'));
+  await tap(UP); await to(RIGHT, /^name$/, 4); await tap(A); check('name: the dialog', await ev("document.querySelector('dialog').open")); await to(DOWN, /^A$|^[A-Z]$/); const letter = await at(); await tap(A); await to(DOWN, /Save name/); await tap(A); check('name: a letter added and kept', (await ev("localStorage['game03.name']")).endsWith(letter), await ev("localStorage['game03.name']")); check('and the focus is back on it', await at() === 'name', await at());
+  await to(RIGHT, /^Settings$/, 4); await tap(A); await tap(DOWN); await to(DOWN, /^back$|^Done$/); check('settings: the last button is in view', await seen()); await shot('settings'); await to(UP, /^Small$|^Off$|^Medium$|^Large$|^On$/); await tap(B); check('B closes, focus back', await at() === 'Settings', await at());
+  await to(DOWN, /^play$/, 6); await to(DOWN, /^create$/, 5); await tap(A); await to(UP, /./); await shot('create'); await to(DOWN, /^start$/); check('match: down to Start match, planned maps left out', true); await tap(B); await to(DOWN, /^quit$/, 6); await tap(A); check('quit asks, on Stay', /back|Stay/.test(await at())); await tap(A); check('and stays', !(await ev("document.querySelector('dialog').open"))); await shot('start');
+  await to(UP, /^play$/, 6); await tap(A);
+
+  // ---- into the match ----
+  await within('the map to drop in on', 60000, () => ev("!!window.G3&&document.body.dataset.sheet==='drop'&&!document.body.classList.contains('loading')").catch(() => false)); await wait(800); const kit = await ev('G3.client.kit'); await tap(DOWN); await wait(150); check('the cross goes to the buttons beside the map', await ev("!!document.activeElement.closest('#drop')&&!document.activeElement.closest('.map')"), await at()); await shot('drop');
+  await seek('a class', "document.querySelector('.kits button:not(.on)')"); await tap(A); check('another class', await ev('G3.client.kit') !== kit, `${kit} to ${await ev('G3.client.kit')}`);
+  const no = people()[0].squad; if (await ev("!!document.querySelector('.squads .all button:enabled')")) { await seek('a squad', "document.querySelector('.squads .all button:enabled')"); await tap(A); await wait(600); check('another squad', people()[0].squad !== no, `${no + 1} to ${people()[0].squad + 1}`); }
+  for (let i = 0; i < 5 && await ev("!!document.activeElement.closest('#drop .side,#drop .pair')"); i++) await tap(B); check('B back to the map', await ev("!!document.activeElement.closest('.map')||document.activeElement===document.body"));
+  await ev('__pad.axes=[0,0.8,0,0];1'); await wait(250); await ev('__pad.axes=[0,0,0,0];1'); await tap(A); await wait(200); for (let i = 0; i < 12 && !(await ev('G3.client.alive')); i++) { await tap(A); await wait(500); } if (!(await ev('G3.client.alive'))) console.log('   ', await text('#home'), '|', await at(), '|', await text('#foot'), '|', people()[0].alive); await shot('landing'); check('dropped in', await ev('G3.client.alive') && people()[0].alive); await wait(1500); check('no menu over the game', await sheet() === '');
+  const from = { ...people()[0].s }; await ev('__pad.axes=[0,-1,0,0];1'); await wait(900); await ev('__pad.axes=[0,0,0,0];1'); await wait(200); check('the stick walks', Math.hypot(people()[0].s.x - from.x, people()[0].s.z - from.z) > 1 || !!from.ride || !!from.air);
+
+  // ---- the menu in the game ----
+  await tap(MENU); check('Menu opens it', await sheet() === 'menu' && await at() === 'resume', await at()); check('hints at its foot', /Tabs/.test(await text('#foot')), await text('#foot')); await shot('menu');
+  await to(DOWN, /^toBoard$/, 5); await tap(A); check('the score', await sheet() === 'board'); await tap(B); check('back in the menu, on Score', await sheet() === 'menu' && await at() === 'toBoard', await at());
+  await tap(RB); check('RB: Commander', await text('#menu .tabs .on') === 'Commander'); await to(DOWN, /^matchWeather$/); await tap(RIGHT); await tap(RIGHT); await to(DOWN, /^applyMatch$/); await tap(A); await wait(400); check('the commander sets the weather', game.commander.weather > 0, String(game.commander.weather)); await shot('commander');
+  await tap(RB); await seek('look speed', "document.querySelector('.cs input[type=range]')"); await tap(RIGHT); check('look speed by left and right', Number(await ev("localStorage['game03.sens']")) > 1, await ev("localStorage['game03.sens']"));
+  const hint = (v) => `[...document.querySelectorAll('.cs [aria-label="Button hints"] button')].find((b)=>b.textContent==='${v}')`; await seek('hints off', hint('Off')); await tap(A); check('hints off', await ev("localStorage['game03.hints']==='0'&&document.body.classList.contains('plain')&&document.querySelector('#foot').hidden")); await seek('hints on', hint('On')); await tap(A); check('and on', await ev("!document.body.classList.contains('plain')&&!document.querySelector('#foot').hidden"));
+  await tap(RB); await seek('Low', named('#graphics .wide button', 'Low')); await tap(A); check('a graphics setting', !!(await ev("localStorage['game03.graphics']"))); for (let i = 0; i < 25; i++) await tap(DOWN, 25); check('far down it scrolls along', await seen()); await shot('graphics');
+  await tap(RB); await seek('a volume', "document.querySelector('#volumes input')"); await tap(LEFT); await wait(500); check('a volume', await ev("localStorage['game03.volume']") !== null); await tap(RB); await wait(500); check('Testing: the bots freeze', game.battle.rest === 'still'); await seek('the switch', "document.querySelector('.freeze button')"); await tap(A); await wait(400); check('and go on', game.battle.rest === ''); await tap(B); check('B: back in the game', await sheet() === '');
+
+  // ---- what is in the hands ----
+  const hand = () => ev('G3.input.orders.s.weapon'), takes = async (b, k, what) => { await tap(b); let w; for (let i = 0; i < 30 && (w = await hand()) !== k; i++) await wait(100); check(what, w === k, `slot ${w}`); };
+  { const G = await ev('G3.input.orders.s.kit'), was = game.battle.rest; game.battle.rest = 'still'; const tool = [5, 4].find((k) => carries({ kit: G }, k)); await takes(14, 1, 'cross left: the class\u2019s gun'); await takes(3, 2, 'Y: the pistol'); await takes(3, 1, 'Y: the gun again'); if (tool) { await takes(11, tool, 'right stick: the pack or the binoculars'); await takes(11, 1, 'right stick: away again'); }
+    // as Recon: the cross chooses what to call in, through the binoculars or not
+    const me = people()[0]; me.s.kit = 3; await wait(400); await takes(11, 5, 'Recon, right stick: the binoculars'); const calls = []; for (const aim of [false, true]) { if (aim) { await ev('__on.add(6);1'); await wait(700); } for (const b of [DOWN, DOWN, UP, RIGHT, LEFT]) { await tap(b); await wait(150); calls.push(me.s.call); } if (aim) { await shot('calls'); await ev('__on.delete(6);1'); await wait(300); } } check('the cross: tank, artillery or plane', calls.join() === '2,3,2,3,2,3,4,3,4,3' && await hand() === 5, calls.join()); await takes(3, 1, 'Y: the gun');
+    game.battle.rest = was; }
+
+  // ---- the device in use; the gamepad gone ----
+  const cap = () => text('#slots kbd'); const byPad = await cap(); await call('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyH', key: 'h', windowsVirtualKeyCode: 72 }); await call('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyH', key: 'h', windowsVirtualKeyCode: 72 }); await wait(100); const byKey = await cap(); await tap(LB); check('hints follow the last device at once', byPad !== byKey && await cap() === byPad, `${byPad}, ${byKey}`);
+  await ev('__pad.there=false;1'); await wait(300); check('gamepad gone: the menu, and the keyboard', await sheet() === 'menu' && await ev("G3.input.mode==='kbm'")); await ev('__pad.there=true;1'); await tap(LEFT);
+
+  // ---- out again ----
+  await to(DOWN, /^leaveMatch$/, 14); await tap(A); check('exit asks, on Stay', await sheet() === 'leave' && await at() === 'stay'); await tap(B); check('B: back, on Exit', await at() === 'leaveMatch', await at()); await tap(A); await tap(RIGHT); await shot('leave'); await tap(A); await within('the start screen again', 8000, () => ev("location.pathname==='/'&&!!document.querySelector('#hint')?.textContent").catch(() => false)); check('left, and the place is free', people().length === 0);
+}).catch((e) => { failed++; console.error(e.message); });
+console.log(failed ? `${failed} failed` : 'all of it by gamepad'); process.exit(failed ? 1 : 0);

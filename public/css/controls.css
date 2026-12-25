@@ -1,0 +1,39 @@
+/* What the main menu and the menu in the game share: the settings (js/settings-screen.js, .set) and the controls (js/controls-screen.js, .cs) */
+.set { display:grid; gap:0; font-size:14px }
+.set .opt { display:grid; grid-template-columns:minmax(104px,.62fr) 1.6fr; gap:10px; align-items:center; padding:7px 0; border-bottom:1px solid var(--line); min-width:0 }
+.set .steps { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:4px }
+.set button { font:inherit; font-size:13px; font-weight:600; min-height:34px; padding:5px 4px; justify-content:center; border:1px solid var(--line); border-radius:3px; background:#141c19c0; color:inherit; cursor:pointer } .set button:hover { background:#405046 }
+.set button.on { border-color:var(--act); color:var(--act); background:#e2a33b17 } .set .wide button { min-height:42px; font-size:14px }
+.set .slide { grid-template-columns:minmax(104px,.62fr) 1.2fr 48px; margin:0 } .set .slide output { text-align:right; color:var(--act); font-variant-numeric:tabular-nums } .set .slide input { width:100%; min-height:30px; margin:0; padding:0; border:0; accent-color:var(--act) }
+.set .hint { margin:0; padding:8px 0; font-size:13px; color:var(--dim) }
+
+.cs { --g0:#7fb2e5; --g1:#e58a7f; --g2:#e2a33b; --g3:#8fc27a; --g4:#b9a5e0; --g5:#9aa39a; display:grid; gap:14px; font-size:14px }
+.cs [hidden] { display:none !important }
+.cs .g0 { --g:var(--g0) } .cs .g1 { --g:var(--g1) } .cs .g2 { --g:var(--g2) } .cs .g3 { --g:var(--g3) } .cs .g4 { --g:var(--g4) } .cs .g5 { --g:var(--g5) }
+.cs button { font:inherit; font-weight:600; min-height:34px; padding:6px 12px; justify-content:center; border:1px solid var(--line); border-radius:3px; background:#141c19c0; color:inherit; cursor:pointer }
+.cs button:hover { background:#405046 }
+.cs .tabs { display:flex; gap:6px } .cs .tabs button { flex:1; border-bottom:3px solid var(--line) } .cs .tabs .on { border-bottom-color:var(--act); color:var(--act) }
+.cs .art { border:1px solid var(--line); border-radius:5px; background:#0b100e8c; padding:12px }
+.cs .art.kbm { display:grid; grid-template-columns:1fr 108px; gap:12px }
+.cs .board { display:grid; gap:4px } .cs .line { display:flex; gap:4px }
+.cs .key { flex:1 1 0; min-width:0; height:46px; border:1px solid #eef0e626; border-bottom-width:3px; border-radius:4px; padding:3px 2px 3px 4px; background:#ffffff08; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden; line-height:1.15 }
+.cs .key b { font-size:11px; font-weight:700; color:#d5d9d4; white-space:nowrap } .cs .key span { font-size:9.5px; white-space:nowrap; overflow:hidden; text-overflow:clip; letter-spacing:-.03em }
+.cs .key[class*=" g"] { border-color:var(--g); background:color-mix(in srgb, var(--g) 20%, transparent) }
+.cs .lit { outline:2px solid #fff; outline-offset:1px; background:color-mix(in srgb, var(--g, #fff) 55%, transparent) !important }
+.cs .mouse { display:grid; gap:4px; grid-template-columns:1fr 1fr; border:1px solid #eef0e626; border-radius:42px 42px 34px 34px; padding:12px 8px; align-content:start } .cs .mouse .key { height:42px } .cs .mouse .key:nth-child(1) { border-top-left-radius:26px; padding-left:10px } .cs .mouse .key:nth-child(2) { border-top-right-radius:26px } .cs .mouse .key:nth-child(1), .cs .mouse .key:nth-child(2) { height:62px; padding-top:12px } .cs .mouse .key:nth-child(1) b, .cs .mouse .key:nth-child(2) b { white-space:normal } .cs .mouse .key:nth-child(n+3) { grid-column:1/-1 }
+.cs .art.pad { display:grid; grid-template-columns:1fr minmax(180px,1.1fr) 1fr; gap:16px; align-items:center }
+.cs .pic svg { width:100%; height:auto; fill:none; stroke:#d5d9d4; stroke-width:2 } .cs .pic .body { fill:#ffffff0a }
+.cs .side { display:grid; gap:4px } .cs .call { display:flex; align-items:center; gap:9px; padding:3px 6px; border-radius:3px } .cs .side.l .call { flex-direction:row-reverse; text-align:right } .cs .call kbd { min-width:34px; text-align:center; border:1px solid var(--g, var(--line)); border-radius:4px; padding:3px 6px; font:600 12px/1.2 inherit; font-family:inherit; background:color-mix(in srgb, var(--g, #fff) 14%, transparent) }
+.cs .fingers { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:6px 16px } .cs .finger { display:flex; align-items:center; gap:10px } .cs .finger i { display:grid; place-items:center; flex:none; width:44px; height:44px; border:1px solid var(--line); border-radius:50%; font-style:normal; font-size:12px } .cs .finger svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.75 } .cs .finger svg .f { fill:currentColor }
+.cs .picks { display:grid; grid-template-columns:repeat(auto-fit,minmax(205px,1fr)); gap:8px 20px } .cs .pick { display:grid; grid-template-columns:1fr 1fr; gap:4px 6px; align-content:start } .cs .pick span { grid-column:1/-1; color:var(--dim,#a9b2a4) } .cs .pick output { text-align:right; color:var(--act) } .cs .pick input { grid-column:1/-1; width:100%; padding:0; margin:8px 0 0; accent-color:var(--act) } .cs label.pick { color:var(--dim,#a9b2a4) } .cs .pick .on { border-color:var(--act); color:var(--act); background:#e2a33b17 }
+.cs .said { margin:0; min-height:40px; display:flex; align-items:center; padding:6px 12px; border-left:3px solid var(--act); background:#e2a33b14 } .cs .said.bad { border-color:#ef8175; background:#ef817522 }
+.cs .groups { columns:2; column-gap:26px } .cs section { break-inside:avoid; margin:0 0 14px; padding:0 } .cs h3 { margin:0 0 4px; font-size:12px; text-transform:uppercase; letter-spacing:.1em; color:var(--g) }
+.cs .act { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:4px 0; border-top:1px solid var(--line) } .cs .act small { display:block; color:var(--dim,#a9b2a4); font-size:11.5px; font-weight:400; text-transform:none; letter-spacing:0 } .cs .act small:empty { display:none } .cs .keys { display:flex; gap:5px; flex:none }
+.cs .bind { width:92px; padding:4px 6px; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis } .cs .bind.empty { opacity:.5; border-style:dashed } .cs .bind + .bind { width:76px } .cs .act.none .bind:first-child { border-color:#ef8175; color:#ef8175; opacity:1 } .cs .bind.wait { border-color:var(--act); background:#e2a33b40; animation:cs-wait 1s infinite alternate }
+@keyframes cs-wait { to { background:#e2a33b14 } }
+.cs .foot { display:flex; justify-content:flex-end } .cs .sure { border-color:#ef8175; color:#ffb3a6 }
+@media (max-width:860px) { .cs .groups { columns:1 } .cs .art.kbm { grid-template-columns:1fr } .cs .mouse { display:flex; flex-wrap:wrap; border:0; padding:0 } .cs .mouse .key, .cs .mouse .key:nth-child(n) { border-radius:4px; height:42px; padding:3px 5px } .cs .key { height:40px } .cs .key span { font-size:8.5px } .cs .art.pad { grid-template-columns:1fr 1fr } .cs .pic { display:none } }
+@media (max-width:560px) { .cs .art.kbm .board { display:none } }
+/* what has the focus when one goes by gamepad or arrow keys, and the row of hints at the foot of a menu (js/focus.js) */
+.bykeys :focus { outline:3px solid var(--ink) !important; outline-offset:2px; z-index:1 } .bykeys .tabs :focus { outline-offset:-4px }
+.foot { display:flex; flex-wrap:wrap; gap:4px 20px; font-size:13px; color:var(--dim) } .foot[hidden] { display:none } .foot kbd { font:600 12px/1 inherit; font-family:inherit; color:var(--ink); border:1px solid #eef0e657; border-bottom-width:2px; border-radius:4px; padding:2px 6px; background:#ffffff14 }

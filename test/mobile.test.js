@@ -30,8 +30,8 @@ test('mobile graphics ignore desktop touchscreens and tolerate missing hardware 
   assert.deepEqual(mobileProfile({ ...touch, userAgent: 'Android', deviceMemory: 4 }, true), { pixels: 650000, level: 2 });
 });
 
-test('mobile disconnect restores touch and releases fire, desktop keeps its mode', () => {
-  const c = Object.assign(Object.create(Controls.prototype), { mobile: true, pad: { fire: true }, gpPrev: [true] });
+test('a gamepad that is gone: fire is let go, touch or the keyboard takes over, and the game is told once', () => {
+  const told = [], c = Object.assign(Object.create(Controls.prototype), { mobile: true, pad: { fire: true }, gpPrev: [true], on: (what) => told.push(what) });
   const g = { id: 'DualSense', mapping: 'standard', connected: true };
   c.connectPad(g);
   assert.equal(c.mode, 'pad');
@@ -43,7 +43,9 @@ test('mobile disconnect restores touch and releases fire, desktop keeps its mode
   c.connectPad(g);
   c.mobile = false;
   c.padGone();
-  assert.equal(c.mode, 'pad');
+  c.padGone();
+  assert.equal(c.mode, 'kbm');
+  assert.deepEqual(told, ['lost', 'lost'], 'once for each time');
 });
 test('only the lowest mobile Auto tier tightens detail distances and shadow budget', () => {
   const q = { grass: 1, shadows: [2048, 42] };

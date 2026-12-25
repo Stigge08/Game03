@@ -3,7 +3,7 @@
 // list, a number opens a group and chooses in it, and P again does the last thing once more.
 const H = { 'x-game03-editor': '1' }, URL = '/api/test/things';
 export async function testing(client, input, G, radio) {
-  const r = await fetch(URL, { headers: H }); if (!r.ok) return null; const { things, models, marks } = await r.json(), box = document.createElement('div'), title = document.createElement('h1'), rows = document.createElement('div'), said = document.createElement('p'), label = document.createElement('div'); let page = 0, last = localStorage.getItem('game03.test'), timer = 0, group = '', props = null, turn = 0, raining = false;
+  const r = await fetch(URL, { headers: H }); if (!r.ok) return null; let { rest } = await r.clone().json(); const { things, models, marks } = await r.json(), box = document.createElement('div'), title = document.createElement('h1'), rows = document.createElement('div'), said = document.createElement('p'), label = document.createElement('div'); let page = 0, last = localStorage.getItem('game03.test'), timer = 0, group = '', props = null, turn = 0, raining = false;
   if (!things.some((t) => t.id === last)) last = things[0].id; box.id = 'testing'; box.className = label.className = 'panel'; box.hidden = label.hidden = true; box.style.cssText = 'position:fixed;right:12px;top:50%;transform:translateY(-50%);width:270px;display:grid;gap:8px'; label.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);padding:6px 12px;pointer-events:none;white-space:nowrap'; label.id = 'testname'; title.style.margin = '0'; said.style.cssText = 'margin:0;color:var(--dim)'; said.setAttribute('role', 'status'); rows.className = 'keylist'; box.append(title, rows, said); document.body.append(box, label);
   const show = (list) => { rows.hidden = title.hidden = !list; said.hidden = list; box.hidden = false; clearTimeout(timer); }, close = () => { box.hidden = true; clearTimeout(timer); }, open = () => !box.hidden && !rows.hidden, groups = [...new Set(things.map((t) => t.group).filter(Boolean))];
   // what the numbers mean now: the groups and what belongs to none, or what is in the open group
@@ -43,21 +43,35 @@ export async function testing(client, input, G, radio) {
     const t = targets.find((q) => q.id === id); if (!t) return; const now = performance.now(); if (!t.n || now - t.last > 2000) { t.n = 0; t.from = now; } t.n++; t.last = now; if (flags & 2) { t.fell = `Down: ${t.n} ${t.n === 1 ? 'hit' : 'hits'}, ${((now - t.from) / 1000).toFixed(2)} s`; t.n = 0; }
     t.e.textContent = `${t.m} m   ${flags & 128 ? 'helmet off' : `${n}${flags & 1 ? ' head' : ''}`}${t.fell ? `\n${t.fell}` : ''}`;
   };
+  // the bots of the whole match: '' as always, 'still' frozen, 'away' (battle.js, rest). While they are frozen the screen says so
+  const sign = document.createElement('div'); sign.id = 'frozen'; sign.textContent = 'Bots are frozen'; sign.setAttribute('role', 'status'); document.body.append(sign); let bar = null;
+  const state = (v) => { if (v !== undefined) rest = v; sign.hidden = rest !== 'still'; bar?.(); }; state();
+  const post = async (o) => { try { return await (await fetch(URL, { method: 'POST', headers: H, body: JSON.stringify({ token: client.net.token, ...o }) })).json(); } catch { return { said: 'The server didn’t answer' }; } };
+  const hold = async (on) => { const a = await post({ hold: on }); state(a.rest); return a; };
+  const again = () => fetch(URL, { headers: H }).then((q) => q.json()).then((q) => state(q.rest)).catch(() => {});   // (after a new start of the server or the match)
+  // the tab in the menu: the switch for the bots, and everything the list has. done(): back to the game, where it was put down
+  let note = null; const tab = (root, done) => {
+    const top = document.createElement('div'), text = document.createElement('strong'), sw = document.createElement('button'), all = document.createElement('div'); note = document.createElement('p'); note.setAttribute('role', 'status'); top.className = 'freeze'; all.className = 'things'; sw.type = 'button'; top.append(text, sw);
+    sw.onclick = async () => { note.textContent = (await hold(rest !== 'still')).said || ''; }; bar = () => { const on = rest === 'still'; top.classList.toggle('on', on); text.textContent = on ? 'All bots are frozen, and the match stands still' : rest === 'away' ? 'All bots are away, and the match stands still' : 'The bots play as always'; sw.textContent = on ? 'Turn the bots on again' : 'Freeze all bots'; sw.hidden = rest === 'away'; }; bar();
+    for (const g of [...groups, '']) { const l = things.filter((t) => t.group === g && t.id !== 'freeze'); if (!l.length) continue; const s = document.createElement('section'), h = document.createElement('h2'); h.textContent = g || 'Other'; s.append(h, ...l.map((t) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t.name; b.onclick = async () => { const a = await ask(t.id); note.textContent = a.said || a.error || ''; if (a.ok && client.alive) done(); }; return b; })); all.append(s); }
+    root.replaceChildren(top, note, all);
+  };
+  const selected = async () => { if (note) note.textContent = 'What you choose is put down where you look, and the menu closes.'; if (rest !== 'still') { const a = await hold(true); if (!a.ok && note) note.textContent = a.said; } };
   const tell = (text) => { said.textContent = text; show(false); timer = setTimeout(close, 1800); };
   const ask = async (what) => {
-    if (what !== 'undo' && what !== 'clear') { last = what; localStorage.setItem('game03.test', what); } let a; try { a = await (await fetch(URL, { method: 'POST', headers: H, body: JSON.stringify({ token: client.net.token, what, yaw: input.yaw, pitch: input.pitch }) })).json(); } catch { a = { said: 'The server didn’t answer' }; }
+    if (what !== 'undo' && what !== 'clear') { last = what; localStorage.setItem('game03.test', what); } const a = await post({ what, yaw: input.yaw, pitch: input.pitch }); state(a.rest);
     if (a.kit !== undefined) { client.kit = a.kit; localStorage.setItem('game03.kit', String(a.kit)); for (const t of targets) { t.n = 0; t.fell = ''; t.e.textContent = `${t.m} m`; } }   // (and so it stays at the next drop)
     if (a.fire) { const { yaw, pitch } = input, till = performance.now() + a.fire * 1000, hold = setInterval(() => { const on = performance.now() < till && client.alive; input.mouse.l = on; input.yaw = yaw; input.pitch = pitch; if (!on) clearInterval(hold); }, 16); }   // (his own rifle, held on that spot)
-    if (a.minimap) { const q = G.small.next(); G.sizes(); a.said = `Small map: ${q.name.toLowerCase()}. Also in the menu, and in Settings on the launch page`; }
+    if (a.minimap) { const q = G.small.next(); a.said = `Small map: ${q.name.toLowerCase()}. Also in the menu under Graphics, and in Settings on the launch page`; }
     if (a.indoors) a.said = G.indoors();
     if (a.sights) { G.sights.all = !G.sights.all; a.said = G.sights.all ? 'Every class’s gun: through its sight' : 'Only the long rifle through its sight'; }
     if (a.rain) { raining = !raining; G.weather?.(raining ? 'rain' : null); a.said = raining ? 'Rain (only you see it)' : 'The weather of the match again'; }
     if (a.sounds) ['weapons', 'vehicles', 'around', 'radio', 'screen'].forEach((id, i) => setTimeout(() => { if (id === 'radio') radio.hear('yes', { who: 1 }); else G.sound.example(id); }, i * 1700));
     if (a.radio) { const n = radio.demo(([id, k], left) => tell(`${id}, wording ${k + 1} (${left} left)`)); if (!n) a.said = 'No voices: they are turned down, or not here yet'; }
-    tell(a.said || a.error || ''); try { aims(a.marks); await lay(a.models); } catch (e) { console.error(e); tell('That model could not be shown'); }
+    tell(a.said || a.error || ''); try { aims(a.marks); await lay(a.models); } catch (e) { console.error(e); tell('That model could not be shown'); } return a;
   };
   const first = setInterval(() => { if (G.world && client.alive) { clearInterval(first); aims(marks); lay(models).catch(console.error); } }, 500);   // (what lay there before the page was loaded)
   // while the list is open its numbers are its own: caught before the game takes them for weapons
   addEventListener('keydown', (e) => { if (!open() || e.repeat) return; const n = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1]; if (n === undefined && e.code !== 'Escape') return; e.stopImmediatePropagation(); e.preventDefault(); if (n === undefined) close(); else pick(n); });
-  return Object.assign(() => { if (open()) return ask(last); group = ''; page = 0; draw(); show(true); }, { hit, root: box, open, close });
+  return Object.assign(() => { if (open()) return ask(last); group = ''; page = 0; draw(); show(true); }, { hit, root: box, open, close, tab, selected, again });
 }

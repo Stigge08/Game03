@@ -17,7 +17,7 @@ import { LEVELS, MATE } from '../shared/squad.js';
 const PARKED = 4, LOOK = 10;   // places for cars at a base; ticks between two looks at the flags
 export class Battle {
   // size: soldiers in all; bots take the places nobody has
-  constructor(game, size, luck = Math.random) { this.game = game; this.size = size; this.luck = luck; this.level = 1; this.rest = ''; this.squads = new Squads(game, this); this.bots = new Bots(game, this, luck); this.spotting = new Spotting(this); }
+  constructor(game, size, luck = Math.random) { this.game = game; this.size = this.full = size; this.luck = luck; this.level = 1; this.rest = ''; this.kept = new Map(); this.squads = new Squads(game, this); this.bots = new Bots(game, this, luck); this.spotting = new Spotting(this); }
   // rest, for testing: 'away', no bots but those who were called for; 'still', they stand where they are and do nothing. The
   // match stands still meanwhile: no tickets, no flags, no winner
   open() {
@@ -25,7 +25,7 @@ export class Battle {
   }
   // houses were put up or taken away: the squares under them, and every way worked out anew
   rebuilt() { if (!this.nav) return; this.nav.around(); this.ways = this.places.map((f) => this.nav.field(f.x, f.z)); this.nav.rescue(this.ways[0]); this.bots.motor.open(); }
-  fresh() { this.flags = this.places.map((f) => ({ ...f, owner: 0, hold: 0 })); this.tickets = [0, TICKETS, TICKETS]; this.winner = 0; this.left = 0; this.bled = 0; this.bots.fresh(); this.squads.fresh(); for (const p of this.game.players.values()) this.clean(p); }
+  fresh() { this.flags = this.places.map((f) => ({ ...f, owner: 0, hold: 0 })); this.tickets = [0, TICKETS, TICKETS]; this.winner = 0; this.left = 0; this.bled = 0; this.kept.clear(); this.bots.fresh(); this.squads.fresh(); for (const p of this.game.players.values()) this.clean(p); }
   clean(p) { p.kills = p.falls = p.score = 0; }
   count(team, bots) { let n = 0; for (const p of this.game.players.values()) if (p.team === team && (bots === undefined || !!p.bot === bots)) n++; return n; }
   people() { let n = 0; for (const p of this.game.players.values()) if (!p.bot) n++; return n; }
@@ -33,8 +33,10 @@ export class Battle {
   start(level) { this.level = LEVELS[level] ? level : 1; this.rest = ''; this.game.log(`[game] a new match, ${LEVELS[this.level].toLowerCase()}`); this.begin(); }
   // how good the bots of a side are, as an index of LEVELS: the choice is for the enemy's; with people on both sides all bots are alike
   levelOf(team) { return this.count(other(team), false) ? this.level : 1; }
-  // someone new: which squad, and so which side
-  enlist(p) { this.squads.enlist(p); p.s.team = p.team; this.clean(p); }
+  // someone new: which squad, and so which side. Whoever was in this battle before (p.key, game.js) has his side and his score back
+  enlist(p) { const was = p.key ? this.kept.get(p.key) : null; this.squads.enlist(p, was); p.s.team = p.team; this.clean(p); if (was) { this.kept.delete(p.key); p.kills = was.kills; p.falls = was.falls; p.score = was.score; } }
+  // someone has left for good: what he had, until this battle is over
+  remember({ key, team, squad, kills, falls, score }) { if (!key || !team) return; this.kept.set(key, { team, squad, kills, falls, score }); if (this.kept.size > 256) this.kept.delete(this.kept.keys().next().value); }
   // where p lands: near the place of his side's that is nearest to the one he asked for
   where(p, place) {
     const { map } = this.game.current, mate = place?.mate && this.game.players.get(place.mate); if (place?.mate) { if (this.squads.mates(p, mate)) { const state = this.squads.wait(p) ? -1 : this.squads.state(mate), at = state === MATE.SEAT ? this.squads.beside(mate) : state === MATE.READY && this.squads.behind(mate); if (at) return at; place = { x: mate.s.x, z: mate.s.z }; } else place = null; }   // (not safe by him any more: the nearest place that is ours)

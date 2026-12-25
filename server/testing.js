@@ -79,7 +79,7 @@ const THINGS = {
   t_ammo: { group: 'Class tools', name: 'I am out of rounds: a Support comes', does: (t, p) => t.helper(p, 2) },
   t_lobs: { group: 'Class tools', name: 'An enemy fires a grenade launcher at me', does: (t, p, l) => t.lobbed(p, l) },
   t_glint: { group: 'Class tools', name: 'An enemy Recon far off aims at me', does: (t, p, l) => t.glint(p, l) },
-  sounds: { group: 'Effects', name: 'One sound of each kind, for the volumes', air: true, does: () => ({ ok: true, said: 'A shot, a car door, steps, the radio, a hit. The volumes are under T', sounds: true }) },
+  sounds: { group: 'Effects', name: 'One sound of each kind, for the volumes', air: true, does: () => ({ ok: true, said: 'A shot, a car door, steps, the radio, a hit. The volumes are in the menu, under Sound', sounds: true }) },
   radio: { group: 'Effects', name: 'Every line on the radio', air: true, does: () => ({ ok: true, said: 'All the voices, one after another', radio: true }) },
   mini_size: { group: 'Small map', name: 'The next size', air: true, does: () => ({ ok: true, said: 'Small map', minimap: true }) },
   mini_ahead: { group: 'Small map', name: 'An enemy ahead, up to 60 m: put the crosshair on them', does: (t, p, l) => t.ahead(p, l) },
@@ -102,6 +102,7 @@ export class Testing {
   get models() { return this.map && this.laid; }
   // o: { token: who asks, what, yaw, pitch: where he looks }
   ask(o) {
+    if (typeof o?.hold === 'boolean') return this.hold(o.hold);
     const p = typeof o?.token === 'string' && o.token && [...this.game.players.values()].find((q) => q.token === o.token), thing = Object.hasOwn(THINGS, o?.what) && THINGS[o.what]; if (!p || !thing) return NO('Unknown'); if (![o.yaw, o.pitch].every(Number.isFinite)) return NO('Unknown');
     if (!p.alive || (p.s.dead && !thing.down) || (p.s.air && !thing.air)) return NO('Not until you stand on the ground'); return thing.does(this, p, { yaw: o.yaw, pitch: clamp(o.pitch, -1.5, 1.5) });
   }
@@ -135,7 +136,10 @@ export class Testing {
     for (const q of [type, what.type]) { const h = place(this.map, { type: q, seed, x: what.x, z: what.z, t: what.t, face: 0 }); if (h && this.clear(h)) return this.build([h], { ...what, type: q }); } return NO('No room for another: step outside first');
   }
   // the whole match: bots away, standing still, or as always (battle.js)
-  rest(how, said) { const b = this.game.battle; if (!b) return NO('Only in a battle'); if (b.winner) return NO('When the next battle has begun'); b.rest = how; for (const q of b.bots.all()) q.bot.called = q.bot.free = false; b.fill(); return YES(said); }
+  rest(how, said) { const b = this.game.battle; if (!b) return NO('Only in a battle'); if (b.winner && how === 'away') return NO('When the next battle has begun'); b.rest = how; for (const q of b.bots.all()) q.bot.called = q.bot.free = false; b.fill(); return YES(said); }
+  // the switch in the menu (Testing): all bots stand still, or go on. Bots sent away stay away
+  hold(on) { const { battle } = this.game; return on && battle?.rest === 'away' ? YES('The bots are away') : on ? this.rest('still', 'All bots are frozen') : this.rest('', 'The bots go on'); }
+  get resting() { return this.game.battle?.rest ?? ''; }
   // with the bots away: as many as are wanted come, of his squad (mate) or the other side, and only they
   bring(p, mate, n = 1) {
     const b = this.game.battle; if (b?.rest !== 'away') return; const team = mate ? p.team : other(p.team), here = () => [...b.bots.all()].filter((q) => (mate ? b.squads.mates(p, q) : q.team === team) && q.alive && !q.s.dead && q.s.hp > 0).length;

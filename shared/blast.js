@@ -14,8 +14,9 @@ export const BLASTS = [
   { name: 'light shell', reach: 8.5, core: 2, damage: 125, car: 45, push: 70000, breaks: [110, 3], wide: 1.3, heat: 3, lights: 0.03 },
   { name: 'heavy shell', reach: 15, core: 4, damage: 190, car: 110, push: 240000, breaks: [250, 5], wide: 2.3, heat: 4, lights: 0.06 },
   { name: 'launched grenade', reach: 5, core: 1.1, damage: 85, car: 25, push: 16000, fells: 95000, breaks: [62, 1.1], wide: 0.7, heat: 3, lights: 0.2 },
+  { name: 'pod rocket', reach: 5.5, core: 1.2, damage: 95, car: 24, push: 30000, breaks: [46, 1.6], wide: 0.95, heat: 3, lights: 0.12 },
 ];
-export const BOOM = { rocket: 0, grenade: 1, car: 2, light: 3, heavy: 4, launched: 5 };
+export const BOOM = { rocket: 0, grenade: 1, car: 2, light: 3, heavy: 4, launched: 5, pod: 6 };
 export const FUSE = 3.2, THROW = 16.5;
 const R = 0.045, REST = { vx: 0, vy: 0, vz: 0 };
 

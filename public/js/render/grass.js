@@ -90,7 +90,7 @@ export class Grass {
     if (c) this.uniforms.pad.value.set(c.x + PAD.x0, c.z + PAD.z0, c.x + PAD.x1, c.z + PAD.z1); else this.uniforms.pad.value.set(1e6, 1e6, 1e6, 1e6);
   }
   // cars: the two nearest press it flat, and so do things put down to look at (this.laid, props.js)
-  park(cars, e) { const l = [...cars, ...(this.laid || [])].sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z)); this.uniforms.under.value.forEach((v, i) => { const c = l[i]; if (c) { const h = c.turn ?? heading(c); v.set(c.x, c.z, Math.sin(h), Math.cos(h)); } else v.set(1e6, 0, 0, 1); }); }
+  park(cars, e) { const l = [...cars.filter((c) => !c.kind || c.down), ...(this.laid || [])].sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z)); this.uniforms.under.value.forEach((v, i) => { const c = l[i]; if (c) { const h = c.turn ?? heading(c); v.set(c.x, c.z, Math.sin(h), Math.cos(h)); } else v.set(1e6, 0, 0, 1); }); }
   // bodies: [{ x, y, z }] whoever stands in it; the nearest few press it down
   update(camera, time, bodies) {
     const { n, h, half } = this.map, e = camera.position, G = this.grows, L = this.levels, near1 = (this.uniforms.nearer.value = Q.grass), R = END / near1; this.uniforms.time.value = time;   // (nearer: every distance counts as so much longer)

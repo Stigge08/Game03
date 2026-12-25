@@ -5,6 +5,7 @@ import { InputDevices } from '../../fieldkit/input/devices.js';
 import { styleOf } from './focus.js';
 import { BTN, CMD, THROW, canTake, isDown } from '../../shared/sim.js';
 import { CALLS, RECON } from '../../shared/strike.js';
+import { NOSE, PODS } from '../../shared/heli.js';
 import { carries } from '../../shared/classes.js';
 import { DRAW, STOW } from '../../shared/clips.js';
 import { CTRL, isMouse, keyName, load, padName, padOf, Bindings } from './bindings.js';
@@ -26,6 +27,7 @@ const HELP = [
   ['Your squad: send it to the flag you look at, or suggest it', ['@talk'], ['@talk']], ['Answer your squad: Confirm or Negative', ['Hold @talk'], ['@talk', 'hold']],
   ['Sprint', ['@sprint'], ['@sprint']], ['Jump, hold to vault', ['@jump'], ['@jump']], ['Crouch', ['@crouch'], ['@crouch']], ['Crouch while held', ['@duck']], ['Lie down, with your class’s gun', ['@lie', 'Hold @crouch'], ['@crouch', 'hold']], ['Walk', ['@walk'], ['Left stick, a little']],
   ['In a car: drive', ['@forward', '@left', '@back', '@right'], ['@fire', '@aim', 'Left stick']], ['Handbrake', ['@jump'], ['@jump']], ['Horn', ['@fire'], ['@tool']], ['Change seat', ['@rifle', '@pistol', '@last'], ['@last']],
+  ['Flying a helicopter: up, down', ['@jump', '@crouch'], ['@fire', '@aim']], ['Fly forward, back, sideways', ['@forward', '@left', '@back', '@right'], ['Left stick']], ['Turn, and aim its nose', ['Mouse'], ['Right stick']], ['Fire its rockets', ['@fire'], ['@talk']], ['As its gunner: fire, look closer', ['@fire', '@aim'], ['@fire', '@aim']],
   ['Shot down: back from the enemy to yourself, or to them again', ['@jump'], ['@jump']], ['In the plane or falling: jump, open the parachute', ['@jump'], ['@jump']], ['Drop in elsewhere', ['@map'], ['@map']], ['Menu', ['Esc'], ['Menu']], ['Score', ['@score']], ['Time and weather', ['@weather']], ['Graphics', ['@graphics']], ['Go down (test)', ['@down']], ['Show or hide this', ['@help']],
 ];
 // (only where the server lets things be put down for testing, testing.js)
@@ -70,7 +72,7 @@ export class Orders {
   // A gamepad's two: between the two weapons used last (what is no weapon doesn't count), and the class's pack or binoculars out and away again
   swap() { const now = this.want ?? holding(this.s), k = this.arms[0] === now ? this.arms[1] : this.arms[0]; this.take(this.has(k) ? k : now === 1 ? 2 : 1); }
   gear() { const k = [5, 4].find((q) => this.has(q)); if (!k) return; if ((this.want ?? holding(this.s)) === k) this.swap(); else this.take(k); }
-  // h: { mx, mz, jump, sprint, walk, aim, fire, use, low, duck } held now, from any device
+  // h: { mx, mz, jump, sprint, walk, aim, fire, use, low, duck, sink: down in a helicopter } held now, from any device
   // duck (Ctrl): crouched while it is held, and neither sprinting nor jumping; let go he stands up, unless C asked for the
   // crouch. From lying it brings him up, to stand when it is let go. It never lies him down: C and Z still do, held or not
   input(h) {
@@ -80,11 +82,11 @@ export class Orders {
     if (h.sprint && h.mz > 0.3) this.crouch = this.prone = false;   // sprinting and jumping stand you up
     if (h.jump && !this.jumped && this.crouch) { this.crouch = this.prone = false; this.spent = true; } this.jumped = h.jump; if (!h.jump && !duck) this.spent = false;
     if (this.s.ride) { this.rode = true; this.want = null; this.crouch = this.prone = false; } else if (this.rode) { this.rode = false; this.want = this.held || null; }   // (out again: what he held before)
-    const has = this.s.weapon; if (has && has !== this.held) { if (this.held) this.prev = this.held; this.held = has; if (has <= 3) this.arms = [has, this.arms.find((k) => k !== has)]; }
+    const has = this.s.ride ? 0 : this.s.weapon; if (has && has !== this.held) { if (this.held) this.prev = this.held; this.held = has; if (has <= 3) this.arms = [has, this.arms.find((k) => k !== has)]; }
     if (this.cmd && this.s.prone && this.cmd !== CMD.RELOAD) { this.later = this.cmd; this.cmd = 0; this.rise(); } if (this.later && !this.s.prone) { this.cmd = this.later; this.later = 0; }   // (what he can't do lying down: up first)
     let cmd = this.cmd;   // a choice of weapon waits until the hands are free, and the latest choice counts
     if (!cmd && this.want !== null) { if (canTake(this.s, this.want)) cmd = CMD.HANDS + this.want; else if (isDown(this.s) || this.s.weapon === this.want) this.want = null; }
-    return { mx: h.mx, mz: h.mz, cmd, buttons: (h.jump && !this.spent ? BTN.JUMP : 0) | (h.sprint ? BTN.SPRINT : 0) | (h.walk ? BTN.WALK : 0) | (this.crouch || this.prone || duck ? BTN.CROUCH : 0) | (this.prone ? BTN.PRONE : 0) | (h.aim ? BTN.AIM : 0) | (h.fire ? BTN.FIRE : 0) | (h.use ? BTN.USE : 0) };
+    return { mx: h.mx, mz: h.mz, cmd, buttons: (h.jump && !this.spent ? BTN.JUMP : 0) | (h.sprint ? BTN.SPRINT : 0) | (h.walk ? BTN.WALK : 0) | (this.crouch || this.prone || duck || h.sink ? BTN.CROUCH : 0) | (this.prone ? BTN.PRONE : 0) | (h.aim ? BTN.AIM : 0) | (h.fire ? BTN.FIRE : 0) | (h.use ? BTN.USE : 0) };
   }
   sent() { this.cmd = 0; }
 }
@@ -229,10 +231,12 @@ export class Controls extends InputDevices {
       this.riding = !!o.s.ride;
       this.dead = !!o.s.dead;
     }
-    if (this.still) { this.talk.drop(); return { ...o.input({ mx: 0, mz: 0 }), yaw: this.yaw, pitch: this.pitch }; } const say = this.talk.tick(this.down('talk') || p.talk || f.talk); if (say !== null) this.do('order', say);
+    if (this.still) { this.talk.drop(); return { ...o.input({ mx: 0, mz: 0 }), yaw: this.yaw, pitch: this.pitch }; } const flies = o.s.ride > 0 && o.s.weapon === PODS, shoots = o.s.ride > 0 && o.s.weapon === NOSE, say = this.talk.tick(this.down('talk') || (p.talk && !flies) || f.talk);   // (at the stick of a helicopter that button fires the rockets)
+    if (say !== null) this.do('order', say);
     let mx = d('right', 'left'), mz = d('forward', 'back'); if (t.move) { mx = t.mx; mz = t.mz; } else if (this.gp.mx || this.gp.mz) { mx = this.gp.mx; mz = this.gp.mz; }
-    if (o.s.ride && this.device === 'pad') { mz = (p.fire ? 1 : 0) - (p.aim ? 1 : 0) || mz; return { ...o.input({ mx, mz, jump: p.jump, fire: p.horn }), yaw: this.yaw, pitch: this.pitch }; }   // (the triggers are the pedals)
-    const aim = !o.s.dead && !o.s.ride && this.action('aim', aimDown);
+    if (flies) { const pad = this.device === 'pad'; return { ...o.input({ mx, mz, jump: this.down('jump') || f.jump || (pad && p.fire), sink: this.down('crouch') || this.down('duck') || f.low || (pad && p.aim), fire: this.down('fire') || f.fire || (pad && p.talk) }), yaw: this.yaw, pitch: this.pitch }; }   // (the triggers are up and down)
+    if (o.s.ride && !shoots && this.device === 'pad') { mz = (p.fire ? 1 : 0) - (p.aim ? 1 : 0) || mz; return { ...o.input({ mx, mz, jump: p.jump, fire: p.horn }), yaw: this.yaw, pitch: this.pitch }; }   // (the triggers are the pedals)
+    const aim = !o.s.dead && (!o.s.ride || shoots) && this.action('aim', aimDown);
     const sprint = !o.s.dead && !o.s.ride && this.action('sprint', sprintDown);
     this.held.aim = aim;
     this.held.sprint = sprint;

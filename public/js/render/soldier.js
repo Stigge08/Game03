@@ -183,9 +183,9 @@ export class SoldierView {
       if (!A.sand.has(m)) { const q = m.clone(); q.userData = {}; q.color.multiply(SAND); lit(q, { rim: true }); A.sand.set(m, q); } o.material = A.sand.get(m); }
   }
   // the end of the barrel in the world, or null with nothing to shoot in hand; and where the hand holds the weapon
-  muzzle(v) { const it = this.items[this.held]; return it?.muzzle && it.at === 'hand' ? it.muzzle.getWorldPosition(v).add(this.moved) : null; }
+  muzzle(v, b) { if (this.crew) return this.crew.muzzle(this.held, v, b); const it = this.items[this.held]; return it?.muzzle && it.at === 'hand' ? it.muzzle.getWorldPosition(v).add(this.moved) : null; }
   grip(v) { return this.items[this.held].o.getWorldPosition(v).add(this.moved); }
-  recoil() { this.push = Math.min(2.4, (this.push || 0) + (this.held === 3 ? 2.2 : this.held === 2 ? 1.3 : 1)); }
+  recoil() { if (this.crew) return this.crew.fired(this.held); this.push = Math.min(2.4, (this.push || 0) + (this.held === 3 ? 2.2 : this.held === 2 ? 1.3 : 1)); }
   level(away) { let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; return l; }   // (a little nearer to go back, so it doesn't flicker between two)
   setLod(l) {
     if (l === this.lod) return; this.lod = l; for (const o of this.near) o.visible = l === 0; this.far.forEach((o, i) => { o.visible = l > 0; if (l) o.geometry = (this.bare ? this.A.far[i].bare : this.A.far[i].lods)[l]; });
@@ -220,12 +220,19 @@ export class SoldierView {
 
   // In a car (car.js, a CarView): the seat's own pose, carried along with it
   sit(s, car, eye, dt = 0) {
+    if (car.kind) return this.aboard(s, car, eye);
     if (s.act !== ID.vehicle_enter_driver) this.leap = null; else if (this.leap || s.seat || (this.sat === undefined && (s.actT > 30 || s.ox || s.oz))) return this.hop(s, car, eye, dt);
-    if (s.seat === 0) return this.atWheel(s, car, eye, dt); if (this.sat === 'wheel' || this.sat === 'hop') this.rise_();
+    if (s.seat === 0) return this.atWheel(s, car, eye, dt); if (this.sat === 'wheel' || this.sat === 'hop') this.rise_(); this.seatIn(s, car, eye);
+  }
+  seatIn(s, car, eye) {
     this.still = false; this.limp?.restore(); this.limp?.free(); this.limp = null; const G = this.group, P = car.A.poses[s.seat]; G.position.copy(car.group.position); G.quaternion.copy(car.group.quaternion); this.lastY = null; this.lift = 0; this.lie.k = 0; this.dead = s.dead; this.aimW = 0; this.held = 0; this.act = 0;
     const away = G.position.distanceTo(eye) / this.zoom * Q.soldiers; this.setLod(this.level(away)); if (this.sat === s.seat) { this.drawn.follow(); return; } this.sat = s.seat;
     this.mixer.stopAllAction(); for (const q of [this.low, this.up, this.hands]) { q.on.clear(); q.id = 0; } for (const p of this.spine) p.set = false; for (const [n, q] of P.bones) this.bones[n]?.quaternion.copy(q); this.pelvis ??= this.bones.pelvis.position.clone(); this.bones.pelvis.position.copy(P.pelvis);
     this.items.forEach((it, i) => { if (it) { this.put(it, 'stow'); it.o.visible = i === 2 || i === 4; } }); this.drawn.follow();   // (long weapons would stick through the seat and the roof)
+  }
+  // In a helicopter (heli.js): the seat's pose, his weapons away. He fires what it carries
+  aboard(s, car, eye) {
+    this.leap = null; if (this.sat !== undefined && typeof this.sat !== 'number') this.rise_(); this.crew = car; this.seatIn(s, car, eye); this.held = s.weapon;
   }
   // The driver: gets in by his door, sits at the wheel and gets out again by the clips made for this car, in its own space
   atWheel(s, car, eye, dt) {
@@ -266,7 +273,7 @@ export class SoldierView {
     this.drawn.follow();
   }
   // out again: as he stands
-  rise_() { this.sat = undefined; this.group.quaternion.identity(); if (this.pelvis) this.bones.pelvis.position.copy(this.pelvis); for (const it of this.items) if (it) it.o.visible = true; }
+  rise_() { this.sat = undefined; this.crew = null; this.group.quaternion.identity(); if (this.pelvis) this.bones.pelvis.position.copy(this.pelvis); for (const it of this.items) if (it) it.o.visible = true; }
 
   // the fingers go with the arms, as far off as they can be told apart
   grasp(id, o, dt) {

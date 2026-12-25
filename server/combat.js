@@ -6,7 +6,7 @@ import { fly, lost, strike } from '../shared/bullets.js';
 import { AIR, BTN, DT, REACH, TICK_RATE, getsUp, hipsOf, isDown, toFallen, flinch, knock, perish, revive } from '../shared/sim.js';
 import { GUNS, damageAt } from '../shared/weapons.js';
 import { BLASTS, BOOM, FUSE, caught, fades, toss } from '../shared/blast.js';
-import { CAR, shove, toWorld } from '../shared/car.js';
+import { alongOf, shove, toWorld } from '../shared/car.js';
 import { friends } from '../shared/battle.js';
 import { heightAt } from '../shared/terrain.js';
 import { fell, near } from '../shared/trees.js';
@@ -37,13 +37,16 @@ export class Combat {
     this.bullets = this.bullets.filter((b) => {
       const then = b.back > 0 && this.boxes[(now - Math.round(b.back) + KEEP) % KEEP]; if (then && then.length === cars.length) cars.forEach((c, i) => { c.box = then[i]; }); const ax = b.x, ay = b.y, az = b.z, from = b.gone, met = fly(map, b, DT), bx = met ? met.x : b.x, by = met ? met.y : b.y, bz = met ? met.z : b.z; let hit = null, who = null;
       for (const p of game.players.values()) { if (p === b.by || !p.alive || p.s.dead || p.s.air === AIR.RIDE) continue; const mate = friends(b.by, p); if (mate && (b.by.bot || !p.s.helmet || GUNS[b.gun].blast !== undefined)) continue; const h = strike(this.at(p, now - b.back), ax, ay, az, bx, by, bz, map); if (h && (!mate || h.part === 'head') && (!hit || h.t < hit.t)) { hit = h; who = p; } }
-      for (const c of cars) { const x = bx - ax, z = bz - az, t = Math.max(0, Math.min(1, ((c.x - ax) * x + (c.z - az) * z) / (x * x + z * z || 1))); if (Math.hypot(ax + x * t - c.x, az + z * t - c.z) < 4 && Math.abs(ay + (by - ay) * t - c.y) < 3 && !c.seats.includes(b.by.id)) c.shotAt = now; }   // (nobody drops in on a car under fire: squads.js)
+      for (const c of cars) { const x = bx - ax, z = bz - az, t = Math.max(0, Math.min(1, ((c.x - ax) * x + (c.z - az) * z) / (x * x + z * z || 1))); if (Math.hypot(ax + x * t - c.x, az + z * t - c.z) < (c.kind ? 8 : 4) && Math.abs(ay + (by - ay) * t - c.y) < 3 && !c.seats.includes(b.by.id)) c.shotAt = now; }   // (nobody drops in on a car under fire: squads.js)
       const kind = GUNS[b.gun].blast; if (kind !== undefined && (hit || met)) { const t = hit ? Math.max(0, hit.t - 0.02) : 1, v = Math.hypot(b.vx, b.vy, b.vz) || 1, off = hit ? 0 : 0.15; ends.push([kind, ax + (bx - ax) * t - b.vx / v * off, ay + (by - ay) * t - b.vy / v * off, az + (bz - az) * t - b.vz / v * off, b.by, !hit && met.what === 'metal']); return false; }
       if (!hit && met?.house && !this.harmless) game.ruins.bullet(met.house, met.block, met.x, met.y, met.z, b.by);
+      if (!hit && met?.of && !this.harmless && !this.ours(b.by, met.of)) { const g = GUNS[b.gun], n = g.metal ?? (met.of.kind ? g.damage[0] * 0.018 : 0); if (n) { game.garage.hurt(met.of, n, b.by); if (!b.by.bot && met.of.hp > 0) writeHit(b.by.events.push(), 0, 0); } }
       if (hit) this.wound(who, b.by, GUNS[b.gun], from + (b.gone - from) * hit.t, hit, b); return !hit && !met && !lost(map, b);
     }); cars.forEach((c, i) => { c.box = boxes[i]; }); for (const e of ends) game.part('a blast', () => this.blast(...e));   // (only once they are out of the lists: a blast that fails must not go off again every tick)
     for (const p of game.players.values()) if (p.alive) this.live(p, now);
   }
+  // is it one of our own that sits in it? (an empty one is anybody's)
+  ours(by, c) { const q = c.seats.map((id) => this.game.players.get(id)).find(Boolean); return !!q && q !== by && friends(by, q); }
   wound(p, by, gun, dist, hit, b) {
     const now = this.game.tick; if (now < p.safeTill || p.s.dead) return; const head = hit.part === 'head', off = head && p.s.helmet && !this.harmless, n = off ? 0 : head ? 100 : Math.round(damageAt(gun, dist) * (hit.part === 'legs' ? gun.legs : 1)), flags = (head ? 1 : 0) | (off ? 128 : 0); if (off) p.s.helmet = false;   // (whatever the gun: the first in the head takes the helmet, and without one it is the end)
     if (friends(by, p)) { if (off) { flinch(p.s, hit.part, hit.arm); writeHit(by.events.push(), p.id, flags); } return; }   // (a mate's, shot off by a person: for fun, so it is no attack: nobody counts it or takes cover)
@@ -68,7 +71,7 @@ export class Combat {
       const dx = s.x - x, dz = s.z - z, d = Math.hypot(dx, dz) || 1; if (!s.ride) flinch(s, 'body', 0); this.harm(p, by || p, n, Math.atan2(dx / d * 3 + s.vx, dz / d * 3 + s.vz), 16, { x, z });
     }
     if (this.harmless) return; if (B.heat && y - heightAt(map, x, z) < 2.5) game.fire.kindle(x, z, B.heat, by, B.lights);
-    for (const c of map.cars || []) { const l = [[0, 0.8, 1.7], [0, 0.9, 0], [0, 0.8, -1.7]].map((q) => toWorld(c, q)).reduce((m, q) => Math.min(m, Math.hypot(q[0] - x, q[1] - y, q[2] - z)), 99), k = fades(B, Math.max(0, l - 0.7)); if (!k) continue; shove(c, x, y, z, B.push * 0.12 * k); game.garage.hurt(c, B.car * k * (straight ? 1 : 0.7), by); }
+    for (const c of map.cars || []) { const l = alongOf(c).map((q) => toWorld(c, q)).reduce((m, q) => Math.min(m, Math.hypot(q[0] - x, q[1] - y, q[2] - z)), 99), k = fades(B, Math.max(0, l - 0.7)); if (!k) continue; shove(c, x, y, z, B.push * 0.12 * k); game.garage.hurt(c, B.car * k * (straight ? 1 : 0.7), by); }
     game.ruins.blast(kind, x, y, z, by);
     if (map.trees) for (const i of near(map, x, z, B.reach)) { const T = map.trees, dx = T.x[i] - x, dz = T.z[i] - z, d = Math.hypot(dx, dz) || 1, k = 1 - d / B.reach; if (k > 0 && y - T.y[i] < 5) fell(map, i, (B.fells ?? B.push) * k * k, dx / d, dz / d); }
   }

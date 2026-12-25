@@ -51,7 +51,7 @@ Decided by the owner on 2026-12-23. Each on its own branch.
 2. **Classes.** Assault: rifle and sticky bomb. Medic: light weapon, heals, helps up faster. Support: heavy weapon, hands out ammunition. Recon: long-range rifle, binoculars, calling in fire. Everyone can help up, slower than the medic. Decided on 2026-12-25: five classes, each with its own launcher and tool. Assault: grenade launcher, later a breach pack. Medic: grenade launcher, medpack. Support: rocket launcher, ammo pack. Recon: no launcher, binoculars, later a drone and a proximity bomb. Engineer, to come: rocket launcher, repairs, a sentry gun. On a gamepad the medpack, ammo pack and binoculars are on the right stick pressed in; breach pack, proximity bomb and sentry gun get the cross down (free until then). (The launchers and the two packs are in, bots use them; `launcher` and `tool` in `shared/classes.js`.) As first planned, in four steps: A, the four guns, choosing a class, binoculars for Recon only, bots (done); B, the medic's quicker help and bag, the support's ammunition box; C, the sticky bomb, and bots using it all; D, real models and clips as they come.
 3. **Breakthrough,** a second mode: the attackers take the map sector by sector (three), the defenders hold until the attackers' tickets are gone. Two rounds, the sides swap; 10 to 20 minutes in all. The attackers' first wave parachutes from the plane, which then flies along their edge; after that they drop in at their base or the last sector taken. Conquest stays.
 4. **Loose rocks** (`rock.valley`, in the workbench): placed in `shared/`, as they stop soldiers, cars and bullets.
-5. **Attack helicopter,** in three steps: kinds of vehicle, a gunner who shoots and bullets that hurt the car; flight and weapons; missiles, bots and polish.
+5. **Attack helicopter.** Done: kinds of vehicle, flight, a pilot with rockets, a gunner with the nose gun, damage and its wreck. Left: getting in and out by clips, bots that fly and shoot at it, missiles and flares.
 
 **The launch page and the map to drop in on** are in, made in another workshop and finished here.
 
@@ -90,6 +90,8 @@ Limits to build within, for 60 fps on the M1 Air. They were a first estimate; wh
 The finished houses, measured on the M1 Air at 1440 × 813 against the grey ones: 1.0 to 1.4 ms more of the graphics chip with a wall filling the screen, in a room and in front of a house, nothing where none is in view. Each house is one draw call, so the village costs about 20 fewer than before. Four houses falling at once: longest picture 39 ms (47 with the grey ones), the slowest 1% 22 ms (25).
 
 ## Known gaps
+
+- The helicopter: one is simply in the seat, and out beside it; there are no clips for it. Bots neither fly it nor man its gun, and don't choose to shoot at it. The pilot sees it only from behind, not from the cockpit. Its rotor blows up dust but does not bend the grass. Its engine and rotor sound are made in code, its gun and rockets borrow the sounds of the machine gun and the launcher. No missiles or flares. The glass of its canopy is made clearer here than in the workbench (`loadHeli`), so that the crew is seen. On a phone, "Jump out" lies over the health bar.
 
 - Fast vehicle exits use the existing airborne movement and landing. They still need a dedicated bailout animation and an in-game comparison with a contemporary shooter. Hold and Toggle settings, seat swaps, and the commander panel still need a physical controller and phone playtest.
 

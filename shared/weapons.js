@@ -21,10 +21,15 @@ export const GUNS = [null, CLASSES[0].gun, {
 }, null, null, CLASSES[1].gun, CLASSES[2].gun, CLASSES[3].gun, {
   name: 'Grenade launcher', once: true, every: 40, mag: 1, spare: 5, speed: 76, drag: 0, life: 9, blast: 5, raise: 12, damage: [0, 0], near: 1, far: 2, legs: 1,
   aimed: 0.15, hip: 1.6, moving: 0.9, heat: 0, kick: [1.2, 0.4],
+}, {   // the helicopter's rocket pods and the gun under its nose (heli.js). metal: what a hit takes off a vehicle; cools: of its heat, each tick
+  name: 'Rockets', every: 9, speed: 125, drag: 0, falls: 0.12, life: 5, blast: 6, damage: [0, 0], near: 1, far: 2, legs: 1, aimed: 0.35, hip: 0.35, moving: 0, heat: 0, cools: 1, kick: [0, 0],
+}, {
+  name: 'Nose gun', take: 'rifle_shot_heavy', rate: 0.7, loud: 1.5, every: 6, speed: 620, drag: 0.0006, life: 2.5, damage: [42, 26], near: 60, far: 400, legs: 0.9, metal: 2.4, aimed: 0.16, hip: 0.16, moving: 0, heat: 0.25, warms: 2, cools: 1, kick: [0, 0],
 }];
+const CREW = { 6: 10, 7: 11 };   // (slots a crew has: PODS and NOSE)
 export const LOBS = 9;   // the grenade launcher's number here
 // which gun is in slot k of soldier s, and the one in his hands: its number here, and the gun itself (undefined or null: none)
-export const gunIn = (s, k) => (k === 1 ? classOf(s).gun : k === 3 ? GUNS[classOf(s).launcher] : GUNS[k]), gunId = (s) => (s.weapon === 1 ? classOf(s).gun.id : s.weapon === 3 ? classOf(s).launcher : s.weapon), gunOf = (s) => gunIn(s, s.weapon);
+export const gunIn = (s, k) => (k === 1 ? classOf(s).gun : k === 3 ? GUNS[classOf(s).launcher] : GUNS[CREW[k] ?? k]), gunId = (s) => (s.weapon === 1 ? classOf(s).gun.id : s.weapon === 3 ? classOf(s).launcher : CREW[s.weapon] ?? s.weapon), gunOf = (s) => gunIn(s, s.weapon);
 // how many times as fast as it was made his clip is played, and where in it he is, in the clip's own seconds
 export const rateOf = (s) => (reloads(s.act) && gunOf(s)?.reload) || clipOf(s.act)?.rate || 1, secondsIn = (s) => s.actT / 60 * rateOf(s);
 // each gun's rounds are the soldier's own: s[MAG[slot]] in it, s[SPARE[slot]] carried

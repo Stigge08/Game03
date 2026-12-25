@@ -14,7 +14,7 @@ import { Wreck, loadWreck } from './wreck.js';
 
 const DIR = '/assets/vehicles/patrol_generic/', NEXT = [9, 30], rad = Math.PI / 180, X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), q1 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // glass: the sky in it, more the flatter one looks along it
-function glass(m) {
+export function glass(m) {
   m.transparent = true; m.depthWrite = false; m.roughness = 1; m.metalness = 0; lit(m, { tag: 'glass' }); const own = m.onBeforeCompile, key = m.customProgramCacheKey;
   m.onBeforeCompile = (s, r) => { own.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 E = geometryViewDir, N = normal; float F = .05 + .95 * pow(1. - saturate(abs(dot(N, E))), 4.); vec3 R = transpose(mat3(viewMatrix)) * reflect(-E, N); vec3 sky = mix(glow(normalize(vec3(R.x, .02, R.z))), topCol, saturate(R.y * 1.4)) * mix(.25, 1., smoothstep(-.1, .15, R.y)); outgoingLight = mix(outgoingLight * .6, sky, F); diffuseColor.a = mix(diffuseColor.a, 1., F); }\n#include <opaque_fragment>'); };
   m.customProgramCacheKey = () => `glass ${key()}`;

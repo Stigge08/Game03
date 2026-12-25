@@ -5,9 +5,9 @@ export { readBattle, writeBattle } from './battle.js';
 export { readPacks, writePacks } from './packs.js';
 import { glassUp } from './glint.js';
 import { readSquad, writeSquad } from './squad.js';
-import { EXACT as CAR_EXACT, fromTold, travels } from './car.js';
+import { exactOf, fromTold, travels } from './car.js';
 
-export const VERSION = 37, SNAPSHOT_EVERY = 3;
+export const VERSION = 38, SNAPSHOT_EVERY = 3;
 export const LEFT = 4010;   // the code a player who leaves for good closes the connection with
 export const C = { HELLO: 1, INPUT: 2, ACK: 3, PING: 4, READY: 5, DROP: 6, ORDER: 7, SQUAD: 8, COMMAND: 9 };
 export const S = { WELCOME: 10, SNAPSHOT: 11, DELTA: 12, EVENTS: 13, PONG: 14, KICK: 15, MAP: 16, HOUSES: 17, BREAK: 18, COMMANDER: 19 };   // HOUSES: the whole list (houses.js), after MAP and whenever it changes; BREAK: blocks of one of them are damaged, gone or whole again (server/ruins.js)
@@ -40,16 +40,16 @@ export function writeSelf(w, p) {
   const s = p.s; w.u32(p.lastSeq).u8(p.id).u8(p.alive ? 1 : 0); for (const k of EXACT) w.f32(s[k]);
   w.u8(flags(s) | (s.helmet ? 8 : 0)).u8(s.buttons).u8(s.weapon).u8(s.next).u8(s.act).u16(s.actT).u8(s.hit).u8(s.hitN)
     .u8(s.hp).u8(s.mag).u8(s.spare).u8(s.cool).u8(s.heat).u8(s.up).u8(s.ready).u16(s.shots).u8(p.blood || 0).u8(p.helped || 0).u8(s.ride | s.seat << 4).u8(s.mag2).u8(s.spare2).u8(s.mag3).u8(s.spare3).u8(s.nades).u8(s.pull).u8(s.air | s.kit << 2 | s.call << 5).u8(s.leg).u8(s.flare).u16(s.wait).u8(s.aid).u8(s.grab); writeSquad(w, p.told);   // blood: what is left while down; helped: how far getting up has come, of 100
-  if (s.ride && !s.seat) for (const k of CAR_EXACT) w.f32(p.car[k]);   // (at the wheel: all of the car)
+  if (s.ride && !s.seat) { w.u8(p.car.kind || 0); for (const k of exactOf(p.car)) w.f32(p.car[k]); }   // (at the wheel: all of the car)
 }
 export function readSelf(r) {
   const s = {}, o = { lastSeq: r.u32(), id: r.u8(), alive: !!r.u8(), s }; for (const k of EXACT) s[k] = r.f32();
   const f = r.u8(); unflag(s, f); s.helmet = !!(f & 8); s.buttons = r.u8(); s.weapon = r.u8(); s.next = r.u8(); s.act = r.u8(); s.actT = r.u16(); s.hit = r.u8(); s.hitN = r.u8();
-  s.hp = r.u8(); s.mag = r.u8(); s.spare = r.u8(); s.cool = r.u8(); s.heat = r.u8(); s.up = r.u8(); s.ready = r.u8(); s.shots = r.u16(); o.blood = r.u8(); o.helped = r.u8(); const at = r.u8(); s.ride = at & 15; s.seat = at >> 4; s.mag2 = r.u8(); s.spare2 = r.u8(); s.mag3 = r.u8(); s.spare3 = r.u8(); s.nades = r.u8(); s.pull = r.u8(); const up = r.u8(); s.air = up & 3; s.kit = up >> 2 & 7; s.call = up >> 5; s.leg = r.u8(); s.flare = r.u8(); s.wait = r.u16(); s.aid = r.u8(); s.grab = r.u8(); o.squad = readSquad(r); if (s.ride && !s.seat) { o.car = {}; for (const k of CAR_EXACT) o.car[k] = r.f32(); } return o;
+  s.hp = r.u8(); s.mag = r.u8(); s.spare = r.u8(); s.cool = r.u8(); s.heat = r.u8(); s.up = r.u8(); s.ready = r.u8(); s.shots = r.u16(); o.blood = r.u8(); o.helped = r.u8(); const at = r.u8(); s.ride = at & 15; s.seat = at >> 4; s.mag2 = r.u8(); s.spare2 = r.u8(); s.mag3 = r.u8(); s.spare3 = r.u8(); s.nades = r.u8(); s.pull = r.u8(); const up = r.u8(); s.air = up & 3; s.kit = up >> 2 & 7; s.call = up >> 5; s.leg = r.u8(); s.flare = r.u8(); s.wait = r.u16(); s.aid = r.u8(); s.grab = r.u8(); o.squad = readSquad(r); if (s.ride && !s.seat) { o.car = { kind: r.u8() }; for (const k of exactOf(o.car)) o.car[k] = r.f32(); } return o;
 }
 // the cars, for drawing and to walk into; the driver's own is in writeSelf besides
 export function writeCars(w, cars = [], isBot = () => false) {
-  w.u8(cars.length); for (const c of cars) { w.pos(c.x).pos(c.y).pos(c.z).i16(c.qx * 32767).i16(c.qy * 32767).i16(c.qz * 32767).i16(c.qw * 32767).i16(c.vx * 200).i16(c.vy * 200).i16(c.vz * 200).i8(c.steer * 180).u8((c.hand ? 1 : 0) | (c.horn ? 2 : 0)).u8(c.hp); for (const t of travels(c)) w.i8(t * 800); for (const id of c.seats) w.u8(id); w.u8(c.seats.reduce((mask, id, seat) => mask | (isBot(id) ? 1 << seat : 0), 0)); } return w;
+  w.u8(cars.length); for (const c of cars) { w.pos(c.x).pos(c.y).pos(c.z).i16(c.qx * 32767).i16(c.qy * 32767).i16(c.qz * 32767).i16(c.qw * 32767).i16(c.vx * 200).i16(c.vy * 200).i16(c.vz * 200).i8(c.steer * 180).u8((c.hand ? 1 : 0) | (c.horn ? 2 : 0) | (c.kind ? 4 : 0) | (c.doom ? 8 : 0) | (c.down ? 16 : 0) | (c.load ? 32 : 0)).u8(c.hp); if (c.kind) w.u8(Math.round(c.rev * 255)).i8(c.gy * 70).i8(c.gp * 100).u8(c.pods); else for (const t of travels(c)) w.i8(t * 800); for (const id of c.seats) w.u8(id); w.u8(c.seats.reduce((mask, id, seat) => mask | (isBot(id) ? 1 << seat : 0), 0)); } return w;
 }
 // the trees that lie (shared/trees.js): the whole list each time, which costs next to nothing while it stays the same
 export function writeDown(w, trees) { const d = trees?.down; w.u8(d?.size || 0); if (d) for (const [k, b] of d) w.u16(k).u8(b); return w; }
@@ -57,7 +57,7 @@ export function writeFire(w, fire) { w.u8(fire?.size || 0); if (fire) for (const
 export function readFire(r) { const f = new Map(); for (let n = r.u8(); n > 0; n--) { const c = r.u16(); f.set(c, r.u16()); } return f; }
 export function readDown(r) { const d = new Map(); for (let n = r.u8(); n > 0; n--) { const k = r.u16(); d.set(k, r.u8()); } return d; }
 export function readCars(r) {
-  const out = []; for (let n = r.u8(); n > 0; n--) { const c = { x: r.pos(), y: r.pos(), z: r.pos(), qx: r.i16() / 32767, qy: r.i16() / 32767, qz: r.i16() / 32767, qw: r.i16() / 32767, vx: r.i16() / 200, vy: r.i16() / 200, vz: r.i16() / 200, steer: r.i8() / 180 }, f = r.u8(); c.hand = !!(f & 1); c.horn = !!(f & 2); c.hp = r.u8(); c.travel = [r.i8() / 800, r.i8() / 800, r.i8() / 800, r.i8() / 800]; c.seats = [r.u8(), r.u8(), r.u8(), r.u8(), r.u8()]; c.botSeats = r.u8(); out.push(fromTold(c)); } return out;
+  const out = []; for (let n = r.u8(); n > 0; n--) { const c = { x: r.pos(), y: r.pos(), z: r.pos(), qx: r.i16() / 32767, qy: r.i16() / 32767, qz: r.i16() / 32767, qw: r.i16() / 32767, vx: r.i16() / 200, vy: r.i16() / 200, vz: r.i16() / 200, steer: r.i8() / 180 }, f = r.u8(); c.hand = !!(f & 1); c.horn = !!(f & 2); c.kind = f & 4 ? 1 : 0; c.hp = r.u8(); if (c.kind) { c.doom = f & 8 ? 1 : 0; c.down = f & 16 ? 1 : 0; c.filling = !!(f & 32); c.rev = r.u8() / 255; c.gy = r.i8() / 70; c.gp = r.i8() / 100; c.pods = r.u8(); } else c.travel = [r.i8() / 800, r.i8() / 800, r.i8() / 800, r.i8() / 800]; c.seats = [r.u8(), r.u8(), r.u8(), r.u8(), r.u8()]; c.botSeats = r.u8(); out.push(fromTold(c)); } return out;
 }
 // everyone, for drawing
 export function writePlayer(w, p) {

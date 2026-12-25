@@ -1,6 +1,6 @@
 # Game03
 
-A browser multiplayer combined-arms game. So far: battles over five flags with bots in every empty place, weapons, explosions, fire, skydiving, artillery to call in, a car, weather, and a map editor.
+A browser multiplayer combined-arms game. So far: battles over five flags with bots in every empty place, weapons, explosions, fire, skydiving, artillery to call in, a car, an attack helicopter, weather, and a map editor.
 
 ## Run it
 
@@ -60,6 +60,20 @@ In a car:
 | Change seat | 1–5, or Q for the next | Y |
 
 Human riders can swap seats with bots. On a phone, use **Seat** to cycle and **Get out** to exit. You can bail out while moving if there is room beside the car. A fast exit carries the car’s momentum into the landing.
+
+In a helicopter (each side has one by its base; walk up to the cockpit and get in):
+
+| | Keyboard and mouse | Gamepad |
+| --- | --- | --- |
+| Up, down | Space, C | RT, LT |
+| Forward, back, sideways | W, S, A, D | Left stick |
+| Turn, and aim the nose | Mouse | Right stick |
+| Pilot: fire rockets | Left mouse button | RB |
+| Gunner: aim, fire, look closer | Mouse, left button, right button | Right stick, RT, LT |
+| Change seat | Q | Y |
+| Get out; high up you jump, and have your parachute | E | X |
+
+Let go of everything and it hovers. Hovering, its nose tips only a little: to aim down at something, fly at it. The ring shows where the pilot's rockets land. After 14 rockets the pods need 8 seconds. Rockets and gunfire hurt it, and so do hard landings, trees and walls. Shot down it falls; a new one stands at the base a minute later.
 
 **Putting things down (testing).** With `npm run dev`, P opens a list: a patrol car in front of you, repair or blow up the car you look at, an explosion or a fire where you look, and taking your cars away again. A number chooses; P twice does the last thing again. It isn't there with `npm start`. The numbers open groups: classes (you change at once, where you stand, with full gear; targets at 25, 50, 100 and 200 m that show what each shot did and how fast they would have gone down; full ammunition), vehicles, soldiers (an enemy 20 m in front of you, a wounded mate, or yourself wounded), helmets (a teammate or an enemy to shoot at, a Recon who has none, or your own off), trees and plants, rocks, weapons and effects. Models are put down at true size to walk round; the line at the top names the one you look at, with how far off it is, which of its simpler versions is drawn and its triangles. Weapons hang at chest height, and grass lies flat round the smallest things, so that they can be seen. Nothing stops you walking through a model.
 

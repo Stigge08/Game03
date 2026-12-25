@@ -7,6 +7,7 @@
 //   ?films=0       explosions and fire made of puffs, as before the films
 //   ?hour=22&weather=storm   at that hour, in that weather (their names: shared/weather.js); otherwise the match's first minutes
 //   ?war=1   how much war there is in the distance, 0 to 1
+//   ?tour          for tools/bench/map.js: waits for window.tour(places), which draws the fight at each and looks all round
 //   ?frames=40     the workload only, for CI (no graphics card there): 40 frames spread over the fight, then window.BENCH
 import * as THREE from 'three';
 import { makeRenderer, World } from './render/world.js';
@@ -22,8 +23,8 @@ import { CARS, SOLDIERS, LOOP, drives, place, orders } from './bench-script.js';
 import { CarView, loadCar } from './render/car.js';
 import { drive, newCar, travels } from '/shared/car.js';
 
-const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000), query = new URLSearchParams(location.search), only = Number(query.get('frames')) || 0;
-let map, world, team, tick, fight, A, cars = [];
+const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000), query = new URLSearchParams(location.search), only = Number(query.get('frames')) || (query.has('tour') ? 1 : 0);
+let map, world, team, tick, fight, A, cars = [], facing = 0.5;
 function size() { const p = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt(2.3e6 / (innerWidth * innerHeight * p * p))); renderer.setPixelRatio(p * k); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }   // (as the game, at its full resolution)
 addEventListener('resize', size); size();
 function reset() { tick = 0; map.trees.down.clear(); const at = map.meta.spawn; map.cars = cars.map((_, i) => { const c = newCar(map, at.x + CARS[i][0], at.z + CARS[i][1], CARS[i][2]); c.travel = travels(c); return c; }); team.forEach((p, i) => { spawnSoldier(p.s, map, place(i)); p.v.lastY = null; }); }
@@ -32,7 +33,7 @@ const sight = new THREE.Frustum(), PV = new THREE.Matrix4(), ball = new THREE.Sp
 function pose() { A.physics.step(1 / 60); camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const p of team) { ball.center.set(p.s.x, p.s.y + 1, p.s.z); const t = v0(p) ? 1 / 60 : p.v.due(p.s, 1 / 60, camera.position, sight.intersectsSphere(ball), 1, false); if (t) p.v.update(p.s, t, map, camera.position); }   // (as main.js does it)
   world.timber(map.trees.down, 1 / 60, camera.position); world.park(cars, map.cars, -1, null, 1 / 60, camera.position); fight.update(1 / 60, map, team.map((p, i) => Object.assign(p.s, { id: i })), camera.position); }
 function look() {   // from behind the middle of it, turning slowly: the crowd comes and goes
-  const c = map.meta.spawn, a = 0.5 + Math.sin(tick / LOOP * Math.PI * 2) * 0.9, x = c.x - Math.sin(a) * 6, z = c.z - Math.cos(a) * 6, y = heightAt(map, x, z) + 2.1; camera.position.set(x, y, z); camera.lookAt(x + Math.sin(a) * 10, y - 0.6, z + Math.cos(a) * 10);
+  const c = map.meta.spawn, a = facing + Math.sin(tick / LOOP * Math.PI * 2) * 0.9, x = c.x - Math.sin(a) * 6, z = c.z - Math.cos(a) * 6, y = heightAt(map, x, z) + 2.1; camera.position.set(x, y, z); camera.lookAt(x + Math.sin(a) * 10, y - 0.6, z + Math.cos(a) * 10);
 }
 const stats = (v) => { const s = [...v].sort((a, b) => a - b), q = (p) => s[Math.min(s.length - 1, Math.floor(s.length * p))] ?? 0; return { avg: v.reduce((a, b) => a + b, 0) / (v.length || 1), p50: q(0.5), p99: q(0.99), max: s[s.length - 1] ?? 0 }; }, r2 = (v) => Math.round(v * 100) / 100;
 function draw(m) {   // one frame, timed
@@ -53,6 +54,24 @@ async function workload(frames) {
   for (let i = 0; i < LOOP; i++) { advance(); if (i % every === every - 1) { draw(m); await new Promise((r) => setTimeout(r)); } else { const t = performance.now(); pose(); m.anim.push(performance.now() - t); } }
   return { soldiers: SOLDIERS, frames, ...work(m) };
 }
+// ---- a tour of the map ---- places: [{ name, x, z, up, pitch }] (tools/bench/places.js). The same fight at each of them, seen in
+// WAYS directions, or only in `look` degrees; the heaviest is kept. ms: also how long the chips take over that one, at the size of this window
+const WAYS = 12, FIGHTS = 260;
+const turn = (o, a) => { const y = heightAt(map, o.x, o.z) + 2.1 + (o.up || 0), p = o.pitch ?? -0.05; camera.position.set(o.x, y, o.z); camera.lookAt(o.x + Math.sin(a) * Math.cos(p), y + Math.sin(p), o.z + Math.cos(a) * Math.cos(p)); camera.updateMatrixWorld(); };
+const shown = (n = 1) => { for (let i = 0; i < n; i++) world.update(camera, team[0].s, tick / 60, team.map((p) => p.s)); world.render(renderer, camera); return { draws: renderer.info.render.calls, tris: renderer.info.render.triangles }; };
+// milliseconds a picture, drawn in blocks of five that end when the last dot is there (AGENTS.md): [all of it, our own share]
+function costs() { const px = new Uint8Array(4), all = [], own = []; for (let b = 0; b < 14; b++) { const t = performance.now(); for (let i = 0; i < 5; i++) shown(); const o = performance.now(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (b > 1) { all.push((performance.now() - t) / 5); own.push((o - t) / 5); } } const low = (v) => r2(v.sort((a, b) => a - b)[Math.floor(v.length / 4)]); return [low(all), low(own)]; }   // (the quarter that was disturbed least)
+// what the heaviest view is made of: how many triangles go when each part is left out
+function parts() { const all = shown(3), out = {}, W = world, lots = { grass: [W.grass?.group], trees: [W.trees?.group], land: [W.land.group, W.land.soft], 'far mountains': [W.far], soldiers: [W.people, ...team.map((p) => p.v.group)], cars: [W.motors], water: [W.water.mesh, W.spray.group], houses: [W.houses?.group] };
+  for (const [name, list] of Object.entries(lots)) { const L = list.filter((o) => o?.parent), at = L.map((o) => o.parent); L.forEach((o) => o.removeFromParent()); out[name] = all.tris - shown().tris; L.forEach((o, i) => at[i].add(o)); } const { enabled } = renderer.shadowMap, sun = W.sun.castShadow; W.sun.castShadow = false; out['(of all these, in shadows)'] = all.tris - shown().tris; W.sun.castShadow = sun; renderer.shadowMap.enabled = enabled; return out; }
+async function visit(o, ms) {
+  map.meta.spawn = { x: o.x, z: o.z }; reset(); turn(o, 0); for (let i = 0; i < FIGHTS; i++) { advance(); pose(); } shown(30); let best = { tris: -1 }, most = 0; const seen = [];
+  for (let k = 0; k < (o.look === undefined ? WAYS : 1); k++) { const a = (o.look === undefined ? k / WAYS * 360 : o.look) * Math.PI / 180; turn(o, a); const r = shown(6); seen.push(r.tris); most = Math.max(most, r.draws); if (r.tris > best.tris) best = { ...r, way: Math.round(a * 180 / Math.PI) }; await new Promise((r) => setTimeout(r)); }
+  turn(o, best.way * Math.PI / 180); shown(6); const cost = ms ? costs() : []; return { ...o, tris: best.tris, drawsMax: most, way: best.way, least: Math.min(...seen), ms: cost[0], own: cost[1] };
+}
+// the whole fight at a place, as npm run bench does it at the spawn: its busiest picture is what the limits are about
+async function battle(o, frames) { map.meta.spawn = { x: o.x, z: o.z }; facing = o.way * Math.PI / 180; const r = await workload(frames); return { tris: r.trianglesMax, draws: r.drawsMax, anim: r.animMs }; }
+if (query.has('tour')) window.tour = { visit, battle, parts, pixels: () => `${canvas.width}x${canvas.height}`, gpu };
 const next = () => new Promise(requestAnimationFrame);
 async function run(seconds) {
   for (const b of document.querySelectorAll('button')) b.disabled = true; reset(); for (let i = 0; i < 90; i++) { advance(); draw(fresh()); await next(); }   // warm up
@@ -71,5 +90,5 @@ try {
   if (query.get('war')) world.front.level = Number(query.get('war'));
   if (query.get('hour') || query.get('weather')) world.air.set({ hour: query.get('hour') ? Number(query.get('hour')) : null, kind: query.get('weather') });
   window.WORLD = world;   // (to switch parts off by hand and see what they cost)
-  if (only) window.BENCH = await workload(only); else { reset(); draw(fresh()); $('#msg').textContent = 'Draws 32 fighting soldiers at full resolution. Plug the computer in, close other tabs and keep this one in view.'; for (const b of document.querySelectorAll('button')) b.disabled = false; }
+  if (query.has('tour')) { reset(); draw(fresh()); window.BENCH = { ready: true }; } else if (only) window.BENCH = await workload(only); else { reset(); draw(fresh()); $('#msg').textContent = 'Draws 32 fighting soldiers at full resolution. Plug the computer in, close other tabs and keep this one in view.'; for (const b of document.querySelectorAll('button')) b.disabled = false; }
 } catch (e) { console.error(e); window.BENCH = { error: String(e.stack || e) }; $('#msg').textContent = 'The benchmark could not start. Reload the page to try again.'; }

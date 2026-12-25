@@ -18,16 +18,16 @@ export class Nav {
     }
     if (map.houses) this.around();
   }
-  // no way through houses (bots walk round them for now): the squares they stand on are closed
+  // no way through houses (bots walk round them for now): the squares they stand on are closed, and a car would rather not scrape along the walls
   around() {
-    const { map } = this; if (this.bare) this.cost.set(this.bare); else this.bare = this.cost.slice(); const more = this.wheels ? 2.2 : 1.2;
-    for (const h of map.houses?.list || []) { const X = h.w * M.cell / 2 + more, Z = h.d * M.cell / 2 + more, r = Math.hypot(X, Z), a = this.at(h.x - r, h.z - r), b = this.at(h.x + r, h.z + r); if (a < 0 || b < 0) continue;
-      for (let j = Math.floor(a / this.n); j <= Math.floor(b / this.n); j++) for (let i = a % this.n; i <= b % this.n; i++) { const k = j * this.n + i, [u, v] = toHouse(h, ...this.mid(k)); if (Math.abs(u) < X && Math.abs(v) < Z) this.cost[k] = 0; } }
+    const { map } = this; if (this.bare) this.cost.set(this.bare); else this.bare = this.cost.slice(); const more = this.wheels ? 2.5 : 1.2, near = this.wheels ? 2.5 : 0;
+    for (const h of map.houses?.list || []) { const X = h.w * M.cell / 2 + more, Z = h.d * M.cell / 2 + more, r = Math.hypot(X, Z) + near, a = this.at(h.x - r, h.z - r), b = this.at(h.x + r, h.z + r); if (a < 0 || b < 0) continue;
+      for (let j = Math.floor(a / this.n); j <= Math.floor(b / this.n); j++) for (let i = a % this.n; i <= b % this.n; i++) { const k = j * this.n + i, [u, v] = toHouse(h, ...this.mid(k)); if (Math.abs(u) < X && Math.abs(v) < Z) this.cost[k] = 0; else if (this.cost[k] && Math.abs(u) < X + near && Math.abs(v) < Z + near) this.cost[k] += 2; } }
   }
   mid(k) { return [((k % this.n) + 0.5) * SQUARE - this.map.half, (Math.floor(k / this.n) + 0.5) * SQUARE - this.map.half]; }
   at(x, z) { const { n } = this, i = Math.floor((x + this.map.half) / SQUARE), j = Math.floor((z + this.map.half) / SQUARE); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; }
   // is it open all the way, straight from one place to the other?
-  free(x, z, X, Z) { const l = Math.hypot(X - x, Z - z); for (let d = 2; d < l; d += 2) if (!this.open(x + (X - x) * d / l, z + (Z - z) * d / l)) return false; return this.open(X, Z); }
+  free(x, z, X, Z) { const l = Math.hypot(X - x, Z - z); for (let d = 1; d < l; d++) if (!this.open(x + (X - x) * d / l, z + (Z - z) * d / l)) return false; return this.open(X, Z); }
   open(x, z) { const k = this.at(x, z); return k >= 0 && this.cost[k] > 0; }
   // metres (roughly) to (x, z) from every square: Infinity where there is no way, or it is further than `reach`
   field(x, z, reach = Infinity) { return this.flood(x, z, reach).next().value; }
@@ -45,10 +45,10 @@ export class Nav {
     return d;
   }
   // The way out of where there is no way (a steep stream bed under a parachute, a river's edge): for each such square the one
-  // beside it to go to, until one is back on `field`. Asks the ground what sim.js asks: nobody climbs what is too steep, or wades deeper
+  // beside it to go to (the furthest along, or he comes back to where he slid in), until one is back on `field`. Asks the ground what sim.js asks: nobody climbs what is too steep, or wades deeper
   rescue(field) {
     const { n } = this, out = (this.out = new Int32Array(n * n).fill(-1)); let ring = []; for (let k = 0; k < n * n; k++) if (field[k] < Infinity) ring.push(k);
-    while (ring.length) { const more = []; for (const k of ring) { const i = k % n, j = (k - i) / n; for (const [a, b] of AROUND) { const m = k + b * n + a; if (i + a < 0 || i + a >= n || j + b < 0 || j + b >= n || field[m] < Infinity || out[m] >= 0 || !this.walks(m, k)) continue; out[m] = k; more.push(m); } } ring = more; }
+    while (ring.length) { const more = []; for (const k of ring) { const i = k % n, j = (k - i) / n; for (const [a, b] of AROUND) { const m = k + b * n + a; if (i + a < 0 || i + a >= n || j + b < 0 || j + b >= n || field[m] < Infinity || (out[m] >= 0 && !(field[k] < field[out[m]])) || !this.walks(m, k)) continue; if (out[m] < 0) more.push(m); out[m] = k; } } ring = more; }
   }
   walks(from, to) {
     const { map } = this, [x, z] = this.mid(from), [X, Z] = this.mid(to), l = Math.hypot(X - x, Z - z), dx = (X - x) / l, dz = (Z - z) / l, e = 0.8, deep = (a, b) => { const w = waterAt(map, a, b); return w === null ? 0 : w - heightAt(map, a, b); }; let was = deep(x, z);

@@ -19,7 +19,8 @@ export class Spotting {
     const now = this.battle.game.tick;
     for (const p of this.players.values()) {
       if (there(p) && p.loud === now - 1) this.hear(p);
-      if (there(p) && (now + p.id) % EVERY === 0) { const q = p.bot ? p.bot.foe : this.sees(p); if (!p.bot) { p.eyed = q && q === p.eyes ? p.eyed + 1 : 1; p.eyes = q; } if (q && there(q) && (p.bot || p.eyed >= LOOKS)) this.tell(q, SEEN); }
+      if (there(p) && (now + p.id) % EVERY === 0) { const q = p.bot ? (this.battle.bots.still(p) ? null : p.bot.foe) : this.sees(p);   // (one who stands still for testing keeps his last foe, and tells nobody)
+        if (!p.bot) { p.eyed = q && q === p.eyes ? p.eyed + 1 : 1; p.eyes = q; } if (q && there(q) && (p.bot || p.eyed >= LOOKS)) this.tell(q, SEEN); }
       p.spotted = there(p) && now < (p.spottedTill || 0);
     }
   }

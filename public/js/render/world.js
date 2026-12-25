@@ -5,6 +5,7 @@ import { topAt as floorAt } from '/shared/houses.js';
 import { Houses, clearing } from './houses.js';
 import { Ruins } from './ruins.js';
 import { DRAWN, LABELS } from '/shared/course.js';
+import { offRoad } from '/shared/trees.js';
 import { Grass, NATURE } from './grass.js';
 import { Q } from './quality.js';
 import { Wildfires } from './wildfire.js';
@@ -41,7 +42,7 @@ float cragAt(vec3 p, vec3 n, float d){ vec2 w = n.xz * n.xz; w *= w; w = max(w /
 vec3 cragPush(vec3 p, vec3 n){ float s = 1. - n.y, d = distance(p.xz, cameraPosition.xz), k = smoothstep(.4, .62, s) * smoothstep(40., 160., d); if (k <= 0.) return vec3(0.); vec2 w = n.xz * n.xz; w /= w.x + w.y + 1e-6; vec2 a = p.zy, b = p.xy + 70.; return normalize(vec3(n.x, .1, n.z)) * (rib(a * vec2(.034, .013)) * w.x + rib(b * vec2(.034, .013)) * w.y + .4 * (rib(a * vec2(.083, .036) + 5.) * w.x + rib(b * vec2(.083, .036) + 5.) * w.y)) * k * 5.; }`;
 
 // ---- land: tiles of 128 m, each at four levels of detail, with skirts hiding the joins ----
-const TILE = 64, LODS = [1, 2, 4, 8], FAR = [150, 300, 520];
+const ROAD = 0.55, TILE = 64, LODS = [1, 2, 4, 8], FAR = [150, 300, 520];
 // soft: { exact, reach } for the fine piece of land that snow and mud are shaped in (tracks.js)
 function landMaterial(cover, soft = null) {   // cover: 1 where grass stands on it, and it is darker under the blades
 
@@ -113,6 +114,8 @@ export class Land {
       let sum = 0, c = 0, lo = 99, hi = -99; for (let v = Math.max(0, j - 2); v <= Math.min(n - 1, j + 2); v++) for (let u = Math.max(0, i - 2); u <= Math.min(n - 1, i + 2); u++) { const e = this.near[v * n + u], g = 9 - (u - i) ** 2 - (v - j) ** 2; sum += e * g; c += g; lo = Math.min(lo, e); hi = Math.max(hi, e); }
       const k = j * n + i, t = Math.min(1, Math.max(0, (hi - lo - 1.5) / 2)); this.wet[k] = this.near[k] + (sum / c - this.near[k]) * t;
     }
+    // a road is trodden ground: bare and sandy like a shore, without a line in the shader
+    const roads = this.map.meta.roads; if (roads) for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) { const k = j * n + i, off = Math.max(0, offRoad(roads, i * CELL - this.map.half, j * CELL - this.map.half)); if (off < 2.5 && this.wet[k] > ROAD) this.wet[k] = ROAD + (this.wet[k] - ROAD) * Math.min(1, off / 2.5) ** 2; }
   }
   // other houses stand on it than before
   built() { const e = this.exact.value, E = e.image.data; for (let k = 0; k < this.wet.length; k++) E[k * 4 + 3] = this.wet[k]; clearing(this.map, this.wet, E); e.needsUpdate = true; }

@@ -7,7 +7,7 @@ import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { CLIPS, ID } from './clips.js';
 import { groundAt } from './sim.js';
-import { partTop, partsBy, pushOut, toHouse, toWorld as inWorld } from './houses.js';
+import { M, partTop, partsBy, pushOut, toHouse, toWorld as inWorld } from './houses.js';
 import { fell, lying, near, over, toBreak, treeAt } from './trees.js';
 
 // assets/vehicles/patrol_generic, its manifest (test/car.test.js compares). COG: the middle of the mass over the root.
@@ -264,7 +264,7 @@ export function shove(c, x, y, z, push) {
 }
 // ---- where they stand when the match begins ----
 export function parked(map) {
-  const { x, z } = map.meta.spawn, out = [], level = (a, b) => { const y = heightAt(map, a, b); if (treeAt(map, a, b, 4) || Math.max(Math.abs(a), Math.abs(b)) > map.half - 30) return false; for (const [p, q] of [[0, 3], [0, -3], [3, 0], [-3, 0], [0, 0]]) { const w = waterAt(map, a + p, b + q); if ((w !== null && w > y - 0.3) || Math.abs(heightAt(map, a + p, b + q) - y) > 0.8) return false; } return !out.some((c) => Math.hypot(c.x - a, c.z - b) < 7); };
+  const { x, z } = map.meta.spawn, out = [], level = (a, b) => { const y = heightAt(map, a, b); if (treeAt(map, a, b, 4) || Math.max(Math.abs(a), Math.abs(b)) > map.half - 30) return false; if (map.houses?.list.some((h) => { const [u, v] = toHouse(h, a, b); return Math.abs(u) < h.w * M.cell / 2 + 5 && Math.abs(v) < h.d * M.cell / 2 + 5; })) return false; for (const [p, q] of [[0, 3], [0, -3], [3, 0], [-3, 0], [0, 0]]) { const w = waterAt(map, a + p, b + q); if ((w !== null && w > y - 0.3) || Math.abs(heightAt(map, a + p, b + q) - y) > 0.8) return false; } return !out.some((c) => Math.hypot(c.x - a, c.z - b) < 7); };
   for (const [a, b, yaw] of [[17, -4, 0], [-17, -4, 0], [150, 190, 2], [-190, -150, 1]]) for (let r = 0, done = false; r < 80 && !done; r += 3) for (let k = 0; k < 8 && !done; k++) { const X = Math.round(x + a + Math.sin(k * 0.7854) * r), Z = Math.round(z + b + Math.cos(k * 0.7854) * r); if (level(X, Z)) { out.push(newCar(map, X, Z, yaw)); done = true; } }
   return out;
 }

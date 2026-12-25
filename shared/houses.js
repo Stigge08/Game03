@@ -63,7 +63,7 @@ function gridFor(name, mat) {
   }
   if (name === 'corner') return { face: 'wall', half: W, xs: [IN, C + W], ys: [0, 0.35, 1, 1.7, 2.4, H], part: (x0, x1, y0, y1) => box(x0, x1, IN, C + W, y0, y1) };
   if (name === 'band') return { face: 'wall', half: W, xs: even(-IN, IN, 6), ys: [-M.slab, 0], part: (x0, x1, y0, y1) => wall(x0, x1, y0, y1) };
-  if (name === 'floor') return { face: 'floor', xs: even(-C, C, 6), ys: even(-C, C, 5), part: (x0, x1, z0, z1) => box(x0, x1, z0, z1, -M.slab, 0, F) };
+  if (name === 'floor') return { face: 'floor', xs: mirror([C, 0.9, 0.45]), ys: [-C, -0.81, -0.27, 0.27, 0.81, C], part: (x0, x1, z0, z1) => box(x0, x1, z0, z1, -M.slab, 0, F) };
   if (name === 'roof') return { face: 'roof', xs: even(-C, C, 6), ys: even(C - ROW, C, 3), part: (x0, x1, z0, z1) => slope('z', x0, x1, z0, z1, (C - z0) * TILT, (C - z0) * TILT + T, (C - z1) * TILT, (C - z1) * TILT + T, F) };
   if (name === 'gable_fill') return { face: 'wall', wood, half: W, xs: wood ? even(-ROW / 2, ROW / 2, 5) : even(-ROW / 2, ROW / 2, 3), ys: [0, 0.35, 0.7, UP], part: (x0, x1, y0, y1) => box(x0, x1, IN, C + W, y0, y1) };
   return null;

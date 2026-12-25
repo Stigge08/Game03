@@ -31,7 +31,7 @@ export class Motor {
       const d = Math.hypot(c.x - s.x, c.z - s.z); if (d > CALLED || c.hp < LEAST || !upright(c) || Math.abs(speedOf(c)) > 3.5 || Math.abs(c.y - s.y) > 7) return;
       const aboard = c.seats.map((id) => players.get(id)).filter(Boolean); if (aboard.some((q) => q.team !== p.team || (sent && q === lead))) return; const mine = aboard.some((q) => q === lead), kept = mine ? 0 : this.kept(aboard, c, p), free = SEATS.length - aboard.length - (mine ? 0 : this.coming(i, p)) - kept; if (free <= 0 || (beside && !mine)) return;   // (his leader's before all others; on foot beside him he takes none)
       if (aboard.length) { const person = aboard.some((q) => !q.bot); const near = mine ? -99 : person ? -30 : 0; if (d < (mine || (person && now < (c.calls || 0)) ? CALLED : NEAR) && d + near < least) { least = d + near; best = i; } return; }
-      if (d > EMPTY || b.foe || this.coming(i, p) || !(this.left(flag, c.x, c.z) < 1e5) || this.left(flag, c.x, c.z) < FAR) return;
+      if (d > EMPTY || b.foe || this.game.garage.saved(c, p.team) || this.coming(i, p) || !(this.left(flag, c.x, c.z) < 1e5) || this.left(flag, c.x, c.z) < FAR) return;
       for (const q of players.values()) if (!q.bot && q.team === p.team && q.alive && !q.s.dead && !q.s.ride && Math.hypot(q.s.x - c.x, q.s.z - c.z) < 30) return;   // (people first)
       if (d < least) { least = d; best = i; }
     }); return best === null ? null : { car: best, flag, till: now + 14 * TICK_RATE };

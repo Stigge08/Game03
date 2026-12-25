@@ -8,8 +8,16 @@ import { heightAt, waterAt } from './terrain.js';
 export const KINDS = [{ id: 'a', tall: 17.55, trunk: 0.224, crown: 3.2 }, { id: 'b', tall: 13.06, trunk: 0.167, crown: 2.64 }, { id: 'c', tall: 20.55, trunk: 0.258, crown: 2.91 }];
 const STEP = 5, SEED = 7411, CELL = 8;   // one place for a tree every STEP metres; CELL: the squares they are found by
 const smooth = (a, b, v) => { const t = v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a); return t * t * (3 - 2 * t); };
-// ground kept open: round the spawn, the course, and the lane the practice soldiers stand in
+// how far a place is from the edge of the nearest road (metres, less than 0 on it). roads: [half width, x, z, x, z, …]
+export function offRoad(roads, x, z) {
+  let near = Infinity; for (const q of roads || []) for (let i = 1; i + 3 < q.length; i += 2) { const ax = q[i], az = q[i + 1], dx = q[i + 2] - ax, dz = q[i + 3] - az, l = dx * dx + dz * dz, t = l ? Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / l)) : 0, u = x - ax - dx * t, v = z - az - dz * t, d = Math.sqrt(u * u + v * v) - q[0]; if (d < near) near = d; } return near;
+}
+// the share of the trees that stays at a place (map.meta.thin): from the middle of a thinned wood out to its full thickness
+function stays(map, x, z) { let k = 1; for (const [a, b, r, share] of map.meta.thin || []) { const d = ((x - a) * (x - a) + (z - b) * (z - b)) / (r * r); if (d < 1) k = Math.min(k, share + (1 - share) * smooth(0.6, 1, d)); } return k; }
+// ground kept open. A map that says itself where (map.meta.clear) is taken at its word, and its roads are free; otherwise
+// round the spawn, the course, and the lane the practice soldiers stand in
 function open(map, x, z) {
+  if (map.meta.clear) return map.meta.clear.some(([a, b, r]) => (x - a) * (x - a) + (z - b) * (z - b) < r * r) || offRoad(map.meta.roads, x, z) < 2.5;
   const s = map.meta.spawn, c = map.meta.course, dx = x - s.x, dz = z - s.z; if (dx * dx + dz * dz < 1600 || (dx > -38 && dx < 38 && dz > 0 && dz < 100)) return true;
   return !!c && x > c.x - 24 && x < c.x + 24 && z > c.z - 16 && z < c.z + 34;
 }
@@ -20,7 +28,7 @@ export function plant(map) {
     if (luck > wood * 0.9 + 0.006) continue;
     const x = Math.round((X + (0.5 + (hash2(i, j, SEED + 4) - 0.5) * 0.76) * STEP) * 32) / 32, z = Math.round((Z + (0.5 + (hash2(i, j, SEED + 5) - 0.5) * 0.76) * STEP) * 32) / 32, y = heightAt(map, x, z);
     const high = smooth(56, 90, y + (big - 0.5) * 60), gx = (heightAt(map, x + 1.5, z) - heightAt(map, x - 1.5, z)) / 3, gz = (heightAt(map, x, z + 1.5) - heightAt(map, x, z - 1.5)) / 3, steep = gx * gx + gz * gz;
-    if (hash2(i, j, SEED + 6) < Math.max(high * 1.08, smooth(0.35, 0.95, steep)) || open(map, x, z)) continue;   // (thinner towards the tree line and on steep ground)
+    if (hash2(i, j, SEED + 6) < Math.max(high * 1.08, smooth(0.35, 0.95, steep)) || open(map, x, z) || (map.meta.thin && hash2(i, j, SEED + 10) > stays(map, x, z))) continue;   // (thinner towards the tree line and on steep ground)
     let dry = true; for (const [a, b] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]]) { const w = waterAt(map, x + a, z + b); if (w !== null && y < w + 0.7) dry = false; } if (!dry) continue;
     const kind = Math.floor(hash2(i, j, SEED + 7) * 3), scale = Math.fround((0.66 + 0.5 * hash2(i, j, SEED + 8)) * (0.8 + 0.2 * wood) * (1 - 0.38 * high));   // (smaller at the edge of a wood and high up)
     T.x.push(x); T.y.push(Math.fround(y - 0.12 * Math.sqrt(steep))); T.z.push(z); T.scale.push(scale); T.turn.push(hash2(i, j, SEED + 9)); T.kind.push(kind); T.r.push(KINDS[kind].trunk * scale); T.n++;

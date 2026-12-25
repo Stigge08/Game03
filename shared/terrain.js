@@ -258,5 +258,10 @@ export function decodeMap(buf) {   // throws on anything that isn't a sound map 
   for (let a = 0, o = 8 + len; a < 2; a++) { const dst = a ? m.w : m.h; for (let i = 0; i < N; i++, o += 2) { const v = dv.getInt16(o, true); dst[i] = a && v === DRY ? DRY : v / Q; } }
   const point = (p, y) => { if (!p || ![p.x, p.z, ...(y ? [p.y] : [])].every(Number.isFinite) || Math.max(Math.abs(p.x), Math.abs(p.z)) > m.half - 20) throw new Error('bad point in map'); return y ? { x: p.x, y: p.y, z: p.z } : { x: p.x, z: p.z }; };
   m.meta = { name: String(head.name || 'untitled').slice(0, 40), params: head.params ? cleanParams(head.params) : null, spawn: point(head.spawn), course: head.course ? point(head.course, true) : null };
+  // what a finished map may say of itself: where the flags and bases are (battle), roads [half width, x, z, x, z, …], and
+  // where the woods are kept clear [x, z, radius] or thinned [x, z, radius, the share that stays] (trees.js)
+  const rows = (l, ok) => { if (!Array.isArray(l) || l.length > 200 || !l.every((o) => Array.isArray(o) && o.length <= 81 && o.every(Number.isFinite) && ok(o))) throw new Error('bad list in map'); return l; };
+  if (head.battle) { const { bases, flags } = head.battle; if (bases?.length !== 2 || !(flags?.length >= 1 && flags.length <= 8)) throw new Error('bad battle in map'); m.meta.battle = { bases: bases.map((p) => point(p)), flags: flags.map((p) => point(p)) }; }
+  if (head.roads) m.meta.roads = rows(head.roads, (o) => o.length >= 5 && o.length & 1 && o[0] > 0); if (head.clear) m.meta.clear = rows(head.clear, (o) => o.length === 3); if (head.thin) m.meta.thin = rows(head.thin, (o) => o.length === 4 && o[2] > 0);
   m.trees = plant(m); if (head.houses) setHouses(m, unpackHouses(Uint8Array.from(atob(String(head.houses)), (c) => c.charCodeAt(0)))); return m;
 }

@@ -51,7 +51,7 @@ export class Squads {
   order(p, flag) { if (this.lead(p) !== p || !this.battle.flags[flag]) return; const k = this.key(p), was = this.orders.get(k), f = this.battle.flags[flag]; if (was?.flag === flag) this.recall(k); else this.orders.set(k, { flag, held: f.owner === p.team, done: 0, from: this.game.tick + 2 * TICK_RATE, along: 0, ride: 0, left: Infinity }); this.battle.bots.squads.delete(k); this.ideas.delete(k); if (!this.orders.has(k)) return;
     this.tell(p, f.owner === p.team ? SAY.DEFEND : SAY.ATTACK, flag); this.answer([...this.members(p)].filter((q) => q !== p && this.talks(q)), 0.7); }
   // ---- what is said (SAYS in shared/squad.js) ----
-  talks(q) { return !!q.bot && q.alive && !q.s.dead && q.s.hp > 0 && !q.s.air; }
+  talks(q) { return !!q.bot && !this.battle.bots.still(q) && q.alive && !q.s.dead && q.s.hp > 0 && !q.s.air; }
   // one of these bots says yes in a moment
   answer(bots, after) { if (bots.length) this.later.push({ at: this.game.tick + Math.round((after + this.battle.luck() * 0.9) * TICK_RATE), by: bots[Math.floor(this.battle.luck() * bots.length)] }); }
   tell(p, kind, n = 255) { for (const q of this.members(p)) if (!q.bot) writeSaid(q.events.push(), kind, p.id, n); }

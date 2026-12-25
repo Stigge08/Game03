@@ -6,9 +6,9 @@ import { BLASTS, BOOM } from '../shared/blast.js';
 import { heading, leave, newCar, sit, stand, upright } from '../shared/car.js';
 import { clamp } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
-import { TICK_RATE, knock, spawnSoldier, landing, outfit, restock } from '../shared/sim.js';
+import { TICK_RATE, groundAt, knock, spawnSoldier, landing, outfit, restock } from '../shared/sim.js';
 import { CLASSES } from '../shared/classes.js';
-import { MATE } from '../shared/squad.js';
+import { MATE, SQUAD } from '../shared/squad.js';
 import { gunIn } from '../shared/weapons.js';
 import { plotOf } from '../shared/fire.js';
 import { bulletOf, meet } from '../shared/bullets.js';
@@ -16,7 +16,7 @@ import { treeAt } from '../shared/trees.js';
 import { K, M, MOST_HOUSES, houseHit, spot, toHouse, toWorld } from '../shared/houses.js';
 import { OFTEN, place, village } from '../shared/build.js';
 import { SAY } from '../shared/squad.js';
-import { letter } from '../shared/battle.js';
+import { letter, other } from '../shared/battle.js';
 
 export const MOST_CARS = 12;   // (what a rider sits in is told in four bits: 15 at most)
 const MOST_MODELS = 60, SPRUCE = '/assets/trees/spruce/', ROCKS = '/assets/rocks/valley/', PLANTS = '/assets/plants/valley/', ARMS = '/assets/weapons/';
@@ -74,6 +74,12 @@ const THINGS = {
   mini_ahead: { group: 'Small map', name: 'An enemy ahead, up to 60 m: put the crosshair on them', does: (t, p, l) => t.ahead(p, l) },
   mini_behind: { group: 'Small map', name: 'An enemy 45 m behind me fires', does: (t, p, l) => t.heard(p, l) },
   mini_all: { group: 'Small map', name: 'Every enemy on it for 30 s', air: true, does: (t, p) => { const b = t.game.battle; if (!b || !p.team) return NO('Only in a battle'); for (const q of t.game.players.values()) if (q.team && q.team !== p.team) b.spotting.tell(q, 30 * TICK_RATE); return YES('All of them, for 30 seconds'); } },
+  square: { group: 'Village', name: 'To the village square', does: (t, p) => (t.map.houses ? t.go(p, t.map.meta.spawn) : NO('No village on this map')) },
+  onwards: { group: 'Village', name: 'To the next flag', does: (t, p) => { const all = t.game.battle?.places; if (!all?.length) return NO('No battle here'); t.flag = ((t.flag ?? -1) + 1) % all.length; const a = t.go(p, all[t.flag]); return a.ok ? YES(`Flag ${letter(t.flag)}`) : a; } },
+  repairs: { group: 'Village', name: 'Repair every house', does: (t) => { if (!t.map.houses) return NO('No houses here'); t.game.ruins.mendAll(); return YES('All as they were built'); } },
+  away: { group: 'Match', name: 'All bots away', air: true, does: (t) => t.rest('away', 'No bots, and the match stands still') },
+  freeze: { group: 'Match', name: 'All bots freeze, or go on', air: true, does: (t) => (t.game.battle?.rest === 'still' ? t.rest('', 'They go on') : t.rest('still', 'They stand still, and so does the match')) },
+  back: { group: 'Match', name: 'Bots back', air: true, does: (t) => t.rest('', 'The match goes on, with 32') },
   undo: { group: 'Remove', name: 'Remove the last one', does: (t) => t.undo(1) },
   clear: { group: 'Remove', name: 'Remove all I put down', does: (t) => t.undo(Infinity) },
 };
@@ -81,17 +87,20 @@ export class Testing {
   constructor(game) { this.game = game; this.of = null; this.own = 0; this.laid = []; this.order = []; this.next = 1; }   // laid: the models; order: what was put down, the last at the end: 'car', 'targets' or a model's number
   get map() { const { map } = this.game.current; if (this.of !== map.cars) { this.of = map.cars; this.own = 0; this.laid = []; this.order = []; } return map; }   // own: how many at the end of the list were put down (a new map has none)
   list() { return Object.entries(THINGS).map(([id, t]) => ({ id, name: t.name, group: t.group || '' })); }
+  fit(o) { return !!o.bot && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.air; }
   get models() { return this.map && this.laid; }
   // o: { token: who asks, what, yaw, pitch: where he looks }
   ask(o) {
     const p = typeof o?.token === 'string' && o.token && [...this.game.players.values()].find((q) => q.token === o.token), thing = Object.hasOwn(THINGS, o?.what) && THINGS[o.what]; if (!p || !thing) return NO('Unknown'); if (![o.yaw, o.pitch].every(Number.isFinite)) return NO('Unknown');
     if (!p.alive || (p.s.dead && !thing.down) || (p.s.air && !thing.air)) return NO('Not until you stand on the ground'); return thing.does(this, p, { yaw: o.yaw, pitch: clamp(o.pitch, -1.5, 1.5) });
   }
+  // to another place on the map, on his feet
+  go(p, to) { const { s } = p; if (s.hp <= 0 || s.ride) return NO('On your feet, please'); const at = landing(this.map, to.x + 3, to.z + 3); Object.assign(s, { x: Math.fround(at.x), z: Math.fround(at.z), y: Math.fround(groundAt(this.map, at.x, at.z, 1e4)), vx: 0, vy: 0, vz: 0 }); return YES('There'); }
   car(p, { yaw }) {
     const { map } = this, { s } = p, sin = Math.sin(yaw), cos = Math.cos(yaw), edge = map.half - 16; if (map.cars.length >= MOST_CARS) return NO(`${MOST_CARS} cars is the most`); if (this.leaving) return NO('One moment');
     for (let d = s.ride ? 9 : 6; d <= 14; d++) { const x = s.x + sin * d, z = s.z + cos * d, w = waterAt(map, x, z); if (Math.max(Math.abs(x), Math.abs(z)) > edge || (w !== null && w > heightAt(map, x, z) + 0.5) || Math.abs(heightAt(map, x, z) - s.y) > 6) continue;
       if ([-2.2, 0, 2.2].some((a) => treeAt(map, x + sin * a, z + cos * a, 1.3)) || map.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 5.8)) continue; const c = newCar(map, x, z, yaw); if (!upright(c)) continue;
-      c.idle = c.alone = 0; map.cars.push(c); this.own++; this.order.push('car'); return YES(`Patrol car, ${map.cars.length} of ${MOST_CARS}`); }
+      c.idle = c.alone = 0; c.put = true; map.cars.push(c); this.own++; this.order.push('car'); return YES(`Patrol car, ${map.cars.length} of ${MOST_CARS}`); }
     return NO('No room in front of you');
   }
   // Houses are the map's own: everyone gets them, and walks, shoots and drives by them. None on top of anyone, a car or a flag
@@ -114,42 +123,50 @@ export class Testing {
     if (what.village) return this.build(village(this.map, what.x, what.z, what.t, seed, 12, (h) => this.clear(h)), what); const type = OFTEN[seed % OFTEN.length];
     for (const q of [type, what.type]) { const h = place(this.map, { type: q, seed, x: what.x, z: what.z, t: what.t, face: 0 }); if (h && this.clear(h)) return this.build([h], { ...what, type: q }); } return NO('No room for another: step outside first');
   }
+  // the whole match: bots away, standing still, or as always (battle.js)
+  rest(how, said) { const b = this.game.battle; if (!b) return NO('Only in a battle'); if (b.winner) return NO('When the next battle has begun'); b.rest = how; for (const q of b.bots.all()) q.bot.called = q.bot.free = false; b.fill(); return YES(said); }
+  // with the bots away: as many as are wanted come, of his squad (mate) or the other side, and only they
+  bring(p, mate, n = 1) {
+    const b = this.game.battle; if (b?.rest !== 'away') return; const team = mate ? p.team : other(p.team), here = () => [...b.bots.all()].filter((q) => (mate ? b.squads.mates(p, q) : q.team === team) && q.alive && !q.s.dead && q.s.hp > 0).length;
+    for (let k = here(); k < n; k++) { const q = b.bots.add(team); q.bot.called = true; if (mate) q.squad = p.squad; }
+  }
   // the nearest bot of his side, shot down where he can help it up
   fell(q, way) { knock(this.map, q.s, way); q.s.vx = q.s.vz = 0; q.blood = 100; q.downAt = this.game.tick; }
   wounded(p, { yaw }) {
+    this.bring(p, true);
     const { map } = this, { s } = p, far = (q) => Math.hypot(q.s.x - s.x, q.s.z - s.z), q = [...this.game.players.values()].filter((o) => o.bot && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.ride && !o.s.air && o.team === p.team).sort((a, b) => far(a) - far(b))[0]; if (!q) return NO('No bot of your side is on foot');
     const at = landing(map, s.x + Math.sin(yaw) * 3.5, s.z + Math.cos(yaw) * 3.5); Object.assign(q.s, { x: Math.fround(at.x), z: Math.fround(at.z), y: Math.fround(heightAt(map, at.x, at.z)), act: 0, aid: 0, grounded: true }); this.fell(q, yaw + Math.PI / 2); return YES(q.name);
   }
   // a bot of his squad suggests the flag nearest to him that isn't the squad's already
   idea(p) {
-    const b = this.game.battle, S = b?.squads; if (!S) return NO('Only in a battle'); if (S.lead(p) !== p) return NO('You don’t lead the squad now'); const q = [...S.members(p)].find((o) => o !== p && S.talks(o)); if (!q) return NO('No bot of your squad is alive just now');
+    const b = this.game.battle, S = b?.squads; if (!S) return NO('Only in a battle'); if (S.lead(p) !== p) return NO('You don’t lead the squad now'); this.bring(p, true); const q = [...S.members(p)].find((o) => o !== p && this.fit(o)); if (!q) return NO('No bot of your squad is alive just now'); q.bot.free = true;
     const at = b.flags.map((f, i) => [i, Math.hypot(f.x - p.s.x, f.z - p.s.z)]).filter(([i]) => i !== S.ordered(p)).sort((a, c) => a[1] - c[1])[0]; if (!at) return NO('No flag to suggest'); q.said = {}; S.say(q, SAY.POINT, at[0]); return YES(`${q.name} suggests ${letter(at[0])}. Hold F to answer`);
   }
   // all bots of his squad on foot beside him, nothing ordered, and he leads
   gather(p, { yaw }) {
-    const { map, game } = this, { s } = p, b = game.battle, S = b?.squads; if (!S) return NO('Only in a battle'); if (s.ride || s.air || !p.alive || s.hp <= 0) return NO('On foot, please'); for (const q of S.members(p)) if (q.heads) q.heads = null; if (S.lead(p) !== p) return NO('You don’t lead the squad now'); S.orders.delete(S.key(p));
-    const all = [...S.members(p)].filter((q) => q.bot); all.forEach((q, i) => { const a = yaw + (i - (all.length - 1) / 2) * 0.5; game.garage.out(q); if (!q.alive) b.bots.wake(q, null); spawnSoldier(q.s, map, [0, 0], landing(map, s.x + Math.sin(a) * 6, s.z + Math.cos(a) * 6)); q.s.hp = 100; q.hurtAt = q.shotAt = -1e9; Object.assign(q.bot, { yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null, in: null, home: false, with: null }); });
+    const { map, game } = this, { s } = p, b = game.battle, S = b?.squads; if (!S) return NO('Only in a battle'); if (s.ride || s.air || !p.alive || s.hp <= 0) return NO('On foot, please'); for (const q of S.members(p)) if (q.heads) q.heads = null; if (S.lead(p) !== p) return NO('You don’t lead the squad now'); S.orders.delete(S.key(p)); this.bring(p, true, SQUAD - [...S.members(p)].filter((q) => !q.bot).length);
+    const all = [...S.members(p)].filter((q) => q.bot); all.forEach((q, i) => { const a = yaw + (i - (all.length - 1) / 2) * 0.5; game.garage.out(q); if (!q.alive) b.bots.wake(q, null); spawnSoldier(q.s, map, [0, 0], landing(map, s.x + Math.sin(a) * 6, s.z + Math.cos(a) * 6)); q.s.hp = 100; q.hurtAt = q.shotAt = -1e9; Object.assign(q.bot, { free: true, yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null, in: null, home: false, with: null }); });
     return all.length ? YES('Look at a flag and tap F: they go. The same again: they come back') : NO('No bot is in your squad');
   }
   // a bot leads his squad as a person would, and says yes to what he suggests
   follow(p) {
     const S = this.game.battle?.squads; if (!S) return NO('Only in a battle'); const was = S.lead(p); if (was?.heads) { was.heads = null; return YES('You lead the squad again'); }
-    if (was !== p) return NO('A person leads it already'); const q = [...S.members(p)].find((o) => o !== p && S.talks(o)); if (!q) return NO('No bot of your squad is alive just now'); q.heads = p; q.since = -1; return YES(`${q.name} leads. Look at a flag and tap F to suggest it`);
+    if (was !== p) return NO('A person leads it already'); this.bring(p, true); const q = [...S.members(p)].find((o) => o !== p && this.fit(o)); if (!q) return NO('No bot of your squad is alive just now'); q.bot.free = true; q.heads = p; q.since = -1; return YES(`${q.name} leads. Look at a flag and tap F to suggest it`);
   }
   // a mate of his squad at the wheel of a car in front of him, the other seats free: to drop in on (M)
   ferry(p, l) {
-    const { map, game } = this, S = game.battle?.squads, q = S && [...S.members(p)].find((o) => o !== p && o.bot && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.air); if (!q) return NO('No bot of your squad is alive just now'); const a = this.car(p, l); if (!a.ok) return a;
+    this.bring(p, true); const { map, game } = this, S = game.battle?.squads, q = S && [...S.members(p)].find((o) => o !== p && o.bot && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.air); if (!q) return NO('No bot of your squad is alive just now'); const a = this.car(p, l); if (!a.ok) return a;
     game.garage.out(q); spawnSoldier(q.s, map); q.hurtAt = -1e9; q.bot.in = q.bot.trip = null; sit(map, q.s, { car: map.cars.length, seat: 0 }); return YES(`${q.name} drives. M, then ${q.name} on the map`);
   }
   // a mate of his squad on foot well ahead of him, to drop in on (M)
   onfoot(p, { yaw }) {
-    const { map, game } = this, { s } = p, S = game.battle?.squads, q = S && [...S.members(p)].find((o) => o !== p && o.bot && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.air); if (!q) return NO('No bot of your squad is alive just now');
+    this.bring(p, true); const { map, game } = this, { s } = p, S = game.battle?.squads, q = S && [...S.members(p)].find((o) => o !== p && o.bot && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.air); if (!q) return NO('No bot of your squad is alive just now');
     game.garage.out(q); spawnSoldier(q.s, map, [0, 0], landing(map, s.x + Math.sin(yaw) * 60, s.z + Math.cos(yaw) * 60)); q.s.hp = 100; q.hurtAt = q.shotAt = -1e9; Object.assign(q.bot, { yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null, in: null }); return YES(S.state(q) === MATE.READY ? `M, then ${q.name}` : `${q.name} has an enemy near: try elsewhere`);
   }
   // an enemy who fights, looking the other way for a moment
   enemy(p, { yaw }, kit, d = 20) {
-    const { map } = this, { s } = p, far = (q) => Math.hypot(q.s.x - s.x, q.s.z - s.z), q = [...this.game.players.values()].filter((o) => o.bot && !o.target && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.ride && !o.s.air && o.team && o.team !== p.team).sort((a, b) => far(a) - far(b))[0]; if (!q) return NO('No enemy is on foot'); if (s.ride) return NO('Get out of the car first');
-    const at = landing(map, s.x + Math.sin(yaw) * d, s.z + Math.cos(yaw) * d); if (kit !== undefined) q.kit = q.s.kit = kit; spawnSoldier(q.s, map, [0, 0], at); q.s.hp = 100; q.spottedTill = 0; this.last = q; Object.assign(q.bot, { yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null }); return YES(`${q.name}, ${CLASSES[q.s.kit].name}`);
+    this.bring(p, false); const { map } = this, { s } = p, far = (q) => Math.hypot(q.s.x - s.x, q.s.z - s.z), q = [...this.game.players.values()].filter((o) => o.bot && !o.target && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.ride && !o.s.air && o.team && o.team !== p.team).sort((a, b) => far(a) - far(b))[0]; if (!q) return NO('No enemy is on foot'); if (s.ride) return NO('Get out of the car first');
+    const at = landing(map, s.x + Math.sin(yaw) * d, s.z + Math.cos(yaw) * d); if (kit !== undefined) q.kit = q.s.kit = kit; spawnSoldier(q.s, map, [0, 0], at); q.s.hp = 100; q.spottedTill = 0; this.last = q; Object.assign(q.bot, { free: true, yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null }); return YES(`${q.name}, ${CLASSES[q.s.kit].name}`);
   }
   // ...one further off, where there is a clear view of him
   ahead(p, { yaw }) {
@@ -164,7 +181,7 @@ export class Testing {
   // the nearest enemy, put so many metres ahead of him, brings him down. dead: with no chance to be helped; car: from the wheel of one
   shot(p, l, d, { dead = false, car = false } = {}) {
     const { map, game } = this, { s } = p; if (s.hp <= 0) return NO('You are down already'); if (s.ride || s.air) return NO('On foot, please'); const got = this.enemy(p, l); if (!got.ok) return got; const q = this.last; const at = landing(map, s.x + Math.sin(l.yaw) * d, s.z + Math.cos(l.yaw) * d);
-    if (car) { if (map.cars.length >= MOST_CARS) return NO(`${MOST_CARS} cars is the most`); const c = newCar(map, at.x, at.z, l.yaw + Math.PI); c.idle = c.alone = 0; map.cars.push(c); this.own++; this.order.push('car'); sit(map, q.s, { car: map.cars.length, seat: 0 }); const M = game.battle.bots.motor, way = (i) => { const l = M.left(i, at.x, at.z); return l < 1e5 ? l : -1; }; q.hurtAt = -1e9; q.bot.in = { since: game.tick - 150, still: 0, flag: game.battle.flags.reduce((b, _, i) => (way(i) > way(b) ? i : b), 0), tries: 0, back: 0 }; }   // (with somewhere to go, or he gets out)
+    if (car) { if (map.cars.length >= MOST_CARS) return NO(`${MOST_CARS} cars is the most`); const c = newCar(map, at.x, at.z, l.yaw + Math.PI); c.idle = c.alone = 0; c.put = true; map.cars.push(c); this.own++; this.order.push('car'); sit(map, q.s, { car: map.cars.length, seat: 0 }); const M = game.battle.bots.motor, way = (i) => { const l = M.left(i, at.x, at.z); return l < 1e5 ? l : -1; }; q.hurtAt = -1e9; q.bot.in = { since: game.tick - 150, still: 0, flag: game.battle.flags.reduce((b, _, i) => (way(i) > way(b) ? i : b), 0), tries: 0, back: 0 }; }   // (with somewhere to go, or he gets out)
     else { spawnSoldier(q.s, map, [0, 0], at); q.s.hp = 100; q.s.yaw = q.s.aimYaw = q.bot.yaw = l.yaw + Math.PI; q.s.weapon = 1; }
     for (const o of game.players.values()) if (o.bot && o.team === p.team) { o.bot.noAid = game.tick + 1800; o.bot.aid = null; }   // (or he is up again before he has seen anything)
     p.foe = q; p.safeTill = 0; clearInterval(p.spare); const till = game.tick + 1800; p.spare = setInterval(() => { if (p.s.hp > 0 || game.tick > till) clearInterval(p.spare); else q.safeTill = game.tick + 30; }, 50); p.spare.unref?.();   // (nor may the others shoot them while he looks)
@@ -172,13 +189,14 @@ export class Testing {
   }
   // a medic of his side beside him, who does the rest himself
   medic(p) {
-    const { map, game } = this, { s } = p; if (s.dead || s.hp > 0) return NO('Only while you are down'); const q = [...game.players.values()].filter((o) => o.bot && o.alive && !o.target && o.team === p.team && o !== p).sort((a, b) => (a.s.kit === 1 ? 0 : 1) - (b.s.kit === 1 ? 0 : 1))[0]; if (!q) return NO('No bot of your side is alive');
-    game.garage.out(q); if (q.s.kit !== 1) q.kit = q.s.kit = 1; spawnSoldier(q.s, map, [0, 0], landing(map, s.x + 2.5, s.z + 1)); q.s.hp = 100; q.hurtAt = q.shotAt = -1e9; Object.assign(q.bot, { foe: null, seen: null, way: null, cover: null, run: null, trip: null, in: null, noAid: 0 }); return YES(`${q.name} comes`);
+    const { map, game } = this, { s } = p; if (s.dead || s.hp > 0) return NO('Only while you are down'); this.bring(p, true); const q = [...game.players.values()].filter((o) => o.bot && o.alive && !o.target && o.team === p.team && o !== p).sort((a, b) => (a.s.kit === 1 ? 0 : 1) - (b.s.kit === 1 ? 0 : 1))[0]; if (!q) return NO('No bot of your side is alive');
+    if (p.foe?.bot) p.foe.bot.calm = game.tick + 900; game.garage.out(q); if (q.s.kit !== 1) q.kit = q.s.kit = 1; spawnSoldier(q.s, map, [0, 0], landing(map, s.x + 2.5, s.z + 1)); q.s.hp = 100; q.hurtAt = q.shotAt = -1e9; Object.assign(q.bot, { free: true, foe: null, seen: null, way: null, cover: null, run: null, trip: null, in: null, noAid: 0 }); return YES(`${q.name} comes`);
   }
   // someone of his own side with a helmet, on foot and with nothing else to do for the moment
   friend(p, { yaw }) {
+    this.bring(p, true); if (this.game.battle?.rest === 'away') for (const q of this.game.battle.bots.all()) if (!CLASSES[q.s.kit].helmet) { q.kit = 0; outfit(q.s, 0); }
     const { map, game } = this, { s } = p, far = (q) => Math.hypot(q.s.x - s.x, q.s.z - s.z), q = p.team && [...game.players.values()].filter((o) => o.bot && !o.target && o.team === p.team && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.air && CLASSES[o.s.kit].helmet).sort((a, b) => far(a) - far(b))[0]; if (!q) return NO('Nobody of your side with a helmet is alive just now'); if (s.ride) return NO('Get out of the car first');
-    game.garage.out(q); spawnSoldier(q.s, map, [0, 0], landing(map, s.x + Math.sin(yaw) * 8, s.z + Math.cos(yaw) * 8)); q.s.hp = 100; q.safeTill = 0; q.hurtAt = q.shotAt = -1e9; Object.assign(q.bot, { yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null, in: null }); return YES(`${q.name}, ${CLASSES[q.s.kit].name}`);
+    game.garage.out(q); spawnSoldier(q.s, map, [0, 0], landing(map, s.x + Math.sin(yaw) * 8, s.z + Math.cos(yaw) * 8)); q.s.hp = 100; q.safeTill = 0; q.hurtAt = q.shotAt = -1e9; Object.assign(q.bot, { free: true, yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null, in: null }); return YES(`${q.name}, ${CLASSES[q.s.kit].name}`);
   }
   // four who stand still and show what each shot did (practice.js); the ones before are taken away
   targets(p, { yaw }) {
@@ -212,7 +230,7 @@ export class Testing {
   }
   // up to four bots, enemies first, standing about on its floors for a minute (hold: bots.js, practice.js)
   inside(p, h) {
-    const { map, game } = this, now = game.tick, free = [...game.players.values()].filter((q) => q.bot && q.alive && !q.s.dead && q.s.hp > 0 && !q.s.ride && !q.s.air && !(q.bot.hold > now)).sort((a, b) => (a.team === p.team) - (b.team === p.team)).slice(0, 4), floors = h.b.filter((b) => b.k === K.floor && b.st === 0).sort(() => Math.random() - 0.5); if (!free.length) return NO('No soldier is free'); if (!floors.length) return NO('No floor is left');
+    this.bring(p, false, 4); const { map, game } = this, now = game.tick, free = [...game.players.values()].filter((q) => q.bot && q.alive && !q.s.dead && q.s.hp > 0 && !q.s.ride && !q.s.air && !(q.bot.hold > now)).sort((a, b) => (a.team === p.team) - (b.team === p.team)).slice(0, 4), floors = h.b.filter((b) => b.k === K.floor && b.st === 0).sort(() => Math.random() - 0.5); if (!free.length) return NO('No soldier is free'); if (!floors.length) return NO('No floor is left');
     free.forEach((q, i) => { const b = floors[i % floors.length], [u, , v] = spot(h, b), [x, z] = toWorld(h, u + (Math.random() - 0.5) * 1.2, v + (Math.random() - 0.5) * 1.2), { s } = q; Object.assign(s, { x: Math.fround(x), z: Math.fround(z), y: Math.fround(h.y + b.f * M.storey), vx: 0, vz: 0, vy: 0, act: 0, grounded: true, prone: false }); q.bot.hold = now + 60 * TICK_RATE; q.bot.yaw = Math.random() * 6; if (q.bot.home) q.bot.home = { x, z }; }); return YES(`${free.length} soldiers, for a minute`);
   }
   // the car nearest to where he looks; his own when he sits in one

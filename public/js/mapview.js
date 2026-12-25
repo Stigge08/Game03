@@ -1,11 +1,12 @@
 // A map seen from above, to pick a place on. Up is where a new soldier faces (+z).
 import { DRY } from '/shared/terrain.js';
 import { landing } from '/shared/sim.js';
+import { M, toWorld } from '/shared/houses.js';
 import { drops, letter, nearest } from '/shared/battle.js';
 import { MATE, canJoin } from '/shared/squad.js';
 
 const mixed = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), step = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-export function paint(canvas, { n, h, w, trees, size, half }) {
+export function paint(canvas, { n, h, w, trees, size, half, houses, meta: { roads } }) {
   canvas.width = canvas.height = n; const c = canvas.getContext('2d'), img = c.createImageData(n, n), d = img.data;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const k = j * n + i, a = h[j * n + Math.max(0, i - 1)], b = h[j * n + Math.min(n - 1, i + 1)], e = h[Math.max(0, j - 1) * n + i], f = h[Math.min(n - 1, j + 1) * n + i], x = (a - b) / 4, z = (e - f) / 4, l = Math.hypot(x, 1, z), slope = 1 - 1 / l;
@@ -14,8 +15,10 @@ export function paint(canvas, { n, h, w, trees, size, half }) {
     if (w[k] <= h[k] && Math.floor(h[k]/10) !== Math.floor(a/10)) p = p.map(v => v*0.8);
     const o = ((n - 1 - j) * n + (n - 1 - i)) * 4; d[o] = p[0]; d[o + 1] = p[1]; d[o + 2] = p[2]; d[o + 3] = 255;
   }
-  c.putImageData(img, 0, 0);
+  c.putImageData(img, 0, 0); const U = (x) => (half - x) / size * n, scale = n / size;
+  c.lineJoin = c.lineCap = 'round'; c.strokeStyle = 'rgba(196,180,138,.85)'; for (const q of roads || []) { c.lineWidth = q[0] * 2 * scale; c.beginPath(); for (let i = 1; i < q.length; i += 2) c.lineTo(U(q[i]), U(q[i + 1])); c.stroke(); }
   if (trees) for (let k = 0; k < trees.n; k++) { const u = (half - trees.x[k]) / size * n, v = (half - trees.z[k]) / size * n; c.fillStyle = trees.turn[k] < 0.5 ? 'rgba(38,58,36,.8)' : 'rgba(52,74,44,.8)'; c.beginPath(); c.arc(u, v, 1.35 * trees.scale[k], 0, 7); c.fill(); }
+  c.fillStyle = 'rgb(222,216,204)'; c.strokeStyle = 'rgba(40,36,32,.9)'; c.lineWidth = 0.5; for (const h of houses?.list || []) { c.beginPath(); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [x, z] = toWorld(h, a * h.w * M.cell / 2, b * h.d * M.cell / 2); c.lineTo(U(x), U(z)); } c.closePath(); c.fill(); c.stroke(); }
 }
 export class MapView {
   // onPick({ x, z }, moved): a place was chosen; moved: it wasn't one to stand on, so this is the nearest that is

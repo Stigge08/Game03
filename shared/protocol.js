@@ -5,7 +5,7 @@ export { readBattle, writeBattle } from './battle.js';
 import { readSquad, writeSquad } from './squad.js';
 import { EXACT as CAR_EXACT, fromTold, travels } from './car.js';
 
-export const VERSION = 30, SNAPSHOT_EVERY = 3;
+export const VERSION = 31, SNAPSHOT_EVERY = 3;
 export const LEFT = 4010;   // the code a player who leaves for good closes the connection with
 export const C = { HELLO: 1, INPUT: 2, ACK: 3, PING: 4, READY: 5, DROP: 6, ORDER: 7, SQUAD: 8 };
 export const S = { WELCOME: 10, SNAPSHOT: 11, DELTA: 12, EVENTS: 13, PONG: 14, KICK: 15, MAP: 16, HOUSES: 17, BREAK: 18 };   // HOUSES: the whole list (houses.js), after MAP and whenever it changes; BREAK: blocks of one of them are damaged, gone or whole again (server/ruins.js)

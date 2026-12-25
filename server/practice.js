@@ -8,6 +8,7 @@ import { heightAt, waterAt } from '../shared/terrain.js';
 import { writeHit } from '../shared/protocol.js';
 import { wrapAngle, clamp } from '../fieldkit/core/math.js';
 import { WAIT } from './combat.js';
+import { CLASSES } from '../shared/classes.js';
 
 const POSTS = [[-6, 38, 'still'], [9, 55, 'strafe'], [-16, 75, 'pace'], [4, 28, 'crouch'], [24, 85, 'fight'], [-30, 130, 'still'], [18, 180, 'pace'], [0, 260, 'still']];
 const FORGETS = 120;   // ticks without a hit until a target is whole again
@@ -25,9 +26,9 @@ export class Practice {
   }
   clear() { for (const t of this.targets) this.game.players.delete(t.id); this.targets = []; }
   // told by combat.js in place of the harm: only who plays hears of it. At nothing left it is whole again
-  struck(t, by, n, flags) { if (by.bot || by === t || flags & 32) return; const { s } = t; t.hurtAt = this.game.tick; s.hp = Math.max(0, s.hp - n); if (!s.hp) { flags |= 2; s.hp = 100; } writeHit(by.events.push(), t.id, flags, n); }
+  struck(t, by, n, flags) { if (by.bot || by === t || flags & 32) return; const { s } = t; t.hurtAt = this.game.tick; s.hp = Math.max(0, s.hp - n); if (!s.hp) { flags |= 2; s.hp = 100; s.helmet = CLASSES[s.kit].helmet; } writeHit(by.events.push(), t.id, flags, n); }
   update() {
-    const { game } = this, now = game.tick, map = game.current.map; if (this.targets.length && this.on !== map) this.clear(); for (const t of this.targets) if (now - t.hurtAt > FORGETS) t.s.hp = 100;
+    const { game } = this, now = game.tick, map = game.current.map; if (this.targets.length && this.on !== map) this.clear(); for (const t of this.targets) if (now - t.hurtAt > FORGETS) { t.s.hp = 100; t.s.helmet = CLASSES[t.s.kit].helmet; }
     for (const p of this.list) {
       const b = p.bot, s = p.s, kind = b.post[2]; if (!p.alive || (s.dead && now - p.deadAt > WAIT + 60)) { this.place(p); continue; } b.t++;
       const i = { seq: 0, mx: 0, mz: 0, yaw: b.yaw, pitch: b.pitch, buttons: 0, cmd: 0 }; if (now < b.hold && s.hp > 0) { step(map, s, i); continue; } if (s.hp === 0) { if (now - p.downAt > 480) i.buttons = BTN.USE; } else if (!s.weapon && !s.act) i.cmd = CMD.MEDIUM;

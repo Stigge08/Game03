@@ -35,6 +35,10 @@ const THINGS = {
   idea: { group: 'Soldiers', name: 'A mate suggests a flag (you lead)', does: (t, p) => t.idea(p) },
   gather: { group: 'Soldiers', name: 'My squad here, ready for an order', does: (t, p, l) => t.gather(p, l) },
   follow: { group: 'Soldiers', name: 'A mate leads my squad, or I again', does: (t, p) => t.follow(p) },
+  friend: { group: 'Helmet', name: 'A teammate 8 m in front of me', does: (t, p, l) => t.friend(p, l) },
+  foe: { group: 'Helmet', name: 'An enemy 20 m in front of me', does: (t, p, l) => t.enemy(p, l, 0) },
+  recon: { group: 'Helmet', name: 'An enemy Recon there: no helmet', does: (t, p, l) => t.enemy(p, l, 3) },
+  helmet: { group: 'Helmet', name: 'Shoot my helmet off, or give it back', does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); if (!CLASSES[p.s.kit].helmet) return NO(`${CLASSES[p.s.kit].name} wears none`); p.s.helmet = !p.s.helmet; return YES(p.s.helmet ? 'Helmet on' : 'Helmet off: the next hit in the head kills'); } },
   down: { group: 'Soldiers', name: 'Wound me', does: (t, p) => { if (p.s.hp <= 0 || p.s.ride) return NO('Not now'); t.fell(p, p.s.yaw); return YES('Down'); } },
   spruce_a: look('Trees and plants', 'Spruce, 18 m', 9, { kind: 'tree', dir: SPRUCE, variant: 'a' }), spruce_b: look('Trees and plants', 'Spruce, 13 m', 9, { kind: 'tree', dir: SPRUCE, variant: 'b' }), spruce_c: look('Trees and plants', 'Spruce, 21 m', 9, { kind: 'tree', dir: SPRUCE, variant: 'c' }),
   juniper: look('Trees and plants', 'Juniper', 4, { kind: 'plant', dir: PLANTS, variant: 'juniper_a' }), fern: look('Trees and plants', 'Male fern', 3, { kind: 'plant', dir: PLANTS, variant: 'fern_a' }),
@@ -131,9 +135,14 @@ export class Testing {
     game.garage.out(q); spawnSoldier(q.s, map, [0, 0], landing(map, s.x + Math.sin(yaw) * 60, s.z + Math.cos(yaw) * 60)); q.s.hp = 100; q.hurtAt = q.shotAt = -1e9; Object.assign(q.bot, { yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null, in: null }); return YES(S.state(q) === MATE.READY ? `M, then ${q.name}` : `${q.name} has an enemy near: try elsewhere`);
   }
   // an enemy who fights, looking the other way for a moment
-  enemy(p, { yaw }) {
+  enemy(p, { yaw }, kit) {
     const { map } = this, { s } = p, far = (q) => Math.hypot(q.s.x - s.x, q.s.z - s.z), q = [...this.game.players.values()].filter((o) => o.bot && !o.target && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.ride && !o.s.air && o.team && o.team !== p.team).sort((a, b) => far(a) - far(b))[0]; if (!q) return NO('No enemy is on foot'); if (s.ride) return NO('Get out of the car first');
-    const at = landing(map, s.x + Math.sin(yaw) * 20, s.z + Math.cos(yaw) * 20); spawnSoldier(q.s, map, [0, 0], at); q.s.hp = 100; Object.assign(q.bot, { yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null }); return YES(q.name);
+    const at = landing(map, s.x + Math.sin(yaw) * 20, s.z + Math.cos(yaw) * 20); if (kit !== undefined) q.kit = q.s.kit = kit; spawnSoldier(q.s, map, [0, 0], at); q.s.hp = 100; Object.assign(q.bot, { yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null }); return YES(`${q.name}, ${CLASSES[q.s.kit].name}`);
+  }
+  // someone of his own side with a helmet, on foot and with nothing else to do for the moment
+  friend(p, { yaw }) {
+    const { map, game } = this, { s } = p, far = (q) => Math.hypot(q.s.x - s.x, q.s.z - s.z), q = p.team && [...game.players.values()].filter((o) => o.bot && !o.target && o.team === p.team && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.air && CLASSES[o.s.kit].helmet).sort((a, b) => far(a) - far(b))[0]; if (!q) return NO('Nobody of your side with a helmet is alive just now'); if (s.ride) return NO('Get out of the car first');
+    game.garage.out(q); spawnSoldier(q.s, map, [0, 0], landing(map, s.x + Math.sin(yaw) * 8, s.z + Math.cos(yaw) * 8)); q.s.hp = 100; q.safeTill = 0; q.hurtAt = q.shotAt = -1e9; Object.assign(q.bot, { yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null, in: null }); return YES(`${q.name}, ${CLASSES[q.s.kit].name}`);
   }
   // four who stand still and show what each shot did (practice.js); the ones before are taken away
   targets(p, { yaw }) {

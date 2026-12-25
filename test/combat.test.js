@@ -41,7 +41,7 @@ test('a fight: shot down, bleeding, helped up; shot again and killed; healing af
   const { g, add, tick } = match(), a = add('A', 0, 0), b = add('B', 0, 30), c = add('C', 1.5, 31); c.s.kit = 1; const aim = (p) => (p === a ? { yaw: Math.atan2(b.s.x + 0.66 - 0, 30), pitch: -0.012, buttons: BTN.AIM | (b.s.hp > 0 ? BTN.FIRE : 0) } : { yaw: 0 });
   tick(60, aim); assert.equal(b.s.hp, 0); assert.ok(isDown(b.s) && !b.s.dead); assert.ok(b.blood > 90); assert.ok(b.events.n >= 4); assert.ok(a.events.n >= 4); tick(300); assert.ok(b.blood < 90); step(g.current.map, b.s, { ...idle, cmd: CMD.USE }); assert.ok(isDown(b.s), 'no getting up alone');
   tick(160, (p) => (p === c ? { buttons: BTN.USE } : {})); assert.equal(b.s.hp, 40); assert.ok(!isDown(b.s)); tick(900); assert.equal(b.s.hp, 100);
-  b.safeTill = 0; g.combat.wound(b, a, GUNS[1], 10, { part: 'head', arm: 0 }, east); g.combat.wound(b, a, GUNS[1], 10, { part: 'head', arm: 0 }, east); assert.ok(b.s.dead, 'two in the head'); tick(400); assert.equal(b.s.act, ID.downed, 'the dead stay down');
+  b.safeTill = 0; g.combat.wound(b, a, GUNS[1], 10, { part: 'head', arm: 0 }, east); g.combat.wound(b, a, GUNS[1], 10, { part: 'head', arm: 0 }, east); assert.ok(b.s.dead, 'two in the head: the helmet, then the head'); tick(400); assert.equal(b.s.act, ID.downed, 'the dead stay down');
 });
 test('giving up while down, and no harm just after dropping in', () => {
   const { g, add, tick } = match(), a = add('A', 0, 0), b = add('B', 0, 30); b.safeTill = g.tick + 100; for (let i = 0; i < 9; i++) g.combat.wound(b, a, GUNS[1], 10, { part: 'body', arm: 0 }, east); assert.equal(b.s.hp, 100); b.safeTill = 0;

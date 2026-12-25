@@ -54,6 +54,12 @@ test('a bot drives to the flag, stops short of it and gets out there', () => {
 test('a person is helped up before a bot that lies closer', () => {
   const { g, map, bot, person, run } = field(), a = bot(1, 0, 0), near = bot(1, 6, 0), far = person(1, 0, -28); for (const q of [near, far]) { knock(map, q.s); q.blood = 100; q.downAt = g.tick; } let first = null; run(14, () => { if (!first && far.s.hp > 0) first = 'person'; if (!first && near.s.hp > 0) first = 'bot'; }); assert.equal(first, 'person'); assert.ok(a.s.hp > 0);
 });
+test('bots reckon with how long it takes: the medic goes, or takes over; nobody sets out too late; hit half way he lets go, a medic doesn’t', () => {
+  const lie = (g, map, q, blood = 100) => { knock(map, q.s); q.blood = blood; q.downAt = g.tick; };
+  { const { g, map, bot, person, run } = field(), a = bot(1, 0, 0), m = bot(1, 0, 9), q = person(1, 0, -14); a.s.kit = a.kit = 0; m.s.kit = m.kit = 1; lie(g, map, q); let who = null; run(9, () => { if (!who && q.s.hp > 0) who = q; }); assert.ok(who, 'up within 9 s'); assert.ok(m.whom === q, 'by the medic'); }
+  { const { g, map, bot, person, run } = field(), a = bot(1, 0, 0), q = person(1, 0, -45); a.s.kit = a.kit = 0; lie(g, map, q, 20); run(0.4); assert.equal(a.bot.aid, null, '45 m, and five seconds left'); }
+  for (const kit of [0, 1]) { const { g, map, bot, person, run } = field(), a = bot(1, 0, 0), foe = bot(2, 0, 90), q = person(1, 1.4, 1); g.players.get(foe.id).bot.skill = 0; a.s.kit = a.kit = kit; lie(g, map, q); run(1.5); assert.ok(a.s.aid, 'at it'); a.safeTill = 0; g.combat.harm(a, foe, 5, 0); foe.s.x = 400; run(0.5); assert.equal(!!a.s.aid, kit === 1, `class ${kit}`); }
+});
 test('on the real map each side has a car at its base, from which a flag can be driven to', () => {
   const raw = readFileSync(new URL('../maps/official/valley.g3map', import.meta.url)), map = decodeMap(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), g = new Game({ hash: 'x', map }, { battle: 2, luck: dice() }), M = g.battle.bots.motor;
   const check = () => g.battle.bases.forEach((q, i) => { const c = map.cars[2 + i]; assert.ok(Math.hypot(c.x - q.x, c.z - q.z) < 60, `${c.x} ${c.z}`); assert.ok(M.ways.some((w, k) => M.left(k, c.x, c.z) < 600)); }); check(); g.battle.again(); check();

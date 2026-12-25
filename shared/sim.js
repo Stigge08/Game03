@@ -15,6 +15,7 @@ import { AIR, sky } from './sky.js';
 import { eyeOf, lying, roomToLie } from './prone.js';
 import { CALLS, LOWERED, RAISED, RECON, flareOf, spotted } from './strike.js';
 import { PACKS, TOOL, TOOL_WAIT, packOf } from './packs.js';
+import { HELI, NOSE, PODS, gunAim } from './heli.js';
 import { HOP, atDoor, besides, canStep, carHit, change, drive, hop, hopping, leave, ride, seatFor, sit, slips, speedOf } from './car.js';
 
 export const TICK_RATE = 60, DT = 1 / TICK_RATE;
@@ -196,7 +197,7 @@ function jump(s) { if (s.act && !clipOf(s.act).soft) { s.vy = MOVE.jump; s.groun
 const GRAB = 45;
 function board(map, s) {
   const to = s.grounded && !s.dead && !s.prone && !isDown(s) && !getsUp(s) && map.cars && !clipOf(s.act)?.travel ? seatFor(map, s) : null; if (!to) return false; const door = atDoor(map, s, to), { x, y, z } = s;
-  Object.assign(s, { weapon: 0, next: 0, act: 0, actT: 0, up: 0, ready: 0, cool: 0, heat: 0, eye: EYE.stand, side: EYE.hip, ox: 0, oz: 0, grab: 0, flare: 0 }); sit(map, s, to); if (door) begin(s, ID.vehicle_enter_driver); else { Object.assign(s, { x, y, z }); hop(map, s); } ride(map, s); return true;
+  Object.assign(s, { weapon: 0, next: 0, act: 0, actT: 0, up: 0, ready: 0, cool: 0, heat: 0, eye: EYE.stand, side: EYE.hip, ox: 0, oz: 0, grab: 0, flare: 0 }); sit(map, s, to); if (map.cars[to.car - 1].kind) return true; if (door) begin(s, ID.vehicle_enter_driver); else { Object.assign(s, { x, y, z }); hop(map, s); } ride(map, s); return true;
 }
 function command(map, s, cmd) {
   if (cmd === CMD.USE) {   // (shot down: only someone else can help)
@@ -287,7 +288,19 @@ function besideWall(map, s, side) { const w = side + 0.3, h = houseHit(map, s.x,
 // ---- a tick ----
 // shot(bullet, soldier): called when this tick fires one
 // In a car: the driver's input drives it, everyone else goes along
-function riding(map, s, input) {
+// In a helicopter: the pilot flies it and fires its rockets, the gunner has the gun under its nose. Rounds of the gun don't run
+// out, but it gets hot; the rockets come back all at once a while after the last of them (heli.js)
+function crew(map, s, input, shot) {
+  const c = map.cars[s.ride - 1], fire = !!(input.buttons & BTN.FIRE); s.buttons = input.buttons; s.act = s.actT = 0; s.aimYaw = input.yaw; s.aimPitch = input.pitch; if (s.cool) s.cool--; const gun = gunOf(s); if (!fire || s.up || c.doom) s.heat = Math.max(0, s.heat - gun.cools);
+  if (input.cmd === CMD.USE && leave(map, s)) return settle(s); if (input.cmd >= CMD.NEXT_SEAT && input.cmd <= CMD.SEAT + 4) { change(map, s, input.cmd - CMD.SEAT); ride(map, s); return settle(s); }
+  if (!s.seat) { drive(map, c, { mx: input.mx, mz: input.mz, up: (input.buttons & BTN.JUMP ? 1 : 0) - (input.buttons & BTN.CROUCH ? 1 : 0), yaw: input.yaw, pitch: input.pitch }); c.idle = 0; }
+  else { const a = gunAim(c, input.yaw, input.pitch); s.aimYaw = a.yaw; s.aimPitch = a.pitch; c.gy = a.gy; c.gp = a.gp; } ride(map, s);
+  if (fire && !s.cool && !c.doom && c.hp > 0 && (s.weapon === PODS ? c.pods > 0 : s.weapon === NOSE && !s.up)) {
+    s.cool = gun.every; s.shots = (s.shots + 1) & 65535; if (s.weapon === PODS) { c.pods--; if (!c.pods) c.load = HELI.reload; } s.heat = Math.min(HOT, s.heat + (gun.warms || 0)); const b = shot && bulletOf(map, s, s.shots, true); if (b) shot(b, s);
+  } if (s.heat >= HOT) s.up = 1; else if (s.heat < 25) s.up = 0; settle(s);   // (too hot: it stops until it has cooled down. Whole numbers, as they travel)
+}
+function riding(map, s, input, shot) {
+  if (map.cars[s.ride - 1].kind) return crew(map, s, input, shot);
   const c = map.cars[s.ride - 1]; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch;
   // getting in and out at the driver's door takes a while; at speed, or anywhere else, he is out at once
   const hops = hopping(s); if (s.act) { s.actT += QUICK; if (slips(map, s)) { leave(map, s, true); return settle(s); } if (hops && s.actT >= HOP.end) { begin(s, 0); s.ox = s.oz = 0; } else if (s.actT >= ticksOf(s.act)) { if (s.act === ID.vehicle_exit_driver) { leave(map, s, true); return settle(s); } begin(s, 0); } }
@@ -300,7 +313,7 @@ function riding(map, s, input) {
 }
 export function step(map, s, input, shot) {
   if (s.wait) s.wait--; if (s.air) { s.aid = 0; return sky(map, s, input); }
-  if (s.ride) { if (map.cars?.[s.ride - 1]) return riding(map, s, input); s.ride = 0; } if (clipOf(s.act)?.car) begin(s, 0);
+  if (s.ride) { if (map.cars?.[s.ride - 1]) return riding(map, s, input, shot); s.ride = 0; } if (clipOf(s.act)?.car) begin(s, 0);
   const pressed = input.buttons & ~s.buttons; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch;
   if (s.aid || input.buttons & BTN.USE) input = helping(map, s, input);
   if (input.cmd) command(map, s, input.cmd); if (s.grab && !s.ride && !s.aid) { s.grab--; board(map, s); } if (s.ride) return settle(s);

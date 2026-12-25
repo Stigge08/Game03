@@ -135,7 +135,7 @@ export class Squads {
     for (const e of this.game.players.values()) if (e.alive && !e.s.dead && e.s.hp > 0 && e.team && e.team !== q.team && e.s.air !== AIR.RIDE && Math.hypot(e.s.x - s.x, e.s.z - s.z) < CLEAR) return MATE.NEAR; return MATE.READY;
   }
   // the seat someone who drops in gets: the wheel only when no other is free
-  seat(c) { return [1, 4, 2, 3, 0].find((k) => k < SEATS.length && !c.seats[k]) ?? -1; }
+  seat(c) { if (c.kind) return c.doom ? -1 : [1, 0].find((k) => !c.seats[k]) ?? -1; return [1, 4, 2, 3, 0].find((k) => k < SEATS.length && !c.seats[k]) ?? -1; }
   beside(q) { const c = this.game.current.map.cars[q.s.ride - 1]; return { x: c.x, z: c.z, seat: { car: q.s.ride, seat: this.seat(c) } }; }
   // A place behind q with him in plain view, or null: not where someone stands already, nor with someone in between unless
   // there is no other. Where he can't be seen from anywhere near (he is in a house), the nearest free place behind him all the same

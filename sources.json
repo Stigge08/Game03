@@ -19,6 +19,8 @@
       "art/buildings/village/export": "assets/buildings/village",
       "art/vehicles/patrol_generic/export": "assets/vehicles/patrol_generic",
       "art/vehicles/patrol_generic_wreck/export": "assets/vehicles/patrol_generic_wreck",
+      "art/vehicles/attack_heli_generic/export": "assets/vehicles/attack_heli_generic",
+      "art/vehicles/attack_heli_generic_wreck/export": "assets/vehicles/attack_heli_generic_wreck",
       "art/weapons/rifle_generic/export": "assets/weapons/rifle_generic",
       "art/weapons/pistol_generic/export": "assets/weapons/pistol_generic",
       "art/weapons/launcher_generic/export": "assets/weapons/launcher_generic",

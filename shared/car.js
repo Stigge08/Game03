@@ -7,6 +7,7 @@ import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { CLIPS, ID } from './clips.js';
 import { groundAt } from './sim.js';
+import { ALONG, EXACT as HELI_EXACT, GLASS, HELI, PLATES as HELI_PLATES, RIMS, SEATS as HELI_SEATS, clear, fly, land, slotAt } from './heli.js';
 import { M, partTop, partsBy, pushOut, toHouse, toWorld as inWorld } from './houses.js';
 import { fell, lying, near, over, toBreak, treeAt } from './trees.js';
 
@@ -16,6 +17,8 @@ import { fell, lying, near, over, toBreak, treeAt } from './trees.js';
 export const CAR = { mass: 3400, cog: 0.9, unsprung: 90, rideHz: 1.5, bumpDamp: 0.38, reboundDamp: 0.7, tyre: 450000, grip: 1.15, lean: 0.55, slick: 0.62, force: 17500, climb: 0.75, power: 195000, brake: 1.02, engineBrake: 0.06, top: 31, wheelbase: 3.3, r: 0.49, bump: 0.1, droop: 0.14, steerMax: 34 * Math.PI / 180, wheels: [[0.95, 0.49, 1.65], [-0.95, 0.49, 1.65], [0.95, 0.49, -1.65], [-0.95, 0.49, -1.65]] };
 // at: the hips of who sits there; door: where he gets in and out (x, z)
 export const SEATS = [{ name: 'driver', at: [0.5, 0.95, -0.1], door: [1.75, 0.23] }, { name: 'passenger', at: [-0.5, 0.95, -0.1], door: [-1.75, 0.23] }, { name: 'rear left', at: [0.6, 0.95, -0.88], door: [1.75, -0.69] }, { name: 'rear right', at: [-0.6, 0.95, -0.88], door: [-1.75, -0.69] }, { name: 'gunner', at: [0, 1.61, -0.5], door: [0, -3.3] }];
+// What differs between the kinds of vehicle in map.cars (c.kind: 0 or nothing a car, 1 a helicopter, heli.js)
+export const cogOf = (c) => (c.kind ? HELI.cog : CAR.cog), massOf = (c) => (c.kind ? HELI.mass : CAR.mass), seatsOf = (c) => (c.kind ? HELI_SEATS : SEATS), exactOf = (c) => (c.kind ? HELI_EXACT : EXACT), alongOf = (c) => (c.kind ? ALONG : [[0, 0.8, 1.7], [0, 0.9, 0], [0, 0.8, -1.7]]);
 export const HIPS = 0.5;   // a rider's own height (his feet, were he standing) is this far under his hips
 const HOLD = 120000;   // N for each m/s it creeps: so little that it comes to rest on any slope it can climb
 const G = 9.81, SUBS = 4, H = 1 / 60 / SUBS, TURN = 3.4 * H, SPRUNG = CAR.mass / 4 - CAR.unsprung, K = SPRUNG * (2 * Math.PI * CAR.rideHz) ** 2, SAG = SPRUNG * G / K, CC = 2 * Math.sqrt(K * SPRUNG), SINK = CAR.mass / 4 * G / CAR.tyre;
@@ -29,7 +32,7 @@ const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t
 export const EXACT = ['x', 'y', 'z', 'qx', 'qy', 'qz', 'qw', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz', 'steer', 'h0', 'h1', 'h2', 'h3', 'u0', 'u1', 'u2', 'u3', 'o0', 'o1', 'o2', 'o3', 'still'];
 const settle = (c) => { for (const k of EXACT) c[k] = Math.fround(c[k]); return c; };
 export function newCar(map, x, z, yaw) { const c = { seats: [0, 0, 0, 0, 0], home: { x, z, yaw }, hand: false, horn: false, hp: 100, hit: 0, load: [1, 1, 1, 1] }; return stand(map, c, x, z, yaw); }
-export function stand(map, c, x, z, yaw) {   // on its wheels, as the ground lies
+export function stand(map, c, x, z, yaw) { if (c.kind) return land(map, c, x, z, yaw);   // on its wheels, as the ground lies
   const s = Math.sin(yaw), k = Math.cos(yaw), p = CAR.wheels.map(([a, , b]) => { const X = x + k * a + s * b, Z = z - s * a + k * b; return [X, contact(map, X, Z, s, k, 1e4) - CAR.r, Z]; });
   const L = unit([0, 1, 2].map((i) => p[0][i] + p[2][i] - p[1][i] - p[3][i])), A = unit([0, 1, 2].map((i) => p[0][i] + p[1][i] - p[2][i] - p[3][i])), U = unit(cross(A, L)), F = unit(cross(L, U)), q = quat(L, U, F), y = (p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4;
   Object.assign(c, { x: x + U[0] * CAR.cog, y: y + U[1] * CAR.cog, z: z + U[2] * CAR.cog, qx: q[0], qy: q[1], qz: q[2], qw: q[3], vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, steer: 0, still: 0, o0: 0, o1: 0, o2: 0, o3: 0, u0: 0, u1: 0, u2: 0, u3: 0 });
@@ -49,11 +52,11 @@ function axes(c, m = R) {
 }
 // a place in the car (from its root, on the ground between the wheels) as a place in the world
 const T = new Float64Array(9);
-export function toWorld(c, [a, b, d]) { axes(c, T); b -= CAR.cog; return [c.x + T[0] * a + T[3] * b + T[6] * d, c.y + T[1] * a + T[4] * b + T[7] * d, c.z + T[2] * a + T[5] * b + T[8] * d]; }
+export function toWorld(c, [a, b, d]) { axes(c, T); b -= cogOf(c); return [c.x + T[0] * a + T[3] * b + T[6] * d, c.y + T[1] * a + T[4] * b + T[7] * d, c.z + T[2] * a + T[5] * b + T[8] * d]; }
 export const heading = (c) => { axes(c, T); return Math.atan2(T[6], T[8]); };
 export const speedOf = (c) => { axes(c, T); return c.vx * T[6] + c.vy * T[7] + c.vz * T[8]; };
 // how hard the tyres skid, 0 to 1: sideways, or locked by the handbrake (for dust, tracks and sound)
-export const skids = (c) => { axes(c, T); const v = Math.hypot(c.vx, c.vz), side = Math.abs(c.vx * T[0] + c.vy * T[1] + c.vz * T[2]); return upright(c) ? Math.max(smooth(side, 1.2, 5), c.hand ? smooth(v, 2, 8) * 0.8 : 0) : 0; };
+export const skids = (c) => { if (c.kind) return 0; axes(c, T); const v = Math.hypot(c.vx, c.vz), side = Math.abs(c.vx * T[0] + c.vy * T[1] + c.vz * T[2]); return upright(c) ? Math.max(smooth(side, 1.2, 5), c.hand ? smooth(v, 2, 8) * 0.8 : 0) : 0; };
 export const upright = (c) => 1 - 2 * (c.qx * c.qx + c.qz * c.qz) > 0.35;
 
 let LOGS = [];   // felled trunks about the car being driven
@@ -63,6 +66,7 @@ function contact(map, x, z, s, k, y) { let best = -1e9; for (let i = -3; i <= 3;
 // ---- one tick ----
 // i: { mx, mz } as walking (left and right steer, ahead and back drive), hand: the handbrake; null: nobody drives
 export function drive(map, c, i) {
+  if (c.kind) return fly(map, c, i);
   axes(c); const v = c.vx * R[6] + c.vy * R[7] + c.vz * R[8], mz = i ? i.mz : 0, wet = waterAt(map, c.x, c.z), deep = wet === null ? 0 : wet - (c.y - CAR.cog), dead = deep > 1.15 || c.hp <= 0; let throttle = 0, brake = 0;
   if (Math.abs(mz) > 0.05) { if (v > 0.8 && mz < 0) brake = -mz; else if (v < -0.8 && mz > 0) brake = mz; else throttle = dead ? 0 : mz > 0 ? mz : mz * 0.7; } if (!i) brake = Math.abs(v) < 3 ? 1 : 0.35;
   const hand = c.hand = !!i?.hand, steer = i ? -i.mx : 0; c.hit = 0;
@@ -140,7 +144,7 @@ function against(map, c) {
     for (const [a, b] of [[p.x0, p.z0], [p.x1, p.z0], [p.x0, p.z1], [p.x1, p.z1]]) { if (!over(a, b)) continue; const [x, z] = inWorld(h, a, b), q = inside(x, z, 0.02); if (q) hit(c, k * q[0] + s * q[1], -s * q[0] + k * q[1], k * q[2] + s * q[3], -s * q[2] + k * q[3], q[4], 0.1, null); }
     for (const [u, d] of RIM) { const rx = k * u + s * d, rz = -s * u + k * d, [a, b] = toHouse(h, c.x + rx, c.z + rz); if (a <= p.x0 || a >= p.x1 || b <= p.z0 || b >= p.z1 || !over(a, b)) continue; const o = [[a - p.x0, -1, 0], [p.x1 - a, 1, 0], [b - p.z0, 0, -1], [p.z1 - b, 0, 1]].sort((e, f) => e[0] - f[0])[0]; hit(c, rx, rz, o[1] * h.c + o[2] * h.s, -o[1] * h.s + o[2] * h.c, o[0], 0.1, null); }
   }
-  for (const o of map.cars || []) { if (o === c || Math.hypot(o.x - c.x, o.z - c.z) > 6.5 || Math.abs(o.y - c.y) > 2) continue; const h = heading(o), S = Math.sin(h), Q = Math.cos(h); for (const e of [-1.65, 0, 1.6]) { const p = inside(o.x + S * e, o.z + Q * e, 1.1); if (p) hit(c, k * p[0] + s * p[1], -s * p[0] + k * p[1], k * p[2] + s * p[3], -s * p[2] + k * p[3], p[4], 0.2, o); } }
+  for (const o of map.cars || []) { if (o === c || o.kind || Math.hypot(o.x - c.x, o.z - c.z) > 6.5 || Math.abs(o.y - c.y) > 2) continue; const h = heading(o), S = Math.sin(h), Q = Math.cos(h); for (const e of [-1.65, 0, 1.6]) { const p = inside(o.x + S * e, o.z + Q * e, 1.1); if (p) hit(c, k * p[0] + s * p[1], -s * p[0] + k * p[1], k * p[2] + s * p[3], -s * p[2] + k * p[3], p[4], 0.2, o); } }
 }
 // a tree gives way if it is thin enough for the pace: it takes some of the speed along, and falls ahead, to the side it was hit on
 function topple(map, c, i, [A, D, a, b], s, k) {
@@ -162,23 +166,31 @@ function hit(c, rx, rz, nx, nz, depth, bounce, other) {
 
 // ---- as soldiers and bullets meet it ----
 // Taken from what everyone is told of the car (protocol.js), so the server and the browsers have the same box.
-export function boxOf(c) { const o = { x: c.x, y: c.y, z: c.z, r: axes(c, new Float64Array(9)), sin: 0, cos: 1 }, l = Math.hypot(o.r[6], o.r[8]) || 1; o.sin = o.r[6] / l; o.cos = o.r[8] / l; return o; }
+export function boxOf(c) { const o = { kind: c.kind || 0, x: c.x, y: c.y, z: c.z, r: axes(c, new Float64Array(9)), sin: 0, cos: 1 }, l = Math.hypot(o.r[6], o.r[8]) || 1; o.sin = o.r[6] / l; o.cos = o.r[8] / l; return o; }
 export function besides(map, s, x, z, tall, R0) {   // a standing circle moved out of the cars
   for (const c of map.cars || []) {
+    if (c.kind) { [x, z] = aside(c.box, s, x, z, tall, R0); continue; }
     const b = c.box, dx = x - b.x, dz = z - b.z, foot = b.y - CAR.cog; if (dx * dx + dz * dz > 14 || s.y > foot + BOX.top || s.y + tall < foot + 0.35) continue;
     const a = dx * b.cos - dz * b.sin, d = dx * b.sin + dz * b.cos, W = BOX.side + R0, F = BOX.front + R0, B = BOX.back - R0; if (a <= -W || a >= W || d <= B || d >= F) continue;
     const A = a > 0 ? W - a : -W - a, D = F - d < d - B ? F - d : B - d; let na = a, nd = d; if (Math.abs(A) < Math.abs(D)) na += A; else nd += D; x = b.x + na * b.cos + nd * b.sin; z = b.z - na * b.sin + nd * b.cos;
   }
   return [x, z];
 }
+function aside(b, s, x, z, tall, R0) {   // out of a helicopter's body, tail and wings
+  const foot = b.y - HELI.cog; if ((x - b.x) ** 2 + (z - b.z) ** 2 > 90) return [x, z];
+  for (const [w, front, back, lo, hi] of RIMS) {
+    if (s.y > foot + hi || s.y + tall < foot + lo) continue; const dx = x - b.x, dz = z - b.z, a = dx * b.cos - dz * b.sin, d = dx * b.sin + dz * b.cos, W = w + R0, F = front + R0, B = back - R0; if (a <= -W || a >= W || d <= B || d >= F) continue;
+    const A = a > 0 ? W - a : -W - a, D = F - d < d - B ? F - d : B - d; let na = a, nd = d; if (Math.abs(A) < Math.abs(D)) na += A; else nd += D; x = b.x + na * b.cos + nd * b.sin; z = b.z - na * b.sin + nd * b.cos;
+  } return [x, z];
+}
 // Bullets stop in the lower body, the pillars' line of the roof and the engine; through the windows they go in.
 const PLATES = [[-1.08, 0.45, -2.65, 1.08, 1.22, 2.6], [-0.95, 1.88, -1.5, 0.95, 1.97, 0.45]];
 export function carHit(map, ax, ay, az, dx, dy, dz) {
   let best = null; for (const c of map.cars || []) {
-    const b = c.box, r = b.r, ox = ax - b.x, oy = ay - b.y, oz = az - b.z, l2 = dx * dx + dy * dy + dz * dz || 1e-9, m = clamp(-(ox * dx + oy * dy + oz * dz) / l2, 0, 1); if ((ox + dx * m) ** 2 + (oy + dy * m) ** 2 + (oz + dz * m) ** 2 > 10) continue;
-    const o = [0, 3, 6].map((i) => r[i] * ox + r[i + 1] * oy + r[i + 2] * oz), d = [0, 3, 6].map((i) => r[i] * dx + r[i + 1] * dy + r[i + 2] * dz); o[1] += CAR.cog;
-    for (const p of PLATES) { let t0 = 0, t1 = 1, axis = -1, sign = 0; for (let i = 0; i < 3 && t0 <= t1; i++) { if (Math.abs(d[i]) < 1e-9) { if (o[i] < p[i] || o[i] > p[i + 3]) t1 = -1; continue; } let u = (p[i] - o[i]) / d[i], v = (p[i + 3] - o[i]) / d[i]; if (u > v) [u, v] = [v, u]; if (u > t0) { t0 = u; axis = i; sign = -Math.sign(d[i]); } t1 = Math.min(t1, v); }
-      if (t0 > t1 || axis < 0 || (best && t0 >= best.t)) continue; const n = axis * 3; best = { t: t0, x: ax + dx * t0, y: ay + dy * t0, z: az + dz * t0, nx: r[n] * sign, ny: r[n + 1] * sign, nz: r[n + 2] * sign, what: 'metal' }; }
+    const b = c.box, r = b.r, ox = ax - b.x, oy = ay - b.y, oz = az - b.z, l2 = dx * dx + dy * dy + dz * dz || 1e-9, m = clamp(-(ox * dx + oy * dy + oz * dz) / l2, 0, 1); if ((ox + dx * m) ** 2 + (oy + dy * m) ** 2 + (oz + dz * m) ** 2 > (c.kind ? 90 : 10)) continue;
+    const o = [0, 3, 6].map((i) => r[i] * ox + r[i + 1] * oy + r[i + 2] * oz), d = [0, 3, 6].map((i) => r[i] * dx + r[i + 1] * dy + r[i + 2] * dz); o[1] += cogOf(c);
+    for (const p of c.kind ? HELI_PLATES : PLATES) { let t0 = 0, t1 = 1, axis = -1, sign = 0; for (let i = 0; i < 3 && t0 <= t1; i++) { if (Math.abs(d[i]) < 1e-9) { if (o[i] < p[i] || o[i] > p[i + 3]) t1 = -1; continue; } let u = (p[i] - o[i]) / d[i], v = (p[i + 3] - o[i]) / d[i]; if (u > v) [u, v] = [v, u]; if (u > t0) { t0 = u; axis = i; sign = -Math.sign(d[i]); } t1 = Math.min(t1, v); }
+      if (t0 > t1 || axis < 0 || (best && t0 >= best.t)) continue; const n = axis * 3; best = { t: t0, x: ax + dx * t0, y: ay + dy * t0, z: az + dz * t0, nx: r[n] * sign, ny: r[n + 1] * sign, nz: r[n + 2] * sign, what: 'metal', of: c }; }
   }
   return best;
 }
@@ -192,6 +204,7 @@ const SHELL = [
   [...block(-1.12, 1.2, -1.3, 1.12, 2.03, 1.05), slope(0, 0.67, 0.61, 1.62), slope(1, 0.24, 0, 1.408), slope(-1, 0.24, 0, 1.408)],
   block(-0.55, 1.9, -0.93, 0.55, 2.38, 0.12), block(-0.73, 1.4, -2.22, 0.73, 1.7, -1.48), ...CAR.wheels.map(([a, , d]) => block(Math.min(a * 0.83, a * 1.17), 0, d - CAR.r, Math.max(a * 0.83, a * 1.17), CAR.r * 2, d + CAR.r)),
 ];
+let heliShell = null; const helis = () => (heliShell ??= [...HELI_PLATES, ...GLASS].map((p) => block(...p)));   // (made when first asked for: heli.js reads this file and this one reads it)
 // when a line from o along d is inside a part: [in, out, the side it comes in by]; in > out: never
 function through(part, o, d) {
   let t0 = -Infinity, t1 = Infinity, by = null; for (const p of part) { const off = p[0] * o[0] + p[1] * o[1] + p[2] * o[2] - p[3], v = p[0] * d[0] + p[1] * d[1] + p[2] * d[2]; if (Math.abs(v) < 1e-9) { if (off > 0) return [1, 0, null]; continue; } const t = -off / v; if (v < 0) { if (t > t0) { t0 = t; by = p; } } else if (t < t1) t1 = t; } return [t0, t1, by];
@@ -199,9 +212,9 @@ function through(part, o, d) {
 // As carHit, and car: which. One that begins inside was driven into: it is put back on the side where the car met it (t 0).
 export function shellHit(map, ax, ay, az, dx, dy, dz) {
   let best = null; for (const c of map.cars || []) {
-    const b = c.box, r = b.r, ox = ax - b.x, oy = ay - b.y, oz = az - b.z, l2 = dx * dx + dy * dy + dz * dz || 1e-9, m = clamp(-(ox * dx + oy * dy + oz * dz) / l2, 0, 1); if ((ox + dx * m) ** 2 + (oy + dy * m) ** 2 + (oz + dz * m) ** 2 > 11) continue;
-    const into = (x, y, z) => [0, 3, 6].map((i) => r[i] * x + r[i + 1] * y + r[i + 2] * z), o = into(ox, oy, oz), d = into(dx, dy, dz); o[1] += CAR.cog; let by = null, t = 2, back = 0, inside = null;
-    for (const part of SHELL) { const [t0, t1, p] = through(part, o, d); if (t0 > t1 || t1 < 0 || t0 > 1 || !p) continue; if (t0 >= 0) { if (t0 < t) { t = t0; by = p; } continue; }
+    const b = c.box, r = b.r, ox = ax - b.x, oy = ay - b.y, oz = az - b.z, l2 = dx * dx + dy * dy + dz * dz || 1e-9, m = clamp(-(ox * dx + oy * dy + oz * dz) / l2, 0, 1); if ((ox + dx * m) ** 2 + (oy + dy * m) ** 2 + (oz + dz * m) ** 2 > (c.kind ? 90 : 11)) continue;
+    const into = (x, y, z) => [0, 3, 6].map((i) => r[i] * x + r[i + 1] * y + r[i + 2] * z), o = into(ox, oy, oz), d = into(dx, dy, dz); o[1] += cogOf(c); let by = null, t = 2, back = 0, inside = null;
+    for (const part of c.kind ? helis() : SHELL) { const [t0, t1, p] = through(part, o, d); if (t0 > t1 || t1 < 0 || t0 > 1 || !p) continue; if (t0 >= 0) { if (t0 < t) { t = t0; by = p; } continue; }
       const e = into(dx - c.vx / 60, dy - c.vy / 60, dz - c.vz / 60), [k, , q] = through(part, o, e); if (q && k < back) { back = k; by = q; t = 0; inside = e; } }
     if (!by || (best && t >= best.t)) continue; const n = [0, 1, 2].map((i) => r[i] * by[0] + r[i + 3] * by[1] + r[i + 6] * by[2]), at = inside ? [0, 1, 2].map((i) => (r[i] * inside[0] + r[i + 3] * inside[1] + r[i + 6] * inside[2]) * back) : [dx * t, dy * t, dz * t];
     best = { t, x: ax + at[0], y: ay + at[1], z: az + at[2], nx: n[0], ny: n[1], nz: n[2], what: 'metal', car: c };
@@ -217,25 +230,32 @@ export const CATCH = 7.5; const LATE = 0.24;
 // the car within reach and the seat he would get, or null: { car, seat } (car counts from 1)
 export function seatFor(map, s) {
   let best = null, least = REACH_CAR; (map.cars || []).forEach((c, i) => {
+    if (c.kind) { const at = byCockpit(map, c, s); if (at && at.off < least) { best = { car: i + 1, seat: at.seat }; least = at.off; } return; }
     const v = Math.hypot(c.vx, c.vz); if (v > CATCH || c.hp <= 0 || (v > 1 && !upright(c)) || (s.team && c.seats.some((id) => id && id !== s.id && map.teamOf?.(id) !== s.team))) return; const b = c.box, dx = s.x - b.x, dz = s.z - b.z, along = c.vx * b.sin + c.vz * b.cos, more = v > 1 ? Math.min(0.7, v * 0.1) : 0; if (Math.abs(s.y + CAR.cog - b.y) > 1.8) return; let off = Infinity, a = 0, d = 0;
     for (let t = 0; t <= (more ? LATE : 0); t += LATE / 4) { const x = dx + c.vx * t, z = dz + c.vz * t, A = x * b.cos - z * b.sin, D = x * b.sin + z * b.cos; if (more && D * Math.sign(along) > 2.2) continue; const o = Math.hypot(Math.max(0, Math.abs(A) - BOX.side), Math.max(0, D - BOX.front, BOX.back - D)) - more; if (o < off) { off = o; a = A; d = D; } } if (off >= least) return;   // (not from in front of it: there it runs him over)
     let seat = -1, l = 1e9; SEATS.forEach((q, k) => { const w = k ? Math.hypot(a - q.door[0], d - q.door[1]) : 0; if (!c.seats[k] && w < l) { l = w; seat = k; } }); if (seat >= 0) { best = { car: i + 1, seat }; least = off; }   // (an empty wheel is always taken first)
   }); return best;
 }
-export function sit(map, s, { car, seat }) { const c = map.cars[car - 1]; if (!upright(c)) stand(map, c, c.x, c.z, heading(c)); c.seats[seat] = s.id; s.ride = car; s.seat = seat; c.still = 0; return ride(map, s); }
+// a helicopter is got into by its cockpit, while it stands or all but touches the ground; the pilot's seat first
+function byCockpit(map, c, s) {
+  if (c.hp <= 0 || c.doom || Math.hypot(c.vx, c.vy, c.vz) > 2.5 || (s.team && c.seats.some((id) => id && id !== s.id && map.teamOf?.(id) !== s.team))) return null; const b = c.box, dx = s.x - b.x, dz = s.z - b.z; if (Math.abs(s.y + HELI.cog - b.y) > 1.6) return null; const a = Math.abs(dx * b.cos - dz * b.sin), d = dx * b.sin + dz * b.cos;
+  const seat = HELI_SEATS.findIndex((_, k) => !c.seats[k]), off = Math.hypot(Math.max(0, a - 0.6), Math.max(0, d - 4.9, 0.6 - d)) * 0.6;   // (it is large: from 2.5 m)
+  return seat < 0 || off >= REACH_CAR ? null : { seat, off };
+}
+export function sit(map, s, { car, seat }) { const c = map.cars[car - 1]; if (!c.kind && !upright(c)) stand(map, c, c.x, c.z, heading(c)); c.seats[seat] = s.id; s.ride = car; s.seat = seat; c.still = 0; if (c.kind) { s.weapon = slotAt(seat); s.up = s.cool = s.heat = 0; } return ride(map, s); }
 export function change(map, s, to) {
   const c = map.cars[s.ride - 1], from = s.seat;
   const bot = (id) => map.isBot?.(id);
   const available = (seat) => !c.seats[seat] || (!bot(s.id) && bot(c.seats[seat]));
   if (to < 0) {
     to = from;
-    do to = (to + 1) % SEATS.length; while (to !== from && !available(to));
+    do to = (to + 1) % seatsOf(c).length; while (to !== from && !available(to));
   }
-  if (to === from || to >= SEATS.length || !available(to)) return;
+  if (to === from || to >= seatsOf(c).length || !available(to)) return;
   const displaced = c.seats[to];
   c.seats[from] = displaced;
   c.seats[to] = s.id;
-  s.seat = to;
+  s.seat = to; if (c.kind) { s.weapon = slotAt(to); s.cool = s.heat = s.up = 0; }
   if (displaced) map.moveRider?.(displaced, from);
 }
 // The driver gets in and out by his door, in sight (the other seats have no clips for it yet). from, to: the part of the clip,
@@ -261,12 +281,12 @@ function hanging(s) { if (s.actT >= HOP.in) return null; const from = hopFrom(s.
 export const outside = (s) => { if (hopping(s)) return hanging(s); const D = DOORSTEP[s.act]; return s.ride && D && s.actT >= D.from && s.actT < D.to ? D : null; };
 export const atDoor = (map, s, { car, seat }) => { const c = map.cars[car - 1]; if (seat || !upright(c) || Math.abs(speedOf(c)) > 0.6) return false; const h = heading(c), dx = s.x - c.x, dz = s.z - c.z, a = dx * Math.cos(h) - dz * Math.sin(h), d = dx * Math.sin(h) + dz * Math.cos(h); return a > 1 && Math.hypot(a - 1.8, d + 0.45) < 1.7; };
 export const canStep = (map, s) => { const c = map.cars[s.ride - 1]; return !s.seat && upright(c) && Math.hypot(c.vx, c.vz) < 0.6 && !!room(map, c, DOORSTEP[OUT].at[0], DOORSTEP[OUT].at[2], 0.35); };
-function room(map, c, a, d, step = 1.3, drop = step) { const h = heading(c), S = Math.sin(h), C = Math.cos(h), x = c.x + C * a + S * d, z = c.z - S * a + C * d, y = groundAt(map, x, z, c.y), w = waterAt(map, x, z); return y < c.y - CAR.cog + step && y > c.y - CAR.cog - drop && !(w !== null && w - y > 1.2) && !treeAt(map, x, z, 0.35) && !(map.houses && pushOut(map, x, z, y + 0.4, y + 1.8, 0.3)[0] !== x) && Math.max(Math.abs(x), Math.abs(z)) < map.half - 13 ? [x, y, z] : null; }
+function room(map, c, a, d, step = 1.3, drop = step) { const h = heading(c), S = Math.sin(h), C = Math.cos(h), x = c.x + C * a + S * d, z = c.z - S * a + C * d, y = groundAt(map, x, z, c.y), w = waterAt(map, x, z), foot = c.y - cogOf(c); return y < foot + step && y > foot - drop && !(w !== null && w - y > 1.2) && !treeAt(map, x, z, 0.35) && !(map.houses && pushOut(map, x, z, y + 0.4, y + 1.8, 0.3)[0] !== x) && Math.max(Math.abs(x), Math.abs(z)) < map.half - 13 ? [x, y, z] : null; }
 // where the rider is now
-export function ride(map, s) { const c = map.cars[s.ride - 1], D = outside(s), [x, y, z] = toWorld(c, D ? D.at : SEATS[s.seat].at); s.x = x; s.y = D ? y : y - HIPS; s.z = z; s.vx = c.vx; s.vy = c.vy; s.vz = c.vz; s.yaw = heading(c) + (D ? D.turn : 0); s.grounded = true; s.crouch = s.prone = s.aim = false; }
+export function ride(map, s) { const c = map.cars[s.ride - 1], D = outside(s), [x, y, z] = toWorld(c, D ? D.at : seatsOf(c)[s.seat].at); s.x = x; s.y = D ? y : y - HIPS; s.z = z; s.vx = c.vx; s.vy = c.vy; s.vz = c.vz; s.yaw = heading(c) + (D ? D.turn : 0); s.grounded = true; s.crouch = s.prone = s.aim = false; }
 // Out beside his door, or wherever there is room; false: nowhere
 export function leave(map, s, always = false, bail = false) {
-  const c = map.cars[s.ride - 1], q = SEATS[s.seat], h = heading(c), D = s.act === OUT ? DOORSTEP[OUT] : null, side = hopping(s) ? Math.sign(s.ox) : 0; let out = null;
+  if (map.cars[s.ride - 1].kind) return outOf(map, s, always); const c = map.cars[s.ride - 1], q = SEATS[s.seat], h = heading(c), D = s.act === OUT ? DOORSTEP[OUT] : null, side = hopping(s) ? Math.sign(s.ox) : 0; let out = null;
   let lateral = 0;
   if (bail) {
     const a = (Math.sign(q.door[0]) || 1) * (BOX.side + 0.9);
@@ -296,9 +316,18 @@ export function leave(map, s, always = false, bail = false) {
   return true;
 }
 
+// Out of a helicopter: beside its cockpit; in the air he falls, and has his parachute (sky.js). Too low for that he waits
+const FALLS = 9;
+function outOf(map, s, always) {
+  const c = map.cars[s.ride - 1], h = heading(c), q = HELI_SEATS[s.seat], up = clear(map, c), high = up > FALLS; if (!always && !high && (up > 1.2 || Math.hypot(c.vx, c.vz) > 4)) return false; let out = null;
+  if (!high) for (const [a, d] of [q.door, [-q.door[0], q.door[1]], ...HELI_SEATS.map((o) => o.door), [3.2, 1.5], [-3.2, 1.5], [0, 6], [2, -4], [-2, -4]]) if ((out = room(map, c, a, d, 1.6, 2.4))) break; if (!out && !high && !always) return false;
+  const [x, y, z] = out || toWorld(c, [2.4, 1, q.door[1]]); c.seats[s.seat] = 0; Object.assign(s, { ride: 0, seat: 0, weapon: 0, act: 0, actT: 0, ox: 0, oz: 0, cool: 0, heat: 0, x, y, z, yaw: h, vx: c.vx * 0.9, vy: high ? c.vy - 1 : 0, vz: c.vz * 0.9, grounded: !high });
+  if (high) Object.assign(s, { air: 2, up: 0, ex: 0, ey: 0, ez: 0 }); else if (!out) s.y = groundAt(map, x, z, 1e4); return true;
+}
+
 // thrown by a blast at (x, y, z): away and up, turning as it goes. push: kg m/s
 export function shove(c, x, y, z, push) {
-  const dx = c.x - x, dy = c.y + 0.8 - y, dz = c.z - z, l = Math.hypot(dx, dy, dz) || 1, v = push / CAR.mass; c.still = 0; c.vx += dx / l * v; c.vy += Math.max(0.35, dy / l) * v; c.vz += dz / l * v; c.wx += dz / l * v * 0.35; c.wz -= dx / l * v * 0.35;
+  const dx = c.x - x, dy = c.y + 0.8 - y, dz = c.z - z, l = Math.hypot(dx, dy, dz) || 1, v = push / massOf(c); c.still = 0; if (c.kind) { c.vx += dx / l * v; c.vy += dy / l * v; c.vz += dz / l * v; return; } c.vx += dx / l * v; c.vy += Math.max(0.35, dy / l) * v; c.vz += dz / l * v; c.wx += dz / l * v * 0.35; c.wz -= dx / l * v * 0.35;
 }
 // ---- where they stand when the match begins ----
 export function parked(map) {
@@ -309,8 +338,8 @@ export function parked(map) {
 
 // ---- as it is told to everyone (protocol.js) ----
 const near64 = (v) => Math.round(v * 64) / 64, nearQ = (v) => Math.round(v * 32767) / 32767;
-export const asTold = (c) => boxOf({ x: near64(c.x), y: near64(c.y), z: near64(c.z), qx: nearQ(c.qx), qy: nearQ(c.qy), qz: nearQ(c.qz), qw: nearQ(c.qw) });
+export const asTold = (c) => boxOf({ kind: c.kind, x: near64(c.x), y: near64(c.y), z: near64(c.z), qx: nearQ(c.qx), qy: nearQ(c.qy), qz: nearQ(c.qz), qw: nearQ(c.qw) });
 const restOf = (c, i, m) => c.y + m[1] * CAR.wheels[i][0] + m[4] * (CAR.wheels[i][1] - CAR.cog) + m[7] * CAR.wheels[i][2];
-export function travels(c) { axes(c, T); return CAR.wheels.map((_, i) => clamp((c[`h${i}`] - restOf(c, i, T)) / Math.max(0.3, T[4]), -CAR.droop, CAR.bump)); }
+export function travels(c) { if (c.kind) return [0, 0, 0, 0]; axes(c, T); return CAR.wheels.map((_, i) => clamp((c[`h${i}`] - restOf(c, i, T)) / Math.max(0.3, T[4]), -CAR.droop, CAR.bump)); }
 // What was told, made ready for drive(): good enough to begin with, until the server's exact numbers come
-export function fromTold(c) { axes(c, T); const f = T[6] * c.vx + T[7] * c.vy + T[8] * c.vz; for (let i = 0; i < 4; i++) { c[`h${i}`] = restOf(c, i, T) + c.travel[i] * T[4]; c[`u${i}`] = c.vy; c[`o${i}`] = f / CAR.r; } c.wx = c.wy = c.wz = 0; c.still = 0; c.hit = 0; c.load = [1, 1, 1, 1]; c.home = { x: c.x, z: c.z, yaw: heading(c) }; c.box = boxOf(c); return c; }
+export function fromTold(c) { if (c.kind) { c.wx = c.wy = c.wz = 0; c.load = 0; c.hit = 0; c.home = { x: c.x, z: c.z, yaw: heading(c) }; c.box = boxOf(c); return c; } axes(c, T); const f = T[6] * c.vx + T[7] * c.vy + T[8] * c.vz; for (let i = 0; i < 4; i++) { c[`h${i}`] = restOf(c, i, T) + c.travel[i] * T[4]; c[`u${i}`] = c.vy; c[`o${i}`] = f / CAR.r; } c.wx = c.wy = c.wz = 0; c.still = 0; c.hit = 0; c.load = [1, 1, 1, 1]; c.home = { x: c.x, z: c.z, yaw: heading(c) }; c.box = boxOf(c); return c; }

@@ -16,9 +16,10 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z), W = (f, u, l) => V(l, u, f), 
 const frame = (d, n) => { d = d.clone().normalize(); n = n.clone().addScaledVector(d, -n.dot(d)).normalize(); return new THREE.Matrix4().makeBasis(d, n, d.clone().cross(n)); }, swing = (d0, n0, d1, n1) => Q().setFromRotationMatrix(frame(d1, n1).multiply(frame(d0, n0).invert()));
 
 // soldier: the model as it was made; car: likewise (for the seats' points and the steering wheel). Gives, for a seat,
+// (P: its angles and what it reaches for, if it isn't one of the car's)
 // { pelvis: where, bones: [[name, its own rotation]] } in the car's axes from its root
-export function seated(soldier, car, name) {
-  const P = SEATING[name], rest = {}, was = {}, order = [], turn = {}, at = {}, up = {}; soldier.updateMatrixWorld(true); car.updateMatrixWorld(true);
+export function seated(soldier, car, name, P = SEATING[name]) {
+  const rest = {}, was = {}, order = [], turn = {}, at = {}, up = {}; soldier.updateMatrixWorld(true); car.updateMatrixWorld(true);
   soldier.getObjectByName('root').traverse((o) => { if (!o.isBone && o.name !== 'root') return; order.push(o); rest[o.name] = o.getWorldPosition(V()); was[o.name] = o.getWorldQuaternion(Q()); up[o.name] = o.parent.name; });
   const point = (n) => car.worldToLocal(car.getObjectByName(n).getWorldPosition(V())), place = (n) => { const p = up[n]; if (n === 'root') { at[n] ??= rest[n].clone(); turn[n] ??= Q(); return; } if (!at[p]) place(p); at[n] ??= rest[n].clone().sub(rest[p]).applyQuaternion(turn[p]).add(at[p]); turn[n] ??= turn[p].clone(); }, R = (a, b) => rest[b].clone().sub(rest[a]);
   const limb = (top, mid, end, target, pole, restPole) => {   // two bones reach: the end to the target, the joint bends towards pole

@@ -28,6 +28,7 @@ export class Motor {
   wants(p, flag, now) {
     const { map, players } = { map: this.game.current.map, players: this.game.players }, b = p.bot, s = p.s; if (!map.cars?.length || s.air) return null; const { squads } = this.battle, lead = squads.guide(p), sent = !!squads.party(p), beside = !sent && lead?.alive && !lead.s.dead && !lead.s.air && (b.home || Math.hypot(lead.s.x - s.x, lead.s.z - s.z) < 80); if (now < (b.noCar || 0) && !(lead?.s.ride && now > b.noCar - 22 * TICK_RATE)) return null; let best = null, least = Infinity;
     map.cars.forEach((c, i) => {
+      if (c.kind) return;   // (bots don't fly yet)
       const d = Math.hypot(c.x - s.x, c.z - s.z); if (d > CALLED || c.hp < LEAST || !upright(c) || Math.abs(speedOf(c)) > 3.5 || Math.abs(c.y - s.y) > 7) return;
       const aboard = c.seats.map((id) => players.get(id)).filter(Boolean); if (aboard.some((q) => q.team !== p.team || (sent && q === lead))) return; const mine = aboard.some((q) => q === lead), kept = mine ? 0 : this.kept(aboard, c, p), free = SEATS.length - aboard.length - (mine ? 0 : this.coming(i, p)) - kept; if (free <= 0 || (beside && !mine)) return;   // (his leader's before all others; on foot beside him he takes none)
       if (aboard.length) { const person = aboard.some((q) => !q.bot); const near = mine ? -99 : person ? -30 : 0; if (d < (mine || (person && now < (c.calls || 0)) ? CALLED : NEAR) && d + near < least) { least = d + near; best = i; } return; }

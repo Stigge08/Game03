@@ -83,7 +83,7 @@ export class Client {
     const riders = new Set();
     for (const car of cars) car.seats.forEach((id, seat) => { if (car.botSeats & (1 << seat)) riders.add(id); });
     this.map.isBot = (id) => riders.has(id);
-    this.map.cars = cars.map((c) => ({ ...c, seats: [...c.seats], load: [...c.load] })); if (this.map.trees) this.map.trees.down = new Map(down); this.map.fire = fire; this.map.teamOf = (id) => players.get(id)?.team || 0; const near = [...players.values()].filter((p) => p.alive && !p.dead && !p.air && !p.ride).map((p) => person(p.id, p.team, p, isDown(p))); this.map.people = () => near;   // (to walk into, and to drive on from here)
+    this.map.cars = cars.map((c) => ({ ...c, seats: [...c.seats], load: c.kind ? c.load : [...c.load] })); if (this.map.trees) this.map.trees.down = new Map(down); this.map.fire = fire; this.map.teamOf = (id) => players.get(id)?.team || 0; const near = [...players.values()].filter((p) => p.alive && !p.dead && !p.air && !p.ride).map((p) => person(p.id, p.team, p, isDown(p))); this.map.people = () => near;   // (to walk into, and to drive on from here)
     const was = this.alive, { x, y, z } = this.s; this.alive = me.alive; this.squad = me.squad; if (!me.alive) { this.pending.clear(); return; }
     this.pending.ack(me.lastSeq); this.blood = me.blood; this.helped = me.helped; Object.assign(this.s, me.s); if (me.car) Object.assign(this.map.cars[me.s.ride - 1], me.car); this.pending.replay((i) => step(this.map, this.s, i));
     if (was) { absorbError(this.offset, x - this.s.x, y - this.s.y, z - this.s.z, 3); this.error = Math.hypot(x - this.s.x, y - this.s.y, z - this.s.z); } else this.offset.fill(0);
@@ -93,8 +93,8 @@ export class Client {
   cars() {
     const pair = this.net.sample(this.seen()); if (!pair || !this.map?.cars) return []; const [a, b, k] = pair, own = this.alive && this.s.ride && !this.s.seat ? this.s.ride - 1 : -1;
     return b.cars.map((q, i) => {
-      if (i === own && this.map.cars[i]) { const c = this.map.cars[i]; c.travel = travels(c); return c; } const p = a.cars[i]; if (!p || Math.hypot(p.x - q.x, p.z - q.z) > 6) return q; const s = p.qx * q.qx + p.qy * q.qy + p.qz * q.qz + p.qw * q.qw < 0 ? -k : k, j = 1 - k, o = { ...q };
-      for (const f of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'steer']) o[f] = lerp(p[f], q[f], k); for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] = p[f] * j + q[f] * s; const l = Math.hypot(o.qx, o.qy, o.qz, o.qw) || 1; for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] /= l; o.travel = q.travel.map((t, w) => lerp(p.travel[w], t, k)); return o;
+      if (i === own && this.map.cars[i]) { const c = this.map.cars[i]; c.travel = travels(c); return c; } const p = a.cars[i]; if (!p || p.kind !== q.kind || Math.hypot(p.x - q.x, p.z - q.z) > 6) return q; const s = p.qx * q.qx + p.qy * q.qy + p.qz * q.qz + p.qw * q.qw < 0 ? -k : k, j = 1 - k, o = { ...q };
+      for (const f of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'steer', ...(q.kind ? ['rev', 'gy', 'gp'] : [])]) o[f] = lerp(p[f], q[f], k); for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] = p[f] * j + q[f] * s; const l = Math.hypot(o.qx, o.qy, o.qz, o.qw) || 1; for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] /= l; if (!q.kind) o.travel = q.travel.map((t, w) => lerp(p.travel[w], t, k)); return o;
     });
   }
   // the trees that lie, as they are drawn: those we run down fall at once, the others' with their cars

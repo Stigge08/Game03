@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { decodeMap, encodeMap } from '../shared/terrain.js';
 import { offRoad } from '../shared/trees.js';
-import { toHouse } from '../shared/houses.js';
+import { packHouses, toHouse, unpackHouses } from '../shared/houses.js';
+import { Client } from '../public/js/net.js';
 import { parked } from '../shared/car.js';
 import { Nav } from '../server/nav.js';
 import { BATTLE, HOUSES, ROADS, village } from '../tools/make-village.js';
@@ -31,4 +32,8 @@ test('every flag can be held from a house, and stands clear of its walls', () =>
 });
 test('a map that says something senseless of itself is turned away', () => {
   const said = (meta) => encodeMap({ ...old, meta: { ...old.meta, ...meta } }); for (const bad of [{ roads: [[3, 1, 2]] }, { roads: [['a', 1, 2, 3, 4]] }, { clear: [[1, 2]] }, { thin: 'all' }, { thin: [[1, 2, 0, 1]] }, { battle: { bases: [{ x: 0, z: 0 }], flags: [{ x: 0, z: 0 }] } }, { battle: { bases: [{ x: 0, z: 0 }, { x: 9999, z: 0 }], flags: [{ x: 0, z: 0 }] } }]) assert.throws(() => decodeMap(said(bad)), JSON.stringify(bad));
+});
+test('the houses that are drawn are the ones that are hit', () => {
+  const own = decodeMap(bytes), first = own.houses.list; let drawn = first; const c = new Client({ url: 'ws://nowhere', onHouses: () => { drawn = c.map.houses.list; } });   // (drawn: what the picture took, first from the map file)
+  c.waits = true; c.built = unpackHouses(packHouses(list)); c.ready('x', own); assert.notEqual(own.houses.list, first); assert.equal(drawn, own.houses.list);
 });

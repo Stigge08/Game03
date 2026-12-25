@@ -21,13 +21,14 @@ class Net extends Connection {
 }
 export class Client {
   // onMap(hash, name): load that map, then call ready(hash, map)
-  // onHouses(): other houses on the map than before (shared/houses.js)
+  // onHouses(): other houses on the map than before (shared/houses.js); also when those the server told of take the place of the
+  // map file's own, or the picture would go on showing houses that nothing ever hits
   // onBroke(o): blocks of a house were broken: { house, why, x, y, z, list: [[number, state, pieces gone], …], was: [[state, pieces gone] before, …] }
   // onShot(bullet or grenade, soldier): the own soldier fires (predicted); onEvent(e): protocol.js EV
   constructor({ url = null, onMap, onKick, onStatus, onShot, onEvent, onHouses, onBroke } = {}) {
     this.kit = 0;   // the class he wants from the next drop on
     this.blood = 0; this.helped = 0; this.squad = null; this.onShot = onShot;
-    this.s = newSoldier(); this.map = null; this.alive = false; this.id = 0; this.seq = 0; this.offset = [0, 0, 0]; this.pending = new InputQueue(180); this.last = null; this.hash = null; this.place = null; this.waits = false;   // waits: joined, but he hasn't chosen yet where to drop in; place: where to drop in when the map is ready (null: at its spawn)
+    this.onHouses = onHouses; this.s = newSoldier(); this.map = null; this.alive = false; this.id = 0; this.seq = 0; this.offset = [0, 0, 0]; this.pending = new InputQueue(180); this.last = null; this.hash = null; this.place = null; this.waits = false;   // waits: joined, but he hasn't chosen yet where to drop in; place: where to drop in when the map is ready (null: at its spawn)
     this.net = new Net({
       welcome: (w) => { this.id = this.s.id = w.id; this.seq = 0; this.alive = false; this.pending.clear(); },
       map: (hash, name) => { this.alive = false; this.pending.clear(); if (this.hash === hash && this.map) this.ready(hash, this.map); else { this.map = null; onMap(hash, name); } },
@@ -41,7 +42,7 @@ export class Client {
   close() { this.net.close(); }
   // for good: his place is free at once, instead of kept a while for him to come back. then(): the server knows, or it takes too long
   leave(then) { const { ws } = this.net; let gone = false; const go = () => { if (!gone) { gone = true; then(); } }; if (!ws || ws.readyState !== 1) return go(); ws.onclose = go; setTimeout(go, 600); ws.close(LEFT, 'left'); }
-  ready(hash, map) { this.hash = hash; this.map = map; if (this.built) setHouses(map, this.built); if (this.waits) return; this.net.send(writePlace(new Writer(32).u8(C.READY).str(hash).u8(this.kit), this.place).bytes()); this.place = null; }
+  ready(hash, map) { this.hash = hash; this.map = map; if (this.built) { setHouses(map, this.built); this.onHouses?.(); } if (this.waits) return; this.net.send(writePlace(new Writer(32).u8(C.READY).str(hash).u8(this.kit), this.place).bytes()); this.place = null; }
   // the first time: he has chosen
   land(place) { this.waits = false; this.place = place; if (this.map) this.ready(this.hash, this.map); }
   drop(place) { if (this.alive) this.net.send(writePlace(new Writer(8).u8(C.DROP).u8(this.kit), place).bytes()); }

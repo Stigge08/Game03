@@ -22,8 +22,8 @@ export function ticksBack(now, see) { const d = ((now * 4 - see) & 65535) / 4; r
 export class Combat {
   // harmless: hits count and show, but nobody loses anything (the benchmark, which must stay the same fight)
   constructor(game, { harmless = false } = {}) { this.game = game; this.harmless = harmless; this.bullets = []; this.nades = []; this.pose = {}; }
-  fresh(p) { Object.assign(p, { blood: 0, helped: 0, help: 0, quit: 0, felledBy: null, hurtAt: -1e9, deadAt: 0, safeTill: this.game.tick + SAFE, past: p.past || Array.from({ length: KEEP }, () => ({ tick: -1 })) }); for (const q of p.past) q.tick = -1; }
-  shoot(p, b, back) { p.safeTill = 0; p.fired = this.game.tick; b.by = p; if (b.flare) return this.game.strikes.call(p, b); if (b.nade) { this.nades.push(b); writeThrown(this.game.events.push(), p.id, b); return; } const rocket = GUNS[b.gun].blast; if (b.met) { if (rocket !== undefined) this.blast(rocket, b.met.x, b.met.y, b.met.z, p); else if (b.met.house && !this.harmless) this.game.ruins.bullet(b.met.house, b.met.block, b.met.x, b.met.y, b.met.z, p); return; } b.back = rocket === undefined ? back : 0; this.bullets.push(b); }
+  fresh(p) { Object.assign(p, { blood: 0, helped: 0, help: 0, quit: 0, felledBy: null, hurtAt: -1e9, deadAt: 0, safeTill: this.game.tick + SAFE, spottedTill: 0, past: p.past || Array.from({ length: KEEP }, () => ({ tick: -1 })) }); for (const q of p.past) q.tick = -1; }
+  shoot(p, b, back) { p.safeTill = 0; p.fired = this.game.tick; b.by = p; if (b.flare) return this.game.strikes.call(p, b); if (b.nade) { this.nades.push(b); writeThrown(this.game.events.push(), p.id, b); return; } const rocket = GUNS[b.gun].blast; p.loud = this.game.tick; if (b.met) { if (rocket !== undefined) this.blast(rocket, b.met.x, b.met.y, b.met.z, p); else if (b.met.house && !this.harmless) this.game.ruins.bullet(b.met.house, b.met.block, b.met.x, b.met.y, b.met.z, p); return; } b.back = rocket === undefined ? back : 0; this.bullets.push(b); }
 
   // soldier p as it was at a tick (between two: in between)
   at(p, tick) {

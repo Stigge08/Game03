@@ -5,6 +5,7 @@ import { SETTINGS, READY, readChoice, stepsOf } from './render/quality.js';
 import { mobileProfile } from './mobile.js';
 import { worker } from './app.js';
 import { VOLUMES, keep, shown, volume } from './volumes.js';
+import { SIZES, keepSize, mapSize } from './mapsize.js';
 const $ = selector => document.querySelector(selector);
 const dialog = $('dialog');
 const PLAY = '/play.html';
@@ -66,6 +67,7 @@ function preset(target, choice) {
 settings.Graphics = READY[saved.ready] ?? (saved.ready==='own' ? 'Custom' : 'Auto');
 preset(settings, saved);
 for (const { id, name } of VOLUMES) settings[name] = Math.round(volume(id)*100);
+settings['Small map'] = mapSize().name;
 settings['Look speed'] = Number(localStorage.getItem('game03.sens') ?? 1);
 settings['Invert look'] = localStorage.getItem('game03.invert')==='1' ? 'On' : 'Off';
 settings['Performance overlay'] = localStorage.getItem('game03.figures')==='1' ? 'On' : 'Off';
@@ -77,6 +79,7 @@ function savePreferences(before) {
     localStorage.setItem(graphicsKey, JSON.stringify(saved));   // (level, where Auto has come to, is kept)
   }
   for (const { id, name } of VOLUMES) if (settings[name]!==before[name]) keep(id, settings[name]/100);
+  keepSize(SIZES.find(({ name }) => name===settings['Small map']).id);
   localStorage.setItem('game03.sens', String(settings['Look speed']));
   localStorage.setItem('game03.invert', settings['Invert look']==='On' ? '1' : '0');
   localStorage.setItem('game03.figures', settings['Performance overlay']==='On' ? '1' : '0');
@@ -185,6 +188,7 @@ function act(action) {
           <h3>Controls</h3>
           ${slider('Look speed',0.2,3,0.05)}
           ${choices('Invert look',['Off','On'])}
+          ${choices('Small map',SIZES.map(({ name }) => name))}
           ${choices('Performance overlay',['Off','On'])}
         </section>
         <section><h3>Graphics</h3>

@@ -9,13 +9,14 @@ import { classOf } from '../shared/classes.js';
 import { stand } from '../shared/car.js';
 import { Nav, lay } from './nav.js';
 import { Bots } from './bots.js';
+import { Spotting } from './spotting.js';
 import { Squads } from './squads.js';
 import { LEVELS, MATE } from '../shared/squad.js';
 
 const LOOK = 10;   // ticks between two looks at the flags
 export class Battle {
   // size: soldiers in all; bots take the places nobody has
-  constructor(game, size, luck = Math.random) { this.game = game; this.size = size; this.luck = luck; this.level = 1; this.squads = new Squads(game, this); this.bots = new Bots(game, this, luck); }
+  constructor(game, size, luck = Math.random) { this.game = game; this.size = size; this.luck = luck; this.level = 1; this.squads = new Squads(game, this); this.bots = new Bots(game, this, luck); this.spotting = new Spotting(this); }
   open() {
     const { map } = this.game.current; this.nav = new Nav(map); const at = lay(map, this.nav); if (!at) throw new Error(`no room for a battle on ${map.meta.name}`); this.bases = at.bases; this.places = at.flags; this.ways = at.flags.map((f) => this.nav.field(f.x, f.z)); this.nav.rescue(this.ways[0]); this.bots.open(); this.park(); this.fresh();
   }
@@ -48,7 +49,7 @@ export class Battle {
   tell(p, why, who, n = 0) { if (!p.bot) writePoints(p.events.push(), why, who, n); }
   update() {
     const { game } = this, now = game.tick; if (this.winner) { if (now % TICK_RATE === 0 && --this.left <= 0) this.again(); this.bots.update(); return; }
-    if (now % LOOK === 0) this.look(now); if (now % TICK_RATE === 0) this.fill(); this.squads.update(now); this.bots.update();
+    if (now % LOOK === 0) this.look(now); if (now % TICK_RATE === 0) this.fill(); this.squads.update(now); this.bots.update(); this.spotting.update();
     const held = [0, 0, 0]; for (const f of this.flags) held[f.owner]++; const most = held[1] > held[2] ? 1 : held[2] > held[1] ? 2 : 0;   // (the side with fewer flags bleeds, faster the fewer it has)
     if (most && (this.bled += (held[most] - held[other(most)]) / TICK_RATE / 12) >= 1) { this.bled--; this.tickets[other(most)] = Math.max(0, this.tickets[other(most)] - 1); }
     for (const t of [1, 2]) if (!this.tickets[t] && !this.winner) { this.winner = other(t); this.left = OVER; game.log(`[game] ${SIDES[this.winner]} won`); }

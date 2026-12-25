@@ -11,6 +11,7 @@ import { CLASSES } from '../shared/classes.js';
 import { MATE } from '../shared/squad.js';
 import { gunIn } from '../shared/weapons.js';
 import { plotOf } from '../shared/fire.js';
+import { bulletOf, meet } from '../shared/bullets.js';
 import { treeAt } from '../shared/trees.js';
 import { K, M, MOST_HOUSES, houseHit, spot, toHouse, toWorld } from '../shared/houses.js';
 import { OFTEN, place, village } from '../shared/build.js';
@@ -69,6 +70,10 @@ const THINGS = {
   full: { group: 'Classes', name: 'Full ammunition', air: true, does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); restock(p.s); return YES('All full'); } },
   sounds: { group: 'Effects', name: 'One sound of each kind, for the volumes', air: true, does: () => ({ ok: true, said: 'A shot, a car door, steps, the radio, a hit. The volumes are under T', sounds: true }) },
   radio: { group: 'Effects', name: 'Every line on the radio', air: true, does: () => ({ ok: true, said: 'All the voices, one after another', radio: true }) },
+  mini_size: { group: 'Small map', name: 'The next size', air: true, does: () => ({ ok: true, said: 'Small map', minimap: true }) },
+  mini_ahead: { group: 'Small map', name: 'An enemy ahead, up to 60 m: put the crosshair on them', does: (t, p, l) => t.ahead(p, l) },
+  mini_behind: { group: 'Small map', name: 'An enemy 45 m behind me fires', does: (t, p, l) => t.heard(p, l) },
+  mini_all: { group: 'Small map', name: 'Every enemy on it for 30 s', air: true, does: (t, p) => { const b = t.game.battle; if (!b || !p.team) return NO('Only in a battle'); for (const q of t.game.players.values()) if (q.team && q.team !== p.team) b.spotting.tell(q, 30 * TICK_RATE); return YES('All of them, for 30 seconds'); } },
   undo: { group: 'Remove', name: 'Remove the last one', does: (t) => t.undo(1) },
   clear: { group: 'Remove', name: 'Remove all I put down', does: (t) => t.undo(Infinity) },
 };
@@ -142,9 +147,19 @@ export class Testing {
     game.garage.out(q); spawnSoldier(q.s, map, [0, 0], landing(map, s.x + Math.sin(yaw) * 60, s.z + Math.cos(yaw) * 60)); q.s.hp = 100; q.hurtAt = q.shotAt = -1e9; Object.assign(q.bot, { yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null, in: null }); return YES(S.state(q) === MATE.READY ? `M, then ${q.name}` : `${q.name} has an enemy near: try elsewhere`);
   }
   // an enemy who fights, looking the other way for a moment
-  enemy(p, { yaw }, kit) {
+  enemy(p, { yaw }, kit, d = 20) {
     const { map } = this, { s } = p, far = (q) => Math.hypot(q.s.x - s.x, q.s.z - s.z), q = [...this.game.players.values()].filter((o) => o.bot && !o.target && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.ride && !o.s.air && o.team && o.team !== p.team).sort((a, b) => far(a) - far(b))[0]; if (!q) return NO('No enemy is on foot'); if (s.ride) return NO('Get out of the car first');
-    const at = landing(map, s.x + Math.sin(yaw) * 20, s.z + Math.cos(yaw) * 20); if (kit !== undefined) q.kit = q.s.kit = kit; spawnSoldier(q.s, map, [0, 0], at); q.s.hp = 100; this.last = q; Object.assign(q.bot, { yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null }); return YES(`${q.name}, ${CLASSES[q.s.kit].name}`);
+    const at = landing(map, s.x + Math.sin(yaw) * d, s.z + Math.cos(yaw) * d); if (kit !== undefined) q.kit = q.s.kit = kit; spawnSoldier(q.s, map, [0, 0], at); q.s.hp = 100; q.spottedTill = 0; this.last = q; Object.assign(q.bot, { yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null }); return YES(`${q.name}, ${CLASSES[q.s.kit].name}`);
+  }
+  // ...one further off, where there is a clear view of him
+  ahead(p, { yaw }) {
+    const { map } = this, { s } = p, y = s.y + 1.58, bots = this.game.battle?.bots; if (!bots) return NO('Only in a battle');
+    for (const d of [60, 52, 45, 38, 32, 26]) for (const o of [0, 0.12, -0.12, 0.25, -0.25]) { const a = yaw + o, q = landing(map, s.x + Math.sin(a) * d, s.z + Math.cos(a) * d), h = heightAt(map, q.x, q.z), far = Math.hypot(q.x - s.x, q.z - s.z); if (Math.abs(far - d) > 4 || meet(map, s.x, y, s.z, q.x, h + 0.9, q.z) || bots.clear(map, s, q, far, y, h + 1.2) < 0.8) continue; const r = this.enemy(p, { yaw: a }, undefined, d); return r.ok ? YES(`${r.said}, at ${Math.round(far)} m`) : r; }
+    return NO('No clear view from here: try another way');
+  }
+  // ...and one behind him, who shoots away from him: seen on the small map because he was heard
+  heard(p, { yaw }) {
+    const a = this.enemy(p, { yaw: yaw + Math.PI }, undefined, 45); if (!a.ok) return a; const q = this.last; Object.assign(q.s, { yaw: yaw + Math.PI, aimYaw: yaw + Math.PI, aimPitch: 0.1, weapon: 1 }); q.s.shots++; this.game.combat.shoot(q, bulletOf(this.map, q.s, q.s.shots), 0); return YES(`${q.name} fired`);
   }
   // the nearest enemy, put so many metres ahead of him, brings him down. dead: with no chance to be helped; car: from the wheel of one
   shot(p, l, d, { dead = false, car = false } = {}) {

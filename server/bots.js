@@ -25,7 +25,7 @@ import { WAIT } from './combat.js';
 import { Motor } from './motor.js';
 
 const NAMES = 'Alba Berg Costa Dahl Eriksen Falk Garcia Hale Ito Jansen Kaya Lund Moreau Novak Okoye Petrov Quist Rossi Silva Tanaka Ueda Varga Weber Xu Yilmaz Zeller Adler Brandt Cruz Duval Engel Foss Grant Hossain Ivers Joshi Kovac Leclerc Mbeki Nilsen Ortega Park Reyes Sato Tran Vik Wolf Zhou'.split(' ');
-const hid = (s, map) => !s.act && Math.hypot(s.vx, s.vz) < 0.1 && inGrass(map, s.x, s.z);   // lying still in the grass
+export const hid = (s, map) => !s.act && Math.hypot(s.vx, s.vz) < 0.1 && inGrass(map, s.x, s.z);   // lying still in the grass
 const SKILL = [0.68, 1, 1.5], PAUSE = [1.35, 1, 0.7];   // by difficulty (LEVELS in shared/squad.js): how sharp they are, how long they rest between bursts
 const THINK = 10, SIGHT = 115, KEEP = 7 * TICK_RATE, ANSWER = 95, WHIZ = 2.4, BACK = 120, RUN = 5;   // ticks between thoughts; metres; how long someone out of sight is remembered; how far off it shoots back; how near a bullet must pass to be noticed; from how far they turn back for a leader who is down (he bleeds for 25 s); m/s they make good on the way to someone
 export class Bots {

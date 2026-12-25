@@ -148,7 +148,7 @@ dialog:has([data-action=start]) { width:min(660px,94%) }
 .preferences fieldset { margin:0; padding:6px 0; display:flex; flex-wrap:wrap; align-items:center; gap:8px; border-bottom:1px solid var(--line); min-width:0 }
 .preferences legend { float:left; width:44%; margin:0; font:inherit; letter-spacing:0; text-transform:none }
 .preferences .choices { flex:1; gap:4px }
-.preferences button { padding:7px; font-size:13px }
+.preferences button { padding:7px; font-size:13px } .preferences .choices:has(:nth-child(4)) { flex-wrap:nowrap } .preferences .choices:has(:nth-child(4)) button { padding:7px 4px; flex:auto }
 .slider { display:block; margin:18px 0 }
 .slider output { float:right; color:var(--act) }
 .slider input { display:block; accent-color:var(--act); padding:0; margin:9px 0 }

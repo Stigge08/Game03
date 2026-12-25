@@ -39,6 +39,8 @@ import { Physics, loadPhysics, physicsReady } from '/shared/physics.js';
 import { BTN, LIE, REACH, TICK_RATE, toFallen, isDown, stairAt } from '/shared/sim.js';
 import { CLIPS, DRAW, ID, reloads } from '/shared/clips.js';
 import { MapView } from './mapview.js';
+import { Minimap } from './minimap.js';
+import { SIZES } from './mapsize.js';
 import { AirHud } from './airhud.js';
 import { DEATHCAM, DeathCam } from './deathcam.js';
 import { PlaneView, makeJet } from './render/plane.js';
@@ -79,7 +81,7 @@ async function useMap(hash) {
   loading('Preparing the battlefield…');
   const r = await fetch(`/map/${hash}`); if (!r.ok) throw new Error('Map unavailable'); const map = decodeMap(await r.arrayBuffer());
   if (!world) { world = new World(map, mobile ? { compact: true, cloudTile: 48, shadow: 512, reach: 22 } : undefined); world.addTrees(assets.trees, antialias); world.front.level = warLevel(); fight = new Fight(world, sound); fight.model = assets.weapons[4].scene; plane = new PlaneView(world.scene, assets); chutes = new Chutes(world.scene); helmets = new Helmets(world, assets, SAND, sound); world.sound = sound; assets.splash = (...a) => world.spray.splash(...a); assets.step = (...a) => world.step(...a); assets.rustle = (o, knee) => { const y = heightAt(world.map, o.x, o.z); if (knee) sound.step(o.x, o.z, 3, world.under(o.x, o.z), y); sound.rustle(o.x, y + 0.4, o.z, knee); }; world.front.on = world.life.on = (...a) => sound.happen(...a); world.onStep = (x, z, speed, on, s, y) => sound.step(x, z, speed, on, y ?? heightAt(world.map, x, z)); fight.blasts.lamp = plane.lamp; useGraphics(); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); chutes.clear(); helmets.clear(); }
-  physics(map); mine ??= new SoldierView(assets, world.people); mine.lastY = null; input.orders.reset(); getReady(); client.ready(hash, map); setTimeout(() => sound.spoken.load(), 1000); input.yaw = 0; input.pitch = 0; if (client.waits) { say(''); dropMap(true); }
+  small.open(map); physics(map); mine ??= new SoldierView(assets, world.people); mine.lastY = null; input.orders.reset(); getReady(); client.ready(hash, map); setTimeout(() => sound.spoken.load(), 1000); input.yaw = 0; input.pitch = 0; if (client.waits) { say(''); dropMap(true); }
 }
 // one of everything, drawn once before anyone sees it. Kept, but out of the scene: its shaders go when the last one using them does
 let spare = null; function getReady() {
@@ -88,7 +90,7 @@ let spare = null; function getReady() {
 }
 function physics(map) { assets.physics?.free(); assets.physics = physicalFalls && physicsReady() ? new Physics(map) : null; }
 const client = new Client({
-  onHouses: () => { world?.built(); },
+  onHouses: () => { world?.built(); small.build(); },
   onBroke: (o) => { world?.broke(o); for (const q of fight?.nades || []) if (Math.hypot(q.g.x - o.h.x, q.g.z - o.h.z) < o.h.r) q.g.still = false; if (o.why === 2 || o.why === 3) shake = Math.min(2.6, shake + (o.why === 2 ? 1.2 : 0.5) / (1 + (Math.hypot(o.h.x - eye.x, o.h.z - eye.z) / 14) ** 2)); },
   onMap: (hash) => { pendingMap = assets ? useMap(hash).catch(mapError) : hash; },
   onKick: (why) => { joined = false; client.waits = false; $('#drop').hidden = true; delete document.body.dataset.sheet; input.enabled = false; document.exitPointerLock?.(); playing(false); if (why === 'out of date' && reloadForUpdate({ key: 'game03.update' })) { loading('The game was updated. Loading the new version…'); document.body.classList.add('loading'); return; } ended(why === 'out of date' ? 'The game was updated, but the new version isn’t here yet. Trying again in a moment.' : why === 'server full' ? 'The server is full. Try again in a while.' : why); },
@@ -111,7 +113,7 @@ Promise.all([soldierAssets, loadTrees(renderer), loadRock(renderer, !!mobile), l
 // ---- where to drop in: chosen first of all, and with M while playing ----
 const hudBattle = new BattleHud($('#battle'), $('#board .halves')), hudSquad = new SquadHud($('#battle'), (text, secs) => hudBattle.say(text, 'mate', secs)), teamOf = (id) => names()?.get(id)?.team || 0;
 const hudFight = new FightHud($('#fight')), names = () => client.last?.players, nameOf = (id) => names()?.get(id)?.name || 'Someone'; let hurtAt = -1e9, wish = null, wishAt = 0, diedAt = 0;
-const hudAir = new AirHud($('#aloft'));
+const hudAir = new AirHud($('#aloft')), small = new Minimap($('#battle'));
 let selection = null, suggested = true, openedAt = 0;   // suggested: he hasn't chosen himself yet, so the best place is chosen for him (firstChoice)
 const again = new MapView($('#drop'), selectSpawn);
 const spawnButton = $('#home');
@@ -353,6 +355,8 @@ $('#toStart').onclick = () => location.assign('/'); $('#leaveMatch').onclick = (
 $('#resume').onclick = () => menu(false); $('#toMap').onclick = () => dropMap(true); $('#toBoard').onclick = () => show('#board', true); $('#toWeather').onclick = () => weather(true); $('#toGraphics').onclick = () => graphics(true); $('#toClips').onclick = () => panel(true); for (const b of document.querySelectorAll('.close')) b.onclick = () => show('#' + b.closest('.panel').id, false);
 $('#fill').hidden = !canFill(); $('#fill').onclick = fill; installButton($('#install'), $('#installNote'));
 $('#sens').value = input.sens; $('#sens').oninput = (e) => { input.sens = Number(e.target.value); localStorage.setItem('game03.sens', String(input.sens)); $('#sensOut').textContent = input.sens.toFixed(2); }; $('#sensOut').textContent = input.sens.toFixed(2);
+for (const { id, name } of SIZES) { const q = document.createElement('button'); q.type = 'button'; q.textContent = name; q.dataset.size = id; q.onclick = () => { small.set(id); sizes(); q.blur(); }; $('#mapSizes').append(q); }
+function sizes() { for (const q of $('#mapSizes').children) { const on = q.dataset.size === small.size.id; q.classList.toggle('on', on); q.setAttribute('aria-pressed', on); } } sizes();
 $('#invert').checked = input.invertY; $('#invert').onchange = (e) => { input.invertY = e.target.checked; localStorage.setItem('game03.invert', input.invertY ? '1' : '0'); };
 document.addEventListener('visibilitychange', () => { if (joined) stayAwake(); });
 worker(() => { if (!joined) location.reload(); else $('#news').hidden = false; }); $('#news').onclick = () => location.reload();
@@ -558,6 +562,7 @@ function turn(now) {
     phases[4] = prepared - actors;
     phases[5] = performance.now() - prepared;
   }
+  small.update({ s, yaw: input.yaw, others: bodies.filter((o) => o !== s), b: client.battle, team: client.team, squad: client.squad, cars, shown: client.alive && !tactical && !deathcam.watching, dt });
   radio.watch(client.battle, client.team); radio.update();
   hudBattle.update(client.battle, client.team, s, bodies.filter((b) => b !== s), camera, (x, z) => heightAt(world.map, x, z), dt, client.squad); hudSquad.answers(client.alive && client.squad ? input.talk.pick : -1); hudSquad.update(client.battle && client.team ? client.squad : null, client.id, nameOf, input.mode === 'touch' ? 'the flag button' : input.mode === 'pad' ? input.padLabel(11) : 'F', kitOf); if (!Q.off.sound) sound.update(world, camera, deathcam.at && foe ? deathcam.at.yaw : input.yaw, time, dt); sound.motors(rides, s.ride - 1, dt); sound.blaze(world.wild.near, dt); sound.aloft(plane, client.alive && s.air === 1 ? 1 + clamp(-s.oz / 6, 0, 1.4) : 0, client.alive && s.air > 1 ? clamp((s.air === 2 ? mine.down : mine.down * 1.6) / 72 || 0, 0, 1) : 0, client.alive && s.air === 3, dt);
   if (!$('#weather').hidden) { const h = world.air.w.hour; $('#time').textContent = clock(h); if (fixed.hour === null) $('#hour').value = h; }
@@ -568,5 +573,5 @@ function turn(now) {
   frames++; if (now - fpsAt > 500) { fps = Math.round(frames * 1000 / (now - fpsAt)); frames = 0; fpsAt = now; const c = CLIPS[(s.act || mine.low.id) - 1]; $('#hud').textContent = `${fps} fps   ${Math.round(client.net.rtt)} ms   ${client.last?.players.size || 1} here\n${world.map.meta.name}   ${c ? c.name.replaceAll('_', ' ') : ''}\n${version}${sound.trouble ? `\n${sound.trouble}` : ''}`; }
 }
 device();
-export const G = { weather: (kind) => fix({ kind }), phases, client, input, renderer, camera, get world() { return world; }, get mine() { return mine; }, others, seen, sound, get fight() { return fight; }, get helmets() { return helmets; }, deathcam, get free() { return input.free; }, set free(v) { input.free = v; }, do: (c) => { input.orders.cmd = c; }, crouch: (v) => { input.orders.crouch = v; }, fps: () => fps, stairAt, pace, chip, choice, Q, get log() { return log; }, get version() { return version; } }; window.G3 = G;
+export const G = { weather: (kind) => fix({ kind }), phases, client, input, renderer, camera, get world() { return world; }, get mine() { return mine; }, others, seen, sound, get fight() { return fight; }, get helmets() { return helmets; }, deathcam, small, sizes, get free() { return input.free; }, set free(v) { input.free = v; }, do: (c) => { input.orders.cmd = c; }, crouch: (v) => { input.orders.crouch = v; }, fps: () => fps, stairAt, pace, chip, choice, Q, get log() { return log; }, get version() { return version; } }; window.G3 = G;
 requestAnimationFrame(frame);

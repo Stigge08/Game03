@@ -117,6 +117,8 @@ With `BOTS=0` there are no sides: you drop in anywhere, and eight practice soldi
 
 At zero health you go down and bleed for 25 seconds. Someone else can hold **E** beside you to help you up, a medic for two and a half seconds and anyone else for seven and a half: they put their weapon away, kneel by you and take it out again afterwards. Hold **E** yourself to give up. Meanwhile the camera goes to the enemy who shot you, round them and into their view. **Space** (A on a gamepad, the up arrow on a phone) brings it back to you, or to them again; once you are helped up you have your own view at once. A hit in the head then counts as it does standing (below).
 
+The small map in the corner turns with you: up is where you look. You see your own side in blue, your squad in green, cars, flags, roads and houses. An enemy shows in red only while spotted: when one of your side has them in sight, when you keep the crosshair on them for a moment, or when they fire within 70 m of one of you. They fade a few seconds later. The same goes for you. Off, small, medium or large: in the menu, or in Settings on the launch page.
+
 The first hit in the head knocks your helmet off and does no damage, from any gun. The next one without it kills at once; “No helmet” by your health says so. You get a new one with your next life, not by being helped up. Recon wears none, so the first hit in the head kills. You can shoot the helmets off your own side too, which never hurts them; bots don't. Health comes back after five seconds without being hit.
 
 ## On a phone

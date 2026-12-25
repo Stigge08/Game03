@@ -1,6 +1,9 @@
 // The game page: the third-person camera, the HUD, the menu and the panels round the match (net.js), the scene (render/)
 // and the controls (controls.js, touch.js).
 import * as THREE from 'three';
+import { commanderPanel } from './commander.js';
+import { INPUT_MODES, preferenceKey } from './input-settings.js';
+import { AUTO_TIME } from '/shared/commander.js';
 import { PadMenu } from '/fieldkit/input/menu.js';
 import { reloadForUpdate } from '/fieldkit/client/pwa.js';
 import { Controls, HELP, SLOTS, TESTING, helpFor, holding } from './controls.js';
@@ -72,7 +75,7 @@ const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = make
 const rides = []; let plane = null, chutes = null, packs = null, helmets = null, fight = null, world = null, assets = null, mine = null, pendingMap = null, joined = false; const others = new Map(), seen = new Set();
 const sound = new Sound(), heard = sound.rec.load(), radio = new Radio((id) => (sound.speaks ? sound.spoken.has(id) : 0), (id, k, said) => sound.speak(id, k, said)); const say = (t) => { $('#say').hidden = !t; if (t) $('#say').textContent = t; };
 
-let tests = null, version = ''; fetch('/api/version').then((r) => r.json()).then((v) => { version = v.version; if (v.testing) { G.testing = true; watchLag(); import('./testing.js').then((m) => m.testing(client, input, G, radio)).then((f) => { if (f) { tests = f; HELP.push(...TESTING); device(); } }); } }).catch(() => {});   // which game this is (server/version.js)
+let tests = null, version = ''; fetch('/api/version').then((r) => r.json()).then((v) => { version = v.version; if (v.testing) { G.testing = true; watchLag(); import('./testing.js').then((m) => m.testing(client, input, G, radio)).then((f) => { if (f) { tests = f; $('#toTest').hidden = false; HELP.push(...TESTING); device(); } }); } }).catch(() => {});   // which game this is (server/version.js)
 
 function mapError(error) {
   console.error(error);
@@ -85,6 +88,7 @@ async function useMap(hash) {
   loading('Preparing the battlefield…');
   const r = await fetch(`/map/${hash}`); if (!r.ok) throw new Error('Map unavailable'); const map = decodeMap(await r.arrayBuffer());
   if (!world) { world = new World(map, mobile ? { compact: true, cloudTile: 48, shadow: 512, reach: 22 } : undefined); world.addTrees(assets.trees, antialias); world.front.level = warLevel(); fight = new Fight(world, sound); fight.model = assets.weapons[4].scene; plane = new PlaneView(world.scene, assets); chutes = new Chutes(world.scene); packs = new PackView(world.scene, assets.weapons); packs.arrives = (kind, slot) => { if (kind === MEDPACK) return hudFight.fed(true); sound.click('pick'); if (slot === client.s.weapon) hudFight.fed(false); const { b } = cells.get(slot); b.classList.remove('fed'); void b.offsetWidth; b.classList.add('fed'); }; helmets = new Helmets(world, assets, SAND, sound); world.sound = sound; assets.splash = (...a) => world.spray.splash(...a); assets.step = (...a) => world.step(...a); assets.rustle = (o, knee) => { const y = heightAt(world.map, o.x, o.z); if (knee) sound.step(o.x, o.z, 3, world.under(o.x, o.z), y); sound.rustle(o.x, y + 0.4, o.z, knee); }; world.front.on = world.life.on = (...a) => sound.happen(...a); world.onStep = (x, z, speed, on, s, y) => sound.step(x, z, speed, on, y ?? heightAt(world.map, x, z)); fight.blasts.lamp = plane.lamp; useGraphics(); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); chutes.clear(); helmets.clear(); }
+  world.air.match = client.commander;
   small.open(map); physics(map); mine ??= new SoldierView(assets, world.people); mine.lastY = null; input.orders.reset(); getReady(); client.ready(hash, map); setTimeout(() => sound.spoken.load(), 1000); input.yaw = 0; input.pitch = 0; if (client.waits) { say(''); dropMap(true); }
 }
 // one of everything, drawn once before anyone sees it. Kept, but out of the scene: its shaders go when the last one using them does
@@ -94,6 +98,20 @@ let spare = null; function getReady() {
 }
 function physics(map) { assets.physics?.free(); assets.physics = physicalFalls && physicsReady() ? new Physics(map) : null; }
 const client = new Client({
+  onCommander: (state) => {
+    commander.update(state);
+    const label = state.candidate ? 'Game Commander · Vote open' : 'Game Commander';
+    $('#toCommander').textContent = $('#deployCommander').textContent = label;
+    if (world) world.air.match = state;
+    for (const button of $('#kinds').children) button.disabled = !!state.weather;
+    const setHour = state.minute !== AUTO_TIME;
+    const source = $('#weatherSource');
+    source.hidden = !state.weather && !setHour;
+    source.textContent = state.weather && setHour ? 'The Game Commander has set the weather and time of day.' :
+      state.weather ? 'The Game Commander has set the weather.' : 'The Game Commander has set the time of day.';
+    $('#hour').disabled = setHour;
+    $('#follow').disabled = $('#hour').disabled || fixed.hour === null;
+  },
   onHouses: () => { world?.built(); small.build(); },
   onBroke: (o) => { world?.broke(o); for (const q of fight?.nades || []) if (Math.hypot(q.g.x - o.h.x, q.g.z - o.h.z) < o.h.r) q.g.still = false; if (o.why === 2 || o.why === 3) shake = Math.min(2.6, shake + (o.why === 2 ? 1.2 : 0.5) / (1 + (Math.hypot(o.h.x - eye.x, o.h.z - eye.z) / 14) ** 2)); },
   onMap: (hash) => { pendingMap = assets ? useMap(hash).catch(mapError) : hash; },
@@ -311,9 +329,9 @@ const level = Number(localStorage.getItem('game03.level') ?? 1);
 const helps = (o) => o.act === ID.revive_other_enter || o.act === ID.revive_other_loop; let kneeling = [];   // who is down on one knee beside someone
 let fresh = false;   // just dropped in: nothing carries over from where the soldier was
 // ---- one thing open at a time: the menu, the drop map or a panel. The mouse is let go while it is, and taken back after ----
-const SHEETS = ['#menu', '#drop', '#weather', '#graphics', '#clips', '#board'], sheet = () => SHEETS.map($).find((e) => !e.hidden && !e.classList.contains('held')) || null;
+const SHEETS = ['#menu', '#drop', '#weather', '#graphics', '#clips', '#board', '#commander'], sheet = () => SHEETS.map($).find((e) => !e.hidden && !e.classList.contains('held')) || null;
 function show(id, open) { if (open === !$(id).hidden) return false; if (!open && client.waits && client.map) { if (id === '#drop') return false; return show('#drop', true); }   // (he hasn't dropped in yet: back to the map)
-  for (const s of SHEETS) $(s).hidden = !(open && s === id); if (open) document.body.dataset.sheet = id.slice(1); else delete document.body.dataset.sheet; if (open) { document.exitPointerLock?.(); fingers.let(); } else { document.activeElement?.blur?.(); if (input.mode === 'kbm') input.requestLock(); } return true; }
+  for (const s of SHEETS) $(s).hidden = !(open && s === id); if (open) document.body.dataset.sheet = id.slice(1); else delete document.body.dataset.sheet; if (open) { document.exitPointerLock?.(); fingers.let(); input.clearActions(); } else { document.activeElement?.blur?.(); if (input.mode === 'kbm') input.requestLock(); } return true; }
 function dropMap(open) { if (open && !client.alive && !client.waits) return; if (show('#drop', open) && open) { const base = client.battle?.bases[client.team - 1]; selection = null; suggested = true; openedAt = performance.now(); again.show(world.map, client.waits ? base || world.map.meta.spawn : client.s); again.battle(client.battle, client.team); again.box.focus({ preventScroll: true }); } }
 function menu(open) { if (show('#menu', open) && open) { controlsList(); $('#resume').focus({ preventScroll: true }); } }
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && joined && !input.locked && performance.now() - input.unlockedAt > 200) { if (sheet() && !(client.waits && sheet() === $('#drop'))) show('#' + sheet().id, false); else menu(true); } });
@@ -329,6 +347,27 @@ const cells = new Map(); for (const q of [...SLOTS, { slot: 'grenade', name: 'Gr
 cells.get(4).pic.innerHTML = '<svg viewBox="0 0 24 24"><path class="f" d="M21 6.200a5 5 0 0 1-6.600 5.600L7.200 19a2.100 2.100 0 0 1-3-3l7.200-7.200A5 5 0 0 1 17 2.200l-3 3 .6 2.600 2.600.6z"/></svg>';   // (until the tool has a model)
 const PACK_PICS = ['', '<svg viewBox="0 0 24 24"><path class="f" fill-rule="evenodd" d="M8 5V3h8v2h4a1.500 1.500 0 0 1 1.500 1.500v12A1.500 1.500 0 0 1 20 20H4a1.500 1.500 0 0 1-1.500-1.500v-12A1.500 1.500 0 0 1 4 5zM10.500 8.500v2.500H8v3h2.500v2.500h3V14H16v-3h-2.500V8.500z"/></svg>', '<svg viewBox="0 0 24 24"><path class="f" fill-rule="evenodd" d="M2.500 6h19v13h-19zM7 9l-1.200 2.200V16h2.400v-4.800zM12 9l-1.200 2.200V16h2.400v-4.800zM17 9l-1.200 2.200V16h2.400v-4.800z"/></svg>'];
 cells.get(5).pic.innerHTML = '<svg viewBox="0 0 24 24"><path class="f" d="M5.500 5h3.500l1 2.500h4L15 5h3.500l3 9.500a3.800 3.800 0 1 1-7.400 1.500V13h-4.200v3a3.800 3.800 0 1 1-7.400-1.500z"/></svg>';
+const commander = commanderPanel($('#commander'), client);
+$('#toCommander').onclick = $('#deployCommander').onclick = () => { if (show('#commander', true) && client.commander) commander.update(client.commander); };
+for (const { device, label } of INPUT_MODES) {
+  const group = document.createElement('details'), summary = document.createElement('summary');
+  summary.textContent = `${label} controls`;
+  group.append(summary);
+  for (const action of ['aim', 'sprint']) {
+    const row = document.createElement('label'), select = document.createElement('select');
+    row.textContent = action === 'aim' ? 'Aim ' : 'Sprint ';
+    select.append(new Option('Hold', 'Hold'), new Option('Toggle', 'Toggle'));
+    select.value = input.preferences[device][action] ? 'Toggle' : 'Hold';
+    select.onchange = () => {
+      input.preferences[device][action] = select.value === 'Toggle';
+      localStorage.setItem(preferenceKey(device, action), select.value);
+      input.clearActions();
+    };
+    row.append(select);
+    group.append(row);
+  }
+  $('#inputModes').append(group);
+}
 const fingers = touchButtons($('#touch'), input, { menu: () => menu(true) });
 const keysHtml = (box, rows) => { box.replaceChildren(...rows.map(([what, keys]) => { const d = document.createElement('div'), t = document.createElement('span'), k = document.createElement('span'); t.textContent = what; for (const c of keys) { const e = document.createElement('kbd'); e.textContent = c; k.append(e); } d.append(t, k); return d; })); };
 const ctrlHelp = () => (input.ctrl ? 'on' : navigator.keyboard?.lock ? 'full' : '');
@@ -340,15 +379,16 @@ function device() {   // the hints follow what the player is using
   for (const e of document.querySelectorAll('[data-pad]')) { e.dataset.key ??= e.textContent; e.textContent = m === 'pad' ? input.padLabel(Number(e.dataset.pad)) : e.dataset.key; }
 }
 input.onDevice = device;
-const padMenu = new PadMenu(input, { onBack: (root) => { if (root.id === 'loading') location.assign('/'); else show('#' + root.id, false); return true; } });
+const padMenu = new PadMenu(input, { onBack: (root) => { if (root.id === 'loading') location.assign('/'); else if (root === tests?.root) tests.close(); else show('#' + root.id, false); return true; } });
 let onList = false;
 function pads(dt) {   // the gamepad: menus and maps while one is up, the soldier otherwise
   if (mobile && !input.checkedPad) {
     input.checkedPad = true;
     input.connectPad(Array.from(navigator.getGamepads?.() || []).find((g) => g?.connected));
   }
-  const root = over() ? $('#loading') : sheet(); input.blockGame = !!root; input.still = !joined || client.waits || root === $('#menu') || root === $('#drop') || (!!root && input.mode !== 'kbm');
-  input.pollGamepad(dt, { menuKey: 'PadMenu' }); if (input.consume('PadMenu') && joined) { if (root && !(client.waits && root === $('#drop'))) show('#' + root.id, false); else menu(true); return; }
+  commander.tick();
+  const root = over() ? $('#loading') : sheet() || (tests?.open() ? tests.root : null); input.blockGame = !!root; input.still = !joined || client.waits || root === $('#menu') || root === $('#drop') || root === $('#commander') || root === tests?.root || (!!root && input.mode !== 'kbm');
+  input.pollGamepad(dt, { menuKey: 'PadMenu' }); if (input.consume('PadMenu') && joined) { if (root && root === tests?.root) tests.close(); else if (root && !(client.waits && root === $('#drop'))) show('#' + root.id, false); else menu(true); return; }
   if (input.device !== 'pad') return padMenu.update(null); const [x, y] = root === $('#drop') ? input.sticks() : [0, 0], v = 260 * dt;
   if (root === $('#drop')) {   // the stick is for the map; the cross goes to the squads and buttons beside it, the stick or B back
     if (!onList && input.consume('PadLB')) again.magnify(0.5);
@@ -364,6 +404,11 @@ function pads(dt) {   // the gamepad: menus and maps while one is up, the soldie
 }
 // ---- the menu ----
 $('#toStart').onclick = () => location.assign('/'); $('#leaveMatch').onclick = () => { joined = false; client.leave(() => location.assign('/')); };
+$('#toTest').onclick = () => {
+  if (client.waits) return;
+  menu(false);
+  tests?.();
+};
 $('#resume').onclick = () => menu(false); $('#toMap').onclick = () => dropMap(true); $('#toBoard').onclick = () => show('#board', true); $('#toWeather').onclick = () => weather(true); $('#toGraphics').onclick = () => graphics(true); $('#toClips').onclick = () => panel(true); for (const b of document.querySelectorAll('.close')) b.onclick = () => show('#' + b.closest('.panel').id, false);
 $('#fill').hidden = !canFill(); $('#fill').onclick = fill; installButton($('#install'), $('#installNote'));
 $('#sens').value = input.sens; $('#sens').oninput = (e) => { input.sens = Number(e.target.value); localStorage.setItem('game03.sens', String(input.sens)); $('#sensOut').textContent = input.sens.toFixed(2); }; $('#sensOut').textContent = input.sens.toFixed(2);
@@ -405,7 +450,7 @@ function goingOn() {   // for a line in the log
     hour: Math.round(w.hour * 10) / 10, rain: Math.round(w.rain * 100) / 100, snow: Math.round(w.snow * 100) / 100, storm: Math.round(w.storm * 100) / 100, sound: `${sound.thin ? 'thin ' : ''}${sound.trouble || ''}`.trim() || null, level: choice.ready === 'auto' ? `auto ${choice.level}` : choice.ready, off: Object.keys(Q.off).filter((k) => Q.off[k]).join(' ') || null, seat: client.s.ride ? 'car' : client.s.air ? 'air' : 'foot' };
 }
 const clock = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`, NAMES = { gale: 'strong wind' }, fixed = { hour: null, kind: null };
-const fix = (o) => { Object.assign(fixed, o); world.air.set(o); for (const b of $('#kinds').children) b.classList.toggle('on', b.dataset.k === (fixed.kind || '')); $('#follow').disabled = fixed.hour === null; };
+const fix = (o) => { Object.assign(fixed, o); world.air.set(o); for (const b of $('#kinds').children) b.classList.toggle('on', b.dataset.k === (fixed.kind || '')); $('#follow').disabled = $('#hour').disabled || fixed.hour === null; };
 for (const k of ['', ...Object.keys(KINDS)]) { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.textContent = k ? NAMES[k] || k : 'as in the match'; b.onclick = () => { fix({ kind: k || null }); b.blur(); }; $('#kinds').append(b); } $('#kinds').firstChild.classList.add('on');
 $('#hour').oninput = (e) => fix({ hour: Number(e.target.value) }); $('#follow').onclick = () => fix({ hour: null });
 // how much war there is on the horizon, and whether it is heard: kept for next time
@@ -454,7 +499,7 @@ function hud(s) {
     const free = car.seats.some((id) => !id), key = input.mode === 'pad' ? input.padLabel(3) : '1–5'; $('#ride strong').textContent = SEATS[s.seat].name; $('#ride small').textContent = free && input.mode !== 'touch' ? `${key} to change seat` : '';
     $('#ride .seats').replaceChildren(...SEATS.map((q, i) => { const e = document.createElement('i'), taken = i !== s.seat && car.seats[i]; e.className = `s${i} ${i === s.seat ? 'me' : taken ? 'full' : ''}`; if (input.mode === 'kbm' && !taken && i !== s.seat) e.textContent = i + 1; return e; })); }); }
   once('click', joined && client.alive && input.mode === 'kbm' && !input.locked && !input.free && !sheet(), (on) => { $('#click').hidden = !on; });
-  fingers.show({ aim: input.finger.aim, crouch: input.orders.crouch, use, talk: !!client.squad && !s.dead });
+  fingers.show({ aim: input.held.aim && !s.ride, sprint: input.held.sprint && !s.ride, seat: !!s.ride, breath: sighted, zoom: sighted && scopeOf(s).zoom.length > 1, crouch: input.orders.crouch, use, talk: !!client.squad && !s.dead });
 }
 
 // the score: while Tab is held, from the menu, and between two battles
@@ -597,8 +642,8 @@ function turn(now) {
   }
   small.update({ s, yaw: input.yaw, others: bodies.filter((o) => o !== s), b: client.battle, team: client.team, squad: client.squad, cars, shown: client.alive && !tactical && !deathcam.watching, dt });
   radio.watch(client.battle, client.team); radio.update();
-  hudBattle.update(client.battle, client.team, s, bodies.filter((b) => b !== s), camera, (x, z) => heightAt(world.map, x, z), dt, client.squad); hudSquad.answers(client.alive && client.squad ? input.talk.pick : -1); hudSquad.update(client.battle && client.team ? client.squad : null, client.id, nameOf, input.mode === 'touch' ? 'the flag button' : input.mode === 'pad' ? input.padLabel(11) : 'F', kitOf); if (!Q.off.sound) sound.update(world, camera, deathcam.at && foe ? deathcam.at.yaw : input.yaw, time, dt); sound.motors(rides, s.ride - 1, dt); sound.blaze(world.wild.near, dt); sound.aloft(plane, client.alive && s.air === 1 ? 1 + clamp(-s.oz / 6, 0, 1.4) : 0, client.alive && s.air > 1 ? clamp((s.air === 2 ? mine.down : mine.down * 1.6) / 72 || 0, 0, 1) : 0, client.alive && s.air === 3, dt);
-  if (!$('#weather').hidden) { const h = world.air.w.hour; $('#time').textContent = clock(h); if (fixed.hour === null) $('#hour').value = h; }
+  hudBattle.update(client.battle, client.team, s, bodies.filter((b) => b !== s), camera, (x, z) => heightAt(world.map, x, z), dt, client.squad); hudSquad.answers(client.alive && client.squad ? input.talk.pick : -1); hudSquad.update(client.battle && client.team ? client.squad : null, client.id, nameOf, input.mode === 'touch' ? 'the flag button' : input.mode === 'pad' ? input.padLabel(5) : 'F', kitOf); if (!Q.off.sound) sound.update(world, camera, deathcam.at && foe ? deathcam.at.yaw : input.yaw, time, dt); sound.motors(rides, s.ride - 1, dt); sound.blaze(world.wild.near, dt); sound.aloft(plane, client.alive && s.air === 1 ? 1 + clamp(-s.oz / 6, 0, 1.4) : 0, client.alive && s.air > 1 ? clamp((s.air === 2 ? mine.down : mine.down * 1.6) / 72 || 0, 0, 1) : 0, client.alive && s.air === 3, dt);
+  if (!$('#weather').hidden) { const h = world.air.w.hour; $('#time').textContent = clock(h); if ($('#hour').disabled || fixed.hour === null) $('#hour').value = h; }
   for (const [id, b] of buttons) b.classList.toggle('now', id === s.act);
   input.adsAmount = aim; input.opt.adsLook = scoped ? { mouse: 0.86, pad: 0.86, touch: 0.86 } : slowing(sighted ? sights.fov : scopeOf(s).zoom[0], scopeOf(s).look); hud(s); const key = (k, pad, touch) => (input.mode === 'touch' ? touch : input.mode === 'pad' ? input.padLabel(pad) : k), spot = scoped ? spotted(world.map, s) : null; hudAir.update(s, { P, up: s.air > 1 ? above(world.map, s) : 0, down: s.air ? -s.vy : 0, scoped, seen: spot && Math.hypot(spot.x - s.x, spot.y - s.y, spot.z - s.z), danger: fight.strikes.danger(s.x, s.z), mode: input.mode, keys: { jump: key('Space', 0, 'The up arrow'), fire: key('Left mouse', 7, 'Fire'), aim: key('Right mouse', 6, 'Aim'), next: key('Wheel or R', 2, 'The round arrow') } }); const gun = gunOf(s); hudFight.update(s, { gun, sighted, scope: scopeOf(s).reticle && aim > 0.6 && s.aim ? scopeOf(s) : null, fov: scopeOf(s).zoom[sights.step] ?? 46, trail: sights, breath: sway.left, holds: sway.held, tips: scopeOf(s).breath && sighted ? (input.mode === 'touch' ? 'Tap the rifle: closer' : input.mode === 'pad' ? `${input.padLabel(10)} holds your breath · ${input.padLabel(3)} zoom` : 'Shift holds your breath · Wheel zoom') : '', gap: gun ? Math.tan(spreadOf(gun, s, !!(s.aim && s.buttons & BTN.AIM))) * innerHeight / 2 / Math.tan(camera.fov * Math.PI / 360) + 5 : 0, yaw: input.yaw, blood: client.blood, helped: client.helped, helping: s.hp > 0, dead: s.dead, hold: input.mode === 'touch' ? 'the button' : input.mode === 'pad' ? input.padLabel(2) : 'E', dt });
   const M = reloads(s.act) ? CLIPS[s.act - 1].marks : null; once('reload', M ? (secondsIn(s) > M.mag_in ? 2 : secondsIn(s) > M.mag_out ? 1 : 0) : -1, (v) => { if (v > 0) sound.click(v === 1 ? 'out' : 'in'); }); once('dry', !!gun && !s[MAG[s.weapon]] && !s[SPARE[s.weapon]] && !!(s.buttons & BTN.FIRE), (v) => { if (v) sound.click('dry'); }); once('drawn', DRAW.includes(s.act) ? s.act : 0, (v) => { if (v) sound.draw(); }); once('landed', s.act === ID.land, (v) => { if (v) sound.landed(s.x, s.y, s.z); });

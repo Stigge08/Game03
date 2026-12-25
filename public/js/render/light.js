@@ -4,7 +4,8 @@
 // all stands in the same air.
 import * as THREE from 'three';
 import { CELL } from '../../../shared/terrain.js';
-import { moonAt, sunAt, weatherAt, KINDS } from '../../../shared/weather.js';
+import { moonAt, sunAt, weatherAt } from '../../../shared/weather.js';
+import { matchWeatherAt } from '../../../shared/commander.js';
 import { NOISE, RANDOM } from './noise.js';
 
 export const CLOUDS = 1000, WIND = [0.83, 0.55];   // the clouds' height above the ground, and where the wind blows
@@ -141,7 +142,7 @@ export class Air {
   // fix: { hour, kind } keeps the hour or the weather as it is, for the editor, tests and the test panel; null lets it go on
   set(fix) { this.fix = { ...this.fix, ...fix }; this.jump = true; }
   update(clock, time) {
-    const w = (this.w = weatherAt(clock)), dt = this.last === null ? 0 : Math.min(0.2, Math.max(0, time - this.last)); this.last = time; const k = this.fix.kind && KINDS[this.fix.kind]; if (k) Object.assign(w, k, { wet: Math.min(1, k.rain * 2.2), lying: Math.min(1, k.snow * 1.5) }); if (this.fix.hour != null) w.hour = this.fix.hour;
+    const w = (this.w = matchWeatherAt(clock, this.match, this.fix)), dt = this.last === null ? 0 : Math.min(0.2, Math.max(0, time - this.last)); this.last = time;
     const sun = sunAt(w.hour), moon = moonAt(w.hour), y = sun[1], S = SHADE, day = y > 0;
     let L = y > 0.13 ? blend(LOOK.low, LOOK.day, smooth(0.13, 0.42, y)) : y > 0 ? blend(LOOK.dusk, LOOK.low, smooth(0, 0.13, y)) : blend(LOOK.night, LOOK.dusk, smooth(-0.2, 0, y));
     // under thick clouds: grey, and darker in a storm

@@ -38,7 +38,9 @@ export function kindAt(t) {
   o.rain *= smooth(0.6, 0.8, o.cloud); o.snow *= smooth(0.6, 0.8, o.cloud); return o;   // (no rain before the clouds have come)
 }
 // everything at once: the weather, the hour, how wet the ground is (it dries slowly) and how much snow lies on it
-export function weatherAt(t) {
+export function weatherAt(t, kind) {
+  const fixed = KINDS[kind];
+  if (fixed) return { ...fixed, hour: hourAt(t), wet: Math.min(1, fixed.rain * 2.2), lying: Math.min(1, fixed.snow * 1.5) };
   const o = kindAt(t); o.wet = 0; for (let i = 0; i < 8; i++) { const s = t - i * 15; if (s >= 0) o.wet = Math.max(o.wet, Math.min(1, kindAt(s).rain * 2.2) * (1 - i / 8)); }
   o.lying = 0; for (let i = 0; i < 16; i++) { const s = t - i * 20; if (s >= 0) o.lying = Math.max(o.lying, smooth(0.1, 0.7, kindAt(s).snow) * (1 - Math.max(0, i - 6) / 10)); } o.wet = Math.max(o.wet, o.lying * (1 - o.lying) * 2.4);   // (snow stays longer, and leaves the ground wet)
   o.hour = hourAt(t); return o;

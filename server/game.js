@@ -5,6 +5,7 @@ import { EventQueue, SnapshotSession, createNetStats } from '../fieldkit/server/
 import { packHouses, setHouses } from '../shared/houses.js';
 import { landing, newSoldier, person, spawnSoldier, step, TICK_RATE } from '../shared/sim.js';
 import { Garage } from './garage.js';
+import { Commander } from './commander.js';
 import { Battle } from './battle.js';
 import { Wildfire } from './wildfire.js';
 import { CALM, Combat, WAIT, ticksBack } from './combat.js';
@@ -14,22 +15,32 @@ import { board } from '../shared/sky.js';
 import { Packs } from './packs.js';
 import { kitFrom } from '../shared/classes.js';
 import { Practice } from './practice.js';
-import { sit } from '../shared/car.js';
+import { ride, sit } from '../shared/car.js';
 import { LEFT, VERSION, SNAPSHOT_EVERY, C, S, readInput, readPlace, writeSelf, writePlayer, writeCars, writeDown, writeFire, writeBattle, writePacks } from '../shared/protocol.js';
 
 const TYPES = { events: S.EVENTS, snapshot: S.SNAPSHOT, delta: S.DELTA };
-export const MAX_PLAYERS = 32;
 
 export class Game {
   // map: { hash, map } (server/maps.js)
   // guarded: a fault in one part of the match is written down and the rest goes on (tests leave it out, so that they fail)
   // practice: how many practice soldiers; harmless: see combat.js; battle: soldiers in all, in two sides (0: no sides)
-  constructor(current, { log = () => {}, practice = 0, harmless = false, cars = true, battle = 0, luck = Math.random, guarded = false } = {}) { this.current = current; this.log = log; this.guarded = guarded; this.faults = new Map(); this.tick = 0; this.players = new Map(); this.events = new EventQueue(256); this.stats = createNetStats(); this.quiet = new Uint8Array(0); this.combat = new Combat(this, { harmless }); this.garage = new Garage(this, cars); this.practice = new Practice(this, practice); this.fire = new Wildfire(this, luck); this.strikes = new Strikes(this, luck); this.ruins = new Ruins(this, luck); this.packs = new Packs(this); this.battle = battle ? new Battle(this, battle, luck) : null; this.battle?.open(); current.map.teamOf = this.teamOf = (id) => this.players.get(id)?.team || 0; current.map.people = this.people = () => [...this.players.values()].filter((p) => p.alive && !p.s.dead && !p.s.air && !p.s.ride).map((p) => person(p.id, p.team, p.s, p.s.hp === 0));   // (whom one can help up: sim.js)
+  constructor(current, { log = () => {}, practice = 0, harmless = false, cars = true, battle = 0, luck = Math.random, guarded = false } = {}) { this.current = current; this.log = log; this.guarded = guarded; this.faults = new Map(); this.tick = 0; this.players = new Map(); this.events = new EventQueue(256); this.stats = createNetStats(); this.quiet = new Uint8Array(0); this.combat = new Combat(this, { harmless }); this.garage = new Garage(this, cars); this.practice = new Practice(this, practice); this.fire = new Wildfire(this, luck); this.strikes = new Strikes(this, luck); this.ruins = new Ruins(this, luck); this.packs = new Packs(this); this.battle = battle ? new Battle(this, battle, luck) : null; this.commander = new Commander(this); this.battle?.open(); this.riders(current.map);
+    current.map.people = this.people = () => [...this.players.values()].filter((p) => p.alive && !p.s.dead && !p.s.air && !p.s.ride).map((p) => person(p.id, p.team, p.s, p.s.hp === 0));   // (whom one can help up: sim.js)
     }
+  riders(map) {
+    map.teamOf = (id) => this.players.get(id)?.team || 0;
+    map.isBot = (id) => !!this.players.get(id)?.bot;
+    map.moveRider = (id, seat) => {
+      const p = this.players.get(id);
+      p.s.seat = seat;
+      p.s.act = p.s.actT = p.s.ox = p.s.oz = 0;
+      ride(map, p.s);
+    };
+  }
   setMap(current) { this.tellBroken();   // everyone loads it and starts again at its spawn
     this.current = current; this.log(`[game] map ${current.map.meta.name} (${current.hash})`);
     for (const p of this.players.values()) { p.alive = false; p.conn?.send(this.mapMessage()); p.conn?.send(this.housesMessage()); }
-    this.combat.bullets = []; this.combat.nades = []; this.strikes.clear(); this.packs.clear(); this.ruins.open(); for (const p of this.players.values()) p.s.ride = p.s.air = 0; this.garage.open(); this.fire.open(); current.map.teamOf = this.teamOf; current.map.people = this.people; this.battle?.open(); if (this.battle) for (const p of this.players.values()) if (p.bot) p.alive = false;
+    this.combat.bullets = []; this.combat.nades = []; this.strikes.clear(); this.packs.clear(); this.ruins.open(); for (const p of this.players.values()) p.s.ride = p.s.air = 0; this.garage.open(); this.fire.open(); this.riders(current.map); current.map.people = this.people; this.battle?.open(); if (this.battle) for (const p of this.players.values()) if (p.bot) p.alive = false;
   }
   mapMessage() { return new Writer(64).u8(S.MAP).str(this.current.hash).str(this.current.map.meta.name).bytes(); }
   housesMessage() { return new Writer(64).u8(S.HOUSES).raw(packHouses(this.current.map.houses?.list || [])).bytes(); }
@@ -56,11 +67,11 @@ export class Game {
     if (!this.guarded) return work(); try { return work(); } catch (e) { const f = this.faults.get(e.message) || { n: 0, at: -Infinity }; f.n++; this.faults.set(e.message, f); if (this.tick - f.at > TICK_RATE * 10) { f.at = this.tick; this.log(`[game] fault in ${name} (${f.n} times)`, e); } }
   }
   update() {
-    this.tick++; for (const name of ['garage', 'practice', 'battle', 'strikes', 'combat', 'packs', 'ruins', 'fire']) if (this[name]) this.part(name, () => this[name].update());
+    this.tick++; for (const name of ['commander', 'garage', 'practice', 'battle', 'strikes', 'combat', 'packs', 'ruins', 'fire']) if (this[name]) this.part(name, () => this[name].update());
     for (const p of this.players.values()) p.budget = Math.min(TICK_RATE, p.budget + 1.05);   // (inputs carry a tick each: no more than time allows)
     for (const p of this.players.values()) if (p.alive && p.s.air && !p.bot && this.tick - (p.steppedAt || 0) > TICK_RATE / 2) step(this.current.map, p.s, { mx: 0, mz: 0, yaw: p.s.aimYaw, pitch: 0, buttons: 0, cmd: 0, at: this.tick });   // (nothing heard from him: he falls all the same)
     if (this.tick % SNAPSHOT_EVERY) return;
-    const common = new Writer(1024).u8(this.players.size); for (const p of this.players.values()) writePlayer(common, p); this.garage.told(); writeCars(common, this.current.map.cars); writeDown(common, this.current.map.trees); writeFire(common, this.current.map.fire); writeBattle(common, this.battle); writePacks(common, this.packs.list);
+    const common = new Writer(1024).u8(this.players.size); for (const p of this.players.values()) writePlayer(common, p); this.garage.told(); writeCars(common, this.current.map.cars, this.current.map.isBot); writeDown(common, this.current.map.trees); writeFire(common, this.current.map.fire); writeBattle(common, this.battle); writePacks(common, this.packs.list);
     const body = common.bytes();
     for (const p of this.players.values()) if (p.conn) p.session.flush(this.tick, this.events, p.events, (w) => { p.told = this.battle?.squads.told(p); p.car = this.current.map.cars[p.s.ride - 1]; writeSelf(w, p); }, body);
     this.events.reset(); this.tellBroken();
@@ -73,6 +84,7 @@ export class Game {
     else if (type === C.PING) p.conn.send(new Writer(17).u8(S.PONG).f64(r.f64()).f64(this.tick).bytes());
     else if (type === C.READY && r.str() === this.current.hash && !p.alive) { p.kit = kitFrom(r.u8()); this.spawn(p, readPlace(r)); }
     else if (type === C.ORDER) this.battle?.squads.say(p, r.u8(), r.u8());
+    else if (type === C.COMMAND) this.commander.message(p, r);
     else if (type === C.SQUAD) this.battle?.squads.change(p, r.u8());
     else if (type === C.DROP && p.alive && (!p.s.air || p.s.dead) && this.tick - p.dropAt >= TICK_RATE / 2 && (p.s.dead ? this.tick - p.deadAt >= WAIT : p.s.hp > 0 && this.tick - p.hurtAt > CALM)) { p.kit = kitFrom(r.u8()); this.spawn(p, readPlace(r)); }   // (alive too, for trying the map, but not to get out of a fight)
   }
@@ -89,15 +101,15 @@ export class Game {
         const token = r.str(), name = r.str().replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 16) || 'Soldier', level = r.u8();
         p = (token && [...this.players.values()].find((q) => q.token === token)) || null;
         if (p) { const old = p.conn; p.conn = conn; p.session = new SnapshotSession(conn, { types: TYPES, stats: this.stats }); p.alive = false; if (old && old !== conn) old.close(4003, 'resumed elsewhere'); }
-        else if ([...this.players.values()].filter((q) => !q.bot).length >= MAX_PLAYERS) { conn.send(new Writer(32).u8(S.KICK).str('server full').bytes()); return conn.close(4004, 'full'); }
-        else { p = this.add(name, conn); if (this.battle && this.battle.people() === 1) this.battle.start(level); this.battle?.enlist(p); this.log(`[game] ${name} joined (${this.players.size})`); }
+        else if (this.commander.occupied >= this.commander.capacity) { conn.send(new Writer(32).u8(S.KICK).str('server full').bytes()); return conn.close(4004, 'full'); }
+        else { p = this.add(name, conn); if (this.battle && !this.commander.people.size) this.battle.start(level); this.battle?.enlist(p); this.battle?.fill(); this.log(`[game] ${name} joined (${this.players.size})`); }
         p.lastSeq = 0; clearTimeout(hello);
-        conn.send(new Writer(64).u8(S.WELCOME).u8(p.id).u32(this.tick).str(p.token).bytes()); conn.send(this.mapMessage()); conn.send(this.housesMessage());
+        conn.send(new Writer(64).u8(S.WELCOME).u8(p.id).u32(this.tick).str(p.token).bytes()); conn.send(this.mapMessage()); conn.send(this.housesMessage()); this.commander.join(p);
       } catch (e) { this.log(`[game] closed on ${p?.name || 'someone new'}: ${e.stack}`); conn.close(4000, 'bad message'); }   // (what the message itself set off counts too: a fault in spawn, say)
     });
     conn.on('close', (code) => {   // ten seconds to come back, unless he left for good
-      clearTimeout(hello); if (!p || p.conn !== conn) return; const gone = p;
-      const out = () => { if (gone.conn === conn && this.players.get(gone.id) === gone) { this.garage.out(gone); this.players.delete(gone.id); this.log(`[game] ${gone.name} left (${this.players.size})`); } }; if (code === LEFT) out(); else setTimeout(out, 10000).unref?.();
+      clearTimeout(hello); if (!p || p.conn !== conn) return; const gone = p; this.commander.leave(gone);
+      const out = () => { if (gone.conn === conn && this.players.get(gone.id) === gone) { this.garage.out(gone); this.players.delete(gone.id); this.battle?.fill(); this.commander.tell(); this.log(`[game] ${gone.name} left (${this.players.size})`); } }; if (code === LEFT) out(); else setTimeout(out, 10000).unref?.();
     });
   }
 }

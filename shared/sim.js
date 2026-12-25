@@ -22,7 +22,7 @@ export const TICK_RATE = 60, DT = 1 / TICK_RATE;
 export const BTN = { JUMP: 1, SPRINT: 2, WALK: 4, CROUCH: 8, AIM: 16, FIRE: 32, USE: 64, PRONE: 128 };   // (PRONE comes with CROUCH: he goes down by way of it)
 // what an input can ask for once: 1..CLIPS.length plays that clip (the test panel), or one of these
 // HANDS + n: take slot n of clips.js in hand (0: put everything away). USE: whatever there is to do here: get up, get in, get out.
-// SEAT + n: move to seat n of the car (car.js), NEXT_SEAT: to the next one that is free. CALL + n: what the next flare asks for (strike.js)
+// SEAT + n: move to seat n of the car (car.js), NEXT_SEAT: to the next seat a rider can take. CALL + n: what the next flare asks for (strike.js)
 export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113, SEAT: 120, NEXT_SEAT: 119, RECON: 105, CALL: 130 };
 export const MOVE = {
   walk: 1.4062, hip: 2.3, run: 3.4773, sprint: 5.2, crouch: 0.838, stairs: 2.8,   // m/s
@@ -292,7 +292,7 @@ function riding(map, s, input) {
   // getting in and out at the driver's door takes a while; at speed, or anywhere else, he is out at once
   const hops = hopping(s); if (s.act) { s.actT += QUICK; if (slips(map, s)) { leave(map, s, true); return settle(s); } if (hops && s.actT >= HOP.end) { begin(s, 0); s.ox = s.oz = 0; } else if (s.actT >= ticksOf(s.act)) { if (s.act === ID.vehicle_exit_driver) { leave(map, s, true); return settle(s); } begin(s, 0); } }
   else if (input.cmd === CMD.USE && canStep(map, s)) begin(s, ID.vehicle_exit_driver);
-  else if (input.cmd === CMD.USE && Math.abs(speedOf(c)) < 8 && leave(map, s)) return settle(s);
+  else if (input.cmd === CMD.USE && leave(map, s, false, Math.hypot(c.vx, c.vz) >= 8)) return settle(s);
   if (!s.act && input.cmd >= CMD.NEXT_SEAT && input.cmd <= CMD.SEAT + 4) change(map, s, input.cmd - CMD.SEAT);
   const ready = !s.act || (s.act === ID.vehicle_enter_driver && s.actT > (hops ? HOP.wheel : clipOf(s.act).marks.door_latch * TICK_RATE));   // (off he goes as soon as the door is shut)
   if (s.seat === 0) { drive(map, c, ready ? { mx: input.mx, mz: input.mz, hand: !!(input.buttons & BTN.JUMP) } : { mx: 0, mz: 0, hand: !hops || Math.abs(speedOf(c)) < 1 }); c.horn = ready && !!(input.buttons & BTN.FIRE); c.idle = 0; }

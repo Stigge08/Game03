@@ -21,7 +21,8 @@ import { glassUp, shines } from '../shared/glint.js';
 import { MATE, SQUAD } from '../shared/squad.js';
 import { ZONE, friends, inZone, other } from '../shared/battle.js';
 import { inGrass } from '../shared/prone.js';
-import { sunAt, weatherAt } from '../shared/weather.js';
+import { sunAt } from '../shared/weather.js';
+import { matchWeatherAt } from '../shared/commander.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { WAIT } from './combat.js';
 import { Motor } from './motor.js';
@@ -51,7 +52,7 @@ export class Bots {
   kit(p) { const has = new Set([...this.battle.squads.members(p)].filter((q) => q !== p && (!q.bot || q.alive)).map((q) => q.kit)); if (p.bot.told && !has.has(p.kit)) return p.kit; const free = CLASSES.map((c, k) => k).filter((k) => !has.has(k)); p.bot.told = true; return free.length ? free[Math.floor(this.luck() * free.length)] : Math.floor(this.luck() * CLASSES.length); }
   wake(p, place) { p.kit = this.kit(p); this.game.spawn(p, place); const b = p.bot, [near, far] = CLASSES[p.kit].bot.from; b.range = near + b.eager * (far - near); Object.assign(b, { close: false, yaw: p.s.x > 0 ? -1.5 : 1.5, pitch: 0, foe: null, seen: null, react: 0, track: 0, way: null, spot: null, cover: null, coverTill: 0, aid: null, stuck: 0, dodge: 0, dodgeTill: 0, throwing: 0, burst: 0, rest: 0, side: 1, sideTill: 0, low: 0, run: null, px: p.s.x, pz: p.s.z, again: 40 + this.luck() * 260, with: null, aimsFor: undefined, noAid: 0, calling: 0, hand: 0, shell: null, shelled: 0, fetch: 0, stare: null, under: 0, alarm: 0, heard: -99, notice: null, flank: 0, rocket: 0, trip: null, in: null }); }
   update() {
-    const { game } = this, now = game.tick; if (now % (TICK_RATE * 5) === 0 || !this.told) { this.told = true; const w = weatherAt(now / TICK_RATE), night = sunAt(w.hour)[1] < 0 ? 0.6 : 1; this.sight = SIGHT * night * clamp(1.25 - w.haze * 0.13, 0.35, 1); }
+    const { game } = this, now = game.tick; if (now % (TICK_RATE * 5) === 0 || !this.told) { this.told = true; const w = matchWeatherAt(now / TICK_RATE, game.commander), night = sunAt(w.hour)[1] < 0 ? 0.6 : 1; this.sight = SIGHT * night * clamp(1.25 - w.haze * 0.13, 0.35, 1); }
     if (now % TICK_RATE === 0) for (const p of this.all()) this.tune(p); this.whiz(now); for (const c of game.current.map.cars || []) if (c.horn) c.calls = now + 6 * TICK_RATE;
     for (const p of [...this.all()]) {
       const b = p.bot, s = p.s; if (!p.alive || (s.dead && now - p.deadAt > WAIT + b.again)) { this.wake(p, this.battle.winner ? null : this.back(p, now)); continue; } if (s.air) { step(game.current.map, s, this.fly(p, now)); b.px = s.x; b.pz = s.z; continue; } if (s.dead) continue; if (this.still(p)) { step(game.current.map, s, this.idle(p)); b.px = s.x; b.pz = s.z; b.stuck = 0; continue; } if (s.ride && game.current.map.cars?.[s.ride - 1]) { step(game.current.map, s, this.motor.aboard(p, now)); b.px = s.x; b.pz = s.z; continue; } b.in = null;

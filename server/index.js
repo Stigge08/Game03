@@ -11,6 +11,7 @@ import { createStaticHost } from '../fieldkit/server/static.js';
 import { attachWebSockets } from '../fieldkit/server/sockets.js';
 import { startLoop } from '../fieldkit/server/loop.js';
 import { sendJson, requestPath, fromLoopback, lanAddresses } from '../fieldkit/server/http.js';
+import { CAPACITIES, LIMIT } from '../shared/commander.js';
 import { TICK_RATE } from '../shared/sim.js';
 import { Game } from './game.js';
 import { MapStore, prepare } from './maps.js';
@@ -42,7 +43,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
     try {
       if (path === '/healthz') return sendJson(res, 200, { ok: true });
       if (path === '/api/version') return sendJson(res, 200, { version: VERSION_LABEL, ...(dev && fromLoopback(req) ? { testing: true } : {}) });
-      if (path === '/api/stats') return sendJson(res, 200, { tick: game.tick, players: game.players.size, ...(game.battle ? { people: game.battle.people(), level: game.battle.level, tickets: game.battle.tickets.slice(1) } : {}), map: current.map.meta.name, battle: !!game.battle, loop: loop.live() });
+      if (path === '/api/stats') return sendJson(res, 200, { tick: game.tick, players: game.players.size, capacity: game.commander.capacity, bots: game.commander.bots, ...(game.battle ? { people: game.battle.people(), level: game.battle.level, tickets: game.battle.tickets.slice(1) } : {}), map: current.map.meta.name, battle: !!game.battle, loop: loop.live() });
       if (path === '/map/current') { res.writeHead(302, { Location: `/map/${current.hash}`, 'Cache-Control': 'no-store' }); return res.end(); }   // (the benchmark page)
       if (path === `/map/${current.hash}`) { const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || ''); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'public, max-age=31536000, immutable', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) }); return res.end(gz ? current.gz : current.bytes); }
       if (path === '/api/test/things') {   // things to put down for testing: behind the same door as the editor
@@ -73,7 +74,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const dev = process.argv.includes('--dev'), E = process.env;
-  const srv = await createServer({ port: Number(E.PORT) || 8080, host: E.HOST || (dev ? '127.0.0.1' : undefined), dev, map: E.MAP || 'valley', trustProxy: E.TRUST_PROXY === '1', maxPerIp: Number(E.MAX_CONN_PER_IP) || 8, battle: Math.min(64, Number(E.BOTS ?? 32) || 0), practice: Number(E.PRACTICE ?? (Number(E.BOTS ?? 32) ? 0 : 8)), log: console.log });
+  const srv = await createServer({ port: Number(E.PORT) || 8080, host: E.HOST || (dev ? '127.0.0.1' : undefined), dev, map: E.MAP || 'valley', trustProxy: E.TRUST_PROXY === '1', maxPerIp: Number(E.MAX_CONN_PER_IP) || 8, battle: Number(E.BOTS ?? LIMIT) ? CAPACITIES.find((n) => n >= Number(E.BOTS ?? LIMIT)) ?? LIMIT : 0, practice: Number(E.PRACTICE ?? (Number(E.BOTS ?? 32) ? 0 : 8)), log: console.log });
   console.log(`Game03: http://localhost:${srv.port}${dev ? `\nMap editor: http://localhost:${srv.port}/editor.html\nFrame rate test: http://localhost:${srv.port}/bench.html` : ''}`);
   if (!dev) for (const a of lanAddresses(srv.port)) console.log(`On your network: ${a.url}`);
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => srv.close().then(() => process.exit(0)));

@@ -2,7 +2,7 @@
 // and whom it burns. Each fire carries so much heat; every step it takes costs some, so it ends before the map does.
 import { ASH, HEAT, MOST_FIRE, PLOT, aged, burning, fuel, lasts, midOf, plotOf, rooted } from '../shared/fire.js';
 import { fell } from '../shared/trees.js';
-import { weatherAt } from '../shared/weather.js';
+import { matchWeatherAt } from '../shared/commander.js';
 import { TICK_RATE } from '../shared/sim.js';
 
 const WIND = [0.83, 0.55], WET = 0.35, THIN = 0.17;   // (the way the wind blows in every shader too); THIN: trunks up to this burn through
@@ -10,7 +10,7 @@ export class Wildfire {
   constructor(game, luck = Math.random) { this.game = game; this.luck = luck; this.open(); }
   open() { this.game.current.map.fire = new Map(); this.by = new Map(); }
   get now() { return Math.floor(this.game.tick / TICK_RATE) & 65535; }
-  dry() { const w = (this.weather ??= weatherAt(this.game.tick / TICK_RATE)); return Math.max(0, 1 - Math.max(w.wet, w.lying) / WET); }   // 1: tinder, 0: nothing catches
+  dry() { const w = (this.weather ??= matchWeatherAt(this.game.tick / TICK_RATE, this.game.commander)); return Math.max(0, 1 - Math.max(w.wet, w.lying) / WET); }   // 1: tinder, 0: nothing catches
   // heat: how many squares it may still walk; by: whose doing
   light(c, heat, by) {
     const { map } = this.game.current, F = map.fire, now = this.now, from = F.get(c); if (heat < 0 || !fuel(map, c)) return false; if (from !== undefined) return false;
@@ -20,7 +20,7 @@ export class Wildfire {
   // something hot came down at (x, z)
   kindle(x, z, heat, by, chance = 1) { const dry = this.dry(); if (dry <= 0 || this.luck() > chance * (0.4 + 0.6 * dry)) return false; return this.light(plotOf(this.game.current.map, x, z), heat, by); }
   update() {
-    const { game } = this, { map } = game.current, F = map.fire; if (game.tick % TICK_RATE === 0) { this.weather = weatherAt(game.tick / TICK_RATE); if (F.size) this.spread(map, F); }
+    const { game } = this, { map } = game.current, F = map.fire; if (game.tick % TICK_RATE === 0) { this.weather = matchWeatherAt(game.tick / TICK_RATE, game.commander); if (F.size) this.spread(map, F); }
     if (!F.size || game.tick % (TICK_RATE / 2)) return; const now = this.now;
     for (const p of game.players.values()) { const s = p.s; if (!p.alive || s.dead || s.ride || game.tick < p.safeTill || !burning(map, s.x, s.y, s.z, now)) continue; const c = plotOf(map, s.x, s.z), [x, z] = midOf(map, c); game.combat.harm(p, game.players.get(this.by.get(c)?.by) || p, HEAT, s.yaw, 32, { x, z }); }
     if (game.tick % TICK_RATE === 0) for (const c of map.cars || []) if (c.hp > 0 && burning(map, c.x, c.y, c.z, now)) game.garage.hurt(c, 2, game.players.get(this.by.get(plotOf(map, c.x, c.z))?.by));

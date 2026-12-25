@@ -1,3 +1,4 @@
+import { AUTO_TIME, ENV_FADE, WEATHER, matchWeatherAt } from '../shared/commander.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CYCLE, KINDS, hourAt, kindAt, moonAt, recent, spell, sunAt, weatherAt } from '../shared/weather.js';
@@ -16,4 +17,20 @@ test('far-off events are the same whenever you look, and each is found once whil
   const all = (t, l) => { const o = []; recent(t, 5, 0.5, l, 3, (id, at) => o.push([id, at])); return o; };
   const long = all(1000, 900); assert.ok(long.length > 60 && long.length < 120); assert.equal(new Set(long.map((e) => e[0])).size, long.length);
   for (const [id, at] of long) assert.ok(all(at + 0.1, 1).some((e) => e[0] === id));
+});
+
+test('match weather and time blend across midnight and can be retargeted mid-fade', () => {
+  const at = 100;
+  const from = matchWeatherAt(at, { weather: WEATHER.indexOf('clear'), minute: 23 * 60 });
+  const state = { at, from, weather: WEATHER.indexOf('rain'), minute: 60 };
+  assert.deepEqual(matchWeatherAt(at, state), from);
+  const mid = matchWeatherAt(at + ENV_FADE / 2, state);
+  assert.equal(mid.hour, 0);
+  assert.equal(mid.rain, 0.3);
+  assert.equal(mid.wet, 0.5);
+
+  const changedAt = at + ENV_FADE / 2;
+  const redirected = { at: changedAt, from: mid, weather: 0, minute: AUTO_TIME };
+  assert.deepEqual(matchWeatherAt(changedAt, redirected), mid);
+  assert.deepEqual(matchWeatherAt(changedAt + ENV_FADE, redirected), weatherAt(changedAt + ENV_FADE));
 });

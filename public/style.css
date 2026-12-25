@@ -237,3 +237,73 @@ body[data-sheet] #testing { display:none !important }
 /* what we earned, under the tickets and flags */
 .gains { position: absolute; left: 50%; top: calc(62px + env(safe-area-inset-top)); transform: translateX(-50%); display: grid; gap: 3px; justify-items: center; } .gain { display: flex; gap: 10px; padding: 3px 10px; border-radius: 3px; background: rgba(16, 21, 18, .62); font-size: 15px; white-space: nowrap; animation: gained .16s ease-out; } .gain b { font-weight: 700; } .gain .p { color: #ffd479; font-weight: 700; font-variant-numeric: tabular-nums; } .gain .p:empty { display: none; } .gain.final .t { color: #ff9c8c; } @keyframes gained { from { opacity: 0; transform: translateY(-6px); } }
 body[data-mode=touch] .gain { font-size: 13px; }
+
+#commander {
+  position: fixed;
+  inset: 12px 12px auto auto;
+  width: min(340px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  display: grid;
+  gap: 8px;
+  overflow: auto;
+  touch-action: pan-y;
+}
+#commander .commanderSettings {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(0, 1.6fr);
+  align-items: center;
+  gap: 8px;
+}
+#commander #applyMatch { grid-column: 1 / -1; }
+#commander #matchDifficulty { display: flex; flex-wrap: wrap; gap: 4px; }
+#commander #matchDifficulty button { flex: 1; padding-inline: 5px; }
+#commander #matchDifficulty button[aria-pressed="true"] { border-color: var(--act); color: var(--act); }
+#commander p { margin: 0; color: var(--dim); }
+#commander select, #inputModes select {
+  color: inherit;
+  background: #26332c;
+  border: 1px solid #6a796f;
+  border-radius: 4px;
+  padding: 6px;
+}
+#inputModes label { display: flex; justify-content: space-between; align-items: center; margin: 4px 0; }
+#touch .sprint { --x: 118px; --y: 164px; }
+#touch .stow { --s: 42px; --x: 118px; bottom: auto; top: calc(10px + env(safe-area-inset-top)); }
+#touch .last { --s: 42px; --x: 166px; bottom: auto; top: calc(10px + env(safe-area-inset-top)); }
+#touch .zoom { --s: 48px; --x: 12px; --y: 204px; }
+#touch .breath { --s: 48px; --x: 66px; --y: 166px; }
+#touch .seat { --s: 50px; --x: 170px; --y: 66px; }
+body.riding #touch :is(.sprint, .stow, .last) { display: none; }
+body[data-sheet=commander] :is(#slots, #hud, #battle) { display: none; }
+
+#testing { max-height: calc(100dvh - 24px); overflow: auto; }
+#testing .keylist button { display: flex; justify-content: space-between; gap: 10px; text-align: left; }
+body:has(#testing:not([hidden]) .keylist:not([hidden])) #touch { display: none !important; }
+#commander .matchTime { display: grid; gap: 3px; }
+#commander .matchTime input[type="range"] { width: 100%; margin: 0; accent-color: var(--act); }
+#commander #matchClock { display: block; color: var(--dim); font-variant-numeric: tabular-nums; }
+#commander .matchSwitch { display: flex; align-items: center; gap: 8px; width: fit-content; }
+#commander .matchSwitch input {
+  appearance: none;
+  display: grid;
+  align-items: center;
+  padding: 0;
+  width: 38px;
+  height: 22px;
+  border-radius: 12px;
+  border: 1px solid #6a796f;
+  margin: 0;
+  background: #26332c;
+}
+#commander .matchSwitch input::before {
+  content: '';
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin: 0 3px;
+  border-radius: 50%;
+  background: #e8eee8;
+}
+#commander .matchSwitch input:checked { background: var(--act); }
+#commander .matchSwitch input:checked::before { transform: translateX(16px); background: #272219; }
+#commander .matchSwitch input:disabled { opacity: .6; }

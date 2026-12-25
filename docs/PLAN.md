@@ -89,6 +89,8 @@ Limits to build within, for 60 fps on the M1 Air. They are a first estimate, and
 
 ## Known gaps
 
+- Fast vehicle exits use the existing airborne movement and landing. They still need a dedicated bailout animation and an in-game comparison with a contemporary shooter. Hold and Toggle settings, seat swaps, and the commander panel still need a physical controller and phone playtest.
+
 - Breaking (step 3) is on trial. Gates, stairs, eaves, rails, the pointed ends of gables and the floors round the stairs have no pieces: they are whole or gone. The pieces are plain colours made in code (`breaks.js`) until the workbench's are here. Rubble is always one of two heaps to a cell. Fallen slabs lie through one another where many land, and one walks through them.
 - Houses are grey boxes without glass, doors, furniture or chimneys. Rooms are darkened by a constant, not by real light, and rain and snow come through the roof.
 - Indoors the camera has two ways to compare (P, Village, only with --dev). Close: with his back to a wall it goes in to his eyes, and neither he nor his weapon is seen. Cut away: it shows what is behind a wall, so it is unfair against people.
@@ -106,7 +108,7 @@ Limits to build within, for 60 fps on the M1 Air. They are a first estimate, and
 - Deep water stops you, because there is no swimming.
 - Water mirrors the land and sky, but not soldiers, grass or buildings. Clothes don't get wet or snowy.
 - Weather is for the eye and ear only: snow, mud and wind don't slow anyone or move a bullet. Prints are kept by each player's own computer, so someone who joins later doesn't see the old ones.
-- The panel on T changes the hour, the weather and the distant war for yourself only.
+- The panel on T controls local previews and the distant war. Game Commander sets shared weather, time of day, player capacity, and whether bots fill empty slots.
 - The aircraft and birds are simple shapes made in code, fit only for the distance they fly at. They need models from the workbench if they are ever to come closer.
 - The maps' own mountains have single points that stand up like small pyramids at the foot of steep slopes: the generator's rain leaves them. The generator should smooth them for new maps; `valley` keeps its shape until its owner wants it changed.
 - Cliffs wear the workbench's rock (`public/js/render/rock.js`) out to 150 m; beyond that mostly the land's own large shapes. Its edge against grass is soft, not stone by stone, the cliff itself is still a smooth surface 2 m between points, and there are no loose rocks yet. It flickers slightly more in the distance than before. From 40 m on, steep rock stands out up to 7 m further than what you collide with; it sinks back as you come near.

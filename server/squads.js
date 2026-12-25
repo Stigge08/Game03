@@ -30,11 +30,29 @@ export class Squads {
   // how many are in each squad of a side: all, and people
   sizes(team) { const all = new Array(MOST).fill(0), people = new Array(MOST).fill(0); for (const q of this.game.players.values()) if (q.team === team && q.squad !== undefined) { all[q.squad]++; if (!q.bot) people[q.squad]++; } return { all, people }; }
   // how many squads a side has
-  get open() { return Math.min(MOST, Math.ceil(this.battle.size / 2 / SQUAD)); }
+  get open() {
+    let open = Math.ceil(this.battle.size / 2 / SQUAD);
+    for (const p of this.game.players.values()) {
+      if (!p.bot && p.squad !== undefined) open = Math.max(open, p.squad + 1);
+    }
+    return Math.min(MOST, open);
+  }
   // someone new: into the squad of people that has room and is oldest, unless its side is already a squad of people ahead; none, and a new one begins on the side with fewer
   enlist(p) {
-    const begun = [1, 2].flatMap((team) => this.sizes(team).people.map((n, squad) => ({ team, squad, n, since: Math.min(...[...this.members({ team, squad })].filter((q) => !q.bot).map((q) => q.since)) })).filter((q) => q.n)), people = (team) => begun.reduce((s, q) => s + (q.team === team ? q.n : 0), 0), room = begun.filter((q) => q.n < SQUAD && people(q.team) - people(other(q.team)) < SQUAD).sort((a, b) => a.since - b.since)[0]; p.since = this.game.tick; if (room) { p.team = room.team; p.squad = room.squad; return; }
-    const { tickets } = this.battle, a = people(1) - people(2) || tickets[1] - tickets[2]; p.team = a <= 0 ? 1 : 2; p.squad = Math.max(0, this.sizes(p.team).people.indexOf(0));
+    const sides = [1, 2];
+    const begun = sides.flatMap((team) => this.sizes(team).people.map((n, squad) => ({
+      team, squad, n, since: Math.min(...[...this.members({ team, squad })].filter((q) => !q.bot).map((q) => q.since)),
+    }))).filter((q) => q.n);
+    const people = (team) => begun.reduce((n, q) => n + (q.team === team ? q.n : 0), 0);
+    const open = sides.filter((team) => people(team) < Math.ceil(this.battle.size / 2));
+    const room = begun.filter((q) => open.includes(q.team) && q.n < SQUAD && people(q.team) - people(other(q.team)) < SQUAD)
+      .sort((a, b) => a.since - b.since)[0];
+    p.since = this.game.tick;
+    if (room) { p.team = room.team; p.squad = room.squad; return; }
+    const { tickets } = this.battle;
+    const a = people(1) - people(2) || tickets[1] - tickets[2];
+    p.team = open.length === 1 ? open[0] : a <= 0 ? 1 : 2;
+    p.squad = Math.max(0, this.sizes(p.team).people.indexOf(0));
   }
   // p would rather be in another squad of his side. Whoever asks first has the last place. A bot there gives way and takes the place he
   // leaves, so every squad stays as large; nothing else about him changes. He is its newest, so he leads only where there were bots alone

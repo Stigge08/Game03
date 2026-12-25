@@ -28,12 +28,12 @@ The maps everyone plays are in `maps/official/`. The editor opens them but saves
 | Move, look | WASD, mouse | Left stick, right stick | Left thumb, drag on the right |
 | Fire, aim | Left, right mouse button | RT, LT | Buttons; drag on Fire to look too |
 | Your class's gun, pistol, launcher | 1, 2, 3 or the wheel | D-pad left, up, right, or Y | The bar at the bottom |
-| Medpack (Medic) or ammo pack (Support): take it out, then fire puts it down | 4 | RB | The bar |
+| Medpack (Medic) or ammo pack (Support): take it out, then fire puts it down | 4 | Press the right stick | The bar |
 | Grenade | G | LB | A button |
 | Binoculars (Recon) | 5 or B | D-pad down | The bar |
-| Last weapon, put away | Q, X | | |
+| Last weapon, put away | Q, X | Hold LB and press Y or the right stick | Last, Stow |
 | Reload, use (hold to help someone up) | R, E | X for both | Buttons |
-| Sprint | Shift | Click the left stick | Push the stick far up |
+| Sprint | Shift | Press the left stick | Run button |
 | Jump (hold to vault), crouch | Space, C | A, B | Buttons |
 | Crouch only while held | Ctrl* | | |
 | Lie down, with your class's gun (crouch key again: up to a crouch) | Z, or hold C | Hold B | Hold the crouch button |
@@ -42,14 +42,18 @@ The maps everyone plays are in `maps/official/`. The editor opens them but saves
 
 \* On a Mac always. On Windows and Linux only in full screen, in browsers that let a game hold the keys (Chrome, Edge): otherwise Ctrl+W would close the tab.
 
+Aim and sprint each support **Hold** and **Toggle** in the launch settings and pause menu, with separate preferences for keyboard and mouse, gamepad, and touch.
+
 In a car:
 
 | | Keyboard and mouse | Gamepad |
 | --- | --- | --- |
 | Get in (also a car that rolls slowly past), get out | E | X |
 | Drive, steer | WASD | RT, LT, left stick |
-| Handbrake, horn | Space, left mouse button | A, none |
+| Handbrake, horn | Space, left mouse button | A, press the right stick |
 | Change seat | 1–5, or Q for the next | Y |
+
+Human riders can swap seats with bots. On a phone, use **Seat** to cycle and **Get out** to exit. You can bail out while moving if there is room beside the car. A fast exit carries the car’s momentum into the landing.
 
 **Putting things down (testing).** With `npm run dev`, P opens a list: a patrol car in front of you, repair or blow up the car you look at, an explosion or a fire where you look, and taking your cars away again. A number chooses; P twice does the last thing again. It isn't there with `npm start`. The numbers open groups: classes (you change at once, where you stand, with full gear; targets at 25, 50, 100 and 200 m that show what each shot did and how fast they would have gone down; full ammunition), vehicles, soldiers (an enemy 20 m in front of you, a wounded mate, or yourself wounded), helmets (a teammate or an enemy to shoot at, a Recon who has none, or your own off), trees and plants, rocks, weapons and effects. Models are put down at true size to walk round; the line at the top names the one you look at, with how far off it is, which of its simpler versions is drawn and its triangles. Weapons hang at chest height, and grass lies flat round the smallest things, so that they can be seen. Nothing stops you walking through a model.
 
@@ -86,9 +90,11 @@ Then you choose where to drop in: click a base, a flag or a squad mate and confi
 
 Two sides of 16 fight over five flags, A to E. People who join fill one squad of four after another, in turn on either side, and bots make room for them. Your side is always blue on the screen, the enemy red.
 
+Open **Game Commander** from the pause or deployment screen. The commander can set match weather, time of day with a 24-hour slider, and bot difficulty. Weather and time changes fade in over eight seconds. **Automatic** follows the match clock. **Players** sets the match capacity to 4, 8, 16, or 32. Turn **Bots** on to fill every empty slot or off to play with humans only. The capacity cannot be lowered below the number of humans holding a place. The next longest-connected human takes over when the commander leaves. Other players can request command for the commander to pass to them. With three or more humans, another player can nominate a replacement. A vote lasts 30 seconds and passes with a majority of connected humans. A new vote can start 60 seconds after the last vote started.
+
 - **Take a flag** by standing within 14 m of it. More of you makes it faster; an enemy there holds it up.
 - **Tickets:** each side starts with 250. Every death costs one, and the side with fewer flags keeps losing them. At zero the battle is lost, and a new one starts after 15 seconds, with the sides at each other's base.
-- **Your squad** is green: marks you see through hills, a small list with health, and names on the map. The person longest in it leads (★) and sends it to a flag: look at the flag and tap F (press the right stick on a gamepad, the flag button on a phone), and the same again to let it go. It is an order to attack or to defend, by whose the flag is. Anyone else suggests a flag the same way: a dashed ring round its letter for 15 seconds, at most one every 10 seconds. Hold F to answer: the view stands still, let go for Confirm, or turn right first for Negative. The leader's Confirm makes the latest suggestion the order. Bots confirm, follow, and now and then suggest a flag themselves. Without an order the bots in your squad stay near you, help you up first and ride in your car. With one they say yes, go to that flag together, also without you, and come back to you when it is taken or you let it go.
+- **Your squad** is green: marks you see through hills, a small list with health, and names on the map. The person longest in it leads (★) and sends it to a flag: look at the flag and tap F (RB / R1 on a gamepad, the flag button on a phone), and the same again to let it go. It is an order to attack or to defend, by whose the flag is. Anyone else suggests a flag the same way: a dashed ring round its letter for 15 seconds, at most one every 10 seconds. Hold F to answer: the view stands still, let go for Confirm, or turn right first for Negative. The leader's Confirm makes the latest suggestion the order. Bots confirm, follow, and now and then suggest a flag themselves. Without an order the bots in your squad stay near you, help you up first and ride in your car. With one they say yes, go to that flag together, also without you, and come back to you when it is taken or you let it go.
 - **Change squad** from the map you drop in on: before you drop in the first time, while you wait to drop in again, or with M during the match (on a gamepad the cross goes to the list). It shows everyone on your side. Bots give up their places; four people make a squad full. After a change you wait 15 s before you can change again or drop in beside a mate.
 - **Drop in** at your base, at a flag your side holds, or beside a squad mate who is safe (not shot at for a while, no enemy near): pick it on the map. The best place is chosen beforehand: the mate farthest from any enemy, else what your side holds nearest by. You land a few metres behind them, looking at them. If they ride in a car with a free seat, you land in that seat. At a flag you look at the flag, at your base towards the nearest flag that isn't yours. Or jump from the plane.
 - **Points:** an enemy shot down 100, helping someone up 100 (a squad mate 125), a flag taken 250. What you earn is shown under the tickets: "Down" while the enemy can still be helped, "Killed" when they can't.

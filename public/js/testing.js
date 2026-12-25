@@ -10,7 +10,29 @@ export async function testing(client, input, G, radio) {
   const all = () => (group ? things.filter((t) => t.group === group).map((t) => ({ name: t.name, id: t.id })) : [...groups.map((g) => ({ name: `${g} …`, group: g })), ...things.filter((t) => !t.group).map((t) => ({ name: t.name, id: t.id }))]);
   // more than nine: the ninth turns the page
   const lines = () => { const l = all(); if (l.length <= 9) return l; const n = Math.ceil(l.length / 8), at = page % n * 8; return [...l.slice(at, at + 8), { name: `More … (${page % n + 1} of ${n})`, more: true }]; };
-  const draw = () => { title.textContent = group || 'Put down'; rows.replaceChildren(...[...lines().map((t, i) => [t.name, `${i + 1}`]), [`Again: ${things.find((t) => t.id === last).name}`, 'P'], [group ? 'Back' : 'Close', '0']].map(([name, key]) => { const d = document.createElement('div'), a = document.createElement('span'), k = document.createElement('kbd'); a.textContent = name; k.textContent = key; d.append(a, k); return d; })); };
+  const pick = (n) => {
+    const t = n > 0 && lines()[n - 1];
+    if (t?.more) { page++; draw(); }
+    else if (t?.group) { group = t.group; page = 0; draw(); }
+    else if (t) ask(t.id);
+    else if (n === 0 && group) { group = ''; page = 0; draw(); }
+    else if (n === 0) close();
+  };
+  const draw = () => {
+    title.textContent = group || 'Put down';
+    const items = [...lines().map((t, i) => [t.name, String(i + 1), () => pick(i + 1)]),
+      [`Again: ${things.find((t) => t.id === last).name}`, 'P', () => ask(last)],
+      [group ? 'Back' : 'Close', '0', () => pick(0)]];
+    rows.replaceChildren(...items.map(([name, key, run]) => {
+      const button = document.createElement('button'), hint = document.createElement('kbd');
+      button.type = 'button';
+      button.textContent = name;
+      button.onclick = run;
+      hint.textContent = key;
+      button.append(hint);
+      return button;
+    }));
+  };
   // the models that lie there; what draws them is loaded with the first
   const lay = async (list) => { if (!list || (!list.length && !props)) return; const n = ++turn, P = (props ??= import('./render/props.js').then((m) => new m.Props(G, label))), p = await P; if (n === turn && G.world) await p.set(list); };
   // over each target: how far off it is, what the last hit did, and how many hits and seconds it took to bring one down
@@ -36,6 +58,6 @@ export async function testing(client, input, G, radio) {
   };
   const first = setInterval(() => { if (G.world && client.alive) { clearInterval(first); aims(marks); lay(models).catch(console.error); } }, 500);   // (what lay there before the page was loaded)
   // while the list is open its numbers are its own: caught before the game takes them for weapons
-  addEventListener('keydown', (e) => { if (!open() || e.repeat) return; const n = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1]; if (n === undefined && e.code !== 'Escape') return; e.stopImmediatePropagation(); e.preventDefault(); const t = n > 0 && lines()[n - 1]; if (t?.more) { page++; draw(); } else if (t?.group) { group = t.group; page = 0; draw(); } else if (t) ask(t.id); else if (n === '0' && group) { group = ''; page = 0; draw(); } else if (!(n > 0)) close(); }, true);
-  return Object.assign(() => { if (open()) return ask(last); group = ''; page = 0; draw(); show(true); }, { hit });
+  addEventListener('keydown', (e) => { if (!open() || e.repeat) return; const n = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1]; if (n === undefined && e.code !== 'Escape') return; e.stopImmediatePropagation(); e.preventDefault(); if (n === undefined) close(); else pick(n); });
+  return Object.assign(() => { if (open()) return ask(last); group = ''; page = 0; draw(); show(true); }, { hit, root: box, open, close });
 }

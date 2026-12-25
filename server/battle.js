@@ -81,8 +81,32 @@ export class Battle {
   begin() { this.fresh(); const { game } = this; game.combat.bullets = []; game.combat.nades = []; game.strikes.clear(); game.packs.clear(); game.ruins.mendAll(); game.garage.open(); this.park(); game.fire.open(); for (const p of game.players.values()) { p.s.ride = 0; if (p.alive && !p.target) game.spawn(p, null); } }
   // as many bots as there are empty places, evenly
   fill() {
+    if (!this.game.commander.bots) {
+      for (const p of [...this.bots.all()]) this.bots.leave(p);
+      return;
+    }
     if (this.rest === 'away') { for (const p of [...this.bots.all()]) if (!p.bot.called || (p.s.dead && this.game.tick - p.deadAt > 5 * TICK_RATE)) this.bots.leave(p); return; }
-    const side = Math.floor(this.size / 2); for (const t of [1, 2]) { const want = Math.max(0, side - this.count(t, false)); let have = this.count(t, true); while (have < want && this.game.players.size < 250) { this.bots.add(t); have++; } if (have > want) this.bots.drop(t); }
+    const humans = [this.count(1, false), this.count(2, false)], targets = [0, 0];
+    const total = this.size - humans[0] - humans[1];
+    for (let i = 0; i < total; i++) {
+      const team = humans[0] + targets[0] <= humans[1] + targets[1] ? 0 : 1;
+      targets[team]++;
+    }
+    const have = [0, 0];
+    for (const p of this.bots.all()) have[p.team - 1]++;
+    // Make room before filling it so the capacity applies even when the teams have changed.
+    for (const t of [1, 2]) {
+      while (have[t - 1] > targets[t - 1]) {
+        this.bots.drop(t);
+        have[t - 1]--;
+      }
+    }
+    for (const t of [1, 2]) {
+      while (have[t - 1] < targets[t - 1]) {
+        this.bots.add(t);
+        have[t - 1]++;
+      }
+    }
   }
 }
 

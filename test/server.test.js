@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { EventEmitter } from 'node:events';
 import { createServer } from '../server/index.js';
 import { versionOf } from '../server/version.js';
 import { MapStore } from '../server/maps.js';
@@ -12,7 +13,8 @@ import { blankMap, generate, encodeMap, decodeMap } from '../shared/terrain.js';
 import { CMD, BTN, EXACT, landing } from '../shared/sim.js';
 import { ID } from '../shared/clips.js';
 import { Client } from '../public/js/net.js';
-import { C, EV, VERSION } from '../shared/protocol.js';
+import { COMMAND, ENV_FADE, WEATHER, matchWeatherAt } from '../shared/commander.js';
+import { C, EV, LEFT, VERSION } from '../shared/protocol.js';
 import { MOST_CARS } from '../server/testing.js';
 import { sit, speedOf } from '../shared/car.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f, ms = 6000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error(`timed out: ${f}`); await wait(10); } };
@@ -116,4 +118,60 @@ test('who leaves for good is gone at once; who only loses the connection keeps h
 test('a fault that a message sets off is written in the log, not only shut away with the connection', () => {
   const said = [], g = new Game({ hash: 'x', map: blankMap(512) }, { log: (t) => said.push(t) }), on = {}; let code = 0; g.connect({ open: true, bufferedAmount: 0, on: (k, f) => { on[k] = f; }, send() {}, close: (c) => { code = c; } });
   on.message(new Writer(64).u8(C.HELLO).u8(VERSION).str('').str('Ada').u8(1).bytes(), true); g.spawn = () => { throw new Error('no ground'); }; on.message(new Writer(64).u8(C.READY).str('x').u8(0).u8(0).bytes(), true); assert.equal(code, 4000); assert.match(said.at(-1), /Ada.*no ground/); on.close(4000);
+});
+
+test('match settings, bot fill, capacity, and command succession are server-owned', () => {
+  const map = blankMap(512);
+  const game = new Game({ hash: 'x', map }, { battle: 8, cars: false });
+  const authority = game.commander;
+  const join = (name) => {
+    const conn = Object.assign(new EventEmitter(), {
+      send() {},
+      close(code, reason) { this.reason = reason; this.emit('close', code); },
+    });
+    game.connect(conn);
+    conn.emit('message', new Writer().u8(C.HELLO).u8(VERSION).str('').str(name).u8(1).bytes(), true);
+    return conn;
+  };
+  const id = (conn) => [...game.players.values()].find((p) => p.conn === conn).id;
+  const send = (conn, kind, target = 0, settings) => {
+    const w = new Writer().u8(C.COMMAND).u8(kind).u8(target);
+    if (settings) w.u8(settings.level).u8(settings.bots).u8(settings.capacity).u16(settings.minute);
+    conn.emit('message', w.bytes(), true);
+  };
+  const countBots = () => [...game.battle.bots.all()].length;
+  const a = join('Ada'), b = join('Bo'), c = join('Casey');
+  assert.equal(authority.leader.id, id(a));
+  const rain = WEATHER.indexOf('rain');
+  const settings = { level: 2, bots: true, capacity: 4, minute: 23 * 60 + 15 };
+  send(b, COMMAND.OPTIONS, rain, settings);
+  assert.equal(authority.weather, 0);
+  send(b, COMMAND.REQUEST);
+  send(a, COMMAND.OPTIONS, rain, settings);
+  assert.equal(authority.weather, rain);
+  assert.equal(game.battle.level, 2);
+  assert.equal(authority.capacity, 4);
+  assert.equal(countBots(), 1);
+  assert.equal(matchWeatherAt(authority.at, authority).rain, authority.from.rain);
+  assert.equal(matchWeatherAt(authority.at + ENV_FADE, authority).hour, 23.25);
+  assert.equal(matchWeatherAt(authority.at + ENV_FADE, authority).rain, 0.6);
+
+  const d = join('Devon');
+  assert.equal(countBots(), 0, 'humans take the bot places');
+  assert.equal(join('Eli').reason, 'full');
+  d.close(LEFT, 'left');
+  assert.equal(countBots(), 1);
+  send(a, COMMAND.OPTIONS, rain, { ...settings, capacity: 8, bots: false });
+  assert.equal(authority.capacity, 8);
+  assert.equal(countBots(), 0);
+  send(a, COMMAND.OPTIONS, rain, { ...settings, capacity: 8 });
+  assert.equal(countBots(), 5);
+  send(a, COMMAND.TRANSFER, id(b));
+  assert.equal(authority.leader.id, id(b));
+  send(c, COMMAND.PROPOSE, id(c));
+  assert.equal(authority.vote.yes.size, 1);
+  send(a, COMMAND.VOTE, 1);
+  assert.equal(authority.leader.id, id(c));
+  c.close(LEFT, 'left');
+  assert.equal(authority.leader.id, id(a));
 });

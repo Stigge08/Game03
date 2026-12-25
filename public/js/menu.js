@@ -1,3 +1,4 @@
+import { INPUT_MODES, preferenceKey } from './input-settings.js';
 // The launch page: who you are, your settings, the match that runs on this server and starting one. Play opens the game
 // itself (play.html, main.js), which reads the name, the settings and the difficulty from what is kept here.
 import { LEVELS } from '/shared/squad.js';
@@ -30,7 +31,7 @@ async function refresh() {
     status = await response.json();
     lost = false;
     const ping = Math.round(performance.now() - from), people = status.people ?? status.players;
-    match = people ? { map:status.map, people, size:status.players, battle:status.battle, level:LEVELS[status.level], tickets:status.tickets, ping } : null;
+    match = people ? { map:status.map, people, size:status.players, battle:status.battle, bots:status.bots, level:LEVELS[status.level], tickets:status.tickets, ping } : null;
   } catch { lost = true; match = null; }
   const now = JSON.stringify([lost, status?.map, status?.battle, match && { ...match, ping:Math.round(match.ping/10) }]);
   if (now === seen) return;   // (what has the focus is only drawn again when something changed)
@@ -58,6 +59,11 @@ const upcoming = {
 };
 // ---- settings: the same as in the game (quality.js, and the keys main.js reads) ----
 const settings = {};
+const inputChoices = INPUT_MODES.flatMap(({ device, label, aim, sprint }) => [
+  { key: preferenceKey(device, 'aim'), label: `${label} aim`, fallback: aim },
+  { key: preferenceKey(device, 'sprint'), label: `${label} sprint`, fallback: sprint },
+]);
+for (const { key, label, fallback } of inputChoices) settings[label] = localStorage.getItem(key) || fallback;
 const graphicsKey = mobileProfile(navigator, matchMedia('(pointer: coarse)').matches) ? 'game03.graphics.mobile' : 'game03.graphics';
 const saved = readChoice(localStorage.getItem(graphicsKey));
 function preset(target, choice) {
@@ -80,6 +86,7 @@ function savePreferences(before) {
   }
   for (const { id, name } of VOLUMES) if (settings[name]!==before[name]) keep(id, settings[name]/100);
   keepSize(SIZES.find(({ name }) => name===settings['Small map']).id);
+  for (const { key, label } of inputChoices) localStorage.setItem(key, settings[label]);
   localStorage.setItem('game03.sens', String(settings['Look speed']));
   localStorage.setItem('game03.invert', settings['Invert look']==='On' ? '1' : '0');
   localStorage.setItem('game03.figures', settings['Performance overlay']==='On' ? '1' : '0');
@@ -130,11 +137,11 @@ function home(layout) {
   const battle = status?.battle !== false;
   $('#map').textContent = title(status?.map);
   $('#mode').textContent = battle ? 'Conquest' : 'Free practice';
-  $('#size').textContent = battle ? (status?.players || 32) + ' soldiers' : 'No sides';
+  $('#size').textContent = battle ? (status?.capacity || 32) + ' player slots' : 'No sides';
   $('#goal').textContent = battle ? 'Capture and hold the flags to drain enemy tickets.' : 'Drop in anywhere and try things out.';
   $('[data-action=create]').disabled = !!match || lost || !battle;   // (one match a server: whoever comes now joins it)
   $('#hint').textContent = lost ? 'The server can’t be reached. Trying again…' : !status ? '' : !battle ? '' :
-    match ? `Play joins the match that is running: ${some(match.people)}, ${match.level.toLowerCase()} enemy bots` : `Play starts a match with ${LEVELS[level].toLowerCase()} enemy bots`;
+    match ? `Play joins the match that is running: ${some(match.people)}, ${match.bots ? match.level.toLowerCase() + ' enemy bots' : 'bots off'}` : `Play starts a match with ${status.bots ? LEVELS[level].toLowerCase() + ' enemy bots' : 'bots off'}`;
   again(() => { $('#matches').innerHTML = list(); });
   icons();
 }
@@ -173,7 +180,7 @@ function act(action) {
   page = action;
   if (page==='browse') modal('Match browser',list(),true);
   if (page==='create') {
-    const map = title(status?.map), players = `${status?.players || 32}, bots fill the empty places`;
+    const map = title(status?.map), players = `${status?.capacity || 32} player slots${status?.bots ? ', bots fill the empty places' : ''}`;
     draft = { Map:map, Mode:'Conquest', Players:players, Difficulty:LEVELS[level] };
     modal('Start a match',choices('Difficulty',LEVELS) + '<p>How good the enemy’s bots are. It holds for everyone who joins.</p>' +
       choices('Map',[map]) + choices('Mode',['Conquest']) + choices('Players',[players]) +
@@ -188,6 +195,7 @@ function act(action) {
           <h3>Controls</h3>
           ${slider('Look speed',0.2,3,0.05)}
           ${choices('Invert look',['Off','On'])}
+          ${inputChoices.map(({ label }) => choices(label, ['Hold', 'Toggle'])).join('')}
           ${choices('Small map',SIZES.map(({ name }) => name))}
           ${choices('Performance overlay',['Off','On'])}
         </section>

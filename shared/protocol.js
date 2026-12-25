@@ -7,10 +7,10 @@ import { glassUp } from './glint.js';
 import { readSquad, writeSquad } from './squad.js';
 import { EXACT as CAR_EXACT, fromTold, travels } from './car.js';
 
-export const VERSION = 32, SNAPSHOT_EVERY = 3;
+export const VERSION = 36, SNAPSHOT_EVERY = 3;
 export const LEFT = 4010;   // the code a player who leaves for good closes the connection with
-export const C = { HELLO: 1, INPUT: 2, ACK: 3, PING: 4, READY: 5, DROP: 6, ORDER: 7, SQUAD: 8 };
-export const S = { WELCOME: 10, SNAPSHOT: 11, DELTA: 12, EVENTS: 13, PONG: 14, KICK: 15, MAP: 16, HOUSES: 17, BREAK: 18 };   // HOUSES: the whole list (houses.js), after MAP and whenever it changes; BREAK: blocks of one of them are damaged, gone or whole again (server/ruins.js)
+export const C = { HELLO: 1, INPUT: 2, ACK: 3, PING: 4, READY: 5, DROP: 6, ORDER: 7, SQUAD: 8, COMMAND: 9 };
+export const S = { WELCOME: 10, SNAPSHOT: 11, DELTA: 12, EVENTS: 13, PONG: 14, KICK: 15, MAP: 16, HOUSES: 17, BREAK: 18, COMMANDER: 19 };   // HOUSES: the whole list (houses.js), after MAP and whenever it changes; BREAK: blocks of one of them are damaged, gone or whole again (server/ruins.js)
 
 // READY: hash, his class (classes.js), then where to drop in; DROP: his class and where. A place is a flag (0: at the map's own spawn, 2: aboard the plane, 3: by a mate, then his id), x and z.
 // HELLO: version, token, name, and the difficulty wanted if this starts a match (squad.js). ORDER: something said to his squad (SAY in squad.js) and the flag it is about, or 255. SQUAD: the squad he would rather be in, 0 to 7.
@@ -48,8 +48,8 @@ export function readSelf(r) {
   s.hp = r.u8(); s.mag = r.u8(); s.spare = r.u8(); s.cool = r.u8(); s.heat = r.u8(); s.up = r.u8(); s.ready = r.u8(); s.shots = r.u16(); o.blood = r.u8(); o.helped = r.u8(); const at = r.u8(); s.ride = at & 15; s.seat = at >> 4; s.mag2 = r.u8(); s.spare2 = r.u8(); s.mag3 = r.u8(); s.spare3 = r.u8(); s.nades = r.u8(); s.pull = r.u8(); const up = r.u8(); s.air = up & 3; s.kit = up >> 2 & 7; s.call = up >> 5; s.leg = r.u8(); s.flare = r.u8(); s.wait = r.u16(); s.aid = r.u8(); s.grab = r.u8(); o.squad = readSquad(r); if (s.ride && !s.seat) { o.car = {}; for (const k of CAR_EXACT) o.car[k] = r.f32(); } return o;
 }
 // the cars, for drawing and to walk into; the driver's own is in writeSelf besides
-export function writeCars(w, cars = []) {
-  w.u8(cars.length); for (const c of cars) { w.pos(c.x).pos(c.y).pos(c.z).i16(c.qx * 32767).i16(c.qy * 32767).i16(c.qz * 32767).i16(c.qw * 32767).i16(c.vx * 200).i16(c.vy * 200).i16(c.vz * 200).i8(c.steer * 180).u8((c.hand ? 1 : 0) | (c.horn ? 2 : 0)).u8(c.hp); for (const t of travels(c)) w.i8(t * 800); for (const id of c.seats) w.u8(id); } return w;
+export function writeCars(w, cars = [], isBot = () => false) {
+  w.u8(cars.length); for (const c of cars) { w.pos(c.x).pos(c.y).pos(c.z).i16(c.qx * 32767).i16(c.qy * 32767).i16(c.qz * 32767).i16(c.qw * 32767).i16(c.vx * 200).i16(c.vy * 200).i16(c.vz * 200).i8(c.steer * 180).u8((c.hand ? 1 : 0) | (c.horn ? 2 : 0)).u8(c.hp); for (const t of travels(c)) w.i8(t * 800); for (const id of c.seats) w.u8(id); w.u8(c.seats.reduce((mask, id, seat) => mask | (isBot(id) ? 1 << seat : 0), 0)); } return w;
 }
 // the trees that lie (shared/trees.js): the whole list each time, which costs next to nothing while it stays the same
 export function writeDown(w, trees) { const d = trees?.down; w.u8(d?.size || 0); if (d) for (const [k, b] of d) w.u16(k).u8(b); return w; }
@@ -57,7 +57,7 @@ export function writeFire(w, fire) { w.u8(fire?.size || 0); if (fire) for (const
 export function readFire(r) { const f = new Map(); for (let n = r.u8(); n > 0; n--) { const c = r.u16(); f.set(c, r.u16()); } return f; }
 export function readDown(r) { const d = new Map(); for (let n = r.u8(); n > 0; n--) { const k = r.u16(); d.set(k, r.u8()); } return d; }
 export function readCars(r) {
-  const out = []; for (let n = r.u8(); n > 0; n--) { const c = { x: r.pos(), y: r.pos(), z: r.pos(), qx: r.i16() / 32767, qy: r.i16() / 32767, qz: r.i16() / 32767, qw: r.i16() / 32767, vx: r.i16() / 200, vy: r.i16() / 200, vz: r.i16() / 200, steer: r.i8() / 180 }, f = r.u8(); c.hand = !!(f & 1); c.horn = !!(f & 2); c.hp = r.u8(); c.travel = [r.i8() / 800, r.i8() / 800, r.i8() / 800, r.i8() / 800]; c.seats = [r.u8(), r.u8(), r.u8(), r.u8(), r.u8()]; out.push(fromTold(c)); } return out;
+  const out = []; for (let n = r.u8(); n > 0; n--) { const c = { x: r.pos(), y: r.pos(), z: r.pos(), qx: r.i16() / 32767, qy: r.i16() / 32767, qz: r.i16() / 32767, qw: r.i16() / 32767, vx: r.i16() / 200, vy: r.i16() / 200, vz: r.i16() / 200, steer: r.i8() / 180 }, f = r.u8(); c.hand = !!(f & 1); c.horn = !!(f & 2); c.hp = r.u8(); c.travel = [r.i8() / 800, r.i8() / 800, r.i8() / 800, r.i8() / 800]; c.seats = [r.u8(), r.u8(), r.u8(), r.u8(), r.u8()]; c.botSeats = r.u8(); out.push(fromTold(c)); } return out;
 }
 // everyone, for drawing
 export function writePlayer(w, p) {

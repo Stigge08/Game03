@@ -30,7 +30,7 @@ test('with the binoculars in hand, reload and the wheel choose what a flare call
   s.aim = false; Controls.prototype.do.call(c, 'take', 1); play(o, s, 120); assert.equal(s.weapon, 1, 'not looking through: the numbers are weapons again');
 });
 test('sending the squad is asked of the page, on foot as in a car', () => {
-  const s = newSoldier(), said = [], c = { orders: new Orders(s), still: false, on: (n) => said.push(n) }; Controls.prototype.do.call(c, 'order'); s.ride = 1; Controls.prototype.do.call(c, 'order'); assert.deepEqual(said, ['order', 'order']); assert.equal(c.orders.cmd, 0); assert.ok(helpFor('pad').some(([w, k]) => w.includes('squad') && k[0] === 'RS'));
+  const s = newSoldier(), said = [], c = { orders: new Orders(s), still: false, on: (n) => said.push(n) }; Controls.prototype.do.call(c, 'order'); s.ride = 1; Controls.prototype.do.call(c, 'order'); assert.deepEqual(said, ['order', 'order']); assert.equal(c.orders.cmd, 0); assert.ok(helpFor('pad').some(([w, k]) => w.includes('squad') && k[0] === 'RB'));
 });
 test('Ctrl: crouched while it is held, standing when it is let go, and never lying', () => {
   const ctrl = { duck: true }, make = () => { const s = newSoldier(), o = new Orders(s); o.reset(); play(o, s, 60); return [s, o]; };
@@ -49,7 +49,7 @@ test('Ctrl let go under something low: he stands up once he is out', () => {
   go(60); assert.ok(s.crouch, 'under the bar at 1.35 m'); go(200, { mz: 1 }); assert.ok(!s.crouch && s.z > 15, `${s.z}`);
 });
 test('Ctrl reaches the soldier only where the page may have it, and is let go with the focus', () => {
-  const held = (mac, locksKeys, keys) => { const s = newSoldier(), c = Object.assign(Object.create(Controls.prototype), { mac, locksKeys, still: false, orders: new Orders(s), talk: new Talk(), keys: new Set(keys), pad: {}, finger: {}, touch: {}, gp: {}, mouse: {}, yaw: 0, pitch: 0 }); return [c, () => !!(c.tick().buttons & BTN.CROUCH)]; };
+  const held = (mac, locksKeys, keys) => { const s = newSoldier(), c = Object.assign(Object.create(Controls.prototype), { mac, locksKeys, still: false, orders: new Orders(s), talk: new Talk(), preferences: { kbm: {} }, wasHeld: {}, latches: {}, held: {}, keys: new Set(keys), pad: {}, finger: {}, touch: {}, gp: {}, mouse: {}, yaw: 0, pitch: 0 }); return [c, () => !!(c.tick().buttons & BTN.CROUCH)]; };
   assert.ok(held(true, false, ['ControlLeft'])[1]()); assert.ok(held(false, true, ['ControlRight'])[1]()); assert.ok(!held(false, false, ['ControlLeft'])[1]()); const [c, low] = held(true, false, ['ControlLeft']); assert.ok(low()); c.keys.clear(); assert.ok(!low(), 'as the page does when it loses the focus'); c.keys.add('ControlLeft'); assert.ok(low()); c.still = true; assert.ok(!low(), 'and with a menu up');
 });
 test('Ctrl is safe where it crouches, and the other keys go on while it is held', () => {
@@ -61,4 +61,31 @@ test('Ctrl is safe where it crouches, and the other keys go on while it is held'
 test('a tap of the squad key is about a flag; held, turning picks the answer and letting go says it', () => {
   const t = new Talk(), hold = (n) => { for (let i = 0; i < n; i++) assert.equal(t.tick(true), null); }; assert.equal(t.tick(false), null); hold(5); assert.ok(!t.open); assert.equal(t.tick(false), SAY.POINT); assert.equal(t.tick(false), null);
   hold(20); assert.equal(t.pick, 0); assert.equal(t.tick(false), SAY.YES); hold(20); t.look(3); assert.equal(t.pick, 1); assert.equal(t.tick(false), SAY.NO); hold(20); t.look(3); t.look(-0.2); assert.equal(t.pick, 0, 'a little back is enough'); t.drop(); assert.equal(t.tick(false), null, 'a menu came up');
+});
+
+test('aim and sprint hold and toggle independently for a gamepad and a touch screen', () => {
+  const make = (device, isTouch) => Object.assign(Object.create(Controls.prototype), {
+    device, isTouch, orders: new Orders(newSoldier()), talk: new Talk(), keys: new Set(),
+    pad: {}, finger: {}, touch: {}, gp: {}, mouse: {}, latches: {}, held: {}, wasHeld: {},
+    preferences: { pad: { aim: true, sprint: false }, touch: { aim: false, sprint: true } },
+  });
+  const pad = make('pad', false);
+  pad.tick();
+  Object.assign(pad.pad, { aim: true, sprint: true });
+  assert.equal(pad.tick().buttons & (BTN.AIM | BTN.SPRINT), BTN.AIM | BTN.SPRINT);
+  Object.assign(pad.pad, { aim: false, sprint: false });
+  assert.equal(pad.tick().buttons & (BTN.AIM | BTN.SPRINT), BTN.AIM);
+  pad.pad.aim = true;
+  assert.equal(pad.tick().buttons & BTN.AIM, 0);
+
+  const mobile = make('kbm', true);
+  mobile.tick();
+  Object.assign(mobile.finger, { aim: true, sprint: true });
+  assert.equal(mobile.tick().buttons & (BTN.AIM | BTN.SPRINT), BTN.AIM | BTN.SPRINT);
+  Object.assign(mobile.finger, { aim: false, sprint: false });
+  assert.equal(mobile.tick().buttons & (BTN.AIM | BTN.SPRINT), BTN.SPRINT);
+  mobile.still = true;
+  mobile.tick();
+  mobile.still = false;
+  assert.equal(mobile.tick().buttons & BTN.SPRINT, 0);
 });

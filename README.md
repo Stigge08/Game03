@@ -115,7 +115,7 @@ The wheel or **R** changes the call, and so do 1 to 4 while you look through the
 
 With `BOTS=0` there are no sides: you drop in anywhere, and eight practice soldiers stand in front of the spawn, one of which shoots back within 60 m. `PRACTICE=0` leaves them out.
 
-At zero health you go down and bleed for 25 seconds. Someone else can hold **E** beside you to help you up, a medic for two and a half seconds and anyone else for seven and a half: they put their weapon away, kneel by you and take it out again afterwards. Hold **E** yourself to give up. A last shot in the head kills at once. Health comes back after five seconds without being hit.
+At zero health you go down and bleed for 25 seconds. Someone else can hold **E** beside you to help you up, a medic for two and a half seconds and anyone else for seven and a half: they put their weapon away, kneel by you and take it out again afterwards. Hold **E** yourself to give up. Meanwhile the camera goes to the enemy who shot you, round them and into their view. **Space** (A on a gamepad, the up arrow on a phone) brings it back to you, or to them again; once you are helped up you have your own view at once. A last shot in the head kills at once. Health comes back after five seconds without being hit.
 
 ## On a phone
 

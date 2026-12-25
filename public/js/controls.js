@@ -21,7 +21,7 @@ export const HELP = [
   ['Your squad: send it to the flag you look at, or suggest it', ['F'], [11]], ['Answer your squad: Confirm or Negative', ['Hold F'], [11, 'hold']],
   ['Sprint', ['Shift'], [10]], ['Jump, hold to vault', ['Space'], [0]], ['Crouch', ['C'], [1]], ['Crouch while held', ['Ctrl']], ['Lie down, with your class’s gun', ['Z', 'Hold C'], [1, 'hold']], ['Walk', ['Alt'], ['Left stick, a little']],
   ['In a car: drive', ['W', 'A', 'S', 'D'], [7, 6, 'Left stick']], ['Handbrake', ['Space'], [0]], ['Horn', ['Left mouse'], null], ['Change seat', ['1–5', 'Q'], [3]],
-  ['In the plane or falling: jump, open the parachute', ['Space'], [0]], ['Drop in elsewhere', ['M'], [8]], ['Menu', ['Esc'], [9]], ['Score', ['Tab'], null], ['Time and weather', ['T'], null], ['Graphics', ['O'], null], ['Go down (test)', ['K'], null], ['Show or hide this', ['H'], null],
+  ['Shot down: back from the enemy to yourself, or to them again', ['Space'], [0]], ['In the plane or falling: jump, open the parachute', ['Space'], [0]], ['Drop in elsewhere', ['M'], [8]], ['Menu', ['Esc'], [9]], ['Score', ['Tab'], null], ['Time and weather', ['T'], null], ['Graphics', ['O'], null], ['Go down (test)', ['K'], null], ['Show or hide this', ['H'], null],
 ];
 // (only where the server lets things be put down for testing, testing.js)
 export const TESTING = [['Put things down (test)', ['P'], null], ['Camera indoors: close, or walls cut away (test)', ['V'], null]];
@@ -113,6 +113,7 @@ export class Controls extends InputDevices {
     if (name === 'cmd') o.cmd = arg; else if (name === 'crouch' || name === 'lie') { if (name === 'lie') o.lie(); else o.low(); this.pad.sprint = false; } else o[name](arg);
   }
   addLook(dx, dy) { if (this.talk?.open) this.talk.look(dx); else super.addLook(dx, dy); }
+  get jumping() { return this.keys.has('Space') || this.pad.jump || this.finger.jump; }   // (also while he can't: it is the key of the death camera, deathcam.js)
   get ctrl() { return this.mac || this.locksKeys; }
   keyDown(e) {
     if (!this.enabled || e.metaKey) return; if (CTRL.includes(e.code)) return;

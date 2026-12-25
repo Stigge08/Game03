@@ -83,7 +83,7 @@ Two sides of 16 fight over five flags, A to E. People who join fill one squad of
 
 - **Take a flag** by standing within 14 m of it. More of you makes it faster; an enemy there holds it up.
 - **Tickets:** each side starts with 250. Every death costs one, and the side with fewer flags keeps losing them. At zero the battle is lost, and a new one starts after 15 seconds, with the sides at each other's base.
-- **Your squad** is green: marks you see through hills, a small list with health, and names on the map. The person longest in it leads (★) and sends it to a flag: look at the flag and press F (right stick on a gamepad, the flag button on a phone), and the same again to let it go. Bots in your squad stay near you, help you up first and ride in your car.
+- **Your squad** is green: marks you see through hills, a small list with health, and names on the map. The person longest in it leads (★) and sends it to a flag: look at the flag and tap F (press the right stick on a gamepad, the flag button on a phone), and the same again to let it go. It is an order to attack or to defend, by whose the flag is. Anyone else suggests a flag the same way: a dashed ring round its letter for 15 seconds, at most one every 10 seconds. Hold F to answer: the view stands still, let go for Confirm, or turn right first for Negative. The leader's Confirm makes the latest suggestion the order. Bots confirm, follow, and now and then suggest a flag themselves. Without an order the bots in your squad stay near you, help you up first and ride in your car. With one they say yes, go to that flag together, also without you, and come back to you when it is taken or you let it go.
 - **Change squad** from the map you drop in on: before you drop in the first time, while you wait to drop in again, or with M during the match (on a gamepad the cross goes to the list). It shows everyone on your side. Bots give up their places; four people make a squad full. After a change you wait 15 s before you can change again or drop in beside a mate.
 - **Drop in** at your base, at a flag your side holds, or beside a squad mate who is safe (not shot at for a while, no enemy near): pick it on the map. The best place is chosen beforehand: the mate farthest from any enemy, else what your side holds nearest by. You land a few metres behind them, looking at them. If they ride in a car with a free seat, you land in that seat. At a flag you look at the flag, at your base towards the nearest flag that isn't yours. Or jump from the plane.
 - **Points:** an enemy shot down 100, helping someone up 100 (a squad mate 125), a flag taken 250. What you earn is shown under the tickets: "Down" while the enemy can still be helped, "Killed" when they can't.
@@ -115,7 +115,7 @@ The wheel or **R** changes the call, and so do 1 to 4 while you look through the
 
 With `BOTS=0` there are no sides: you drop in anywhere, and eight practice soldiers stand in front of the spawn, one of which shoots back within 60 m. `PRACTICE=0` leaves them out.
 
-At zero health you go down and bleed for 25 seconds. Someone else can hold **E** beside you for two and a half seconds to help you up: they put their weapon away, kneel by you and take it out again afterwards. Hold **E** yourself to give up. A last shot in the head kills at once. Health comes back after five seconds without being hit.
+At zero health you go down and bleed for 25 seconds. Someone else can hold **E** beside you to help you up, a medic for two and a half seconds and anyone else for seven and a half: they put their weapon away, kneel by you and take it out again afterwards. Hold **E** yourself to give up. A last shot in the head kills at once. Health comes back after five seconds without being hit.
 
 ## On a phone
 
@@ -135,7 +135,7 @@ With `npm run dev` the panel also has a switch for each part of the picture, to 
 
 ## Time and weather
 
-A day takes 26 minutes and a night 11, and the weather changes every few minutes, the same for everyone. Press **T** in the game to pick an hour or a kind of weather for yourself, to set the sound volume, and to choose how much war goes on in the distance (0% turns it off) and how loud it is.
+A day takes 26 minutes and a night 11, and the weather changes every few minutes, the same for everyone. Press **T** in the game to pick an hour or a kind of weather for yourself, to set how loud weapons, vehicles, the surroundings, the radio, the interface, the war far off and everything together are (also under Settings on the launch screen), and to choose how much war goes on in the distance (0% turns it off) and how loud it is.
 
 ## Benchmark
 

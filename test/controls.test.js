@@ -1,3 +1,5 @@
+import { SAY } from '../shared/squad.js';
+import { Talk } from '../public/js/controls.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blankMap } from '../shared/terrain.js';
@@ -47,7 +49,7 @@ test('Ctrl let go under something low: he stands up once he is out', () => {
   go(60); assert.ok(s.crouch, 'under the bar at 1.35 m'); go(200, { mz: 1 }); assert.ok(!s.crouch && s.z > 15, `${s.z}`);
 });
 test('Ctrl reaches the soldier only where the page may have it, and is let go with the focus', () => {
-  const held = (mac, locksKeys, keys) => { const s = newSoldier(), c = Object.assign(Object.create(Controls.prototype), { mac, locksKeys, still: false, orders: new Orders(s), keys: new Set(keys), pad: {}, finger: {}, touch: {}, gp: {}, mouse: {}, yaw: 0, pitch: 0 }); return [c, () => !!(c.tick().buttons & BTN.CROUCH)]; };
+  const held = (mac, locksKeys, keys) => { const s = newSoldier(), c = Object.assign(Object.create(Controls.prototype), { mac, locksKeys, still: false, orders: new Orders(s), talk: new Talk(), keys: new Set(keys), pad: {}, finger: {}, touch: {}, gp: {}, mouse: {}, yaw: 0, pitch: 0 }); return [c, () => !!(c.tick().buttons & BTN.CROUCH)]; };
   assert.ok(held(true, false, ['ControlLeft'])[1]()); assert.ok(held(false, true, ['ControlRight'])[1]()); assert.ok(!held(false, false, ['ControlLeft'])[1]()); const [c, low] = held(true, false, ['ControlLeft']); assert.ok(low()); c.keys.clear(); assert.ok(!low(), 'as the page does when it loses the focus'); c.keys.add('ControlLeft'); assert.ok(low()); c.still = true; assert.ok(!low(), 'and with a menu up');
 });
 test('Ctrl is safe where it crouches, and the other keys go on while it is held', () => {
@@ -55,4 +57,8 @@ test('Ctrl is safe where it crouches, and the other keys go on while it is held'
   for (const [mac, locks] of [[true, false], [false, true]]) { const [did, key] = make(mac, locks); key('ControlLeft', true); key('ControlLeft', true, { repeat: true }); assert.deepEqual(did, []); assert.ok(key('KeyR', true)); assert.deepEqual(did, ['cmd']); assert.ok(key('KeyW', true)); }
   const [did, key] = make(false, false); key('ControlLeft', true); assert.ok(!key('KeyR', true)); assert.deepEqual(did, [], 'a page that Ctrl+W could close'); key('KeyC', false); assert.deepEqual(did, ['crouch']);
   const says = (ctrl) => helpFor('kbm', 'xbox', ctrl).find((r) => r[0] === 'Crouch while held')?.[1]; assert.deepEqual([says(''), says('on'), says('full')], [undefined, ['Ctrl'], ['Ctrl, in full screen']]); assert.ok(onMac({ platform: 'MacIntel' })); assert.ok(!onMac({ platform: 'Win32' }));
+});
+test('a tap of the squad key is about a flag; held, turning picks the answer and letting go says it', () => {
+  const t = new Talk(), hold = (n) => { for (let i = 0; i < n; i++) assert.equal(t.tick(true), null); }; assert.equal(t.tick(false), null); hold(5); assert.ok(!t.open); assert.equal(t.tick(false), SAY.POINT); assert.equal(t.tick(false), null);
+  hold(20); assert.equal(t.pick, 0); assert.equal(t.tick(false), SAY.YES); hold(20); t.look(3); assert.equal(t.pick, 1); assert.equal(t.tick(false), SAY.NO); hold(20); t.look(3); t.look(-0.2); assert.equal(t.pick, 0, 'a little back is enough'); t.drop(); assert.equal(t.tick(false), null, 'a menu came up');
 });

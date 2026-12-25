@@ -25,12 +25,12 @@ import { treeAt } from '/shared/trees.js';
 import { FightHud } from './fighthud.js';
 import { BattleHud, whose } from './battlehud.js';
 import { SquadHud, SquadList } from './squadhud.js';
-import { firstChoice, whyNot } from '/shared/squad.js';
+import { SAY, SAYS, firstChoice, whyNot } from '/shared/squad.js';
 import { WHY, facing, inZone, drops, letter, toFace } from '/shared/battle.js';
 import { Fight } from './render/fight.js';
 import { BLASTS } from '/shared/blast.js';
 import { MAG, SPARE, gunOf, secondsIn, spreadOf } from '/shared/weapons.js';
-import { CLASSES, classOf } from '/shared/classes.js';
+import { CLASSES, classOf, helpTime } from '/shared/classes.js';
 import { KitPicker } from './kits.js';
 import { bulletOf } from '/shared/bullets.js';
 import { EV } from '/shared/protocol.js';
@@ -50,6 +50,8 @@ import { CABIN, SHOVE, planeAt } from '/shared/plane.js';
 import { above } from '/shared/sky.js';
 import { RECON, spotted } from '/shared/strike.js';
 import { Sound } from './sound.js';
+import { Radio } from './radio.js';
+import { VOLUMES, shown as part } from './volumes.js';
 import { KINDS } from '/shared/weather.js';
 
 const ADS = { mouse: 0.45, pad: 0.55, touch: 0.45 };
@@ -60,9 +62,9 @@ const physicalFalls = !mobile || new URLSearchParams(location.search).get('rapie
 const antialias = !mobile || new URLSearchParams(location.search).get('msaa') === '1';
 const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas, { antialias }), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000);
 const rides = []; let plane = null, chutes = null, fight = null, world = null, assets = null, mine = null, pendingMap = null, joined = false; const others = new Map(), seen = new Set();
-const sound = new Sound(), heard = sound.rec.load(); const say = (t) => { $('#say').hidden = !t; if (t) $('#say').textContent = t; };
+const sound = new Sound(), heard = sound.rec.load(), radio = new Radio((id) => (sound.speaks ? sound.spoken.has(id) : 0), (id, k, said) => sound.speak(id, k, said)); const say = (t) => { $('#say').hidden = !t; if (t) $('#say').textContent = t; };
 
-let tests = null, version = ''; fetch('/api/version').then((r) => r.json()).then((v) => { version = v.version; if (v.testing) { G.testing = true; watchLag(); import('./testing.js').then((m) => m.testing(client, input, G)).then((f) => { if (f) { tests = f; HELP.push(...TESTING); device(); } }); } }).catch(() => {});   // which game this is (server/version.js)
+let tests = null, version = ''; fetch('/api/version').then((r) => r.json()).then((v) => { version = v.version; if (v.testing) { G.testing = true; watchLag(); import('./testing.js').then((m) => m.testing(client, input, G, radio)).then((f) => { if (f) { tests = f; HELP.push(...TESTING); device(); } }); } }).catch(() => {});   // which game this is (server/version.js)
 
 function mapError(error) {
   console.error(error);
@@ -75,7 +77,7 @@ async function useMap(hash) {
   loading('Preparing the battlefield…');
   const r = await fetch(`/map/${hash}`); if (!r.ok) throw new Error('Map unavailable'); const map = decodeMap(await r.arrayBuffer());
   if (!world) { world = new World(map, mobile ? { compact: true, cloudTile: 48, shadow: 512, reach: 22 } : undefined); world.addTrees(assets.trees, antialias); world.front.level = warLevel(); fight = new Fight(world, sound); fight.model = assets.weapons[4].scene; plane = new PlaneView(world.scene, assets); chutes = new Chutes(world.scene); world.sound = sound; assets.splash = (...a) => world.spray.splash(...a); assets.step = (...a) => world.step(...a); assets.rustle = (o, knee) => { const y = heightAt(world.map, o.x, o.z); if (knee) sound.step(o.x, o.z, 3, world.under(o.x, o.z), y); sound.rustle(o.x, y + 0.4, o.z, knee); }; world.front.on = world.life.on = (...a) => sound.happen(...a); world.onStep = (x, z, speed, on, s, y) => sound.step(x, z, speed, on, y ?? heightAt(world.map, x, z)); fight.blasts.lamp = plane.lamp; useGraphics(); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); chutes.clear(); }
-  physics(map); mine ??= new SoldierView(assets, world.people); mine.lastY = null; input.orders.reset(); getReady(); client.ready(hash, map); input.yaw = 0; input.pitch = 0; if (client.waits) { say(''); dropMap(true); }
+  physics(map); mine ??= new SoldierView(assets, world.people); mine.lastY = null; input.orders.reset(); getReady(); client.ready(hash, map); setTimeout(() => sound.spoken.load(), 1000); input.yaw = 0; input.pitch = 0; if (client.waits) { say(''); dropMap(true); }
 }
 // one of everything, drawn once before anyone sees it. Kept, but out of the scene: its shaders go when the last one using them does
 let spare = null; function getReady() {
@@ -91,7 +93,7 @@ const client = new Client({
   onShot: (b, s) => { if (b.flare) { fight?.strikes.flare(b, client.team, client.battle?.bases[client.team - 1]); return; } if (b.nade) { fight?.nade(b, true, client.id); return; } fight?.shot(b, mine, true, client.id); kick(gunOf(s)); }, onEvent: happened,
   onStatus: (s) => { if (!joined) return; say(s === 'open' ? '' : 'Connection lost. Reconnecting…'); if (!world) loading(s !== 'reconnecting' ? 'Connecting to the match…' : 'The server can’t be reached. Trying again…'); },
 });
-const input = new Controls(canvas, client.s, (what) => ({ map: () => dropMap($('#drop').hidden), weather: () => weather($('#weather').hidden), graphics: () => graphics($('#graphics').hidden), help: () => help($('#keys').hidden), order: sendSquad, indoors: cutAway, test: () => { if (!sheet() && client.alive) tests?.(); } })[what]?.());
+const input = new Controls(canvas, client.s, (what, arg) => ({ map: () => dropMap($('#drop').hidden), weather: () => weather($('#weather').hidden), graphics: () => graphics($('#graphics').hidden), help: () => help($('#keys').hidden), order: () => sendSquad(arg), indoors: cutAway, test: () => { if (!sheet() && client.alive) tests?.(); } })[what]?.());
 const soldierAssets = loadSoldierAssets(renderer, !!mobile);
 const vehicles = mobile ? soldierAssets.then((a) => loadCar(renderer, a.lod0)) : null;
 Promise.all([soldierAssets, loadTrees(renderer), loadRock(renderer, !!mobile), loadFilms(renderer), vehicles]).then(async ([a, trees, , , car]) => {
@@ -244,14 +246,14 @@ function land(p) {
   if (client.s.dead) { wish = p; return; } if (performance.now() - hurtAt < 6000 || client.s.hp === 0) { say('You can’t leave in the middle of a fight.'); setTimeout(() => say(''), 2500); dropMap(false); return; }
   requestDescent(p); client.drop(p); fresh = true; input.orders.reset(); dropMap(false);
 }
-// leading the squad: it goes for the flag he looks at, or the one he stands at. The same flag again: none
-function sendSquad() {
-  const q = client.squad, b = client.battle, s = client.s; if (!q || !b || !client.alive || sheet()) return; if (q.lead !== client.id) { hudBattle.say(`${nameOf(q.lead)} leads the squad and picks the flag`, 'mate', 2.5); return; }
+// to the squad: an answer, or the flag he looks at, or the one he stands at. The leader sends it there (the same flag again: none), anyone else suggests it
+function sendSquad(what) {
+  const q = client.squad, b = client.battle, s = client.s; if (!q || !b || !client.alive || sheet()) return; if (what !== SAY.POINT) { client.say(what); return; }
   let best = -1, least = 0.45; b.flags.forEach((f, i) => { const off = Math.abs(wrapAngle(Math.atan2(f.x - s.x, f.z - s.z) - input.yaw)); if (!inZone(f, s) && off < least) { least = off; best = i; } }); const at = b.flags.findIndex((f) => inZone(f, s)); if (at >= 0 && least > 0.2) best = at;
-  if (best < 0) hudBattle.say('Look at a flag to send the squad there', 'mate', 2.5); else { client.order(best); sound.click('pick'); }
+  if (best < 0) hudBattle.say(q.lead === client.id ? 'Look at a flag to send the squad there' : 'Look at a flag to suggest it', 'mate', 2.5); else client.say(SAY.POINT, best);
 }
 function happened(e) {   // told by the server
-  if (e.type === EV.HIT) { if (e.n) tests?.hit(e); hudFight.hit(e.flags); sound.marked(e.flags); } else if (e.type === EV.HURT) { hurtAt = performance.now(); hudFight.hurt(e); sound.struck(); shake = Math.min(1, shake + 0.6); } else if (e.type === EV.THROWN) { if (e.id !== client.id) fight?.nade({ nade: true, x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, t: 0, still: false, rang: 0 }, false, e.id); } else if (e.type === EV.BLAST) { again.activityAt(e); const B = BLASTS[e.kind], d = Math.hypot(e.x - eye.x, e.y - eye.y, e.z - eye.z); fight?.boom(e.kind, e.x, e.y, e.z, e.by, camera.position); if (assets) assets.blown = { x: e.x, z: e.z, reach: B.reach, at: performance.now() }; shake = Math.min(2.6, shake + 3 * B.wide / (1 + (d / 9) ** 1.6)); sound.ring(d, B.wide); } else if (e.type === EV.FLARE) { if (e.id !== client.id) fight?.strikes.flare(e, teamOf(e.id), client.battle?.bases[teamOf(e.id) - 1]); } else if (e.type === EV.SHELL) fight?.strikes.shell(e); else if (e.type === EV.FELL) { const o = e.id === client.id ? client.s : names()?.get(e.id); if (o && (e.flags & 2 || !isDown(o)) && !o.ride && !(o.air)) setTimeout(() => sound.fall(o.x, o.y + 0.2, o.z), 520); hudFight.fell(nameOf(e.by), nameOf(e.id), e.flags, e.by === client.id || e.id === client.id, client.battle ? [whose(client.team, teamOf(e.by)), whose(client.team, teamOf(e.id))] : []); } else if (e.type === EV.POINTS) hudBattle.earned(e, e.why === WHY.FLAG ? letter(e.who) : nameOf(e.who)); else if (e.type === EV.FLAG) { hudBattle.flag(e, client.team); sound.flag(e.team === client.team || (!e.team && e.by === client.team)); }
+  if (e.type === EV.HIT) { if (e.n) tests?.hit(e); hudFight.hit(e.flags); sound.marked(e.flags); } else if (e.type === EV.HURT) { hurtAt = performance.now(); hudFight.hurt(e); sound.struck(); shake = Math.min(1, shake + 0.6); } else if (e.type === EV.THROWN) { if (e.id !== client.id) fight?.nade({ nade: true, x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, t: 0, still: false, rang: 0 }, false, e.id); } else if (e.type === EV.BLAST) { again.activityAt(e); const B = BLASTS[e.kind], d = Math.hypot(e.x - eye.x, e.y - eye.y, e.z - eye.z); fight?.boom(e.kind, e.x, e.y, e.z, e.by, camera.position); if (assets) assets.blown = { x: e.x, z: e.z, reach: B.reach, at: performance.now() }; shake = Math.min(2.6, shake + 3 * B.wide / (1 + (d / 9) ** 1.6)); sound.ring(d, B.wide); } else if (e.type === EV.FLARE) { if (e.id !== client.id) fight?.strikes.flare(e, teamOf(e.id), client.battle?.bases[teamOf(e.id) - 1]); } else if (e.type === EV.SHELL) fight?.strikes.shell(e); else if (e.type === EV.FELL) { const o = e.id === client.id ? client.s : names()?.get(e.id); if (o && (e.flags & 2 || !isDown(o)) && !o.ride && !(o.air)) setTimeout(() => sound.fall(o.x, o.y + 0.2, o.z), 520); hudFight.fell(nameOf(e.by), nameOf(e.id), e.flags, e.by === client.id || e.id === client.id, client.battle ? [whose(client.team, teamOf(e.by)), whose(client.team, teamOf(e.id))] : []); } else if (e.type === EV.SAID) { hudSquad.heard(e, nameOf(e.by), e.by === client.id); if (!radio.hear(SAYS[e.kind]?.voice, { who: e.by, flag: SAYS[e.kind]?.turn === 'reply' ? -1 : e.n })) sound.radio(SAYS[e.kind]?.sound); } else if (e.type === EV.POINTS) hudBattle.earned(e, e.why === WHY.FLAG ? letter(e.who) : nameOf(e.who)); else if (e.type === EV.FLAG) { hudBattle.flag(e, client.team); const line = e.team === client.team ? 'taken' : !e.team && e.by !== client.team ? 'lost' : ''; if (line ? !radio.hear(line, { flag: e.flag }) : !sound.speaks) sound.flag(e.team === client.team || (!e.team && e.by === client.team)); }
 }
 // ---- recoil: each shot throws the view up and a little aside; when it stops, what the player didn't pull down himself comes back ----
 const thrown = { up: 0, side: 0, owed: 0, at: 0, was: 0 }; let shake = 0;
@@ -340,7 +342,7 @@ const choice = readChoice(savedGraphics);
 if (mobile && !savedGraphics) choice.level = mobile.level;
 const auto = new Auto(choice.level), watching = []; let panes = null, log = null;
 function keepGraphics() { localStorage.setItem(graphicsKey, JSON.stringify(choice)); }
-function useGraphics() { choose(choice); if (mobile && choice.ready === 'auto') mobileQuality(Q, choice.level); if (world) { world.shadows(Q.shadows); world.parts(); } sound.setVolume(Q.off.sound ? 0 : sound.vol); size(); }
+function useGraphics() { choose(choice); if (mobile && choice.ready === 'auto') mobileQuality(Q, choice.level); if (world) { world.shadows(Q.shadows); world.parts(); } sound.setVolume(Q.off.sound ? 0 : sound.level.all); size(); }
 async function graphics(open) { if (!open || !joined) return show('#graphics', false); panes ??= import('./graphics.js').then((m) => m.graphics($('#graphics'), { G, choice, auto, watching, log: () => log, use() { useGraphics(); keepGraphics(); } })); (await panes).open(); show('#graphics', true); }
 // the lag log (laglog.js), from the start where the server is run for testing
 function watchLag() {
@@ -358,11 +360,15 @@ function goingOn() {   // for a line in the log
 const clock = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`, NAMES = { gale: 'strong wind' }, fixed = { hour: null, kind: null };
 const fix = (o) => { Object.assign(fixed, o); world.air.set(o); for (const b of $('#kinds').children) b.classList.toggle('on', b.dataset.k === (fixed.kind || '')); $('#follow').disabled = fixed.hour === null; };
 for (const k of ['', ...Object.keys(KINDS)]) { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.textContent = k ? NAMES[k] || k : 'as in the match'; b.onclick = () => { fix({ kind: k || null }); b.blur(); }; $('#kinds').append(b); } $('#kinds').firstChild.classList.add('on');
-$('#hour').oninput = (e) => fix({ hour: Number(e.target.value) }); $('#follow').onclick = () => fix({ hour: null }); $('#volume').value = sound.vol; $('#volume').oninput = (e) => sound.volumeUp(Number(e.target.value));
+$('#hour').oninput = (e) => fix({ hour: Number(e.target.value) }); $('#follow').onclick = () => fix({ hour: null });
 // how much war there is on the horizon, and whether it is heard: kept for next time
-const part = (v) => (v > 0 ? `${Math.round(v * 100)}%` : 'off'), warLevel = () => Number(localStorage.getItem('game03.war') ?? 0.6);
+const warLevel = () => Number(localStorage.getItem('game03.war') ?? 0.6);
 $('#war').value = warLevel(); $('#warOut').textContent = part(warLevel()); $('#war').oninput = (e) => { const v = Number(e.target.value); localStorage.setItem('game03.war', String(v)); world.front.level = v; $('#warOut').textContent = part(v); };
-$('#warsound').value = sound.war; $('#warsoundOut').textContent = part(sound.war); $('#warsound').oninput = (e) => { const v = Number(e.target.value); sound.warUp(v); $('#warsoundOut').textContent = part(v); };
+// the volumes (volumes.js): letting go of one plays an example of it
+for (const { id, name } of VOLUMES) {
+  const l = document.createElement('label'), o = document.createElement('output'), r = document.createElement('input'); Object.assign(r, { type: 'range', id: `volume-${id}`, min: 0, max: 1, step: 0.05 }); r.value = sound.level[id]; l.htmlFor = r.id; o.textContent = part(sound.level[id]); l.append(`${name} `, o); $('#volumes').append(l, r);
+  r.oninput = () => { const v = Number(r.value); sound.turn(id, v); o.textContent = part(v); }; r.onchange = () => { if (id === 'radio') radio.hear('yes', { who: 1 }); else sound.example(id); };
+}
 const GROUPS = [['Moving', /^(idle|walk|run|crouch|stand|turn|jump|fall|land|stairs)/], ['Vaults', /^vault/], ['Rifle', /medium$/], ['Pistol', /light$/], ['Launcher and grenade', /heavy$|grenade/], ['Hit and down', /^(hit|downed)/], ['Lying down', /prone/]], buttons = new Map(), used = new Set();
 for (const [title, re] of GROUPS) {
   const g = document.createElement('div'); g.className = 'grid'; const h = document.createElement('h2'); h.textContent = title;
@@ -374,14 +380,14 @@ const mark = (id) => { if (id && !seen.has(id)) { seen.add(id); buttons.get(id)?
 // the weapon bar, the use button and the crosshair, touched only when something changed
 const shown = {}; const once = (k, v, f) => { if (shown[k] !== v) { shown[k] = v; f(v); } };
 function hud(s) {
-  const down = isDown(s), help = !down && !s.dead && client.nearDown, use = s.dead ? '' : s.hp === 0 ? 'Give up (hold)' : down ? 'Get up' : help ? 'Help up (hold)' : s.air ? (s.dead ? '' : s.air === 1 ? (s.ey || !planeNow?.green ? '' : 'Jump') : s.air === 2 && s.up > 40 ? 'Open the parachute' : '') : s.ride ? (s.act ? '' : 'Get out') : seatFor(world.map, s) ? 'Get in' : ''; input.helping = !!help; input.near = !!use; once('slot', input.orders.want ?? holding(s), (k) => { for (const [id, c] of cells) c.b.classList.toggle('on', id === k); }); once('throw', s.act === ID.grenade_throw, (on) => cells.get('grenade').b.classList.toggle('on', on));
+  const down = isDown(s), help = !down && !s.dead && client.nearDown, use = s.dead ? '' : s.hp === 0 ? 'Give up (hold)' : down ? 'Get up' : help ? `Help up (hold ${helpTime(s)} s)` : s.air ? (s.dead ? '' : s.air === 1 ? (s.ey || !planeNow?.green ? '' : 'Jump') : s.air === 2 && s.up > 40 ? 'Open the parachute' : '') : s.ride ? (s.act ? '' : 'Get out') : seatFor(world.map, s) ? 'Get in' : ''; input.helping = !!help; input.near = !!use; once('slot', input.orders.want ?? holding(s), (k) => { for (const [id, c] of cells) c.b.classList.toggle('on', id === k); }); once('throw', s.act === ID.grenade_throw, (on) => cells.get('grenade').b.classList.toggle('on', on));
   once('kit', s.kit, (k) => { cells.get(1).b.lastChild.textContent = CLASSES[k].gunName; cells.get(1).b.setAttribute('aria-label', CLASSES[k].gunName); cells.get(5).b.hidden = !CLASSES[k].calls; });
   once('nades', s.nades, (n) => { const c = cells.get('grenade'); c.b.lastChild.textContent = `Grenade ${n}`; c.b.style.opacity = n ? 1 : 0.45; }); once('use', use + input.mode + input.padStyle + s.air, () => { $('#use').hidden = !use || input.mode === 'touch' || s.hp === 0 || s.air > 0; $('#use').lastChild.textContent = use; }); once('dot', down || s.ride > 0 || s.air > 0 || !!gunOf(s) || (s.weapon === RECON && s.aim), (d) => $('#dot').classList.toggle('off', d));
   const car = s.ride ? client.map?.cars?.[s.ride - 1] : null; once('ride', !!car, (on) => { document.body.classList.toggle('riding', on); $('#ride').hidden = !on; }); if (car) { once('speed', Math.round(Math.abs(rides[s.ride - 1]?.speed || 0) * 3.6), (v) => { $('#ride b').textContent = v; }); once('seats', car.seats.join() + s.seat + input.mode + input.padStyle, () => {   // (the car from above, its nose up: his own seat lit, mates as heads, a free one with the key that takes him there)
     const free = car.seats.some((id) => !id), key = input.mode === 'pad' ? input.padLabel(3) : '1–5'; $('#ride strong').textContent = SEATS[s.seat].name; $('#ride small').textContent = free && input.mode !== 'touch' ? `${key} to change seat` : '';
     $('#ride .seats').replaceChildren(...SEATS.map((q, i) => { const e = document.createElement('i'), taken = i !== s.seat && car.seats[i]; e.className = `s${i} ${i === s.seat ? 'me' : taken ? 'full' : ''}`; if (input.mode === 'kbm' && !taken && i !== s.seat) e.textContent = i + 1; return e; })); }); }
   once('click', joined && client.alive && input.mode === 'kbm' && !input.locked && !input.free && !sheet(), (on) => { $('#click').hidden = !on; });
-  fingers.show({ aim: input.finger.aim, crouch: input.orders.crouch, use, order: !!client.squad && client.squad.lead === client.id && !s.dead });
+  fingers.show({ aim: input.finger.aim, crouch: input.orders.crouch, use, talk: !!client.squad && !s.dead });
 }
 
 // the score: while Tab is held, from the menu, and between two battles
@@ -520,7 +526,8 @@ function turn(now) {
     phases[4] = prepared - actors;
     phases[5] = performance.now() - prepared;
   }
-  hudBattle.update(client.battle, client.team, s, bodies.filter((b) => b !== s), camera, (x, z) => heightAt(world.map, x, z), dt, client.squad); hudSquad.update(client.battle && client.team ? client.squad : null, client.id, nameOf, input.mode === 'touch' ? 'the flag button' : input.mode === 'pad' ? input.padLabel(11) : 'F', kitOf); if (!Q.off.sound) sound.update(world, camera, input.yaw, time, dt); sound.motors(rides, s.ride - 1, dt); sound.blaze(world.wild.near, dt); sound.aloft(plane, client.alive && s.air === 1 ? 1 + clamp(-s.oz / 6, 0, 1.4) : 0, client.alive && s.air > 1 ? clamp((s.air === 2 ? mine.down : mine.down * 1.6) / 72 || 0, 0, 1) : 0, client.alive && s.air === 3, dt);
+  radio.watch(client.battle, client.team); radio.update();
+  hudBattle.update(client.battle, client.team, s, bodies.filter((b) => b !== s), camera, (x, z) => heightAt(world.map, x, z), dt, client.squad); hudSquad.answers(client.alive && client.squad ? input.talk.pick : -1); hudSquad.update(client.battle && client.team ? client.squad : null, client.id, nameOf, input.mode === 'touch' ? 'the flag button' : input.mode === 'pad' ? input.padLabel(11) : 'F', kitOf); if (!Q.off.sound) sound.update(world, camera, input.yaw, time, dt); sound.motors(rides, s.ride - 1, dt); sound.blaze(world.wild.near, dt); sound.aloft(plane, client.alive && s.air === 1 ? 1 + clamp(-s.oz / 6, 0, 1.4) : 0, client.alive && s.air > 1 ? clamp((s.air === 2 ? mine.down : mine.down * 1.6) / 72 || 0, 0, 1) : 0, client.alive && s.air === 3, dt);
   if (!$('#weather').hidden) { const h = world.air.w.hour; $('#time').textContent = clock(h); if (fixed.hour === null) $('#hour').value = h; }
   for (const [id, b] of buttons) b.classList.toggle('now', id === s.act);
   input.adsAmount = aim; input.opt.adsLook = scoped ? { mouse: 0.86, pad: 0.86, touch: 0.86 } : sighted ? { mouse: 0.8, pad: 0.82, touch: 0.8 } : ADS; hud(s); const key = (k, pad, touch) => (input.mode === 'touch' ? touch : input.mode === 'pad' ? input.padLabel(pad) : k), spot = scoped ? spotted(world.map, s) : null; hudAir.update(s, { P, up: s.air > 1 ? above(world.map, s) : 0, down: s.air ? -s.vy : 0, scoped, seen: spot && Math.hypot(spot.x - s.x, spot.y - s.y, spot.z - s.z), danger: fight.strikes.danger(s.x, s.z), mode: input.mode, keys: { jump: key('Space', 0, 'The up arrow'), fire: key('Left mouse', 7, 'Fire'), aim: key('Right mouse', 6, 'Aim'), next: key('Wheel or R', 2, 'The round arrow') } }); const gun = gunOf(s); hudFight.update(s, { gun, sighted, gap: gun ? Math.tan(spreadOf(gun, s, !!(s.aim && s.buttons & BTN.AIM))) * innerHeight / 2 / Math.tan(camera.fov * Math.PI / 360) + 5 : 0, yaw: input.yaw, blood: client.blood, helped: client.helped, helping: s.hp > 0, dead: s.dead, hold: input.mode === 'touch' ? 'the button' : input.mode === 'pad' ? input.padLabel(2) : 'E', dt });

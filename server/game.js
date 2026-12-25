@@ -70,7 +70,7 @@ export class Game {
     } else if (type === C.ACK) p.session.ack(r.u32());
     else if (type === C.PING) p.conn.send(new Writer(17).u8(S.PONG).f64(r.f64()).f64(this.tick).bytes());
     else if (type === C.READY && r.str() === this.current.hash && !p.alive) { p.kit = r.u8() & 3; this.spawn(p, readPlace(r)); }
-    else if (type === C.ORDER) this.battle?.squads.order(p, r.u8());
+    else if (type === C.ORDER) this.battle?.squads.say(p, r.u8(), r.u8());
     else if (type === C.SQUAD) this.battle?.squads.change(p, r.u8());
     else if (type === C.DROP && p.alive && (!p.s.air || p.s.dead) && this.tick - p.dropAt >= TICK_RATE / 2 && (p.s.dead ? this.tick - p.deadAt >= WAIT : p.s.hp > 0 && this.tick - p.hurtAt > CALM)) { p.kit = r.u8() & 3; this.spawn(p, readPlace(r)); }   // (alive too, for trying the map, but not to get out of a fight)
   }

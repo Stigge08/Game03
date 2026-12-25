@@ -1,6 +1,7 @@
 // The fight, decided here: bullets in the air, what they hit, damage, going down, being helped up, dying.
 // A hit is looked for where the others stood on the shooter's screen: every soldier's last half second is kept, and a
 // bullet flies among them as they were that much earlier (at most MAX_BACK ticks).
+import { helpTime } from '../shared/classes.js';
 import { fly, lost, strike } from '../shared/bullets.js';
 import { AIR, BTN, DT, REACH, TICK_RATE, getsUp, hipsOf, isDown, toFallen, flinch, knock, perish, revive } from '../shared/sim.js';
 import { GUNS, damageAt } from '../shared/weapons.js';
@@ -12,7 +13,7 @@ import { fell, near } from '../shared/trees.js';
 import { writeBlast, writeFell, writeHit, writeHurt, writeThrown } from '../shared/protocol.js';
 import { wrapAngle } from '../fieldkit/core/math.js';
 
-const KEEP = 32, MAX_BACK = 28, SAFE = 2 * TICK_RATE, HEAL_AFTER = 5 * TICK_RATE, BLEED = 25 * TICK_RATE, HELP = 2.5 * TICK_RATE, GIVE_UP = TICK_RATE;
+const KEEP = 32, MAX_BACK = 28, SAFE = 2 * TICK_RATE, HEAL_AFTER = 5 * TICK_RATE, BLEED = 25 * TICK_RATE, GIVE_UP = TICK_RATE;
 export const WAIT = 3 * TICK_RATE, CALM = 6 * TICK_RATE;   // ticks from death to dropping in again; and since last being hit, to leave a fight by the map
 
 // how many ticks back `see` (protocol.js) lies from now
@@ -76,7 +77,8 @@ export class Combat {
     if (s.hp > 0) {
       if (s.hp < 100 && now - p.hurtAt > HEAL_AFTER && now % 6 === 0) s.hp++;
       const q = use && !isDown(s) && !getsUp(s) && s.grounded && !s.ride ? this.fallen(p) : null; if (!q) { p.help = p.helped = 0; return; }   // helping someone up
-      p.help = q.help = (p.whom === q ? p.help : 0) + 1; p.whom = q; q.helpAt = now; p.helped = q.helped = Math.min(100, Math.round(p.help / HELP * 100)); if (p.help >= HELP) { revive(this.game.current.map, q.s, 40); this.game.battle?.helped(p, q); q.blood = q.helped = q.help = p.help = p.helped = 0; q.hurtAt = now; q.safeTill = now + TICK_RATE; }
+      p.help = q.help = (p.whom === q ? p.help : 0) + 1; p.whom = q; const need = Math.round(helpTime(s) * TICK_RATE); p.helped = Math.min(100, Math.round(p.help / need * 100)); q.helped = q.helpAt === now ? Math.max(q.helped, p.helped) : p.helped; q.helpAt = now; if (p.help >= need) {   // (two at it: each counts for themselves, and he sees how far the first is)
+        revive(this.game.current.map, q.s, 40); this.game.battle?.helped(p, q); q.blood = q.helped = q.help = p.help = p.helped = 0; q.hurtAt = now; q.safeTill = now + TICK_RATE; }
       return;
     }
     if (now - (p.helpAt ?? -9) > 2) { p.helped = 0; if ((now - p.downAt) % Math.round(BLEED / 100) === 0) p.blood--; }   // bleeding, unless someone is helping

@@ -30,12 +30,14 @@ export class Nav {
   free(x, z, X, Z) { const l = Math.hypot(X - x, Z - z); for (let d = 2; d < l; d += 2) if (!this.open(x + (X - x) * d / l, z + (Z - z) * d / l)) return false; return this.open(X, Z); }
   open(x, z) { const k = this.at(x, z); return k >= 0 && this.cost[k] > 0; }
   // metres (roughly) to (x, z) from every square: Infinity where there is no way, or it is further than `reach`
-  field(x, z, reach = Infinity) {
+  field(x, z, reach = Infinity) { return this.flood(x, z, reach).next().value; }
+  // the same, a slice at a time: after every `most` squares it stops and gives nothing yet
+  *flood(x, z, reach = Infinity, most = Infinity) {
     const { n, cost, y } = this, d = new Float32Array(n * n).fill(Infinity); const from = this.at(x, z); if (from < 0) return d; d[from] = 0; const dist = [0], items = [from];
     const push = (v, k) => { let i = items.length; items.push(k); dist.push(v); while (i) { const p = (i - 1) >> 1; if (dist[p] <= v) break; items[i] = items[p]; dist[i] = dist[p]; i = p; } items[i] = k; dist[i] = v; };
     const pop = () => { const k = items[0], v = dist[0], lk = items.pop(), lv = dist.pop(), m = items.length; if (m) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= m) break; if (c + 1 < m && dist[c + 1] < dist[c]) c++; if (dist[c] >= lv) break; items[i] = items[c]; dist[i] = dist[c]; i = c; } items[i] = lk; dist[i] = lv; } return [v, k]; };
-    while (items.length) {
-      const [v, k] = pop(); if (v > d[k]) continue; const i = k % n, j = (k - i) / n;
+    let done = 0; while (items.length) {
+      if (++done % most === 0) yield null; const [v, k] = pop(); if (v > d[k]) continue; const i = k % n, j = (k - i) / n;
       for (let q = 0; q < 8; q++) { const a = i + AROUND[q][0], b = j + AROUND[q][1]; if (a < 0 || b < 0 || a >= n || b >= n) continue; const m = b * n + a; if (!cost[m]) continue; if (q > 3 && (!cost[j * n + a] || !cost[b * n + i])) continue;
         const l = q > 3 ? SQUARE * Math.SQRT2 : SQUARE; if (Math.abs(y[m] - y[k]) > l * 0.95) continue; const t = Math.fround(v + l * (cost[m] + cost[k] || 1) / 2);   // (as it is kept: a finer number would look shorter than itself, for ever)
          if (t < d[m] && t < reach) { d[m] = t; push(t, m); } }

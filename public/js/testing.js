@@ -2,7 +2,7 @@
 // used, which is with --dev on this computer: other players never get it. P opens the
 // list, a number opens a group and chooses in it, and P again does the last thing once more.
 const H = { 'x-game03-editor': '1' }, URL = '/api/test/things';
-export async function testing(client, input, G) {
+export async function testing(client, input, G, radio) {
   const r = await fetch(URL, { headers: H }); if (!r.ok) return null; const { things, models, marks } = await r.json(), box = document.createElement('div'), title = document.createElement('h1'), rows = document.createElement('div'), said = document.createElement('p'), label = document.createElement('div'); let last = localStorage.getItem('game03.test'), timer = 0, group = '', props = null, turn = 0, raining = false;
   if (!things.some((t) => t.id === last)) last = things[0].id; box.id = 'testing'; box.className = label.className = 'panel'; box.hidden = label.hidden = true; box.style.cssText = 'position:fixed;right:12px;top:50%;transform:translateY(-50%);width:270px;display:grid;gap:8px'; label.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);padding:6px 12px;pointer-events:none;white-space:nowrap'; label.id = 'testname'; title.style.margin = '0'; said.style.cssText = 'margin:0;color:var(--dim)'; said.setAttribute('role', 'status'); rows.className = 'keylist'; box.append(title, rows, said); document.body.append(box, label);
   const show = (list) => { rows.hidden = title.hidden = !list; said.hidden = list; box.hidden = false; clearTimeout(timer); }, close = () => { box.hidden = true; clearTimeout(timer); }, open = () => !box.hidden && !rows.hidden, groups = [...new Set(things.map((t) => t.group).filter(Boolean))];
@@ -25,6 +25,8 @@ export async function testing(client, input, G) {
     if (a.kit !== undefined) { client.kit = a.kit; localStorage.setItem('game03.kit', String(a.kit)); for (const t of targets) { t.n = 0; t.fell = ''; t.e.textContent = `${t.m} m`; } }   // (and so it stays at the next drop)
     if (a.fire) { const { yaw, pitch } = input, till = performance.now() + a.fire * 1000, hold = setInterval(() => { const on = performance.now() < till && client.alive; input.mouse.l = on; input.yaw = yaw; input.pitch = pitch; if (!on) clearInterval(hold); }, 16); }   // (his own rifle, held on that spot)
     if (a.rain) { raining = !raining; G.weather?.(raining ? 'rain' : null); a.said = raining ? 'Rain (only you see it)' : 'The weather of the match again'; }
+    if (a.sounds) ['weapons', 'vehicles', 'around', 'radio', 'screen'].forEach((id, i) => setTimeout(() => { if (id === 'radio') radio.hear('yes', { who: 1 }); else G.sound.example(id); }, i * 1700));
+    if (a.radio) { const n = radio.demo(([id, k], left) => tell(`${id}, wording ${k + 1} (${left} left)`)); if (!n) a.said = 'No voices: they are turned down, or not here yet'; }
     tell(a.said || a.error || ''); try { aims(a.marks); await lay(a.models); } catch (e) { console.error(e); tell('That model could not be shown'); }
   };
   const first = setInterval(() => { if (G.world && client.alive) { clearInterval(first); aims(marks); lay(models).catch(console.error); } }, 500);   // (what lay there before the page was loaded)

@@ -4,6 +4,7 @@ import { LEVELS } from '/shared/squad.js';
 import { SETTINGS, READY, readChoice, stepsOf } from './render/quality.js';
 import { mobileProfile } from './mobile.js';
 import { worker } from './app.js';
+import { VOLUMES, keep, shown, volume } from './volumes.js';
 const $ = selector => document.querySelector(selector);
 const dialog = $('dialog');
 const PLAY = '/play.html';
@@ -64,7 +65,7 @@ function preset(target, choice) {
 }
 settings.Graphics = READY[saved.ready] ?? (saved.ready==='own' ? 'Custom' : 'Auto');
 preset(settings, saved);
-settings.Volume = Math.round(Number(localStorage.getItem('game03.volume') ?? 0.7)*100);
+for (const { id, name } of VOLUMES) settings[name] = Math.round(volume(id)*100);
 settings['Look speed'] = Number(localStorage.getItem('game03.sens') ?? 1);
 settings['Invert look'] = localStorage.getItem('game03.invert')==='1' ? 'On' : 'Off';
 settings['Performance overlay'] = localStorage.getItem('game03.figures')==='1' ? 'On' : 'Off';
@@ -75,7 +76,7 @@ function savePreferences(before) {
     if (saved.ready==='own') saved.own = Object.fromEntries(SETTINGS.map(({ id, name, steps }) => [id, steps.findIndex(([label]) => label===settings[name])]));
     localStorage.setItem(graphicsKey, JSON.stringify(saved));   // (level, where Auto has come to, is kept)
   }
-  localStorage.setItem('game03.volume', String(settings.Volume/100));
+  for (const { id, name } of VOLUMES) if (settings[name]!==before[name]) keep(id, settings[name]/100);
   localStorage.setItem('game03.sens', String(settings['Look speed']));
   localStorage.setItem('game03.invert', settings['Invert look']==='On' ? '1' : '0');
   localStorage.setItem('game03.figures', settings['Performance overlay']==='On' ? '1' : '0');
@@ -84,7 +85,7 @@ function slider(label,min,max,step) {
   return `<label class="slider">${label}<output>${format(label)}</output>
     <input type="range" min="${min}" max="${max}" step="${step}" data-slider="${label}" value="${draft[label]}"></label>`;
 }
-function format(label) { return label==='Volume' ? draft[label]+'%' : draft[label].toFixed(2); }
+function format(label) { return VOLUMES.some(({ name }) => name===label) ? shown(draft[label]/100) : draft[label].toFixed(2); }
 dialog.addEventListener('input',({target})=>{
   const label = target.dataset.slider;
   if (!label) return;
@@ -179,8 +180,10 @@ function act(action) {
     draft = {...settings};
     modal('Settings',`<p>Settings apply when you enter the game.</p>
       <div class="preferences">
-        <section><h3>Sound & controls</h3>
-          ${slider('Volume',0,100,5)}${slider('Look speed',0.2,3,0.05)}
+        <section><h3>Sound</h3>
+          ${VOLUMES.map(({ name }) => slider(name,0,100,5)).join('')}
+          <h3>Controls</h3>
+          ${slider('Look speed',0.2,3,0.05)}
           ${choices('Invert look',['Off','On'])}
           ${choices('Performance overlay',['Off','On'])}
         </section>

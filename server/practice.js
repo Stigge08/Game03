@@ -19,10 +19,14 @@ export class Practice {
   aim(p, yaw, metres) {
     this.clear(); const { game } = this, { map } = game.current, eye = p.s.y + 1.58, edge = map.half - 16, bots = game.battle?.bots; this.on = map;
     metres.forEach((d, n) => { let best = null;
-      for (let k = 0; k <= 40 && !best; k++) { const a = yaw - 0.24 + n * 0.16 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.05, x = p.s.x + Math.sin(a) * d, z = p.s.z + Math.cos(a) * d; if (Math.max(Math.abs(x), Math.abs(z)) > edge) continue; const y = heightAt(map, x, z), w = waterAt(map, x, z), at = { x, y, z }; if ((w !== null && w > y + 0.3) || this.targets.some((t) => Math.abs(wrapAngle(Math.atan2(t.s.x - p.s.x, t.s.z - p.s.z) - a)) < 0.13)) continue;
-        if ([0.5, 1.6].some((h) => meet(map, p.s.x, eye, p.s.z, x, y + h, z)) || (bots && bots.clear(map, p.s, at, d, eye, y + 1.2) < 0.8)) continue; best = at; }
+      for (let k = 0; k <= (d < 200 ? 40 : 120) && !best; k++) { const a = yaw - 0.24 + n * 0.16 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.05, x = p.s.x + Math.sin(a) * d, z = p.s.z + Math.cos(a) * d; if (Math.max(Math.abs(x), Math.abs(z)) > edge) continue; const y = heightAt(map, x, z), w = waterAt(map, x, z), at = { x, y, z }; if ((w !== null && w > y + 0.3) || this.targets.some((t) => Math.abs(wrapAngle(Math.atan2(t.s.x - p.s.x, t.s.z - p.s.z) - a)) < 0.13)) continue;
+        if ([0.5, 1.6].some((h) => meet(map, p.s.x, eye, p.s.z, x, y + h, z)) || (bots && bots.clear(map, p.s, at, d, eye, y + 1.2) < 0.8) || (d >= 200 && this.behind(map, p.s, at, eye, y))) continue; best = at; }
       if (!best) return; const t = game.add(`${d} m`, null); t.bot = {}; t.target = d; t.shots = 0; game.combat.fresh(t); t.safeTill = 0; const to = Math.atan2(p.s.x - best.x, p.s.z - best.z); Object.assign(t.s, { x: Math.fround(best.x), y: Math.fround(best.y), z: Math.fround(best.z), yaw: to, aimYaw: to, weapon: 1 }); t.alive = true; this.targets.push(t); });
     return this.targets.map((t) => t.target);
+  }
+  // far off, a single branch in front hides a whole man: is any tree in the way, or nearly?
+  behind(map, s, at, y0, y1) {
+    const T = map.trees; if (!T) return false; const x = at.x - s.x, z = at.z - s.z, l = Math.hypot(x, z), u = x / l, v = z / l; for (let k = 0; k < T.n; k++) { const a = T.x[k] - s.x, b = T.z[k] - s.z, on = a * u + b * v; if (on > 0 && on < l + 1 && Math.abs(a * v - b * u) < 4.2 * T.scale[k] && y0 + (y1 - y0) * on / l < T.y[k] + 22 * T.scale[k]) return true; } return false;
   }
   clear() { for (const t of this.targets) this.game.players.delete(t.id); this.targets = []; }
   // told by combat.js in place of the harm: only who plays hears of it. At nothing left it is whole again

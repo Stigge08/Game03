@@ -67,6 +67,8 @@ const THINGS = {
   fire: { group: 'Breaking and effects', name: 'Fire where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { const { fire } = t.game; if (fire.dry() <= 0) return NO('Too wet to burn'); return fire.light(plotOf(t.map, x, z), BLASTS[BOOM.car].heat, p) ? YES('Fire') : NO('Nothing burns there'); }) },
   ...Object.fromEntries(CLASSES.map((c, kit) => [`class_${kit}`, { group: 'Classes', name: c.name, air: true, does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); p.kit = kit; outfit(p.s, kit); return { ...YES(`${c.name}, ${c.gunName.toLowerCase()}`), kit }; } }])),   // (at once, where he stands; in a match a class waits for the next drop)
   targets: { group: 'Classes', name: 'Targets, 25 to 200 m', does: (t, p, l) => t.targets(p, l) },
+  far: { group: 'Scopes', name: 'Targets, 200 to 400 m', does: (t, p, l) => t.targets(p, l, [200, 300, 400]) },
+  sights: { group: 'Scopes', name: 'Every gun through its sight, or as it is', air: true, does: () => ({ ok: true, said: 'Sights', sights: true }) },
   full: { group: 'Classes', name: 'Full ammunition', air: true, does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); restock(p.s); return YES('All full'); } },
   sounds: { group: 'Effects', name: 'One sound of each kind, for the volumes', air: true, does: () => ({ ok: true, said: 'A shot, a car door, steps, the radio, a hit. The volumes are under T', sounds: true }) },
   radio: { group: 'Effects', name: 'Every line on the radio', air: true, does: () => ({ ok: true, said: 'All the voices, one after another', radio: true }) },
@@ -199,9 +201,9 @@ export class Testing {
     game.garage.out(q); spawnSoldier(q.s, map, [0, 0], landing(map, s.x + Math.sin(yaw) * 8, s.z + Math.cos(yaw) * 8)); q.s.hp = 100; q.safeTill = 0; q.hurtAt = q.shotAt = -1e9; Object.assign(q.bot, { free: true, yaw, foe: null, seen: null, way: null, cover: null, run: null, trip: null, in: null }); return YES(`${q.name}, ${CLASSES[q.s.kit].name}`);
   }
   // four who stand still and show what each shot did (practice.js); the ones before are taken away
-  targets(p, { yaw }) {
-    if (!this.map || p.s.ride) return NO('Get out of the car first'); const all = [25, 50, 100, 200], got = this.game.practice.aim(p, yaw, all), not = all.filter((d) => !got.includes(d)); this.order = this.order.filter((q) => q !== 'targets'); if (!got.length) return NO('No clear view from here'); this.order.push('targets');
-    return YES(not.length ? `No clear view at ${not.join(' and ')} m from here` : 'Targets at 25, 50, 100 and 200 m');
+  targets(p, { yaw }, all = [25, 50, 100, 200]) {
+    if (!this.map || p.s.ride) return NO('Get out of the car first'); const got = this.game.practice.aim(p, yaw, all), not = all.filter((d) => !got.includes(d)); this.order = this.order.filter((q) => q !== 'targets'); if (!got.length) return NO('No clear view from here'); this.order.push('targets');
+    return YES(not.length ? `No clear view at ${not.join(' and ')} m from here` : `Targets at ${all.slice(0, -1).join(', ')} and ${all.at(-1)} m`);
   }
   get marks() { return this.game.practice.targets.map((t) => ({ id: t.id, m: t.target, x: t.s.x, y: t.s.y, z: t.s.z })); }
   // a model on the ground in front of him, turned the way he looks, and a little to the right: he would stand in front of it himself

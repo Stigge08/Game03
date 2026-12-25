@@ -6,6 +6,7 @@ import { BTN, CMD, THROW, canTake, isDown } from '../../shared/sim.js';
 import { CALLS, RECON } from '../../shared/strike.js';
 import { classOf } from '../../shared/classes.js';
 import { DRAW, STOW } from '../../shared/clips.js';
+import { scopeOf } from './scope.js';
 
 // what can be taken in hand, in the wheel's order (numbers: shared/clips.js)
 export const SLOTS = [{ slot: 1, name: 'Rifle', key: '1', pad: 14 }, { slot: 2, name: 'Pistol', key: '2', pad: 12 }, { slot: 3, name: 'Launcher', key: '3', pad: 15 }, { slot: 4, name: 'Tool', key: '4', pad: 5 }, { slot: 5, name: 'Binoculars', key: '5', pad: 13 }];
@@ -16,7 +17,7 @@ const KEYS = {
 // for the help: what, on the keyboard and mouse, on a gamepad (button numbers as in PAD, or words)
 export const HELP = [
   ['Move', ['W', 'A', 'S', 'D'], ['Left stick']], ['Look', ['Mouse'], ['Right stick']], ['Fire', ['Left mouse'], [7]], ['Aim', ['Right mouse'], [6]],
-  ['Change weapon', ['Wheel'], [3]], ['Your class’s gun, pistol, launcher', ['1', '2', '3'], [14, 12, 15]], ['Tool', ['4'], [5]], ['As Recon: binoculars, to call in fire', ['5', 'B'], [13]], ['With them: look through, mark a spot', ['Right mouse', 'Left mouse'], [6, 7]], ['With them: tank, artillery or plane', ['Wheel', 'R'], [2]], ['Last weapon', ['Q'], null], ['Put away', ['X'], null],
+  ['Change weapon', ['Wheel'], [3]], ['Your class’s gun, pistol, launcher', ['1', '2', '3'], [14, 12, 15]], ['Tool', ['4'], [5]], ['As Recon: binoculars, to call in fire', ['5', 'B'], [13]], ['With them: look through, mark a spot', ['Right mouse', 'Left mouse'], [6, 7]], ['With them: tank, artillery or plane', ['Wheel', 'R'], [2]], ['Long rifle, aiming: closer or back', ['Wheel'], [3]], ['Long rifle, aiming: hold your breath', ['Shift'], [10]], ['Last weapon', ['Q'], null], ['Put away', ['X'], null],
   ['Reload', ['R'], [2]], ['Throw a grenade', ['G'], [4]], ['Use, get in or out, hold to help someone up', ['E'], [2]],
   ['Your squad: send it to the flag you look at, or suggest it', ['F'], [11]], ['Answer your squad: Confirm or Negative', ['Hold F'], [11, 'hold']],
   ['Sprint', ['Shift'], [10]], ['Jump, hold to vault', ['Space'], [0]], ['Crouch', ['C'], [1]], ['Crouch while held', ['Ctrl']], ['Lie down, with your class’s gun', ['Z', 'Hold C'], [1, 'hold']], ['Walk', ['Alt'], ['Left stick, a little']],
@@ -109,11 +110,13 @@ export class Controls extends InputDevices {
   do(name, arg) {
     const o = this.orders; if (!['take', 'turn', 'last', 'cmd', 'crouch', 'lie'].includes(name)) return this.on(name, arg); if (this.still) return; if (this.orders.s.ride) { if (name === 'take' && arg) o.cmd = CMD.SEAT + arg - 1; else if (name === 'turn' || name === 'last') o.cmd = CMD.NEXT_SEAT; else if (name === 'cmd' && arg === CMD.USE) o.cmd = arg; return; } const s = o.s; if (s.weapon === RECON && !s.next && !s.flare) {   // the binoculars: what the flare will ask for
       const n = CALLS.length - 1, turn = name === 'cmd' && arg === CMD.RELOAD ? 1 : name === 'turn' && s.aim ? arg : 0; if (turn) { o.cmd = CMD.CALL + (s.call - 1 + turn + n) % n + 1; return; } if (name === 'take' && s.aim && arg && arg <= n) { o.cmd = CMD.CALL + arg; return; } }
+    if (((name === 'turn') || (name === 'take' && arg === 1)) && s.weapon === 1 && s.aim && s.buttons & BTN.AIM && !s.air && scopeOf(s).zoom.length > 1) return this.on('zoom', name === 'take' || this.device === 'pad' ? 0 : arg);   // (aiming: closer or back, not another weapon)
     if (name === 'cmd' && arg === CMD.USE && this.helping) return;   // (E beside someone down helps him up, by holding)
     if (name === 'cmd') o.cmd = arg; else if (name === 'crouch' || name === 'lie') { if (name === 'lie') o.lie(); else o.low(); this.pad.sprint = false; } else o[name](arg);
   }
   addLook(dx, dy) { if (this.talk?.open) this.talk.look(dx); else super.addLook(dx, dy); }
   get jumping() { return this.keys.has('Space') || this.pad.jump || this.finger.jump; }   // (also while he can't: it is the key of the death camera, deathcam.js)
+  get steadying() { return this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.pad.breath; }   // (looking through a sight: holds his breath, scope.js)
   get ctrl() { return this.mac || this.locksKeys; }
   keyDown(e) {
     if (!this.enabled || e.metaKey) return; if (CTRL.includes(e.code)) return;
@@ -123,7 +126,7 @@ export class Controls extends InputDevices {
   padGame(g, b, edge) {
     const p = this.pad, use = this.near || isDown(this.orders.s) || this.orders.s.ride > 0; if (!this.enabled) return;
     for (const [k, i] of [['jump', 0], ['fire', 7], ['aim', 6], ['use', 2], ['low', 1], ['talk', 11]]) p[k] = b(i) && (p[k] || edge(i));   // (a button still down from a menu doesn't count)
-    if (edge(10)) p.sprint = !p.sprint; if (Math.hypot(this.gp.mx, this.gp.mz) < 0.4 || p.aim || p.fire) p.sprint = false;
+    p.breath = b(10); if (edge(10)) p.sprint = !p.sprint; if (Math.hypot(this.gp.mx, this.gp.mz) < 0.4 || p.aim || p.fire) p.sprint = false;
     if (edge(1)) this.do('crouch'); if (edge(2)) this.do('cmd', use ? CMD.USE : CMD.RELOAD); if (edge(3)) this.do('turn', 1); if (edge(4)) this.do('cmd', CMD.GRENADE); if (edge(8)) this.do('map');
     for (const q of SLOTS) if (edge(q.pad)) this.do('take', q.slot);
   }

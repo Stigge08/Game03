@@ -67,7 +67,7 @@ Choose one on the map before you drop in. To change, open the map again (M): the
 | Assault | Rifle | 30 | Every distance |
 | Medic | Light gun | 30 | Close by and on the move |
 | Support | Machine gun | 100 | Holding a place, best crouched or lying down. Slow to reload |
-| Recon | Long rifle with a sight | 10 | Far away, one shot at a time. Calls in fire. Fewer grenades and rockets |
+| Recon | Long rifle with a sight, two steps of zoom | 10 | Far away, one shot at a time. Calls in fire. Fewer grenades and rockets |
 
 Everyone also has the pistol, the launcher and grenades, and can help others up.
 
@@ -116,6 +116,8 @@ The wheel or **R** changes the call, and so do 1 to 4 while you look through the
 With `BOTS=0` there are no sides: you drop in anywhere, and eight practice soldiers stand in front of the spawn, one of which shoots back within 60 m. `PRACTICE=0` leaves them out.
 
 At zero health you go down and bleed for 25 seconds. Someone else can hold **E** beside you to help you up, a medic for two and a half seconds and anyone else for seven and a half: they put their weapon away, kneel by you and take it out again afterwards. Hold **E** yourself to give up. Meanwhile the camera goes to the enemy who shot you, round them and into their view. **Space** (A on a gamepad, the up arrow on a phone) brings it back to you, or to them again; once you are helped up you have your own view at once. A hit in the head then counts as it does standing (below).
+
+Each class’s gun aims in its own way: the light gun comes up fastest and hardly zooms, the rifle zooms more, the machine gun is slow to raise. The long rifle is looked through. While you aim with it, the wheel (the upper button on a gamepad, or a tap on the rifle on a phone) goes closer or back, and Shift (left stick pressed in) holds your breath for four seconds so that it stops swaying. Crouched or lying down it sways less. The short lines under the middle are where the bullet lands at 200, 300, 400 and 500 m.
 
 The small map in the corner turns with you: up is where you look. You see your own side in blue, your squad in green, cars, flags, roads and houses. An enemy shows in red only while spotted: when one of your side has them in sight, when you keep the crosshair on them for a moment, or when they fire within 70 m of one of you. They fade a few seconds later. The same goes for you. Off, small, medium or large: in the menu, or in Settings on the launch page.
 

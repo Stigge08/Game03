@@ -3,7 +3,8 @@
 import { GRACE, LOSES, friends, trespass } from '../shared/battle.js';
 import { BOOM } from '../shared/blast.js';
 import { clamp } from '../fieldkit/core/math.js';
-import { BOX, CAR, shove, asTold, drive, heading, leave, newCar, parked, ride, stand, toWorld, upright } from '../shared/car.js';
+import { BOX, CAR, shove, asTold, drive, flies, heading, leave, newCar, parked, ride, stand, toWorld, upright } from '../shared/car.js';
+import { KIND as LIFT } from '../shared/transport.js';
 import { aloft, clear, newHeli } from '../shared/heli.js';
 import { BODY, KIND as TANK_KIND, crushes, newTank } from '../shared/tank.js';
 import { M, housesAt, toHouse } from '../shared/houses.js';
@@ -28,15 +29,16 @@ export class Garage {
     const { map } = this.game.current; this.bases = bases.map((b, i) => ({ x: b.x, z: b.z, team: i + 1, spots: spots[i], since: null })); let n = 0;
     for (const c of map.cars) { if (c.kind) continue; const b = this.bases[n % 2], p = b.spots[n >> 1]; n++; if (p) this.put(c, p); }
     const pads = this.bases.map((b) => this.pad(b)); if (pads.every(Boolean)) for (const p of pads) this.add(newHeli(map, p.x, p.z, p.yaw));   // (both sides or neither)
-    const stands = this.bases.map((b, i) => this.pad(b, pads[i])); if (stands.every(Boolean)) for (const p of stands) this.add(newTank(map, p.x, p.z, p.yaw));
+    const lifts = this.bases.map((b, i) => this.pad(b, [pads[i]], 24)); if (lifts.every(Boolean)) for (const p of lifts) this.add(newHeli(map, p.x, p.z, p.yaw, LIFT));
+    const stands = this.bases.map((b, i) => this.pad(b, [pads[i], lifts[i]])); if (stands.every(Boolean)) for (const p of stands) this.add(newTank(map, p.x, p.z, p.yaw));
   }
   add(c) { c.idle = c.alone = 0; this.game.current.map.cars.push(c); return c; }
   // a place for a helicopter or a tank: level, open all round and clear of the cars, as near the base as there is one; its nose to the middle of the map
-  pad(b, but = null) {
+  pad(b, but = [], gap = 18) {
     const { map } = this.game.current, open = (x, z) => {
       const y = heightAt(map, x, z), w = waterAt(map, x, z); if ((w !== null && w > y - 0.3) || Math.max(Math.abs(x), Math.abs(z)) > map.half - 40) return false; for (let a = 0; a < 8; a++) for (const r of [3, 7]) if (Math.abs(heightAt(map, x + Math.sin(a * 0.785) * r, z + Math.cos(a * 0.785) * r) - y) > r * 0.13) return false;
       if (map.trees) for (const k of near(map, x, z, 10)) if (Math.hypot(map.trees.x[k] - x, map.trees.z[k] - z) < 9) return false; for (const p of [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]]) for (const h of housesAt(map, x + p[0], z + p[1])) { const [u, v] = toHouse(h, x, z); if (Math.abs(u) < h.w * M.cell / 2 + 9 && Math.abs(v) < h.d * M.cell / 2 + 9) return false; }
-      return b.spots.every((p) => Math.hypot(p.x - x, p.z - z) > 12) && !(but && Math.hypot(but.x - x, but.z - z) < 18);
+      return b.spots.every((p) => Math.hypot(p.x - x, p.z - z) > 12) && but.every((q) => !q || Math.hypot(q.x - x, q.z - z) >= gap);
     };
     for (let r = 16; r < 150; r += 4) for (let a = 0; a < 24; a++) { const x = Math.round(b.x + Math.sin(a * 0.2618) * r), z = Math.round(b.z + Math.cos(a * 0.2618) * r); if (open(x, z)) return { x, z, yaw: Math.atan2(-x, -z) }; } return null;
   }
@@ -73,7 +75,7 @@ export class Garage {
     if (!this.bases) { c.hp = 100; c.by = null; stand(this.game.current.map, c, c.home.x, c.home.z, c.home.yaw); return true; }
     for (const b of [...this.bases].sort((p, q) => this.waiting(p) - this.waiting(q))) { const f = this.free(b, c), p = f.find((q) => !this.seen(q.x, q.z)) || f[0]; if (p) { this.put(c, p); return true; } } return false;
   }
-  out(p) { const c = p.s.ride && this.game.current.map.cars[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; p.s.ride = 0; }
+  out(p) { const c = p.s.ride && this.game.current.map.cars[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; p.s.ride = 0; p.s.hold = false; }
   told() { for (const c of this.game.current.map.cars) c.box = asTold(c); }   // (what a soldier bumps into is what the browsers know of)
   update() {
     const { game } = this, map = game.current.map;
@@ -110,8 +112,8 @@ export class Garage {
   barred(c) { const team = c.hp > 0 && this.bases ? c.seats.map((id) => this.game.players.get(id)?.team || 0).find(Boolean) || 0 : 0; if (!trespass(this.bases, team, c)) { c.barred = Math.max(0, (c.barred || 0) - 2); return; } if (++c.barred > GRACE * TICK_RATE && this.game.tick % 10 === 0) this.hurt(c, LOSES / 6); }
   // hp: 100 whole; under BURNS it is on fire and burns out; at 0 it blows up, and later another stands where it began
   hurt(c, n, by = null, end = false) {
-    if (c.hp <= 0 || (c.doom && !end)) return; if (by) c.shotAt = this.game.tick; c.dent = (c.dent || 0) + n; const whole = Math.floor(c.dent + 1e-6); if (!whole) return; c.dent -= whole; if (c.kind === TANK_KIND) c.still = 0; c.hp = Math.max(0, c.hp - whole); c.by = by || c.by; if (c.hp) return;
-    if (c.kind === 1 && !end && clear(this.game.current.map, c) > 3) { c.hp = 1; c.doom = 1; c.hold = null; return; } this.wreck(c);   // (shot down in the air: it falls first)
+    if (c.hp <= 0 || (c.doom && !end)) return; if (c.kind === LIFT && !end) n *= 0.65; if (by) c.shotAt = this.game.tick; c.dent = (c.dent || 0) + n; const whole = Math.floor(c.dent + 1e-6); if (!whole) return; c.dent -= whole; if (c.kind === TANK_KIND) c.still = 0; c.hp = Math.max(0, c.hp - whole); c.by = by || c.by; if (c.hp) return;
+    if (flies(c) && !end && clear(this.game.current.map, c) > 3) { c.hp = 1; c.doom = 1; c.hold = null; return; } this.wreck(c);   // (shot down in the air: it falls first)
   }
   wreck(c) {
     const { combat, players } = this.game, by = players.get(c.by?.id) || null, inside = c.seats.map((id) => players.get(id)).filter(Boolean); c.wreckedAt = this.game.tick; c.horn = false;
@@ -123,7 +125,7 @@ export class Garage {
       const far = (o, r) => Math.hypot(o.x - T.x[k], o.z - T.z[k]) > r; if ([...this.game.players.values()].every((p) => !p.alive || far(p.s, UNSEEN)) && map.cars.every((c) => far(c, 8))) { T.down.delete(k); this.fell.delete(k); } }
   }
   run(c, map) {   // over whoever is there
-    const { game } = this, tank = c.kind === TANK_KIND, box = tank ? BODY.box : BOX, heli = c.kind === 1, v = Math.hypot(c.vx, c.vz), h = heading(c), S = Math.sin(h), C = Math.cos(h), foot = toWorld(c, [0, 0, 0])[1];
+    const { game } = this, tank = c.kind === TANK_KIND, box = tank ? BODY.box : BOX, heli = flies(c), v = Math.hypot(c.vx, c.vz), h = heading(c), S = Math.sin(h), C = Math.cos(h), foot = toWorld(c, [0, 0, 0])[1];
     for (const p of game.players.values()) {
       const s = p.s; if (!p.alive || p.target || s.dead || s.ride || game.tick - (p.ranAt ?? -99) < 40 || Math.abs(s.y - foot) > 1.4) continue; let dx = s.x - c.x, dz = s.z - c.z; if (s.prone) { const f = Math.sin(s.yaw), g = Math.cos(s.yaw), k = Math.max(-0.95, Math.min(0.95, -(dx * f + dz * g))); dx += f * k; dz += g * k; } const a = dx * C - dz * S, d = dx * S + dz * C;   // (lying: what of him is nearest)
       if (Math.abs(a) > (heli ? 0.9 : box.side + 0.4) || d > (heli ? 5.2 : box.front + 0.55) || d < (heli ? -2.8 : box.back - 0.55) || (c.vx * dx + c.vz * dz) / Math.max(0.5, Math.hypot(dx, dz)) < (tank ? 1.6 : 2.5)) continue;

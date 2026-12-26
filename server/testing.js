@@ -4,6 +4,7 @@
 // A car is a car like any other: anyone can drive it, bots too, and it burns and comes back where it was put down.
 import { BLASTS, BOOM } from '../shared/blast.js';
 import { heading, leave, newCar, sit, stand, upright, toWorld as onCar } from '../shared/car.js';
+import { CREW, KIND as LIFT } from '../shared/transport.js';
 import { aloft, newHeli } from '../shared/heli.js';
 import { newTank, onHull } from '../shared/tank.js';
 import { clamp } from '../fieldkit/core/math.js';
@@ -39,6 +40,14 @@ const THINGS = {
   h_down: { group: 'Helicopter', name: 'Shoot it down', does: (t, p, l) => t.with(p, l, (c) => { if (!c.kind || c.hp <= 0) return NO('Not a helicopter'); t.game.garage.hurt(c, 200, p); return YES('Shot down'); }) },
   h_burnt: look('Helicopter', 'Its wreck, to look at', 14, { kind: 'wreck', dir: '/assets/vehicles/attack_heli_generic_wreck/' }),
   burnt: look('Vehicles', 'Burnt-out patrol truck', 7, { kind: 'wreck', dir: '/assets/vehicles/patrol_generic_wreck/' }),
+  l_put: { group: 'Transport helicopter', name: 'One in front of me, its ramp down', does: (t, p, l) => t.heli(p, l, { kind: LIFT, d: 15 }) },
+  l_fly: { group: 'Transport helicopter', name: 'I fly one, 40 m up', does: (t, p, l) => t.heli(p, l, { up: 40, seat: 0, kind: LIFT }) },
+  l_left: { group: 'Transport helicopter', name: 'I am at its left gun; it hovers', does: (t, p, l) => t.heli(p, l, { up: 25, seat: 1, kind: LIFT }) },
+  l_right: { group: 'Transport helicopter', name: 'I am at its right gun; it hovers', does: (t, p, l) => t.heli(p, l, { up: 25, seat: 2, kind: LIFT }) },
+  l_jump: { group: 'Transport helicopter', name: 'I stand in its hold, 130 m up: green light', does: (t, p, l) => t.heli(p, l, { up: 130, seat: CREW, kind: LIFT }) },
+  l_low: { group: 'Transport helicopter', name: 'I stand in its hold, 60 m up: red light', does: (t, p, l) => t.heli(p, l, { up: 60, seat: CREW, kind: LIFT }) },
+  l_squad: { group: 'Transport helicopter', name: 'I fly one, bots at the guns and in the hold', does: (t, p, l) => t.heli(p, l, { up: 40, seat: 0, kind: LIFT, crew: 6 }) },
+  l_foe: { group: 'Transport helicopter', name: 'An empty one hovers ahead, to shoot at', does: (t, p, l) => t.heli(p, l, { up: 18, d: 70, kind: LIFT }) },
   t_put: { group: 'Tank', name: 'One in front of me', does: (t, p, l) => t.tank(p, l) },
   t_foe: { group: 'Tank', name: 'An enemy one with a crew, standing still, 45 m ahead', does: (t, p, l) => t.tank(p, l, { d: 45, crew: true }) },
   t_half: { group: 'Tank', name: 'One half broken', does: (t, p, l) => t.tank(p, l, { hp: 50 }) },
@@ -147,12 +156,13 @@ export class Testing {
     return NO('No room in front of you');
   }
   // a helicopter: standing ahead; up: in the air there, seat: with him in it. One without a pilot keeps its place (hold, garage.js)
-  heli(p, { yaw }, { up = 0, seat = -1, d = 14 } = {}) {
+  heli(p, { yaw }, { up = 0, seat = -1, d = 14, kind = 1, crew = 0 } = {}) {
     const { map } = this, { s } = p; if (map.cars.length >= MOST_CARS) return NO(`${MOST_CARS} vehicles is the most`); if (this.leaving) return NO('One moment'); if (s.ride || s.hp <= 0) return NO('On your feet, please');
     for (let far = d; far < d + 40; far += 2) { const x = s.x + Math.sin(yaw) * far, z = s.z + Math.cos(yaw) * far, w = waterAt(map, x, z), y = heightAt(map, x, z); if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 40) break; if (map.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 12 && Math.abs(c.y - y - up) < 8)) continue;
       if (!up && ((w !== null && w > y - 0.3) || treeAt(map, x, z, 8) || [[5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, b]) => Math.abs(heightAt(map, x + a, z + b) - y) > 1.1) || (map.houses && map.houses.list.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + 7)))) continue;
-      const c = newHeli(map, x, z, up ? yaw : yaw + Math.PI / 2); if (up) aloft(map, c, x, Math.max(y, w ?? -1e9) + up, z, seat < 0 ? yaw + Math.PI / 2 : yaw); c.idle = c.alone = 0; c.put = true; if (up && seat) c.hold = { yaw: heading(c) }; map.cars.push(c); this.own++; this.order.push('car'); if (seat >= 0) { this.game.garage.out(p); Object.assign(s, { next: 0, act: 0, actT: 0, crouch: false, prone: false }); sit(map, s, { car: map.cars.length, seat }); }
-      return YES(seat < 0 ? 'Helicopter' : seat ? 'You are the gunner' : 'You have it'); }
+      const c = newHeli(map, x, z, up ? yaw : yaw + Math.PI / 2, kind); if (up) aloft(map, c, x, Math.max(y, w ?? -1e9) + up, z, seat < 0 ? yaw + Math.PI / 2 : yaw); c.idle = c.alone = 0; c.put = true; if (up && seat) c.hold = { yaw: heading(c) }; if (kind === LIFT && up && seat >= CREW) c.ramp = c.open = 1; map.cars.push(c); this.own++; this.order.push('car'); if (seat >= 0) { this.game.garage.out(p); Object.assign(s, { next: 0, act: 0, actT: 0, crouch: false, prone: false }); sit(map, s, { car: map.cars.length, seat }); }
+      if (crew) this.bring(p, true, crew); for (const q of [...this.game.players.values()].filter((o) => o !== p && this.fit(o) && !o.s.ride && o.team === p.team).slice(0, crew)) { const k = [1, 2, 3, 4, 5, 6, 7].find((n) => !c.seats[n]); Object.assign(q.s, { next: 0, act: 0, actT: 0, crouch: false, prone: false }); q.bot.free = true; sit(map, q.s, { car: map.cars.length, seat: k }); }
+      if (kind === LIFT) return YES(seat < 0 ? 'Transport helicopter' : seat >= CREW ? 'You are in the hold: walk down the ramp' : seat ? 'You are at the gun' : 'You have it'); return YES(seat < 0 ? 'Helicopter' : seat ? 'You are the gunner' : 'You have it'); }
     return NO('No level place in front of you');
   }
   // something to shoot at with the main gun: a helicopter and a car standing 60 m ahead or further, then the tank round him

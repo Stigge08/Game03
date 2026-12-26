@@ -1,6 +1,7 @@
 // In a helicopter: for the pilot where the rockets will land, for the gunner the sight; how it is doing, rockets left or how
-// hot the gun is, and what to do when it is badly hurt. How fast and how high stands in the panel all vehicles have (main.js).
+// hot the gun is, and what to do when it is badly hurt. How fast stands in the panel all vehicles have (main.js), how high on the meter (height.js).
 import { HELI, NOSE, muzzle } from '../../shared/heli.js';
+import { CHUTE } from '../../shared/transport.js';
 import { GUNS } from '../../shared/weapons.js';
 import { heightAt } from '../../shared/terrain.js';
 
@@ -29,6 +30,6 @@ export class HeliHud {
     const [text, part] = gun ? [s.up ? 'Too hot' : `${s.heat}%`, s.heat / 100] : c.pods ? [`${c.pods}`, c.pods / HELI.pods] : ['Loading', c.load > 1 ? 1 - c.load / HELI.reload : 0.5];
     this.once('ammo', text, (v) => { this.state.querySelector('.ammo b').textContent = v; }); this.once('part', Math.round(part * 100), (v) => { this.state.querySelector('.ammo i').style.width = `${v}%`; }); this.once('stop', gun ? !!s.up : !c.pods, (v) => this.state.querySelector('.ammo').classList.toggle('stop', v));
     this.once('hull', c.hp, (v) => { this.state.querySelector('.hull b').textContent = v; this.state.querySelector('.hull i').style.width = `${v}%`; this.state.querySelector('.hull').classList.toggle('stop', v < 30); });
-    const alarm = c.doom ? `Shot down${high > 9 && out ? `: jump out with ${out}` : ''}` : c.hp < 30 ? 'Badly hit: land it' : !c.seats[0] && !c.down ? 'Nobody is flying' : c.rev < 0.75 && c.seats[0] && !gun ? 'Starting up' : ''; this.once('alarm', alarm, (v) => { const p = this.state.firstChild; p.hidden = !v; p.textContent = v; p.classList.toggle('bad', !!c.doom || c.hp < 30); });
+    const alarm = c.doom ? `Shot down${high >= CHUTE && out ? `: jump out with ${out}` : ''}` : c.hp < 30 ? 'Badly hit: land it' : !c.seats[0] && !c.down ? 'Nobody is flying' : c.rev < 0.75 && c.seats[0] && !gun ? 'Starting up' : ''; this.once('alarm', alarm, (v) => { const p = this.state.firstChild; p.hidden = !v; p.textContent = v; p.classList.toggle('bad', !!c.doom || c.hp < 30); });
   }
 }

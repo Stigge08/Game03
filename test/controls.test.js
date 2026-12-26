@@ -5,6 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blankMap } from '../shared/terrain.js';
 import { newSoldier, step, BTN, CMD } from '../shared/sim.js';
+import { reading } from '../public/js/height.js';
+import { PODS } from '../shared/heli.js';
 import { Controls, Orders, WheelSteps, SLOTS, helpFor, holding, onMac } from '../public/js/controls.js';
 const map = blankMap(512), play = (o, s, n, held = {}) => { for (let t = 0; t < n; t++) { step(map, s, { seq: 0, yaw: 0, pitch: 0, ...o.input({ mx: 0, mz: 0, ...held }) }); o.sent(); } };
 test('weapons: what was asked for last ends up in the hands, however fast the wheel turned', () => {
@@ -126,4 +128,15 @@ test('on a gamepad one button goes between the two weapons used last, one takes 
     assert.deepEqual([DOWN, DOWN, DOWN, DOWN, UP, LEFT, RIGHT].map(push), [2, 3, 4, 1, 4, 3, 4], `the cross chooses what to call in, aiming: ${aim}`); assert.equal(push(2), 4, 'X does not'); q.s.aim = false; assert.equal(q.press(Y), 1); assert.equal(q.press(UP), 2, 'and weapons again'); }
   { const q = make(3); q.press(RS, 3); q.press(DOWN, 200); assert.equal(q.s.weapon, 5, 'pressed while they come up'); assert.equal(q.s.call, 2); }
   const p = make(3); p.s.aim = true; p.s.buttons = BTN.AIM; p.c.do('swap'); assert.deepEqual(p.zooms, ['zoom']); assert.equal(p.o.want, null); assert.equal(padOf(p.map, 'binoculars'), RS); p.map.setPad('tool', DOWN); assert.equal(padOf(p.map, 'binoculars'), DOWN); assert.equal(p.map.pad.gadget, RS, 'they change places');
+});
+
+test('both helicopters answer to the same keys, triggers and sticks, with rockets or without', () => {
+  const pilot = (device, weapon, more) => { const s = newSoldier(); Object.assign(s, { ride: 1, seat: 0, weapon }); return Object.assign(Object.create(Controls.prototype), { device, isTouch: false, orders: new Orders(s), talk: new Talk(), keys: new Set(), pad: {}, finger: {}, touch: {}, gp: {}, mouse: {}, latches: {}, held: {}, wasHeld: {}, preferences: { pad: {}, touch: {} }, pilots: true, yaw: 0, pitch: 0, ...more }).tick(); };
+  const UD = BTN.JUMP | BTN.CROUCH; for (const weapon of [PODS, 0]) {
+    assert.equal(pilot('kbm', weapon, { keys: new Set(['KeyC']) }).buttons & UD, BTN.CROUCH, 'C: down'); assert.equal(pilot('kbm', weapon, { keys: new Set(['Space']) }).buttons & UD, BTN.JUMP, 'space: up');
+    const a = pilot('pad', weapon, { pad: { fire: true }, gp: { mx: 0.5, mz: 0.8 } }); assert.equal(a.buttons & UD, BTN.JUMP); assert.equal(a.mx, 0.5); assert.equal(a.mz, 0.8, 'the triggers are up and down, not the gas'); assert.equal(pilot('pad', weapon, { pad: { aim: true } }).buttons & UD, BTN.CROUCH);
+  }
+});
+test('the height meter: whole metres, level when nearly still, and red when it comes down too hard', () => {
+  assert.deepEqual(reading(41.6, 0.2), { metres: 42, climb: 0, danger: false }); assert.equal(reading(-0.1, 0).metres, 0); assert.equal(reading(100, -8).danger, false); assert.equal(reading(12, -8).danger, true); assert.equal(reading(3, -2).danger, false); assert.equal(reading(50, 0.45).climb, 1);
 });

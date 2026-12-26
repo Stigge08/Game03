@@ -7,6 +7,7 @@ import { lerp, lerpAngle } from '../../fieldkit/core/math.js';
 import { isDown, newSoldier, person, step, TICK_RATE } from '../../shared/sim.js';
 import { ID } from '../../shared/clips.js';
 import { travels } from '../../shared/car.js';
+import { standing } from '../../shared/transport.js';
 import { outside, planeAt } from '../../shared/plane.js';
 import { ENV_FIELDS } from '../../shared/commander.js';
 import { alter, change, setHouses, unpackHouses } from '../../shared/houses.js';
@@ -95,7 +96,7 @@ export class Client {
     const pair = this.net.sample(this.seen()); if (!pair || !this.map?.cars) return []; const [a, b, k] = pair, own = this.alive && this.s.ride && !this.s.seat ? this.s.ride - 1 : -1;
     return b.cars.map((q, i) => {
       if (i === own && this.map.cars[i]) { const c = this.map.cars[i]; c.travel = travels(c); return c; } const p = a.cars[i]; if (!p || p.kind !== q.kind || Math.hypot(p.x - q.x, p.z - q.z) > 6) return q; const s = p.qx * q.qx + p.qy * q.qy + p.qz * q.qz + p.qw * q.qw < 0 ? -k : k, j = 1 - k, o = { ...q };
-      for (const f of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'steer', ...(q.kind === 1 ? ['rev', 'gy', 'gp'] : q.kind ? ['gp'] : [])]) o[f] = lerp(p[f], q[f], k); for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] = p[f] * j + q[f] * s; const l = Math.hypot(o.qx, o.qy, o.qz, o.qw) || 1; for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] /= l; if (q.kind === 2) o.gy = lerpAngle(p.gy, q.gy, k); if (!q.kind) o.travel = q.travel.map((t, w) => lerp(p.travel[w], t, k)); return o;
+      for (const f of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'steer', ...(q.kind === 1 ? ['rev', 'gy', 'gp'] : q.kind === 3 ? ['rev', 'ramp'] : q.kind ? ['gp'] : [])]) o[f] = lerp(p[f], q[f], k); for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] = p[f] * j + q[f] * s; const l = Math.hypot(o.qx, o.qy, o.qz, o.qw) || 1; for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] /= l; if (q.kind === 2) o.gy = lerpAngle(p.gy, q.gy, k); if (!q.kind) o.travel = q.travel.map((t, w) => lerp(p.travel[w], t, k)); return o;
     });
   }
   // the trees that lie, as they are drawn: those we run down fall at once, the others' with their cars
@@ -103,11 +104,11 @@ export class Client {
     const T = this.map?.trees, pair = T && this.net.sample(this.seen()); if (!pair) return null; const own = this.alive && this.s.ride && !this.s.seat, out = new Map(pair[0].down); for (const [k, b] of T.down) if (own || this.lay?.has(k)) out.set(k, b); return (this.lay = out);
   }
   *others() {   // everyone else as they were a moment ago
-    const t = this.seen(), pair = this.net.sample(t); if (!pair) return; const [a, b, k] = pair; let P = null;
+    const t = this.seen(), pair = this.net.sample(t); if (!pair) return; const [a, b, k] = pair; let P = null, cars = null;
     // those in the plane are told by where in it they stand; they are drawn with the plane, and are where it is
-    const aboard = (o) => { if (o.air !== 1) return o; P ??= planeAt(t, this.map.half); const ox = o.x, oz = o.z; return { ...o, ...outside(P, ox, oz), ox, oz }; };
+    const aboard = (o) => { if (o.hold) { cars ??= this.cars(); const c = cars[o.ride - 1], ox = o.x, oz = o.z; if (!c || c.kind !== 3) return o; const [x, y, z] = standing(c, { ox, oz }); return { ...o, x, y, z, ox, oz }; } if (o.air !== 1) return o; P ??= planeAt(t, this.map.half); const ox = o.x, oz = o.z; return { ...o, ...outside(P, ox, oz), ox, oz }; };
     for (const [id, q] of b.players) {
-      if (id === this.id || !q.alive) continue; const p = a.players.get(id); if (!p || !p.alive || (p.air === 1) !== (q.air === 1) || Math.hypot(p.x - q.x, p.z - q.z) > (q.air > 1 ? 30 : 5)) { yield aboard(q); continue; }
+      if (id === this.id || !q.alive) continue; const p = a.players.get(id); if (!p || !p.alive || (p.air === 1) !== (q.air === 1) || p.hold !== q.hold || Math.hypot(p.x - q.x, p.z - q.z) > (q.air > 1 ? 30 : 5)) { yield aboard(q); continue; }
       const o = { ...p, x: lerp(p.x, q.x, k), y: lerp(p.y, q.y, k), z: lerp(p.z, q.z, k), vx: lerp(p.vx, q.vx, k), vz: lerp(p.vz, q.vz, k), yaw: lerpAngle(p.yaw, q.yaw, k), aimYaw: lerpAngle(p.aimYaw, q.aimYaw, k), aimPitch: lerp(p.aimPitch, q.aimPitch, k) };
       // a clip that turned the soldier hands over in one frame: no sliding between the two headings
       if (p.act !== q.act && (p.act === 17 || p.act === 18)) o.yaw = p.yaw;

@@ -1,6 +1,6 @@
 # Game03
 
-A browser multiplayer combined-arms game. So far: battles over five flags with bots in every empty place, weapons, explosions, fire, skydiving, artillery to call in, a car, a battle tank, an attack helicopter, weather, and a map editor.
+A browser multiplayer combined-arms game. So far: battles over five flags with bots in every empty place, weapons, explosions, fire, skydiving, artillery to call in, a car, a battle tank, an attack helicopter, a transport helicopter, weather, and a map editor.
 
 ## Run it
 
@@ -63,6 +63,13 @@ In a car:
 
 Human riders can swap seats with bots. On a phone, use **Seat** to cycle and **Get out** to exit. You can bail out while moving if there is room beside the car. A fast exit carries the car’s momentum into the landing.
 
+In a transport helicopter (each side has one by its base; still a grey stand-in):
+
+- Walk up the ramp at the back into the hold, or E at the front door for the pilot's seat. The guns are taken and left from inside the hold. Ten places: a pilot, two gunners, seven in the hold.
+- The pilot flies it like the other helicopter, and V (cross down on a gamepad) opens and shuts the ramp.
+- In the hold you walk about while it flies. E takes the seat or gun beside you; by the ramp it works the ramp when nobody flies or it stands.
+- The lamps by the ramp are green from 95 m up: walk off and the parachute opens. At red you stop at the edge; Space jumps all the same, and is safe from 80 m, but lower there is no parachute, and from 12 m or more nobody survives.
+
 In a tank (each side has one by its base; a lost one comes back after a minute and a half):
 
 | | Keyboard and mouse | Gamepad |
@@ -86,7 +93,7 @@ In a helicopter (each side has one by its base; walk up to the cockpit and get i
 | Pilot: fire rockets | Left mouse button | RB |
 | Gunner: aim, fire, look closer | Mouse, left button, right button | Right stick, RT, LT |
 | Change seat | Q | Y |
-| Get out; high up you jump, and have your parachute | E | X |
+| Get out; from 80 m up you jump, and have your parachute. Lower you have to land first | E | X |
 
 Let go of everything and it hovers. Hovering, its nose tips only a little: to aim down at something, fly at it. The ring shows where the pilot's rockets land. After 14 rockets the pods need 8 seconds. Rockets and gunfire hurt it, and so do hard landings, trees and walls. Shot down it falls; a new one stands at the base a minute later.
 
@@ -146,7 +153,7 @@ Open **Game Commander** from the pause or deployment screen. The commander can s
 A transport plane crosses the map all the time, a new line each pass. Press **Jump from the plane** on the start screen or the drop map to go aboard; the map shows where it is.
 
 - When the lamp turns green, press **Space** (A on a gamepad) to run out over the ramp. You have about 17 seconds. Whoever stays gets a boot from the jumpmaster.
-- Falling: move to drift; look down and go forward to dive. **Space** opens the parachute. It opens by itself when you get low.
+- Falling: move to drift; look down and go forward to dive. **Space** opens the parachute. It opens by itself at 60 m.
 - Under the parachute, left and right turn, forward is faster, back is slower. You can be shot, and can't take flags, until you land.
 
 ## Calling in fire

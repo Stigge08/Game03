@@ -1,0 +1,24 @@
+// In the transport helicopter: how it is doing, how its ramp stands and whether one can jump; at a gun how hot it is. How fast
+// stands in the panel all vehicles have (main.js), how high on the meter (height.js).
+import { CHUTE, SAFE, STEP, atHand, isOpen } from '../../shared/transport.js';
+
+const el = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; };
+// what the light says about a jump from so high up: [text, how it looks]
+export const verdict = (high, go = high >= SAFE) => (high < STEP ? ['Low enough to step out', 'go'] : go ? ['Green light: jump', 'go'] : high >= CHUTE ? [`Safe to jump; green from ${SAFE} m`, 'near'] : [`Too low: ${CHUTE} m to jump`, 'stop']);
+export class LiftHud {
+  constructor(root) {
+    this.root = root; this.sight = el('gunner', '<svg viewBox="-100 -60 200 120" aria-hidden="true"><path d="M-30 0h20M10 0h20M0 10v18"/><circle class="dot" r="1.4"/></svg>');
+    this.state = el('state', '<p class="alarm" role="status" hidden></p><div class="row light"><span>Ramp</span><b></b></div><p class="jump"></p><div class="row ammo"><span>Gun heat</span><b></b><div class="bar"><i></i></div></div><div class="row hull"><span>Helicopter</span><b></b><div class="bar"><i></i></div></div><p class="tip"></p>'); root.append(this.sight, this.state); this.was = {}; this.go = false;
+  }
+  once(k, v, f) { if (this.was[k] !== v) { this.was[k] = v; f(v); } }
+  // c: the helicopter as it is drawn, or null; high: metres under it; keys: { use, ramp }, '' where there is none to name
+  update(s, c, high, keys) {
+    this.once('on', !!c, (v) => { this.root.hidden = !v; }); if (!c) return; const q = (n) => this.state.querySelector(n), gun = s.seat === 1 || s.seat === 2; this.once('gun', gun, (v) => { this.sight.hidden = !v; q('.ammo').hidden = !v; });
+    if (gun) { this.once('heat', s.up ? 'Too hot' : `${s.heat}%`, (v) => { q('.ammo b').textContent = v; }); this.once('part', s.heat, (v) => { q('.ammo i').style.width = `${v}%`; }); this.once('stop', !!s.up, (v) => q('.ammo').classList.toggle('stop', v)); }
+    this.once('hull', Math.max(0, c.hp), (v) => { q('.hull b').textContent = v; q('.hull i').style.width = `${v}%`; q('.hull').classList.toggle('stop', v < 30); });
+    this.once('ramp', isOpen(c) ? 'Open' : c.open ? 'Opening' : c.ramp > 0.02 ? 'Closing' : 'Closed', (v) => { q('.light b').textContent = v; }); if (high > SAFE + 1) this.go = true; else if (high < SAFE - 1) this.go = false;
+    const [say, look] = c.open && !c.down && !gun ? verdict(high, this.go) : ['', '']; this.once('say', say, (v) => { const p = q('.jump'); p.hidden = !v; p.textContent = v; }); this.once('look', look, (v) => { const p = q('.jump'); p.classList.toggle('go', v === 'go'); p.classList.toggle('no', v === 'stop'); });
+    const at = s.hold ? atHand(c, s) : null, tip = !s.seat ? (keys.ramp ? `${keys.ramp}: ${c.open ? 'close' : 'open'} the ramp` : '') : !keys.use ? '' : gun ? `${keys.use}: back into the hold` : at === 'ramp' ? `${keys.use}: ${c.open ? 'close' : 'open'} the ramp` : at === 0 ? `${keys.use}: take the pilot’s seat` : at ? `${keys.use}: take the gun` : ''; this.once('tip', tip, (v) => { q('.tip').hidden = !v; q('.tip').textContent = v; });
+    const alarm = c.doom ? 'Shot down' : c.hp < 30 ? 'Badly hit: land it' : !c.seats[0] && !c.down ? 'Nobody is flying: it comes down by itself' : c.rev < 0.75 && c.seats[0] && !s.seat ? 'Starting up' : ''; this.once('alarm', alarm, (v) => { const p = q('.alarm'); p.hidden = !v; p.textContent = v; p.classList.toggle('bad', !!c.doom || c.hp < 30); });
+  }
+}

@@ -18,7 +18,7 @@ import { Repairs } from './repairs.js';
 import { writeSentries } from '../shared/sentry.js';
 import { kitFrom } from '../shared/classes.js';
 import { Practice } from './practice.js';
-import { ride, sit } from '../shared/car.js';
+import { movedTo, sit } from '../shared/car.js';
 import { LEFT, VERSION, SNAPSHOT_EVERY, C, S, readInput, readPlace, writeSelf, writePlayer, writeCars, writeDown, writeFire, writeBattle, writePacks } from '../shared/protocol.js';
 
 const TYPES = { events: S.EVENTS, snapshot: S.SNAPSHOT, delta: S.DELTA };
@@ -35,9 +35,7 @@ export class Game {
     map.isBot = (id) => !!this.players.get(id)?.bot;
     map.moveRider = (id, seat) => {
       const p = this.players.get(id);
-      p.s.seat = seat;
-      p.s.act = p.s.actT = p.s.ox = p.s.oz = 0;
-      ride(map, p.s);
+      movedTo(map, p.s, seat);
     };
   }
   setMap(current) { this.tellBroken();   // everyone loads it and starts again at its spawn

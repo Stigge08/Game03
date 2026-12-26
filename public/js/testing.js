@@ -63,6 +63,7 @@ export async function testing(client, input, G, radio) {
     if (a.kit !== undefined) { client.kit = a.kit; localStorage.setItem('game03.kit', String(a.kit)); for (const t of targets) { t.n = 0; t.fell = ''; t.e.textContent = `${t.m} m`; } }   // (and so it stays at the next drop)
     if (a.fire) { const { yaw, pitch } = input, till = performance.now() + a.fire * 1000, hold = setInterval(() => { const on = performance.now() < till && client.alive; input.mouse.l = on; input.yaw = yaw; input.pitch = pitch; if (!on) clearInterval(hold); }, 16); }   // (his own rifle, held on that spot)
     if (a.minimap) { const q = G.small.next(); a.said = `Small map: ${q.name.toLowerCase()}. Also in the menu under Graphics, and in Settings on the launch page`; }
+    if (a.clothes) a.said = G.swap() ? 'You wear the other side’s clothes (only you see it)' : 'Your own side’s clothes again';
     if (a.indoors) a.said = G.indoors();
     if (a.sights) { G.sights.all = !G.sights.all; a.said = G.sights.all ? 'Every class’s gun: through its sight' : 'Only the long rifle through its sight'; }
     if (a.rain) { raining = !raining; G.weather?.(raining ? 'rain' : null); a.said = raining ? 'Rain (only you see it)' : 'The weather of the match again'; }

@@ -17,7 +17,7 @@ export function ragdollRig(data, scene) { const rest = {}; for (const b of data.
 export class Ragdoll {
   // null if it shouldn't: too far away to matter, or too many already
   static start(view, s, eye) {
-    const { physics: P, ragdoll: rig } = view.A; if (!P || !rig || P.falling + P.far.falling >= MOST) return null; const d = view.group.position.distanceTo(eye); if (d >= FAR) return null;
+    const { physics: P } = view.A, rig = view.body.ragdoll; if (!P || !rig || P.falling + P.far.falling >= MOST) return null; const d = view.group.position.distanceTo(eye); if (d >= FAR) return null;
     return new Ragdoll(view, s, d < NEAR / 2 || d < NEAR && view.wasSeen !== false && P.falling < MANY ? P : P.far, rig, eye);
   }
   constructor(view, s, P, rig, eye) {   // from the pose on the screen

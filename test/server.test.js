@@ -19,6 +19,7 @@ import { secret } from '../public/js/net.js';
 import { C, EV, LEFT, VERSION } from '../shared/protocol.js';
 import { MOST_CARS } from '../server/testing.js';
 import { sit, speedOf } from '../shared/car.js';
+import { CLASSES } from '../shared/classes.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f, ms = 6000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error(`timed out: ${f}`); await wait(10); } };
 const H = { 'x-game03-editor': '1' };
 async function setup(dev) {
@@ -106,11 +107,12 @@ test('things put down for testing: a real car in front of whoever asks, taken aw
 test('models to look at: put down in front of whoever asks, told to every page, taken away in turn with the cars; their files are there', async () => {
   const t = await setup(true); let a; try {
     const url = `${t.base}/api/test/things`; a = await t.join1('Ada'); const g = t.srv.game, m = g.current.map, p = g.players.get(a.id), dry = landing(m, 60, 40), ask = async (what) => (await fetch(url, { method: 'POST', headers: H, body: JSON.stringify({ token: p.token, what, yaw: 0.5, pitch: 0 }) })).json(); Object.assign(p.s, { x: dry.x, y: dry.y, z: dry.z });
-    const { things } = await (await fetch(url, { headers: H })).json(), kinds = things.filter((q) => ['Trees and plants', 'Rocks', 'Weapons'].includes(q.group)).concat(things.find((q) => q.id === 'burnt')), cars = m.cars.length; assert.equal(kinds.length, 19);
+    const { things } = await (await fetch(url, { headers: H })).json(), kinds = things.filter((q) => ['Trees and plants', 'Rocks', 'Weapons'].includes(q.group)).concat(things.find((q) => q.id === 'burnt')), cars = m.cars.length; assert.equal(kinds.length, 22);
     for (const [group, n] of Object.entries(things.reduce((o, q) => ({ ...o, [q.group]: (o[q.group] || 0) + 1 }), {}))) assert.ok(n <= 9, `${group}: a number for each`);
     for (const k of kinds) { const r = await ask(k.id), l = r.models.at(-1); assert.ok(r.ok, k.id); assert.equal(l.name, k.name); assert.equal((await fetch(`${t.base}${l.model.dir}manifest.json`)).status, 200, l.model.dir); if (l.model.variant && l.model.kind !== 'tree') assert.ok((await (await fetch(`${t.base}${l.model.dir}manifest.json`)).json()).variants.some((v) => v.id === l.model.variant), l.model.variant); }
+    { const l = (await ask('lineup')).models.filter((q) => q.model.kind === 'soldier'); assert.deepEqual(l.map((q) => [q.model.kit, q.model.team]), CLASSES.flatMap((_, k) => [[k, 1], [k, 2]])); const again = (await ask('aiming')).models.filter((q) => q.model.kind === 'soldier'); assert.equal(again.length, l.length, 'the new line in place of the old'); assert.ok(again.every((q) => q.model.act === 'aim')); assert.equal((await ask('undo')).models.length, 22, 'the whole line goes at once'); }
     const f = (await ask('fern')).models.at(-1); assert.ok(Math.abs(Math.hypot(f.x - p.s.x, f.z - p.s.z) - Math.hypot(3, 1.3)) < 0.05 && (f.x - p.s.x) * Math.sin(0.5) + (f.z - p.s.z) * Math.cos(0.5) > 2.9); assert.equal(f.yaw, 0.5); assert.equal(m.cars.length, cars);
-    assert.equal((await ask('undo')).models.length, 19); assert.equal((await (await fetch(url, { headers: H })).json()).models.length, 19); assert.equal((await ask('clear')).models.length, 0); assert.equal((await ask('undo')).ok, false);
+    assert.equal((await ask('undo')).models.length, 22); assert.equal((await (await fetch(url, { headers: H })).json()).models.length, 22); assert.equal((await ask('clear')).models.length, 0); assert.equal((await ask('undo')).ok, false);
   } finally { await t.end(a); }
 });
 test('who leaves for good is gone at once; who only loses the connection keeps his place a while', async () => {

@@ -1,4 +1,4 @@
-// Draws soldiers: character.rugged_operator with its clips and weapons, posed from a soldier's state alone (what it's
+// Draws soldiers: the characters (outfits.js says who wears which) with their clips and weapons, posed from a soldier's state alone (what it's
 // doing and for how long), so a player who has just joined sees the same as everyone else.
 // Follows the Game Asset Workbench's integration guide (sockets, markers, additive hits, travel, LOD).
 import * as THREE from 'three';
@@ -16,6 +16,7 @@ import { Ragdoll, ragdollRig } from './ragdoll.js';
 import { Q } from './quality.js';
 import { only, common, joinPieces, joinSkins, simpler, weaponLevels, simplifierReady } from './join.js';
 import { helmetOf } from './helmets.js';
+import { ARMS, OUTFITS, outfitOf } from './outfits.js';
 import { lit } from './light.js';
 import { json, models } from './load.js';
 import { SHADOW_ONLY } from './world.js';
@@ -28,37 +29,44 @@ import { TOOL } from '/shared/packs.js';
 import { classOf } from '/shared/classes.js';
 import { LOBS, secondsIn } from '/shared/weapons.js';
 
-const CHAR = '/assets/characters/rugged_operator/', MOVES = '/assets/animations/male_operator/', WEAPONS = [null, 'rifle_generic', 'pistol_generic', 'launcher_generic', 'grenade_generic'];
+const CHARS = '/assets/characters/', MOVES = '/assets/animations/male_operator/', WEAPONS = [...new Set(['rifle_generic', 'pistol_generic', 'launcher_generic', 'grenade_generic', ...ARMS])];   // (the first four: what lies in slots 1 to 4 of the first class; the clips are made for these)
 const MOVING = ['magazine'];   // the parts of a weapon that move on their own (add the slide here when it does)
 
 // levels of detail: 0 the near model, 1 the far one, 2 and 3 made from it; NEXT: metres to where each following one takes over
 const NEXT = [11, 24, 48], FAR = 3;   // (from level FAR on the fingers are part of the hand, closed as round a rifle: thirty bones fewer to work out, for three quarters of all soldiers in a battle)
 const FINGER = /^(index|middle|ring|pinky|thumb)_\d\d_[lr]$/;
 export async function loadSoldierAssets(renderer, compact = false) {
-  await simplifierReady;
-  const L = models(renderer), [m, moves] = await Promise.all([json(CHAR + 'manifest.json'), json(MOVES + 'manifest.json')]);
-  const [doll, detail, lod1, anims, ...weapons] = await Promise.all([json(CHAR + m.files.ragdoll), ...m.files.lods.map((l, i) => compact && i === 0 ? null : L.loadAsync(CHAR + l.file)), L.loadAsync(MOVES + moves.files.animations), ...WEAPONS.slice(1).map(async (w) => { const wm = await json(`/assets/weapons/${w}/manifest.json`), g = await L.loadAsync(`/assets/weapons/${w}/${wm.files.model}`); return { id: wm.id, scene: joinPieces(g.scene, MOVING) }; })]);
-  // Both exports carry the same skeleton and attachments. Use the smaller one up close too.
-  const lod0 = detail ?? lod1;
+  await simplifierReady; const L = models(renderer);
+  // The one the clips and the vehicles go by is the first; the others are drawn on its bones
+  const load = async (name) => { const dir = `${CHARS}${name}/`, m = await json(dir + 'manifest.json'), [doll, detail, lod1] = await Promise.all([json(dir + m.files.ragdoll), ...m.files.lods.map((l, i) => compact && i === 0 ? null : L.loadAsync(dir + l.file))]); return { name, m, doll, lod0: (detail ?? lod1).scene, lod1: lod1.scene }; };   // (both exports carry the same skeleton and attachments: with `compact` the smaller one is used up close too)
+  const [people, [moves, anims], weapons] = await Promise.all([Promise.all(OUTFITS.map(load)), json(MOVES + 'manifest.json').then(async (q) => [q, await L.loadAsync(MOVES + q.files.animations)]), Promise.all(WEAPONS.map(async (w) => { const wm = await json(`/assets/weapons/${w}/manifest.json`), g = await L.loadAsync(`/assets/weapons/${w}/${wm.files.model}`); const whole = g.scene.getObjectByName('lens_rear') ? g.scene.clone(true) : null; return { name: w, id: wm.id, whole, scene: joinPieces(g.scene, MOVING) }; }))]);
+  const { m, lod0 } = people[0];
   // each clip split at the waist, so the legs can walk while the arms reload, and the fingers by themselves
-  const upper = new Set(); lod0.scene.getObjectByName('spine_01').traverse((o) => upper.add(o.name));
+  const upper = new Set(); lod0.getObjectByName('spine_01').traverse((o) => upper.add(o.name));
   const half = (n) => (FINGER.test(n) ? 'grip' : upper.has(n) ? 'up' : 'low'), part = (c, h) => new THREE.AnimationClip(`${c.name}|${h}`, c.duration, c.tracks.filter((t) => half(t.name.slice(0, t.name.lastIndexOf('.'))) === h));
   const clips = CLIPS.map((c) => { const a = anims.animations.find((q) => q.name === c.name); if (!a) throw new Error(`no clip ${c.name}`); return c.add ? { add: THREE.AnimationUtils.makeClipAdditive(a.clone(), 0, undefined, 30) } : { low: part(a, 'low'), up: part(a, 'up'), grip: part(a, 'grip') }; });
-  { const a = mirrored(lod0.scene, anims.animations.find((q) => q.name === 'vehicle_enter_driver'), 1.5, HOP.end / 60); clips[MIRROR - 1] = { low: part(a, 'low'), up: part(a, 'up'), grip: part(a, 'grip') }; }
+  { const a = mirrored(lod0, anims.animations.find((q) => q.name === 'vehicle_enter_driver'), 1.5, HOP.end / 60); clips[MIRROR - 1] = { low: part(a, 'low'), up: part(a, 'up'), grip: part(a, 'grip') }; }
   const gear = new Map();   // a weapon's mesh: its levels
   for (const w of weapons) w.scene.traverse((q) => { if (q.isMesh) { q.castShadow = true; gear.set(q.geometry, weaponLevels(q.geometry)); } });
-  // one mesh a material, for near by and far off, and a shape of its own for the shadow. Each comes twice: as he is, and
-  // `bare`, without his helmet and with the hair that was under it. They share their points, so that is nearly free
-  const cap = m.removable.find((r) => r.node === 'helmet'), piece = (o) => { for (let p = o; p; p = p.parent) if (m.meshNodes.includes(p.name)) return p.name; return ''; }, worn = (o) => !m.defaultHidden.includes(piece(o)), bare = (o) => (piece(o) === cap.hairWhenRemoved || worn(o)) && ![cap.node, cap.hairWhenWorn].includes(piece(o));
-  const both = (list, f, plain) => { const g = joinSkins(list, rig, plain), a = f(only(g, list, worn)); return [a, list.every((o) => worn(o) === bare(o)) ? a : f(only(g, list, bare))]; };
-  const parts = [], mats = new Map(); lod1.scene.traverse((o) => { if (o.isSkinnedMesh) { parts.push(o); if (!mats.has(o.material)) mats.set(o.material, []); mats.get(o.material).push(o); } });
-  for (const s of new Set([lod0.scene, lod1.scene, ...weapons.map((w) => w.scene)])) s.traverse((o) => { if (o.isMesh) lit(o.material, { rim: true }); });
-  const rig = common(parts[0].skeleton); for (const s of [lod0.scene, lod1.scene]) s.traverse((o) => { if (o.isSkinnedMesh && !rig.same(o)) throw new Error(`${o.name}: not the same bones as the rest`); });
-  const fist = fingersIn(lod0.scene, clips[CARRY[1] - 1].grip), near = new Map(); lod0.scene.traverse((o) => { if (o.isSkinnedMesh) { if (!near.has(o.material)) near.set(o.material, []); near.get(o.material).push(o); } });
-  const far = [...mats].map(([material, list]) => { const [lods, bald] = both(list, (g) => [null, g, simpler(g, 0.4, 0.012), closed(simpler(g, 0.15, 0.03), rig, fist)]); return { material, lods, bare: bald }; }), body = joinSkins(parts, rig, true), dressed = only(body, parts, worn), shade = [simpler(dressed, 0.4, 0.008), simpler(dressed, 0.2, 0, true), simpler(dressed, 0.08, 0, true)]; shade.push(closed(shade[2], rig, fist));   // (from 12 m on nobody can tell a helmet's shadow)
-  let loose = null; lod1.scene.traverse((o) => { if (o.isSkinnedMesh && piece(o) === cap.node) loose = helmetOf(o, rig); });
+  for (const s of new Set([...people.flatMap((p) => [p.lod0, p.lod1]), ...weapons.map((w) => w.scene)])) s.traverse((o) => { if (o.isMesh) lit(o.material, { rim: true }); });
+  let first = null; people[0].lod1.traverse((o) => { if (o.isSkinnedMesh) first ??= o; }); const rig = common(first.skeleton), fist = fingersIn(lod0, clips[CARRY[1] - 1].grip), bodies = Object.fromEntries(people.map((p) => [p.name, bodyOf(p, rig, fist)]));
   const doors = Object.fromEntries(moves.clips.filter((c) => c.vehicle?.doorTrack).map((c) => [ID[c.name], c.vehicle.doorTrack]));
-  return { m, doors, physics: null, ragdoll: ragdollRig(doll, lod0.scene), lod0: lod0.scene, far, shade, shadeBare: [simpler(only(body, parts, bare), 0.4, 0.008), ...shade.slice(1)], helmet: loose, near: [...near].map(([material, list]) => { const [geometry, bald] = both(list, (g) => g); return { material, geometry, bare: bald }; }), rig, gear, clips, weapons: [null, ...weapons.map((w) => ({ scene: w.scene, pair: m.pairings.find((p) => p.with === w.id) }))] };
+  // the guns of the classes hang where the rifle does; how each lies against the clothes the outfit says (stowFit)
+  const held = weapons.map((w) => ({ id: w.id, scene: w.scene, whole: w.whole, pair: m.pairings.find((p) => p.with === w.id) || m.pairings.find((p) => p.with === weapons[0].id) }));
+  return { m, doors, physics: null, lod0, bodies, rig, gear, clips, weapons: [null, ...held.slice(0, 4)], arms: ARMS.map((n) => held[WEAPONS.indexOf(n)]) };
+}
+// One character made ready: one mesh a material, for near by and far off, and a shape of its own for the shadow. Each comes
+// twice: as he is, and `bare`, without his helmet and with the hair that was under it. They share their points, so that is nearly free
+function bodyOf({ name, m, doll, lod0, lod1 }, rig, fist) {
+  for (const s of [lod0, lod1]) s.traverse((o) => { if (o.isSkinnedMesh && !rig.same(o)) throw new Error(`${name}, ${o.name}: not the same bones as the rest`); });
+  const cap = m.removable?.find((r) => r.node === 'helmet'), hidden = m.defaultHidden || [], piece = (o) => { for (let p = o; p; p = p.parent) if (m.meshNodes.includes(p.name)) return p.name; return ''; }, worn = (o) => !hidden.includes(piece(o)), bare = (o) => !cap ? worn(o) : (piece(o) === cap.hairWhenRemoved || worn(o)) && ![cap.node, cap.hairWhenWorn].includes(piece(o));
+  const both = (list, f) => { const g = joinSkins(list, rig), a = f(only(g, list, worn)); return [a, list.every((o) => worn(o) === bare(o)) ? a : f(only(g, list, bare))]; };
+  const sorted = (scene) => { const by = new Map(); scene.traverse((o) => { if (o.isSkinnedMesh) { if (!by.has(o.material)) by.set(o.material, []); by.get(o.material).push(o); } }); return [...by]; };
+  const near = sorted(lod0).map(([material, list]) => { const [geometry, bald] = both(list, (g) => g); return { material, geometry, bare: bald }; });
+  const far = sorted(lod1).map(([material, list]) => { const [lods, bald] = both(list, (g) => [null, g, simpler(g, 0.4, 0.012), closed(simpler(g, 0.15, 0.03), rig, fist)]); return { material, lods, bare: bald }; });
+  const parts = []; let helmet = null; lod1.traverse((o) => { if (!o.isSkinnedMesh) return; parts.push(o); if (cap && piece(o) === cap.node) helmet = helmetOf(o, rig); });
+  const body = joinSkins(parts, rig, true), dressed = only(body, parts, worn), shade = [simpler(dressed, 0.4, 0.008), simpler(dressed, 0.2, 0, true), simpler(dressed, 0.08, 0, true)]; shade.push(closed(shade[2], rig, fist));   // (from 12 m on nobody can tell a helmet's shadow)
+  return { name, near, far, shade, shadeBare: [simpler(only(body, parts, bare), 0.4, 0.008), ...shade.slice(1)], helmet, ragdoll: ragdollRig(doll, lod0), fit: m.stowFit || {} };
 }
 
 // How each finger bone sits on its hand in the first picture of a clip
@@ -141,28 +149,25 @@ const K1 = new THREE.Vector3(), K2 = new THREE.Vector3(), Q1 = new THREE.Quatern
 const turnBy = (b, q) => { b.parent.getWorldQuaternion(Q1); b.getWorldQuaternion(Q2).premultiply(q); b.quaternion.copy(Q1.invert().multiply(Q2)); b.updateMatrixWorld(true); };
 const TURNS = new Set([ID.turn_l_90, ID.turn_r_90]);
 
-export const SAND = new THREE.Color(3.3, 2.75, 2);
+const NO_TURN = new THREE.Quaternion(), FADE = 0.3;   // s in which a weapon put away settles against the clothes
 const ELBOW = clipOf(ID.downed_recover).marks.downed_elbow, KNEE = clipOf(ID.revive_other_enter).marks.knee_down, UPS = [clipOf(ID.downed_get_up).marks.hand_l_down, clipOf(ID.downed_get_up).marks.knee_down];
 export class SoldierView {
   constructor(A, scene) {
     this.A = A; this.scene = scene; this.group = new THREE.Group(); this.root = clone(A.lod0); this.group.add(this.root); scene.add(this.group); this.near = []; this.far = [];
     const bones = {}; this.root.traverse((o) => { bones[o.name] ??= o; if (o.isMesh) this.near.push(o); }); this.bones = bones; for (const o of this.near) o.removeFromParent();
     // everything hangs on one skeleton: the far model and the shadow too
-    const skeleton = new THREE.Skeleton(A.rig.names.map((n) => bones[n]), A.rig.rest), skin = (g, m) => { const o = new THREE.SkinnedMesh(g, m); o.bind(skeleton, new THREE.Matrix4()); this.root.add(o); return o; };
-    this.near = A.near.map((f) => skin(f.geometry, f.material)); this.far = A.far.map((f) => skin(f.lods[1], f.material)); this.shade = skin(A.shade[0], SHADOW_ONLY); this.shade.castShadow = true;
+    const skeleton = (this.skeleton = new THREE.Skeleton(A.rig.names.map((n) => bones[n]), A.rig.rest)), body = A.bodies[outfitOf(0, 0)]; this.shade = this.skin(body.shade[0], SHADOW_ONLY); this.shade.castShadow = true;
     // skipped when out of sight: a ball that holds the body in every pose, also ahead of where a vault began
-    this.group.updateMatrixWorld(true); for (const o of [...this.near, ...this.far, this.shade]) { o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3.6).applyMatrix4(o.matrixWorld.clone().invert()); o.frustumCulled = true; }
+    this.group.updateMatrixWorld(true); this.shade.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3.6).applyMatrix4(this.shade.matrixWorld.clone().invert()); this.near = []; this.lod = 0; this.clothe(body);
     this.mixer = new THREE.AnimationMixer(this.root); this.low = new Layer(this.mixer, A.clips, 'low'); this.up = new Layer(this.mixer, A.clips, 'up'); this.hands = new Layer(this.mixer, A.clips, 'grip');
     this.spine = ['spine_01', 'spine_02', 'spine_03'].map((n) => ({ b: bones[n], q: new THREE.Quaternion(), set: false }));
-    this.items = A.weapons.map((w, i) => { if (!w) return null; const o = w.scene.clone(true), mag = o.getObjectByName('magazine') || null, it = { o, pair: w.pair, at: '', mag, home: mag?.parent, local: mag ? { p: mag.position.clone(), q: mag.quaternion.clone(), s: mag.scale.clone() } : null, magOut: false, muzzle: o.getObjectByName('muzzle') }; this.put(it, 'stow'); if (i === 4) { const b = w.scene.clone(true); bones[w.pair.stowSockets[1]]?.add(b); } return it; });
-    this.gear = []; this.root.traverse((o) => { const lods = A.gear.get(o.geometry); if (lods) this.gear.push({ o, lods }); }); this.drawn = rackOf(scene).add(this, this.gear, SHADOW_ONLY); this.lod = -1; this.setLod(0); this.act = 0;
+    this.items = A.weapons.map((w, i) => { if (!w) return null; if (i === 4) bones[w.pair.stowSockets[1]]?.add(w.scene.clone(true)); return this.item(w); }); this.wear(0, 0); this.act = 0;
     // between two poses (see `due`) nothing of him is worked out again; the bones go to the graphics chip when they changed
     // what he moved since (`moved`) is added to everything he is drawn with, so only his limbs move in steps, not he
-    const skins = (this.skins = [...this.near, ...this.far, this.shade]), arms = A.rig.names.map((n, i) => (FINGER.test(n) ? -1 : i)).filter((i) => i >= 0), all = A.rig.names.map((_, i) => i); this.moved = new THREE.Vector3(); this.posed = { x: 0, y: 0, z: 0, held: true }; this.shaded = true; this.zoom = 1; this.wasSeen = false;
+    const arms = A.rig.names.map((n, i) => (FINGER.test(n) ? -1 : i)).filter((i) => i >= 0), all = A.rig.names.map((_, i) => i); this.moved = new THREE.Vector3(); this.posed = { x: 0, y: 0, z: 0, held: true }; this.shaded = true; this.zoom = 1; this.wasSeen = false;
     for (const b of skeleton.bones) if (FINGER.test(b.name) && !FINGER.test(b.parent.name)) { const own = b.updateMatrixWorld; b.updateMatrixWorld = (force) => { if (this.lod < FAR) own.call(b, force); }; }
     this.still = false; this.wait = Math.random() * 4 | 0; this.owed = 0; let changed = true; const G = this.group, world = G.updateMatrixWorld, send = skeleton.update; G.updateMatrixWorld = (force) => { if (this.still && !force) return; changed = true; this.moved.set(0, 0, 0); world.call(G, force); };
     const { bones: J, boneInverses: R } = skeleton; skeleton.update = () => { if (!changed) return; changed = false; if (!skeleton.boneTexture) { send.call(skeleton); return; } for (const i of this.lod < FAR ? all : arms) m1.multiplyMatrices(J[i].matrixWorld, R[i]).toArray(skeleton.boneMatrices, i * 16); skeleton.boneTexture.needsUpdate = true; };
-    for (const it of this.items) it?.o.traverse((o) => { if (o !== it.o && o !== it.mag) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
     this.limp = null; this.dead = false; this.lie = { x: 0, y: 0, z: 0, yaw: 0, k: 0 }; this.hitN = null; this.lift = 0; this.lastY = null; this.aimW = 0; this.half = 0; this.settle = 0; this.rise = { on: '', now: 0, from: 0, t: 1 };
   }
   // Someone far away, or behind us, is posed every second to twelfth frame: nobody sees the difference, and posing costs
@@ -177,43 +182,61 @@ export class SoldierView {
     const F = this.posed, M = this.moved, x = s.x - F.x, y = s.y - F.y, z = s.z - F.z; if (F.held || Math.abs(x) + Math.abs(z) > 2 || Math.abs(y) > 0.4) return;
     const dx = x - M.x, dy = y - M.y, dz = z - M.z; M.set(x, y, z); for (const o of this.skins) { const e = o.matrixWorld.elements; e[12] += dx; e[13] += dy; e[14] += dz; }
   }
-  // which side's clothes: side 2 wears sand, side 1 (and nobody's) the green they are made in
-  wear(team) {
-    if (this.side === team) return; this.side = team; const A = this.A; A.sand ??= new Map(); for (const o of [...this.near, ...this.far]) { const m = (o.userData.own ??= o.material); if (team !== 2 || /head|eye|skin|face|hair|glass|lens/i.test(m.name)) { o.material = m; continue; }
-      if (!A.sand.has(m)) { const q = m.clone(); q.userData = {}; q.color.multiply(SAND); lit(q, { rim: true }); A.sand.set(m, q); } o.material = A.sand.get(m); }
+  skin(g, m) { const o = new THREE.SkinnedMesh(g, m); o.bind(this.skeleton, new THREE.Matrix4()); this.root.add(o); return o; }
+  // the clothes of his side and the gun of his class (outfits.js). Asked at every picture; something is done only when they change
+  wear(team, kit) {
+    if (this.side === team && this.class === kit) return; this.side = team; this.class = kit; const { A } = this, body = A.bodies[outfitOf(team, kit)], gun = A.arms[kit] || A.arms[0], old = this.items[1]; if (body !== this.body) this.clothe(body);
+    if (old.id !== gun.id) { const it = (this.items[1] = this.item(gun)); this.put(it, old.at === 'hand' ? 'hand' : 'stow'); it.o.visible = old.o.visible; this.load(old, false); old.o.removeFromParent(); }
+    if (old.id !== gun.id || !this.drawn) { this.drawn?.free(); const gear = []; this.root.traverse((o) => { const lods = A.gear.get(o.geometry); if (lods) gear.push({ o, lods }); }); this.drawn = rackOf(this.scene).add(this, gear, SHADOW_ONLY); this.root.updateMatrixWorld(true); this.drawn.follow(); }
+    for (const it of this.items) { const f = it && body.fit[it.id], o = f?.over?.[gun.id] || f; if (!it) continue; it.rest = o ? { p: new THREE.Vector3(...o.position), q: new THREE.Quaternion(...o.quaternion) } : null; if (it.at === 'stow') this.tuck(it); }   // (over: the launcher lies over the gun)
   }
+  // another character on the same bones, where the last one was
+  clothe(body) {
+    this.body = body; for (const o of [...this.near, ...this.far]) o.removeFromParent(); const { shade } = this, on = (g, m) => { const o = this.skin(g, m); o.matrixWorld.copy(shade.matrixWorld); o.bindMatrixInverse.copy(shade.bindMatrixInverse); o.boundingSphere = shade.boundingSphere; return o; };
+    this.near = body.near.map((f) => on(this.bare ? f.bare : f.geometry, f.material)); this.far = body.far.map((f) => on(f.lods[1], f.material)); this.skins = [...this.near, ...this.far, shade]; const l = this.lod; this.lod = -1; this.setLod(l);
+  }
+  // a weapon for him to carry; eject: where the empty cases leave it
+  item(w) {
+    const o = w.scene.clone(true), mag = o.getObjectByName('magazine') || null, it = { id: w.id, o, pair: w.pair, at: '', w: 1, rest: null, mag, home: mag?.parent, local: mag ? { p: mag.position.clone(), q: mag.quaternion.clone(), s: mag.scale.clone() } : null, magOut: false, muzzle: o.getObjectByName('muzzle'), eject: o.getObjectByName('eject') };
+    this.put(it, 'stow'); o.traverse((q) => { if (q !== o && q !== mag) { q.updateMatrix(); q.matrixAutoUpdate = false; } }); return it;
+  }
+  // the magazine in his left hand, or back in the gun
+  load(it, out) { if (!it.mag || out === it.magOut) return; it.magOut = out; if (out) { this.group.updateMatrixWorld(true); this.bones.socket_hand_l.attach(it.mag); } else { it.home.add(it.mag); it.mag.position.copy(it.local.p); it.mag.quaternion.copy(it.local.q); it.mag.scale.copy(it.local.s); } }
+  // stowed, it lies as its outfit asks (rest), as far as it has settled there (w): the clips take it from the bare socket and put it back there
+  tuck(it) { const { o, rest, w } = it; if (rest) { o.position.copy(rest.p).multiplyScalar(w); o.quaternion.slerpQuaternions(NO_TURN, rest.q, w); } else { o.position.set(0, 0, 0); o.quaternion.identity(); } }
   // the end of the barrel in the world, or null with nothing to shoot in hand; and where the hand holds the weapon
   muzzle(v, b) { if (this.crew) return this.crew.muzzle(this.held, v, b); const it = this.items[this.held]; return it?.muzzle && it.at === 'hand' ? it.muzzle.getWorldPosition(v).add(this.moved) : null; }
-  grip(v) { return this.items[this.held].o.getWorldPosition(v).add(this.moved); }
+  grip(v) { const it = this.items[this.held]; (it.eject || it.o).getWorldPosition(v).add(this.moved); if (!it.eject) v.y += 0.06; return v; }   // (where the cases fly out)
   recoil() { if (this.crew) return this.crew.fired(this.held); this.push = Math.min(2.4, (this.push || 0) + (this.held === 3 ? 2.2 : this.held === 2 ? 1.3 : 1)); }
   level(away) { let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; return l; }   // (a little nearer to go back, so it doesn't flicker between two)
   setLod(l) {
-    if (l === this.lod) return; this.lod = l; for (const o of this.near) o.visible = l === 0; this.far.forEach((o, i) => { o.visible = l > 0; if (l) o.geometry = (this.bare ? this.A.far[i].bare : this.A.far[i].lods)[l]; });
-    this.shade.geometry = (this.bare ? this.A.shadeBare : this.A.shade)[l];
+    if (l === this.lod) return; this.lod = l; for (const o of this.near) o.visible = l === 0; this.far.forEach((o, i) => { o.visible = l > 0; if (l) o.geometry = (this.bare ? this.body.far[i].bare : this.body.far[i].lods)[l]; });
+    this.shade.geometry = (this.bare ? this.body.shadeBare : this.body.shade)[l];
   }
   // with his helmet on or not. True when it was on until now, in the same life
   helm(s) {
     const off = !s.helmet, lost = off && this.bare === false && this.kit === s.kit; this.kit = s.kit; if (off === !!this.bare) { this.bare = off; return false; }
-    this.bare = off; this.near.forEach((o, i) => { o.geometry = off ? this.A.near[i].bare : this.A.near[i].geometry; }); const l = this.lod; this.lod = -1; this.setLod(l); return lost;
+    this.bare = off; this.near.forEach((o, i) => { o.geometry = off ? this.body.near[i].bare : this.body.near[i].geometry; }); const l = this.lod; this.lod = -1; this.setLod(l); return lost;
   }
   put(it, at) {   // hand: in the right hand, by the grip; left, right: that hand carries it, as it was; stow: in its place on the body
     if (it.at === at) return; it.at = at; const B = this.bones;
     if (at === 'left' || at === 'right') { this.group.updateMatrixWorld(true); B[at === 'left' ? 'socket_hand_l' : 'socket_hand_r'].attach(it.o); return; }
-    B[at === 'hand' ? it.pair.handSocket : it.pair.stowSockets[0]].add(it.o); it.o.position.set(0, 0, 0); it.o.quaternion.identity(); it.o.scale.setScalar(it.size || 1);
+    B[at === 'hand' ? it.pair.handSocket : it.pair.stowSockets[0]].add(it.o); it.o.position.set(0, 0, 0); it.o.quaternion.identity(); it.o.scale.setScalar(it.size || 1); if (at === 'stow') { it.w = 1; this.tuck(it); }
   }
   // the launcher of his class: none, the rocket launcher, or the grenade launcher, which is the same model made shorter until it has its own
   arm(s) { const it = this.items[3], L = classOf(s).launcher, size = L === LOBS ? 0.62 : 1; it.o.visible = L > 0; if (it.size !== size) { it.size = size; it.o.scale.setScalar(size); } }
   // his weapon goes on his back as he sits up: from where it lay to its place there, not in one jump
   slide(it) { this.group.updateMatrixWorld(true); it.slide = { p: it.o.getWorldPosition(new THREE.Vector3()), q: it.o.getWorldQuaternion(new THREE.Quaternion()), t: 0 }; }
-  slid(it, dt) { const S = it.slide; if (it.at !== 'stow' || (S.t += dt / 0.45) >= 1) { it.slide = null; if (it.at === 'stow') { it.o.position.set(0, 0, 0); it.o.quaternion.identity(); } return; } const e = S.t * S.t * (3 - 2 * S.t), P = it.o.parent; P.updateWorldMatrix(true, false); P.getWorldQuaternion(q1).invert(); it.o.position.copy(P.worldToLocal(v2.copy(S.p))).multiplyScalar(1 - e); it.o.quaternion.copy(q1.multiply(S.q)).slerp(q2.identity(), e); }
+  slid(it, dt) { const S = it.slide; if (it.at !== 'stow' || (S.t += dt / 0.45) >= 1) { it.slide = null; if (it.at === 'stow') this.tuck(it); return; } const e = S.t * S.t * (3 - 2 * S.t), P = it.o.parent; P.updateWorldMatrix(true, false); P.getWorldQuaternion(q1).invert(); v2.copy(S.p); P.worldToLocal(v2); q1.multiply(S.q); this.tuck(it); it.o.position.lerpVectors(v2, v3.copy(it.o.position), e); it.o.quaternion.slerpQuaternions(q1, q2.copy(it.o.quaternion), e); }
   carry(s, t, dt) {   // where each weapon is, from what the soldier is doing
     const c = clipOf(s.act), M = c?.marks || {}; this.arm(s);
     for (let k = 1; k <= 3; k++) {
       let at = s.weapon === k && s.act !== ID.grenade_throw ? 'hand' : 'stow';
       if (s.act && (s.act === DRAW[k] || s.act === STOW[k])) { at = s.act === DRAW[k] ? 'stow' : 'hand'; let last = -1; for (const [n, to] of HANDS) if (M[n] <= t && M[n] > last) { last = M[n]; at = to; } }   // (the last marker passed)
       const it = this.items[k]; if (this.began && s.act === ID.downed_recover && it.at === 'hand' && at === 'stow') this.slide(it); this.put(it, at); if (it.slide) this.slid(it, dt);
+      else if (it.rest && at === 'stow') { const w = s.act === DRAW[k] ? Math.min(it.w, 1 - clamp(t / Math.min(...HANDS.map(([n]) => M[n] ?? 9)), 0, 1)) : s.act === STOW[k] ? clamp((t - M.attach_stow) / FADE, 0, 1) : Math.min(1, it.w + dt / FADE); if (w !== it.w) { it.w = w; this.tuck(it); } }
       const out = !!it.mag && c?.slot === k && M.mag_out !== undefined && t >= M.mag_out && t < M.mag_in;
-      if (out !== it.magOut) { it.magOut = out; if (out) { this.group.updateMatrixWorld(true); this.bones.socket_hand_l.attach(it.mag); } else { it.home.add(it.mag); it.mag.position.copy(it.local.p); it.mag.quaternion.copy(it.local.q); it.mag.scale.copy(it.local.s); } }
+      this.load(it, out);
     }
     const g = this.items[4], th = s.act === ID.grenade_throw;  g.o.visible = !(th && t >= M.grenade_release); this.put(g, th && t >= M.grenade_spawn && t < M.grenade_release ? 'hand' : 'stow');
   }

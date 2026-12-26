@@ -1,0 +1,21 @@
+// Clothes and guns (public/js/render/outfits.js): every class has its own on either side, their files are here, and every
+// character says how what a class carries hangs on it.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { CLASSES } from '../shared/classes.js';
+import { ARMS, OUTFITS, outfitOf } from '../public/js/render/outfits.js';
+
+const read = (dir) => JSON.parse(readFileSync(new URL(`../assets/${dir}/manifest.json`, import.meta.url), 'utf8')), here = (f) => existsSync(new URL(`../assets/${f}`, import.meta.url));
+test('each class has a gun of its own and clothes on both sides, and all the files are here', () => {
+  assert.equal(ARMS.length, CLASSES.length); assert.equal(new Set(ARMS).size, CLASSES.length); for (const a of ARMS) assert.ok(here(`weapons/${a}/${read(`weapons/${a}`).files.model}`), a);
+  for (const o of OUTFITS) { const { files } = read(`characters/${o}`); for (const f of [files.ragdoll, ...files.lods.map((l) => l.file)]) assert.ok(here(`characters/${o}/${f}`), `${o}/${f}`); }
+  CLASSES.forEach((c, k) => { assert.notEqual(outfitOf(1, k), outfitOf(2, k), c.name); assert.equal(outfitOf(0, k), outfitOf(1, k), 'nobody’s look like side 1'); });
+});
+test('who wears a helmet has one that can come off', () => { CLASSES.forEach((c, k) => { if (c.helmet) for (const side of [1, 2]) assert.ok(read(`characters/${outfitOf(side, k)}`).removable.some((r) => r.node === 'helmet'), `${c.name}, side ${side}`); }); });
+test('every outfit says how the gun, pistol and launcher of its class lie against it', () => {
+  CLASSES.forEach((c, k) => { for (const side of [1, 2]) { const fit = read(`characters/${outfitOf(side, k)}`).stowFit, gun = `weapon.${ARMS[k]}`, what = `${c.name}, side ${side}`; assert.ok(fit[gun]?.position && fit['weapon.pistol_generic'], what); if (c.launcher) assert.ok(k === 0 || fit['weapon.launcher_generic'].over[gun], what); } });
+});
+test('all outfits hang on the same bones, in the same order', () => {
+  const bones = (o) => { const b = readFileSync(new URL(`../assets/characters/${o}/${read(`characters/${o}`).files.lods[1].file}`, import.meta.url)), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)); return j.skins[0].joints.map((i) => j.nodes[i].name); }, first = bones(OUTFITS[0]); for (const o of OUTFITS) assert.deepEqual(bones(o), first, o);
+});

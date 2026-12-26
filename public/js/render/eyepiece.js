@@ -1,0 +1,18 @@
+// What the eye sees round the picture in a scope: the gun's own model, from right behind it, drawn once when the game loads
+// and laid over the screen like a frame (style.css). What is that close to an eye is out of focus, so it is blurred too.
+import * as THREE from 'three';
+
+const BACK = 0.06, OPEN = 39, ALL = 118, SIZE = 1180;   // m from the eye to the glass; how far the glass reaches from the middle, and how large the whole frame is (both in % of the screen's height, as style.css has them); its pixels
+// model: the gun as it was made, with a node `lens_rear`; renderer: the game's. Gives a canvas, clear where the glass is
+export function eyepiece(renderer, model) {
+  const scene = new THREE.Scene(), o = model.clone(true); o.position.set(0, 0, 0); o.quaternion.identity(); scene.add(o); o.updateMatrixWorld(true);
+  const lens = o.getObjectByName('lens_rear'), box = new THREE.Box3().setFromObject(lens), at = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()), r = size.y / 2, barrel = o.getObjectByName('muzzle').position, along = new THREE.Vector3(Math.abs(barrel.x) > Math.abs(barrel.z) ? Math.sign(barrel.x) : 0, 0, Math.abs(barrel.x) > Math.abs(barrel.z) ? 0 : Math.sign(barrel.z));
+  for (const n of ['lens_rear', 'lens_front']) o.getObjectByName(n)?.traverse((q) => { q.visible = false; }); const made = []; o.traverse((q) => { if (!q.isMesh) return; const m = q.material; q.material = new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalnessMap: m.metalnessMap, roughness: m.roughness, metalness: m.metalness * 0.6, color: m.color, side: THREE.DoubleSide }); made.push(q.material); });
+  scene.add(new THREE.HemisphereLight(0xcfd8e0, 0x4a4a38, 1.5)); const sun = new THREE.DirectionalLight(0xfff2dc, 2.2); sun.position.set(-0.5, 1.4, 0).addScaledVector(along, -0.9); scene.add(sun);
+  const cam = new THREE.PerspectiveCamera(Math.atan(r / BACK / OPEN * ALL / 2) * 360 / Math.PI, 1, 0.01, 3); cam.position.copy(at).addScaledVector(along, -BACK); cam.lookAt(at);
+  const w = SIZE, h = SIZE, rt = new THREE.WebGLRenderTarget(w, h, { samples: 4, colorSpace: THREE.SRGBColorSpace }), px = new Uint8Array(w * h * 4), was = { t: renderer.getRenderTarget(), a: renderer.getClearAlpha(), c: renderer.getClearColor(new THREE.Color()), s: renderer.shadowMap.enabled };
+  renderer.shadowMap.enabled = false; renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, w, h, px); renderer.setRenderTarget(was.t); renderer.setClearColor(was.c, was.a); renderer.shadowMap.enabled = was.s; rt.dispose(); for (const m of made) m.dispose();
+  const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w; c.height = h; const img = x.createImageData(w, h); for (let j = 0; j < h; j++) img.data.set(px.subarray((h - 1 - j) * w * 4, (h - j) * w * 4), j * w * 4); x.putImageData(img, 0, 0);
+  const out = document.createElement('canvas'), y = out.getContext('2d'), m = w / 2, k = w / ALL, ring = (from, to, a, b, how) => { const g = y.createRadialGradient(m, m, from * k, m, m, to * k); g.addColorStop(0, a); g.addColorStop(1, b); y.globalCompositeOperation = how; y.fillStyle = g; y.fillRect(0, 0, w, h); };
+  out.width = w; out.height = h; y.fillStyle = '#030403'; y.fillRect(0, 0, w, h); y.filter = 'blur(7px)'; y.drawImage(c, 0, 0); y.filter = 'none'; ring(OPEN, OPEN + 8, 'rgba(3,4,3,.88)', 'rgba(3,4,3,0)', 'source-over'); ring(OPEN + 7, OPEN + 14, 'rgba(3,4,3,0)', 'rgba(3,4,3,.85)', 'source-over'); ring(OPEN - 1.2, OPEN + 0.6, '#000', 'rgba(0,0,0,0)', 'destination-out'); return out;   // (dark inside the rim and outwards, and the hole for the glass)
+}

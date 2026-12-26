@@ -20,7 +20,7 @@ import { decodeMap, heightAt } from '/shared/terrain.js';
 import { newSoldier, spawnSoldier, step } from '/shared/sim.js';
 import { Fight } from './render/fight.js';
 import { Physics, loadPhysics } from '/shared/physics.js';
-import { CARS, SOLDIERS, LOOP, drives, place, orders } from './bench-script.js';
+import { CARS, SOLDIERS, kitOf, sideOf, LOOP, drives, place, orders } from './bench-script.js';
 import { CarView, loadCar } from './render/car.js';
 import { drive, newCar, travels } from '/shared/car.js';
 
@@ -87,7 +87,7 @@ for (const b of document.querySelectorAll('[data-s]')) b.onclick = () => run(Num
 $('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#out').textContent); $('#copy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('#out')); $('#msg').textContent = 'Press Ctrl or Cmd + C to copy the selected result.'; } };
 try {
   const r = await fetch('/map/current'); if (!r.ok) throw new Error('no map'); map = decodeMap(await r.arrayBuffer()); const at = query.get('at')?.split(',').map(Number); if (at) map.meta.spawn = { x: at[0], z: at[1] }; A = await loadSoldierAssets(renderer); await loadRock(renderer); if (query.get('films') !== '0') await loadFilms(renderer); await loadPhysics(); A.physics = new Physics(map);
-  await loadHouses(renderer); world = new World(map, { grass: query.get('grass') !== '0' }); if (query.get('trees') !== '0') world.addTrees(await loadTrees(renderer)); if (query.get('cars') !== '0') { const kit = await loadCar(renderer, A.lod0); cars = CARS.map(() => new CarView(kit, world)); } window.FIGHT = fight = new Fight(world); fight.model = A.weapons[4].scene; fight.alone = true; A.step = (...a) => world.step(...a); team = Array.from({ length: SOLDIERS }, () => ({ s: newSoldier(), v: new SoldierView(A, world.scene) }));
+  await loadHouses(renderer); world = new World(map, { grass: query.get('grass') !== '0' }); if (query.get('trees') !== '0') world.addTrees(await loadTrees(renderer)); if (query.get('cars') !== '0') { const kit = await loadCar(renderer, A.lod0); cars = CARS.map(() => new CarView(kit, world)); } window.FIGHT = fight = new Fight(world); fight.model = A.weapons[4].scene; fight.alone = true; A.step = (...a) => world.step(...a); team = Array.from({ length: SOLDIERS }, (_, i) => { const p = { s: newSoldier(kitOf(i)), v: new SoldierView(A, world.scene) }; p.v.wear(sideOf(i), kitOf(i)); return p; });
   if (query.get('war')) world.front.level = Number(query.get('war'));
   if (query.get('hour') || query.get('weather')) world.air.set({ hour: query.get('hour') ? Number(query.get('hour')) : null, kind: query.get('weather') });
   window.WORLD = world;   // (to switch parts off by hand and see what they cost)

@@ -8,9 +8,12 @@
   "assets": {
     "repo": "https://github.com/Stigge08/Game-Asset-Workbench",
     "branch": "main",
-    "commit": "a35c455e0883fe88da150cd87050de7a7aecc915",
+    "commit": "6e05a8e48f8a899af1d763c010a884259f11833c",
     "packages": {
       "art/characters/rugged_operator/export": "assets/characters/rugged_operator",
+      "art/characters/rebel_vest/export": "assets/characters/rebel_vest",
+      "art/characters/rebel_jacket/export": "assets/characters/rebel_jacket",
+      "art/characters/rebel_recon/export": "assets/characters/rebel_recon",
       "art/animations/male_operator/export": "assets/animations/male_operator",
       "art/ground/rock/export": "assets/ground/rock",
       "art/rocks/valley/export": "assets/rocks/valley",
@@ -22,6 +25,9 @@
       "art/vehicles/attack_heli_generic/export": "assets/vehicles/attack_heli_generic",
       "art/vehicles/attack_heli_generic_wreck/export": "assets/vehicles/attack_heli_generic_wreck",
       "art/weapons/rifle_generic/export": "assets/weapons/rifle_generic",
+      "art/weapons/smg_generic/export": "assets/weapons/smg_generic",
+      "art/weapons/lmg_generic/export": "assets/weapons/lmg_generic",
+      "art/weapons/marksman_generic/export": "assets/weapons/marksman_generic",
       "art/weapons/pistol_generic/export": "assets/weapons/pistol_generic",
       "art/weapons/launcher_generic/export": "assets/weapons/launcher_generic",
       "art/weapons/grenade_generic/export": "assets/weapons/grenade_generic",

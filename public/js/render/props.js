@@ -11,6 +11,9 @@ import { ROCK, STONE } from './rock.js';
 import { FAR, BAND, dress, dressCard, loadTrees, many, shadowOf } from './trees.js';
 import { joinPieces, simplifierReady, weaponLevels } from './join.js';
 import { SHADOW_ONLY } from './world.js';
+import { SoldierView } from './soldier.js';
+import { BTN, CMD, newSoldier, step } from '/shared/sim.js';
+import { carries } from '/shared/classes.js';
 
 const TAN = Math.tan(31 * Math.PI / 180), reach = (height, part) => (part ? height / (2 * part * TAN) : Infinity), U = { eye: { value: new THREE.Vector3() }, zoom: { value: 1 } };   // reach: how far off something so high fills that part of the picture's height, at the normal view
 const count = (list) => list.reduce((n, o) => n + (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3, 0), v = new THREE.Vector3(), once = new Map(), kept = (key, make) => { if (!once.has(key)) once.set(key, make()); return once.get(key); };
@@ -57,6 +60,22 @@ const KINDS = {
     return { height: 0.35, radius: 0.5, lift: 1.3, levels: (close ? [Infinity] : [11, 24, 48, Infinity]).map((to, i) => ({ to, make: (at) => { const o = solid(root.clone(true)); o.traverse((q) => { if (q.isMesh) q.geometry = root.versions.get(q.geometry)[i]; }); placed(o, at, 1.3); o.rotation.y += Math.PI / 2; return [o]; } })) };
   },
 };
+// A soldier who stands there for show, in the clothes of a side and class: moved by the game's own rules from made-up keys, so he
+// takes his weapons out, reloads and lies down as anyone. act: 'hold', 'aim', 'back' or 'all', one after another
+const ACTS = [[2, 'hold'], [2.5, 'aim'], [4, 'reload'], [2.5, 'pistol'], [3, 'hold'], [3, 'launcher'], [3, 'hold'], [2.5, 'crouch'], [5, 'prone'], [2.5, 'hold'], [3, 'back']], ROUND = ACTS.reduce((n, [t]) => n + t, 0);
+class Dummy {
+  constructor(p, A, scene, map) { const s = (this.s = newSoldier(p.model.kit)); this.map = map; this.act = p.model.act; this.yaw = p.yaw; Object.assign(s, { id: 0, x: p.x, y: heightAt(map, p.x, p.z), z: p.z, yaw: p.yaw, aimYaw: p.yaw, weapon: p.model.act === 'back' ? 0 : 1 }); this.v = new SoldierView(A, scene); this.v.wear(p.model.team, p.model.kit); this.t = 0; this.over = 0; }
+  frame(dt, eye) {
+    this.over = Math.min(0.1, this.over + dt); const { s } = this;
+    while (this.over >= 1 / 60) {
+      this.over -= 1 / 60; this.t += 1 / 60; let at = this.t % ROUND, k = 0; while (at >= ACTS[k][0]) at -= ACTS[k++][0]; const act = this.act === 'all' ? ACTS[k][1] : this.act, fresh = at < 1 / 60, want = act === 'back' ? 0 : act === 'pistol' ? 2 : act === 'launcher' && carries(s, 3) ? 3 : 1; let cmd = 0;
+      if (!s.act && s.weapon !== want) cmd = CMD.HANDS + want; else if (act === 'reload' && fresh) { s.mag = 1; cmd = CMD.RELOAD; }
+      step(this.map, s, { seq: 0, mx: 0, mz: 0, yaw: this.yaw, pitch: 0, buttons: act === 'aim' ? BTN.AIM : act === 'crouch' ? BTN.CROUCH : act === 'prone' ? BTN.CROUCH | BTN.PRONE | (at > 2.5 ? BTN.AIM : 0) : 0, cmd }, () => {});
+    }
+    this.v.update(s, dt, this.map, eye); this.v.helm(s);
+  }
+  free() { this.v.dispose(); }
+}
 const own = (at) => [new THREE.InstancedBufferAttribute(new Float32Array([at.x, at.y, at.z, 1]), 4), new THREE.InstancedBufferAttribute(new Float32Array([at.sin, at.cos, 0.5, 0.4]), 4), new THREE.InstancedBufferAttribute(new Float32Array(4), 4)];
 function one(geometry, material, at) { const [tree, look, fall] = own(at), o = new THREE.Mesh(many(geometry, tree, look, 1, fall), material); o.frustumCulled = false; o.userData.own = true; return o; }
 function leafy(p, level, span, at, key, gives) {
@@ -71,22 +90,22 @@ export class Props {
   async set(list) {
     const { world, renderer } = this.G; if (this.group.parent !== world.scene) world.scene.add(this.group); this.map = world.map; const ids = new Set(list.map((p) => p.id)); for (const [id, p] of this.all) if (!ids.has(id)) this.drop(id, p);
     await Promise.all(list.filter((p) => !this.all.has(p.id)).map(async (p) => {
-      const o = { ...p, y: heightAt(world.map, p.x, p.z), levels: [], shade: [] }; this.all.set(p.id, o); try { const k = await KINDS[p.model.kind](p.model, renderer), at = { x: p.x, y: o.y, z: p.z, yaw: p.yaw, sin: Math.sin(p.yaw), cos: Math.cos(p.yaw) }; if (this.all.get(p.id) !== o) return;
+      const o = { ...p, y: heightAt(world.map, p.x, p.z), levels: [], shade: [] }; this.all.set(p.id, o); if (p.model.kind === 'soldier') { o.dummy = new Dummy(p, this.G.assets, world.people, world.map); Object.assign(o, { height: 1.8, radius: 0.35 }); return; } try { const k = await KINDS[p.model.kind](p.model, renderer), at = { x: p.x, y: o.y, z: p.z, yaw: p.yaw, sin: Math.sin(p.yaw), cos: Math.cos(p.yaw) }; if (this.all.get(p.id) !== o) return;
         Object.assign(o, { height: k.height, radius: k.radius, lift: k.lift || 0, melts: k.melts }); o.levels = k.levels.map((l) => { const meshes = l.make(at), flat = []; for (const m of meshes) { m.visible = false; m.traverse((q) => { if (q.isMesh) flat.push(q); }); this.group.add(m); } return { to: l.to, meshes, n: Math.round(count(flat)) }; }); o.shade = k.shade ? k.shade(at) : []; for (const q of o.shade) this.group.add(q); } catch (e) { this.drop(p.id, o); throw e; }
     })); if (this.all.size && !this.running) { this.running = true; requestAnimationFrame(() => this.frame()); } this.press(); this.frame(true);
   }
   // the grass lies flat under a wreck and round what is too small to be seen in it
-  press() { const g = this.G.world.grass; if (g) g.laid = [...this.all.values()].filter((p) => p.model.kind === 'wreck' || (!p.lift && p.radius < 0.6)).map((p) => ({ x: p.x, z: p.z, turn: p.yaw })); }
-  drop(id, p) { this.all.delete(id); for (const m of [...p.levels.flatMap((l) => l.meshes), ...p.shade]) { this.group.remove(m); m.traverse((q) => { if (q.userData.own) q.geometry.dispose(); }); } }
+  press() { const g = this.G.world.grass; if (g) g.laid = [...this.all.values()].filter((p) => p.model.kind === 'wreck' || (!p.lift && !p.dummy && p.radius < 0.6)).map((p) => ({ x: p.x, z: p.z, turn: p.yaw })); }
+  drop(id, p) { this.all.delete(id); p.dummy?.free(); for (const m of [...p.levels.flatMap((l) => l.meshes), ...p.shade]) { this.group.remove(m); m.traverse((q) => { if (q.userData.own) q.geometry.dispose(); }); } }
   // which version of each is drawn, and the name of the one in the middle of the picture. Runs only while something lies there
   frame(now = false) {
     const { camera, world } = this.G; if (world.map !== this.map) { for (const [id, p] of this.all) this.drop(id, p); this.press(); } if (!now) { if (!this.all.size) { this.running = false; this.label.hidden = true; return; } requestAnimationFrame(() => this.frame()); }
-    U.eye.value.copy(camera.position); const zoom = (U.zoom.value = Math.tan(camera.fov * Math.PI / 360) / TAN), ahead = camera.getWorldDirection(v).clone(); let best = null, least = 0.25;
+    U.eye.value.copy(camera.position); const zoom = (U.zoom.value = Math.tan(camera.fov * Math.PI / 360) / TAN), ahead = camera.getWorldDirection(v).clone(); let best = null, least = 0.25; const t = performance.now(), dt = Math.min(0.1, (t - (this.at || t)) / 1000); this.at = t;
     for (const p of this.all.values()) {
-      if (!p.levels.length) continue; const d = Math.hypot(p.x - camera.position.x, p.y + (p.melts ? 4 : p.lift + p.height / 2) - camera.position.y, p.z - camera.position.z) * zoom, L = p.levels; let at = L.findIndex((l) => d <= l.to); if (at < 0 && !p.melts) at = L.length - 1;   // (melting ones are measured as their shader does; plants end after the last)
+      if (p.dummy) p.dummy.frame(dt, camera.position); else if (!p.levels.length) continue; const d = Math.hypot(p.x - camera.position.x, p.y + (p.melts ? 4 : p.lift + p.height / 2) - camera.position.y, p.z - camera.position.z) * zoom, L = p.levels; let at = L.findIndex((l) => d <= l.to); if (at < 0 && !p.melts) at = L.length - 1; if (p.dummy) at = p.dummy.v.lod;   // (melting ones are measured as their shader does; plants end after the last)
       L.forEach((l, i) => { const on = i === at || (!!p.melts && i > 0 && i === (at < 0 ? L.length : at) + 1 && d > L[i - 1].to - p.melts[i - 1]); for (const m of l.meshes) m.visible = on; });
       v.set(p.x, p.y + p.lift + (p.lift ? 0 : p.height / 2), p.z).sub(camera.position); const l = v.length(), off = v.divideScalar(l).angleTo(ahead) - Math.atan2(Math.max(p.radius, p.height / 2), l); if (off < least) { least = off; best = { p, l, at }; }
     }
-    this.label.hidden = !best; if (best) { const { p, l, at } = best, text = `${p.name} · ${at < 0 ? 'too far off to be drawn' : `version ${at + 1} of ${p.levels.length}, ${p.levels[at].n.toLocaleString('en')} triangles`} · ${l < 10 ? l.toFixed(1) : Math.round(l)} m`; if (this.label.textContent !== text) this.label.textContent = text; }
+    this.label.hidden = !best; if (best) { const { p, l, at } = best, text = p.dummy ? `${p.name} · version ${at + 1} of 4 · ${l.toFixed(1)} m` : `${p.name} · ${at < 0 ? 'too far off to be drawn' : `version ${at + 1} of ${p.levels.length}, ${p.levels[at].n.toLocaleString('en')} triangles`} · ${l < 10 ? l.toFixed(1) : Math.round(l)} m`; if (this.label.textContent !== text) this.label.textContent = text; }
   }
 }

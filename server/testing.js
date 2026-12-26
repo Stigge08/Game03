@@ -75,6 +75,12 @@ const THINGS = {
   rain: { group: 'Breaking and effects', name: 'Rain, or dry again', does: () => ({ ...YES('Weather'), rain: true }) },
   fire: { group: 'Breaking and effects', name: 'Fire where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { const { fire } = t.game; if (fire.dry() <= 0) return NO('Too wet to burn'); return fire.light(plotOf(t.map, x, z), BLASTS[BOOM.car].heat, p) ? YES('Fire') : NO('Nothing burns there'); }) },
   ...Object.fromEntries(CLASSES.map((c, kit) => [`class_${kit}`, { group: 'Classes', name: c.name, air: true, does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); p.kit = kit; outfit(p.s, kit); return { ...YES(`${c.name}, ${c.gunName.toLowerCase()}`), kit }; } }])),   // (at once, where he stands; in a match a class waits for the next drop)
+  lineup: { group: 'Clothes and guns', name: 'Every class of both sides', does: (t, p, l) => t.lineup(p, l, 'hold') },
+  aiming: { group: 'Clothes and guns', name: 'The same, aiming', does: (t, p, l) => t.lineup(p, l, 'aim') },
+  backs: { group: 'Clothes and guns', name: 'The same, guns on their backs', does: (t, p, l) => t.lineup(p, l, 'back') },
+  moves: { group: 'Clothes and guns', name: 'The same, going through what they do', does: (t, p, l) => t.lineup(p, l, 'all') },
+  clothes: { group: 'Clothes and guns', name: 'Me in the other side’s clothes, or my own', air: true, does: () => ({ ...YES('Clothes'), clothes: true }) },
+  smg: look('Weapons', 'Light gun (Medic)', 1.6, { kind: 'weapon', dir: `${ARMS}smg_generic/`, close: true }), lmg: look('Weapons', 'Machine gun (Support)', 1.6, { kind: 'weapon', dir: `${ARMS}lmg_generic/`, close: true }), marksman: look('Weapons', 'Long rifle (Recon)', 1.6, { kind: 'weapon', dir: `${ARMS}marksman_generic/`, close: true }),
   targets: { group: 'Classes', name: 'Targets, 25 to 200 m', does: (t, p, l) => t.targets(p, l) },
   far: { group: 'Scopes', name: 'Targets, 200 to 400 m', does: (t, p, l) => t.targets(p, l, [200, 300, 400]) },
   sights: { group: 'Scopes', name: 'Every gun through its sight, or as it is', air: true, does: () => ({ ok: true, said: 'Sights', sights: true }) },
@@ -260,10 +266,16 @@ export class Testing {
     const { map } = this, { s } = p, d = size + (s.ride ? 4 : 0), a = 0.7 + size * 0.2, x = s.x + Math.sin(yaw) * d - Math.cos(yaw) * a, z = s.z + Math.cos(yaw) * d + Math.sin(yaw) * a; if (this.laid.length >= MOST_MODELS) return NO(`${MOST_MODELS} models is the most`); if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 2) return NO('That is outside the map');
     const id = this.next++; this.laid.push({ id, name, model, x, z, yaw }); this.order.push(id); return YES(name);
   }
+  // every class of both sides beside each other, facing him, in the order of CLASSES: side 1 and side 2 of each in turn. Only to look at, as the models are
+  lineup(p, { yaw }, act) {
+    const old = this.laid.filter((m) => m.model.kind === 'soldier').map((m) => m.id); this.laid = this.laid.filter((m) => !old.includes(m.id)); this.order = this.order.filter((q) => !old.includes(q.line?.[0])); if (this.laid.length + CLASSES.length * 2 > MOST_MODELS) return NO(`${MOST_MODELS} models is the most`);
+    const { map } = this, { s } = p, fx = Math.sin(yaw), fz = Math.cos(yaw), line = []; CLASSES.forEach((c, kit) => { for (const side of [1, 2]) { const n = kit * 2 + side - 0.5 - CLASSES.length, d = 7, a = n * 1.15 + Math.sign(n) * 0.35, x = s.x + fx * d - fz * a, z = s.z + fz * d + fx * a; if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 2) continue; const id = this.next++; line.push(id); this.laid.push({ id, name: `${c.name}, side ${side}`, model: { kind: 'soldier', team: side, kit, act }, x, z, yaw: yaw + Math.PI }); } });
+    if (!line.length) return NO('That is outside the map'); this.order.push({ line }); return YES('Each class twice: side 1, then side 2');
+  }
   // takes away the last n things put down, cars and models alike
   undo(n) {
     if (!this.map || !this.order.length) return NO('Nothing left that was put down'); const gone = this.order.slice(-Math.min(n, this.order.length)), cars = gone.filter((q) => q === 'car').length; if (cars) { const a = this.remove(cars); if (!a.ok) return a; } const houses = new Set(gone.flatMap((q) => q.houses || [])); if (houses.size) this.game.build(this.map.houses.list.filter((h) => !houses.has(h))); if (gone.includes('targets')) this.game.practice.clear();
-    this.order.length -= gone.length; this.laid = this.laid.filter((m) => !gone.includes(m.id)); return YES(gone.length > 1 ? `${gone.length} removed` : 'Removed');
+    this.order.length -= gone.length; this.laid = this.laid.filter((m) => !gone.some((q) => q === m.id || q.line?.includes(m.id))); return YES(gone.length > 1 ? `${gone.length} removed` : 'Removed');
   }
   // where he looks, on the land
   at(p, { yaw, pitch }, then) {

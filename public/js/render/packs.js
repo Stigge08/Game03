@@ -16,14 +16,13 @@ function make() {
   return (made = { material, shapes: [null, mergeGeometries(med), mergeGeometries(ammo)] });
 }
 // What an ammo pack hands out, one piece for each he gets: the magazines and the grenade are those of the weapons' own models,
-// a little larger than life so they can be told apart in flight; the belt box, rocket and launcher round are made here
-function goods(weapons) {
+// a little larger than life so they can be told apart in flight; the rocket and launcher round are made here
+function goods(weapons, arms) {
   const { material } = make(), O = 0x4a4f33, D = 0x23251d, B = 0xc08f3a, C = 0x8c4a24, put = (o, size, tall = 1) => { const g = new THREE.Group(); o.position.set(0, 0, 0); o.scale.set(size, size * tall, size); g.add(o); return g; }, own = (list, size) => put(new THREE.Mesh(mergeGeometries(list), material), size);
-  const mag = (i, size, tall) => { const o = weapons[i].scene.getObjectByName('magazine').clone(true); o.traverse((q) => { q.visible = true; }); return put(o, size, tall); }, belt = [box(0.17, 0.14, 0.085, 0, 0, 0, O), box(0.175, 0.02, 0.09, 0, 0.065, 0, D)];
-  for (let i = 0; i < 6; i++) belt.push(dyed(new THREE.CylinderGeometry(0.006, 0.006, 0.05, 7).rotateX(Math.PI / 2).translate(-0.06 + i * 0.019, 0.085 + 0.012 * Math.sin(i * 0.6), 0), B), dyed(new THREE.ConeGeometry(0.005, 0.02, 7).rotateX(Math.PI / 2).translate(-0.06 + i * 0.019, 0.085 + 0.012 * Math.sin(i * 0.6), 0.035), C));
+  const mag = (w, size, tall) => { const o = w.scene.getObjectByName('magazine').clone(true); o.traverse((q) => { q.visible = true; }); return put(o, size, tall); };
   const rocket = [turned([[0, -0.28], [0.022, -0.28], [0.022, 0.02], [0.03, 0.04]], D), turned([[0.03, 0.04], [0.042, 0.08], [0.042, 0.2], [0.014, 0.33], [0, 0.35]], O), turned([[0.0425, 0.1], [0.0425, 0.12]], B), box(0.13, 0.07, 0.004, 0, -0.23, 0, D), box(0.004, 0.07, 0.13, 0, -0.23, 0, D)];
   const round = [turned([[0, -0.05], [0.022, -0.05], [0.022, -0.045], [0.02, -0.042], [0.02, 0]], 0xb9bab4), turned([[0.02, 0], [0.021, 0.002], [0.021, 0.018], [0.017, 0.036], [0.008, 0.047], [0, 0.049]], B)];
-  return { rifle: mag(1, 1.45), long: mag(1, 1.45, 0.62), pistol: mag(2, 1.9), belt: own(belt, 1.35), rocket: own(rocket, 1.05), round: own(round, 2), grenade: put(weapons[4].scene.clone(true), 1.6) };
+  return { rifle: mag(arms[0], 1.45), light: mag(arms[1], 1.45), belt: mag(arms[2], 1.35), long: mag(arms[3], 1.45), pistol: mag(weapons[2], 1.9), rocket: own(rocket, 1.05), round: own(round, 2), grenade: put(weapons[4].scene.clone(true), 1.6) };
 }
 export function packModel(kind) { const { shapes, material } = make(), o = new THREE.Mesh(shapes[kind], material); o.castShadow = true; return o; }
 // (the sign: a plus, or three rounds, white on a round dark patch)
@@ -34,11 +33,11 @@ function sign(kind) {
 }
 const m1 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), p1 = new THREE.Vector3(), s1 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 export class PackView {
-  // weapons: the models, for what an ammo pack hands out
-  constructor(scene, weapons) {
+  // weapons, arms: the models (loadSoldierAssets), for what an ammo pack hands out
+  constructor(scene, { weapons, arms }) {
     const { shapes, material } = make(); this.born = new Map(); this.scene = scene; this.signs = []; this.flying = []; this.to = new THREE.Vector3(); this.arrives = null;   // to: where the small ones fly: his chest
     this.piles = shapes.map((g) => { if (!g) return null; const m = new THREE.InstancedMesh(g, material, MOST); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.visible = false; scene.add(m); return m; }); this.marks = [null, sign(1), sign(2)];
-    this.goods = goods(weapons); for (const k in this.goods) { this.goods[k].visible = false; scene.add(this.goods[k]); }   // (one of each stays here unseen, to copy, and so that it is drawn behind the loading screen: warm.js)
+    this.goods = goods(weapons, arms); for (const k in this.goods) { this.goods[k].visible = false; scene.add(this.goods[k]); }   // (one of each stays here unseen, to copy, and so that it is drawn behind the loading screen: warm.js)
   }
   // small ones leave pack q for him, one after another: list names what (goods), or nothing for a small medpack; slot: what they are for
   hand(q, list) { list.forEach(([what, slot], i) => { if (this.flying.length >= 16) return; const o = this.goods[what].clone(true); this.scene.add(o); this.flying.push({ kind: q.kind, o, slot, x: q.x, y: q.y + 0.22, z: q.z, t: -i * 0.22, spin: Math.random() * 6, side: (i % 2 ? -1 : 1) * (0.55 + Math.random() * 0.35), last: true }); }); }

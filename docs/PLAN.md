@@ -91,6 +91,7 @@ The finished houses, measured on the M1 Air at 1440 × 813 against the grey ones
 
 ## Known gaps
 
+- Clothes and guns: the machine gun, light gun and long rifle use the rifle's clips, so the machine gun is reloaded like a rifle (its own clip is ordered from the workbench), its bipod stays folded lying down, and the left hand sits far out on the short light gun. On side 1 all classes wear the same but for Recon's bare head; on side 2 Assault and Support do. The rebels' clothes are light blue, while blue on the screen means our own side: the marks tell friend from foe, not the clothes. The frame in the scope is a still picture: its light follows day and night, not the sun.
 - The helicopter: one is simply in the seat, and out beside it; there are no clips for it. Bots neither fly it nor man its gun, and don't choose to shoot at it. The pilot sees it only from behind, not from the cockpit. Its rotor blows up dust but does not bend the grass. Its engine and rotor sound are made in code, its gun and rockets borrow the sounds of the machine gun and the launcher. No missiles or flares. The glass of its canopy is made clearer here than in the workbench (`loadHeli`), so that the crew is seen. On a phone, "Jump out" lies over the health bar.
 
 - Fast vehicle exits use the existing airborne movement and landing. They still need a dedicated bailout animation and an in-game comparison with a contemporary shooter. Hold and Toggle settings, seat swaps, and the commander panel still need a physical controller and phone playtest.

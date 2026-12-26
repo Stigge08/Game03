@@ -13,7 +13,7 @@ import { newSoldier } from '../shared/sim.js';
 import { newTank } from '../shared/tank.js';
 import { Nav } from '../server/nav.js';
 
-const load = () => decodeMap(new Uint8Array(readFileSync(new URL('../maps/custom/valley-bases.g3map', import.meta.url))));
+const load = () => decodeMap(new Uint8Array(readFileSync(new URL('../maps/official/valley.g3map', import.meta.url))));
 const wall = (map, f) => map.houses.list.find((h) => h.m === CONCRETE && h.b.some((b) => b.k === K.rampart) && inside(f, h.x, h.z));
 const out = (g, d, side = 0) => [g.x + Math.sin(g.yaw) * d - Math.cos(g.yaw) * side, g.z + Math.cos(g.yaw) * d + Math.sin(g.yaw) * side];
 

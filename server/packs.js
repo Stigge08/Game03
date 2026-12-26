@@ -2,10 +2,10 @@
 import { MEDPACK, PACKS, inReach } from '../shared/packs.js';
 import { TICK_RATE, groundAt } from '../shared/sim.js';
 import { MAG, SPARE, gunIn } from '../shared/weapons.js';
-import { classOf } from '../shared/classes.js';
+import { classOf, gadgetOf } from '../shared/classes.js';
 import { POINTS, WHY, friends } from '../shared/battle.js';
 
-const FULLER = 3, WORTH = { hp: 40, fills: 3 };   // every so many handfuls a round for the launcher and a grenade; how much given to others earns points once
+const FULLER = 3, WORTH = { hp: 40, fills: 3 };   // every so many handfuls a round for the launcher, a grenade, and a breach pack or a proximity bomb; how much given to others earns points once
 export class Packs {
   constructor(game) { this.game = game; this.list = []; this.next = 1; }
   clear() { this.list = []; }
@@ -28,11 +28,11 @@ export class Packs {
       }
     }
   }
-  // a handful: a magazine for each gun, now and then a round for the launcher and a grenade. True if there was room for any of it
+  // a handful: a magazine for each gun, now and then a round for the launcher, a grenade and what he sticks on (charges.js). True if there was room for any of it
   fill(p, n) {
     const { s } = p, C = classOf(s); let some = false;
     for (const k of [1, 2, 3]) { const g = gunIn(s, k); if (!g) continue; const most = k === 3 ? C.rockets : g.spare, has = s[SPARE[k]]; if (has >= most) continue; some = true; if (k < 3 || n % FULLER === 0) s[SPARE[k]] = Math.min(most, has + g.mag); }
-    if (s.nades < C.nades) { some = true; if (n % FULLER === 0) s.nades++; } return some;
+    if (s.nades < C.nades) { some = true; if (n % FULLER === 0) s.nades++; } if (gadgetOf(s) > 1 && s.laid > 0) { some = true; if (n % FULLER === 0) s.laid--; } return some;
   }
   given(q, p, k, why) { if (p === q.by || !this.game.battle || (q.given += k) < 1) return; q.given = 0; this.game.battle.gain(q.by, POINTS.supply, why, p.id); }
   // how badly p needs one of this kind, 0 to 1 (for the bots: bots.js)

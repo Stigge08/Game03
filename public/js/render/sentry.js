@@ -10,8 +10,8 @@ import { toWorld, yawOf } from '/shared/houses.js';
 import { lerpAngle } from '/fieldkit/core/math.js';
 
 const MOST = 32, dyed = (g, c) => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, a = new Float32Array(n * 3), q = new THREE.Color(c); for (let i = 0; i < n; i++) a.set([q.r, q.g, q.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
-const box = (w, h, d, x, y, z, c) => dyed(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c), tube = (r, l, x, y, z, c, way = 'z', n = 10, r2 = r) => { const g = new THREE.CylinderGeometry(r2, r, l, n); if (way === 'z') g.rotateX(Math.PI / 2); else if (way === 'x') g.rotateZ(Math.PI / 2); return dyed(g.translate(x, y, z), c); };
-const rod = (a, b, r, c) => { const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), d = q.clone().sub(p), g = new THREE.CylinderGeometry(r, r, d.length(), 7); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); return dyed(g.translate((p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2), c); };
+export const box = (w, h, d, x, y, z, c) => dyed(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c), tube = (r, l, x, y, z, c, way = 'z', n = 10, r2 = r) => { const g = new THREE.CylinderGeometry(r2, r, l, n); if (way === 'z') g.rotateX(Math.PI / 2); else if (way === 'x') g.rotateZ(Math.PI / 2); return dyed(g.translate(x, y, z), c); };
+export const rod = (a, b, r, c) => { const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), d = q.clone().sub(p), g = new THREE.CylinderGeometry(r, r, d.length(), 7); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); return dyed(g.translate((p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2), c); };
 const OLIVE = 0x4b5138, DARK = 0x23251f, STEEL = 0x55584f, BRASS = 0xa9803a, MUZZLE = 0.62, UP = new THREE.Vector3(0, 1, 0);
 let made = null; function make() {
   if (made) return made; const legs = [], head = [];

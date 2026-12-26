@@ -3,6 +3,7 @@
 //   buttons        a real run: frame rates on this computer
 //   ?grass=0       without grass, to see what it costs
 //   ?at=15,96      the fight somewhere else: there, in the woods
+//   ?new=0         without helicopters, sentry guns, breach packs and proximity bombs
 //   ?trees=0       without trees
 //   ?films=0       explosions and fire made of puffs, as before the films
 //   ?hour=22&weather=storm   at that hour, in that weather (their names: shared/weather.js); otherwise the match's first minutes
@@ -20,7 +21,14 @@ import { decodeMap, heightAt } from '/shared/terrain.js';
 import { newSoldier, spawnSoldier, step } from '/shared/sim.js';
 import { Fight } from './render/fight.js';
 import { Physics, loadPhysics } from '/shared/physics.js';
-import { CARS, SOLDIERS, TANKS, fires, rolls, kitOf, sideOf, LOOP, drives, place, orders } from './bench-script.js';
+import { HeliView, loadHeli } from './render/heli.js';
+import { TransportView, loadTransport } from './render/transport.js';
+import { SentryView } from './render/sentry.js';
+import { ChargeView } from './render/charges.js';
+import { aloft, newHeli } from '/shared/heli.js';
+import { BREACH, NEAR } from '/shared/charges.js';
+import { BOOM } from '/shared/blast.js';
+import { CARS, FLIERS, GUARDS, LAID, SOLDIERS, TANKS, beeps, bursts, flies, sees, fires, rolls, kitOf, sideOf, LOOP, drives, place, orders } from './bench-script.js';
 import { CarView, loadCar } from './render/car.js';
 import { TankView, loadTank } from './render/tank.js';
 import { drive, newCar, travels } from '/shared/car.js';
@@ -28,16 +36,22 @@ import { CANNON, kick, muzzle, newTank } from '/shared/tank.js';
 import { GUNS } from '/shared/weapons.js';
 
 const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000), query = new URLSearchParams(location.search), only = Number(query.get('frames')) || (query.has('tour') ? 1 : 0);
-let map, world, team, tick, fight, A, cars = [], facing = 0.5;
+let map, world, team, tick, fight, A, cars = [], facing = 0.5, guards = null, laid = null, sentries = [], charges = []; const MUTE = { sentry() {}, stick() {}, beep() {} }, GROUND = CARS.length + TANKS.length;
 function size() { const p = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt(2.3e6 / (innerWidth * innerHeight * p * p))); renderer.setPixelRatio(p * k); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }   // (as the game, at its full resolution)
 addEventListener('resize', size); size();
-function reset() { tick = 0; map.trees.down.clear(); const at = map.meta.spawn; map.cars = cars.map((_, i) => { if (i >= CARS.length) { const [x, z, yaw] = TANKS[i - CARS.length]; return newTank(map, at.x + x, at.z + z, yaw); } const c = newCar(map, at.x + CARS[i][0], at.z + CARS[i][1], CARS[i][2]); c.travel = travels(c); return c; }); team.forEach((p, i) => { spawnSoldier(p.s, map, place(i)); p.v.lastY = null; }); }
+function reset() { tick = 0; map.trees.down.clear(); const at = map.meta.spawn; map.cars = cars.map((_, i) => { if (i >= GROUND) { const f = flies(i - GROUND, 0); return newHeli(map, at.x + f.x, at.z + f.z, f.yaw, f.kind); } if (i >= CARS.length) { const [x, z, yaw] = TANKS[i - CARS.length]; return newTank(map, at.x + x, at.z + z, yaw); } const c = newCar(map, at.x + CARS[i][0], at.z + CARS[i][1], CARS[i][2]); c.travel = travels(c); return c; }); team.forEach((p, i) => { spawnSoldier(p.s, map, place(i)); p.v.lastY = null; }); outfitted(); }
+// what the classes put down (bench-script.js)
+function outfitted() {
+  if (!guards) return; const at = map.meta.spawn; sentries = GUARDS.map(([x, z], n) => ({ id: n + 1, by: 250, team: 1 + n % 2, up: false, low: false, x: at.x + x, y: heightAt(map, at.x + x, at.z + z), z: at.z + z, yaw: n, pitch: 0, hp: 100, shots: 0, left: 100 }));
+  charges = LAID.map((q, n) => ({ id: n + 1, owner: 250, kind: q.bomb ? NEAR : BREACH, team: 1 + n % 2, armed: true, lit: 0, yaw: n, car: q.car, ...(q.car ? { lx: q.car > CARS.length ? 1.75 : 0.95, ly: 0.1, lz: 0, lnx: 1, lny: 0, lnz: 0 } : { x: at.x + q.x, y: heightAt(map, at.x + q.x, at.z + q.z), z: at.z + q.z, nx: 0, ny: 1, nz: 0 }) }));
+}
 // the tank's shell, off to where nobody stands
 function shell(c, v) { const s = { weapon: CANNON, aimYaw: Math.atan2(c.x - map.meta.spawn.x, c.z - map.meta.spawn.z), aimPitch: 0.03 }, [x, y, z, yaw, p] = muzzle(c, s), k = Math.cos(p) * GUNS[14].speed; kick(c); fight.shot({ x, y, z, vx: Math.sin(yaw) * k, vy: Math.sin(p) * GUNS[14].speed, vz: Math.cos(yaw) * k, t: 0, gone: 0, gun: 14, met: null }, { crew: v, group: v.group, muzzle: (q) => v.muzzle(CANNON, q), recoil: () => v.fired(CANNON) }, false, 200); }
-function advance() { map.cars.forEach((c, i) => { if (c.kind) { const n = i - CARS.length; c.seats[0] = 1; drive(map, c, rolls(n, tick)); c.gy = Math.sin(tick / 90 + n) * 1.4; if (fires(n, tick)) { c.gy = Math.atan2(c.x - map.meta.spawn.x, c.z - map.meta.spawn.z) - TANKS[n][2]; shell(c, cars[i]); } return; } const o = drives(i, tick); c.seats[0] = o ? 1 : 0; drive(map, c, o); c.travel = travels(c); }); for (let i = 0; i < SOLDIERS; i++) step(map, team[i].s, { seq: 0, ...orders(i, tick) }, (b) => (b.nade ? fight.nade(b, false, i) : fight.shot(b, team[i].v, false, i))); tick++; }
+function advance() { map.cars.forEach((c, i) => { if (i >= GROUND) { const f = flies(i - GROUND, tick), x = map.meta.spawn.x + f.x, z = map.meta.spawn.z + f.z; aloft(map, c, x, heightAt(map, map.meta.spawn.x, map.meta.spawn.z) + f.up, z, f.yaw); c.seats[0] = 1; if (f.kind === 3) c.ramp = c.open = 1; return; } if (c.kind) { const n = i - CARS.length; c.seats[0] = 1; drive(map, c, rolls(n, tick)); c.gy = Math.sin(tick / 90 + n) * 1.4; if (fires(n, tick)) { c.gy = Math.atan2(c.x - map.meta.spawn.x, c.z - map.meta.spawn.z) - TANKS[n][2]; shell(c, cars[i]); } return; } const o = drives(i, tick); c.seats[0] = o ? 1 : 0; drive(map, c, o); c.travel = travels(c); }); for (let i = 0; i < SOLDIERS; i++) step(map, team[i].s, { seq: 0, ...orders(i, tick) }, (b) => { if (b.sentry || b.charge || b.setOff || b.mend || b.pack || b.flare) return; if (b.nade) fight.nade(b, false, i); else fight.shot(b, team[i].v, false, i); });
+  sentries.forEach((q, n) => { q.up = sees(n, tick); q.yaw = n + Math.sin(tick / 60 + n) * 0.9; if (q.up && tick % GUNS[13].every === 0) q.shots = (q.shots + 1) & 255; }); charges.forEach((q, n) => { q.lit = beeps(n, tick); }); if (guards && bursts(tick)) for (const q of LAID.slice(8, 12)) { const x = map.meta.spawn.x + q.x, z = map.meta.spawn.z + q.z; fight.boom(BOOM.charge, x, heightAt(map, x, z) + 0.12, z, 250, camera.position); } tick++; }
 const sight = new THREE.Frustum(), PV = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 3), v0 = (p) => p === team[0];
 function pose() { A.physics.step(1 / 60); camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const p of team) { ball.center.set(p.s.x, p.s.y + 1, p.s.z); const t = v0(p) ? 1 / 60 : p.v.due(p.s, 1 / 60, camera.position, sight.intersectsSphere(ball), 1, false); if (t) p.v.update(p.s, t, map, camera.position); }   // (as main.js does it)
-  world.timber(map.trees.down, 1 / 60, camera.position); world.park(cars, map.cars, -1, null, 1 / 60, camera.position); fight.update(1 / 60, map, team.map((p, i) => Object.assign(p.s, { id: i })), camera.position); }
+  world.timber(map.trees.down, 1 / 60, camera.position); world.park(cars, map.cars, -1, null, 1 / 60, camera.position); guards?.update(sentries, 1 / 60, camera.position, { ours: (q) => q.team === 1, fight, sound: MUTE, hidden: () => false }); laid?.update(charges, map.cars, 1 / 60, camera.position, { own: 0, ours: (q) => q.team === 1, sound: MUTE, hidden: () => false }); fight.update(1 / 60, map, team.map((p, i) => Object.assign(p.s, { id: i })), camera.position); }
 function look() {   // from behind the middle of it, turning slowly: the crowd comes and goes
   const c = map.meta.spawn, a = facing + Math.sin(tick / LOOP * Math.PI * 2) * 0.9, x = c.x - Math.sin(a) * 6, z = c.z - Math.cos(a) * 6, y = heightAt(map, x, z) + 2.1; camera.position.set(x, y, z); camera.lookAt(x + Math.sin(a) * 10, y - 0.6, z + Math.cos(a) * 10);
 }
@@ -92,7 +106,7 @@ for (const b of document.querySelectorAll('[data-s]')) b.onclick = () => run(Num
 $('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#out').textContent); $('#copy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('#out')); $('#msg').textContent = 'Press Ctrl or Cmd + C to copy the selected result.'; } };
 try {
   const r = await fetch('/map/current'); if (!r.ok) throw new Error('no map'); map = decodeMap(await r.arrayBuffer()); const at = query.get('at')?.split(',').map(Number); if (at) map.meta.spawn = { x: at[0], z: at[1] }; A = await loadSoldierAssets(renderer); await loadRock(renderer); if (query.get('films') !== '0') await loadFilms(renderer); await loadPhysics(); A.physics = new Physics(map);
-  await loadHouses(renderer); world = new World(map, { grass: query.get('grass') !== '0' }); if (query.get('trees') !== '0') world.addTrees(await loadTrees(renderer)); if (query.get('cars') !== '0') { const kit = await loadCar(renderer, A.lod0); cars = CARS.map(() => new CarView(kit, world)); if (query.get('tanks') !== '0') { const heavy = await loadTank(renderer, A.lod0); cars.push(...TANKS.map(() => new TankView(heavy, world))); } } window.FIGHT = fight = new Fight(world); fight.model = A.weapons[4].scene; fight.alone = true; A.step = (...a) => world.step(...a); team = Array.from({ length: SOLDIERS }, (_, i) => { const p = { s: newSoldier(kitOf(i)), v: new SoldierView(A, world.scene) }; p.v.wear(sideOf(i), kitOf(i)); return p; });
+  await loadHouses(renderer); world = new World(map, { grass: query.get('grass') !== '0' }); if (query.get('trees') !== '0') world.addTrees(await loadTrees(renderer)); if (query.get('cars') !== '0') { const kit = await loadCar(renderer, A.lod0); cars = CARS.map(() => new CarView(kit, world)); if (query.get('tanks') !== '0') { const heavy = await loadTank(renderer, A.lod0); cars.push(...TANKS.map(() => new TankView(heavy, world))); if (query.get('new') !== '0') { const heli = await loadHeli(renderer, A.lod0), lift = loadTransport(A.lod0); for (let n = 0; n < FLIERS; n++) cars.push(flies(n, 0).kind === 3 ? new TransportView(lift, world) : new HeliView(heli, world, () => A.physics)); guards = new SentryView(world.scene); laid = new ChargeView(world.scene); } } } window.FIGHT = fight = new Fight(world); fight.model = A.weapons[4].scene; fight.alone = true; A.step = (...a) => world.step(...a); team = Array.from({ length: SOLDIERS }, (_, i) => { const p = { s: newSoldier(kitOf(i)), v: new SoldierView(A, world.scene) }; p.v.wear(sideOf(i), kitOf(i)); return p; });
   if (query.get('war')) world.front.level = Number(query.get('war'));
   if (query.get('hour') || query.get('weather')) world.air.set({ hour: query.get('hour') ? Number(query.get('hour')) : null, kind: query.get('weather') });
   window.WORLD = world;   // (to switch parts off by hand and see what they cost)

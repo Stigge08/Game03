@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lit } from './light.js';
 import { MEDPACK } from '/shared/packs.js';
 import { torch } from './sentry.js';
+import { inHand, trigger } from './charges.js';
 
 const MOST = 32, dyed = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3), q = new THREE.Color(c); for (let i = 0; i < n; i++) a.set([q.r, q.g, q.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
 const box = (w, h, d, x, y, z, c) => dyed(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c), turned = (list, c) => dyed(new THREE.LatheGeometry(list.map(([r, y]) => new THREE.Vector2(r, y)), 14), c);
@@ -14,7 +15,7 @@ function make() {
   const strap = (x, c) => [box(0.035, 0.205, 0.275, x, 0.1, 0, c)], W = 0xd9d6cc, R = 0xa3221c, O = 0x4a4f33, D = 0x2b2e22, B = 0xb08a3c;
   const med = [box(0.38, 0.2, 0.26, 0, 0.1, 0, 0x5b2320), box(0.39, 0.03, 0.27, 0, 0.165, 0, 0x431916), ...strap(-0.15, D), ...strap(0.15, D), box(0.12, 0.002, 0.12, 0, 0.202, 0, W), box(0.09, 0.003, 0.03, 0, 0.203, 0, R), box(0.03, 0.003, 0.09, 0, 0.2032, 0, R), box(0.12, 0.12, 0.002, 0, 0.09, 0.1312, W), box(0.09, 0.03, 0.003, 0, 0.09, 0.132, R), box(0.03, 0.09, 0.003, 0, 0.09, 0.1322, R), box(0.14, 0.025, 0.03, 0, 0.215, 0, D)];
   const ammo = [box(0.4, 0.2, 0.22, 0, 0.1, 0, O), box(0.41, 0.03, 0.23, 0, 0.19, 0, 0x3a3f28), ...[-0.1, 0, 0.1].map((x) => box(0.045, 0.08, 0.004, x, 0.09, 0.111, B)), ...[-0.1, 0, 0.1].map((x) => box(0.025, 0.02, 0.004, x, 0.14, 0.111, 0x8c4a24)), box(0.03, 0.05, 0.25, -0.19, 0.17, 0, D), box(0.03, 0.05, 0.25, 0.19, 0.17, 0, D), box(0.16, 0.02, 0.03, 0, 0.215, 0, D)];
-  return (made = { material, shapes: [null, mergeGeometries(med), mergeGeometries(ammo), torch()] });
+  return (made = { material, shapes: [null, mergeGeometries(med), mergeGeometries(ammo), torch(), trigger(), ...inHand()] });   // (5 and 6: 3 + `gadget`)
 }
 // What an ammo pack hands out, one piece for each he gets: the magazines and the grenade are those of the weapons' own models,
 // a little larger than life so they can be told apart in flight; the rocket and launcher round are made here
@@ -23,7 +24,7 @@ function goods(weapons, arms) {
   const mag = (w, size, tall) => { const o = w.scene.getObjectByName('magazine').clone(true); o.traverse((q) => { q.visible = true; }); return put(o, size, tall); };
   const rocket = [turned([[0, -0.28], [0.022, -0.28], [0.022, 0.02], [0.03, 0.04]], D), turned([[0.03, 0.04], [0.042, 0.08], [0.042, 0.2], [0.014, 0.33], [0, 0.35]], O), turned([[0.0425, 0.1], [0.0425, 0.12]], B), box(0.13, 0.07, 0.004, 0, -0.23, 0, D), box(0.004, 0.07, 0.13, 0, -0.23, 0, D)];
   const round = [turned([[0, -0.05], [0.022, -0.05], [0.022, -0.045], [0.02, -0.042], [0.02, 0]], 0xb9bab4), turned([[0.02, 0], [0.021, 0.002], [0.021, 0.018], [0.017, 0.036], [0.008, 0.047], [0, 0.049]], B)];
-  return { rifle: mag(arms[0], 1.45), light: mag(arms[1], 1.45), belt: mag(arms[2], 1.35), long: mag(arms[3], 1.45), pistol: mag(weapons[2], 1.9), rocket: own(rocket, 1.05), round: own(round, 2), grenade: put(weapons[4].scene.clone(true), 1.6) };
+  return { rifle: mag(arms[0], 1.45), light: mag(arms[1], 1.45), belt: mag(arms[2], 1.35), long: mag(arms[3], 1.45), pistol: mag(weapons[2], 1.9), rocket: own(rocket, 1.05), round: own(round, 2), grenade: put(weapons[4].scene.clone(true), 1.6), breach: put(new THREE.Mesh(make().shapes[5], material), 0.8), bomb: put(new THREE.Mesh(make().shapes[6], material), 0.9) };
 }
 export function packModel(kind) { const { shapes, material } = make(), o = new THREE.Mesh(shapes[kind], material); o.castShadow = true; return o; }
 // (the sign: a plus, or three rounds, white on a round dark patch)

@@ -10,7 +10,8 @@ import { newTank, onHull } from '../shared/tank.js';
 import { clamp } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
 import { TICK_RATE, groundAt, knock, spawnSoldier, landing, outfit, restock } from '../shared/sim.js';
-import { CLASSES } from '../shared/classes.js';
+import { CLASSES, gadgetOf } from '../shared/classes.js';
+import { NEAR, chargeOf } from '../shared/charges.js';
 import { MATE, SQUAD } from '../shared/squad.js';
 import { gunIn } from '../shared/weapons.js';
 import { plotOf } from '../shared/fire.js';
@@ -108,9 +109,17 @@ const THINGS = {
   t_medic: { group: 'Class tools', name: 'Me as Medic, pack ready', air: true, does: (t, p) => t.as(p, 1) },
   t_support: { group: 'Class tools', name: 'Me as Support, pack ready', air: true, does: (t, p) => t.as(p, 2) },
   t_hurt: { group: 'Class tools', name: 'Hurt me: 30 health left', does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); p.s.hp = 30; p.hurtAt = t.game.tick; return YES('30 left'); } },
-  t_empty: { group: 'Class tools', name: 'Take my spare rounds and grenades', does: (t, p) => { Object.assign(p.s, { spare: 0, spare2: 0, spare3: 0, nades: 0 }); return YES('Only what is loaded'); } },
+  t_empty: { group: 'Class tools', name: 'Take my spare rounds and grenades', does: (t, p) => { Object.assign(p.s, { spare: 0, spare2: 0, spare3: 0, nades: 0, laid: 3 }); return YES('Only what is loaded'); } },
   t_mate: { group: 'Class tools', name: 'I am hurt: a medic of ours comes', does: (t, p) => t.helper(p, 1) },
   t_ammo: { group: 'Class tools', name: 'I am out of rounds: a Support comes', does: (t, p) => t.helper(p, 2) },
+  ch_assault: { group: 'Breach packs and bombs', name: 'Me as Assault, three breach packs ready', air: true, does: (t, p) => { p.s.laid = 0; const a = t.as(p, 0); return a.ok ? { ...a, said: 'Assault: V takes a pack out, fire sticks it, right mouse changes to the detonator' } : a; } },
+  ch_recon: { group: 'Breach packs and bombs', name: 'Me as Recon, two proximity bombs ready', air: true, does: (t, p) => { p.s.laid = 0; const a = t.as(p, 3); return a.ok ? { ...a, said: 'Recon: V sticks a bomb where you aim' } : a; } },
+  ch_tank: { group: 'Breach packs and bombs', name: 'A tank in front of me', does: (t, p, l) => t.tank(p, l) },
+  ch_car: { group: 'Breach packs and bombs', name: 'A car in front of me', does: (t, p, l) => t.car(p, l) },
+  ch_walls: { group: 'Breach packs and bombs', name: 'A wooden and a stone house', does: (t, p, l) => t.walls(p, l) },
+  ch_come: { group: 'Breach packs and bombs', name: 'My bomb 14 m ahead, and three enemies come', does: (t, p, l) => { const a = t.trap(p, l, p, 14); return a.ok ? t.foes(p, l) : a; } },
+  ch_empty: { group: 'Breach packs and bombs', name: 'Mine are used up, and an ammo pack lies 6 m ahead', does: (t, p, l) => { if (![0, 3].includes(p.s.kit)) return NO('Be Assault or Recon first'); p.s.laid = 3; const x = p.s.x + Math.sin(l.yaw) * 6, z = p.s.z + Math.cos(l.yaw) * 6; t.game.packs.drop(p, { pack: 2, x, y: groundAt(t.map, x, z, p.s.y), z }); return YES('Walk up to it: a magazine at a time, and every third time one of these'); } },
+  ch_theirs: { group: 'Breach packs and bombs', name: 'An enemy’s bomb 12 m ahead: walk up to it', does: (t, p, l) => { const a = t.enemy(p, { yaw: l.yaw + Math.PI }, 3, 60); return a.ok ? t.trap(p, l, t.last, 12) : a; } },
   t_engineer: { group: 'Engineer', name: 'Me as Engineer, sentry gun ready', air: true, does: (t, p) => { p.s.wait = 0; const a = t.as(p, 4); return a.ok ? { ...a, said: 'Engineer: 4 is the repair tool, V puts the sentry gun down' } : a; } },
   t_foes: { group: 'Engineer', name: 'Three enemies come at me, 35 m ahead', does: (t, p, l) => t.foes(p, l) },
   t_theirs: { group: 'Engineer', name: 'An enemy sentry gun, 25 m ahead', does: (t, p, l) => t.theirs(p, l) },
@@ -264,6 +273,10 @@ export class Testing {
   // one of theirs, that stands and waits
   theirs(p, { yaw }) {
     const { map, game } = this, { s } = p, a = this.enemy(p, { yaw }, 4, 28); if (!a.ok) return a; for (const d of [25, 22, 28, 19]) { const at = landing(map, s.x + Math.sin(yaw) * d, s.z + Math.cos(yaw) * d), y = groundAt(map, at.x, at.z, 1e4); if (meet(map, s.x, s.y + 1.5, s.z, at.x, y + 0.9, at.z)) continue; game.sentries.put(this.last, { x: at.x, y, z: at.z, yaw: yaw + Math.PI }); return YES(`${Math.round(d)} m ahead: keep moving`); } return NO('No clear view from here: try another way');
+  }
+  // a proximity bomb of by's on the ground ahead of him
+  trap(p, { yaw }, by, d) {
+    const { map, game } = this, { s } = p; for (const far of [d, d + 2, d - 2]) { const at = landing(map, s.x + Math.sin(yaw) * far, s.z + Math.cos(yaw) * far), b = chargeOf(map, { ...s, x: at.x, y: groundAt(map, at.x, at.z, 1e4), z: at.z, aimYaw: yaw, aimPitch: 0.5 }, NEAR); if (!b || b.ny < 0.7) continue; if (by === p && gadgetOf(s) !== NEAR) this.as(p, 3); game.charges.put(by, b); return { ...YES(`${Math.round(far)} m ahead: it beeps before it goes off`), kit: by === p ? 3 : undefined }; } return NO('No room for it there: try another way');
   }
   // the wall nearest to him, as a rocket leaves it
   hole(p) {

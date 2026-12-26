@@ -8,7 +8,7 @@ import { glassUp } from './glint.js';
 import { readSquad, writeSquad } from './squad.js';
 import { exactOf, fromTold, travels } from './car.js';
 
-export const VERSION = 41, SNAPSHOT_EVERY = 3;
+export const VERSION = 42, SNAPSHOT_EVERY = 3;
 export const LEFT = 4010;   // the code a player who leaves for good closes the connection with
 export const C = { HELLO: 1, INPUT: 2, ACK: 3, PING: 4, READY: 5, DROP: 6, ORDER: 7, SQUAD: 8, COMMAND: 9 };
 export const S = { WELCOME: 10, SNAPSHOT: 11, DELTA: 12, EVENTS: 13, PONG: 14, KICK: 15, MAP: 16, HOUSES: 17, BREAK: 18, COMMANDER: 19 };   // HOUSES: the whole list (houses.js), after MAP and whenever it changes; BREAK: blocks of one of them are damaged, gone or whole again (server/ruins.js)
@@ -40,13 +40,13 @@ const unflag = (s, f) => { s.grounded = !!(f & 1); s.crouch = !!(f & 2); s.aim =
 export function writeSelf(w, p) {
   const s = p.s; w.u32(p.lastSeq).u8(p.id).u8(p.alive ? 1 : 0); for (const k of EXACT) w.f32(s[k]);
   w.u8(flags(s) | (s.helmet ? 8 : 0)).u8(s.buttons).u8(s.weapon).u8(s.next).u8(s.act).u16(s.actT).u8(s.hit).u8(s.hitN)
-    .u8(s.hp).u8(s.mag).u8(s.spare).u8(s.cool).u8(s.heat).u8(s.up).u8(s.ready).u16(s.shots).u8(p.blood || 0).u8(p.helped || 0).u8(s.ride | s.seat << 4).u8(s.mag2).u8(s.spare2).u8(s.mag3).u8(s.spare3).u8(s.nades).u8(s.pull).u8(s.air | s.kit << 2 | s.call << 5).u8(s.leg).u8(s.flare).u16(s.wait).u8(s.aid).u8(s.grab); writeSquad(w, p.told); const f = p.mends; w.u8(f ? f.what + 1 : 0); if (f) w.u8(f.done).u8(f.h).u8(f.n).u8(f.c + 1);   // blood: what is left while down; helped: how far getting up has come, of 100
+    .u8(s.hp).u8(s.mag).u8(s.spare).u8(s.cool).u8(s.heat).u8(s.up).u8(s.ready).u16(s.shots).u8(p.blood || 0).u8(p.helped || 0).u8(s.ride | s.seat << 4).u8(s.mag2).u8(s.spare2).u8(s.mag3).u8(s.spare3).u8(s.nades).u8(s.pull).u8(s.air | s.kit << 2 | s.call << 5).u8(s.leg).u8(s.flare).u16(s.wait).u8(s.laid).u8(s.aid).u8(s.grab); writeSquad(w, p.told); const f = p.mends; w.u8(f ? f.what + 1 : 0); if (f) w.u8(f.done).u8(f.h).u8(f.n).u8(f.c + 1);   // blood: what is left while down; helped: how far getting up has come, of 100
   if (s.ride && !s.seat) { w.u8(p.car.kind || 0); for (const k of exactOf(p.car)) w.f32(p.car[k]); }   // (at the wheel: all of the car)
 }
 export function readSelf(r) {
   const s = {}, o = { lastSeq: r.u32(), id: r.u8(), alive: !!r.u8(), s }; for (const k of EXACT) s[k] = r.f32();
   const f = r.u8(); unflag(s, f); s.helmet = !!(f & 8); s.buttons = r.u8(); s.weapon = r.u8(); s.next = r.u8(); s.act = r.u8(); s.actT = r.u16(); s.hit = r.u8(); s.hitN = r.u8();
-  s.hp = r.u8(); s.mag = r.u8(); s.spare = r.u8(); s.cool = r.u8(); s.heat = r.u8(); s.up = r.u8(); s.ready = r.u8(); s.shots = r.u16(); o.blood = r.u8(); o.helped = r.u8(); const at = r.u8(); s.ride = at & 15; s.seat = at >> 4; s.mag2 = r.u8(); s.spare2 = r.u8(); s.mag3 = r.u8(); s.spare3 = r.u8(); s.nades = r.u8(); s.pull = r.u8(); const up = r.u8(); s.air = up & 3; s.kit = up >> 2 & 7; s.call = up >> 5; s.leg = r.u8(); s.flare = r.u8(); s.wait = r.u16(); s.aid = r.u8(); s.grab = r.u8(); o.squad = readSquad(r); const mends = r.u8(); o.mends = mends ? { what: mends - 1, done: r.u8(), h: r.u8(), n: r.u8(), c: r.u8() - 1 } : null; if (s.ride && !s.seat) { o.car = { kind: r.u8() }; for (const k of exactOf(o.car)) o.car[k] = r.f32(); } return o;
+  s.hp = r.u8(); s.mag = r.u8(); s.spare = r.u8(); s.cool = r.u8(); s.heat = r.u8(); s.up = r.u8(); s.ready = r.u8(); s.shots = r.u16(); o.blood = r.u8(); o.helped = r.u8(); const at = r.u8(); s.ride = at & 15; s.seat = at >> 4; s.mag2 = r.u8(); s.spare2 = r.u8(); s.mag3 = r.u8(); s.spare3 = r.u8(); s.nades = r.u8(); s.pull = r.u8(); const up = r.u8(); s.air = up & 3; s.kit = up >> 2 & 7; s.call = up >> 5; s.leg = r.u8(); s.flare = r.u8(); s.wait = r.u16(); s.laid = r.u8(); s.aid = r.u8(); s.grab = r.u8(); o.squad = readSquad(r); const mends = r.u8(); o.mends = mends ? { what: mends - 1, done: r.u8(), h: r.u8(), n: r.u8(), c: r.u8() - 1 } : null; if (s.ride && !s.seat) { o.car = { kind: r.u8() }; for (const k of exactOf(o.car)) o.car[k] = r.f32(); } return o;
 }
 // the cars, for drawing and to walk into; the driver's own is in writeSelf besides
 export function writeCars(w, cars = [], isBot = () => false) {

@@ -27,8 +27,9 @@ import { flareGun, glasses } from './tools.js';
 import { packModel } from './packs.js';
 import { RECON } from '/shared/strike.js';
 import { HATCH } from '/shared/tank.js';
-import { TOOL } from '/shared/packs.js';
-import { classOf } from '/shared/classes.js';
+import { DETONATOR, TOOL } from '/shared/packs.js';
+import { CHARGE, CHARGES } from '/shared/charges.js';
+import { classOf, gadgetOf } from '/shared/classes.js';
 import { LOBS, secondsIn } from '/shared/weapons.js';
 
 const CHARS = '/assets/characters/', MOVES = '/assets/animations/male_operator/', WEAPONS = [...new Set(['rifle_generic', 'pistol_generic', 'launcher_generic', 'grenade_generic', ...ARMS])];   // (the first four: what lies in slots 1 to 4 of the first class; the clips are made for these)
@@ -378,10 +379,10 @@ export class SoldierView {
   bend(want, frame, dt, quick = 7) { const M = (this.mixed ??= new Map()), k = 1 - Math.exp(-dt * quick); for (const n in want) if (!M.has(n)) M.set(n, 0); for (const [n, w] of M) { const to = want[n] || 0, v = w + (to - w) * k; if (v < 0.004 && !to) M.delete(n); else M.set(n, v); } if (!M.size || this.lod > 2 && !want.flat) return; this.group.updateMatrixWorld(true); pose(this.bones, [...M], frame, 1, (this.bent ??= [])); }
   // the binoculars and the flare gun: in his hands, wherever they are
   recon(s, dt) {
-    const kind = s.weapon === TOOL && !s.dead && s.act !== ID.downed && !this.limp && !s.air ? classOf(s).tool : 0; if (this.pack && this.pack.kind !== kind) { this.group.remove(this.pack.o); this.pack = null; }
+    const kind = (s.weapon === TOOL || (s.weapon === CHARGE && gadgetOf(s) > 1 && !(s.laid >= CHARGES[gadgetOf(s)].has))) && !s.dead && s.act !== ID.downed && !this.limp && !s.air ? (s.weapon === CHARGE ? 3 + gadgetOf(s) : classOf(s).tool) : 0; if (this.pack && this.pack.kind !== kind) { this.group.remove(this.pack.o); this.pack = null; }
     if (kind) {   // (the pack, held in both hands before him)
       if (!this.pack) { this.pack = { kind, o: packModel(kind) }; this.group.add(this.pack.o); } if (this.glass) this.glass.visible = this.gun.visible = false; q3.setFromEuler(E1.set(0, s.yaw, 0, 'YXZ')); this.bend({ low: 1 }, q3, dt, 11); this.group.updateMatrixWorld(true); const B = this.bones, o = this.pack.o;
-      B.middle_01_l.getWorldPosition(v2); B.middle_01_r.getWorldPosition(v3); if (kind === REPAIRS) q3.multiply(q4.setFromAxisAngle(v4.set(1, 0, 0), -s.aimPitch * 0.7)); v2.lerp(v3, 0.5).add((kind === REPAIRS ? v4.set(0, 0.03, 0.07) : v4.set(0, -0.13, 0.1)).applyQuaternion(q3)); o.position.copy(this.group.worldToLocal(v2)); o.quaternion.copy(this.group.quaternion).invert().multiply(q3); return;
+      B.middle_01_l.getWorldPosition(v2); B.middle_01_r.getWorldPosition(v3); if (kind === REPAIRS) q3.multiply(q4.setFromAxisAngle(v4.set(1, 0, 0), -s.aimPitch * 0.7)); if (kind === DETONATOR) v2.copy(v3).add(v4.set(0.02, 0.03, 0.03).applyQuaternion(q3)); else v2.lerp(v3, 0.5).add((kind === REPAIRS ? v4.set(0, 0.03, 0.07) : kind > DETONATOR ? v4.set(0, -0.035, 0.03) : v4.set(0, -0.13, 0.1)).applyQuaternion(q3)); o.position.copy(this.group.worldToLocal(v2)); o.quaternion.copy(this.group.quaternion).invert().multiply(q3); return;
     }
     const on = s.weapon === RECON && !s.dead && s.act !== ID.downed && !this.limp && !s.air, f = on && s.flare > 0; if (!on && !this.glass?.visible && !this.mixed?.size) return; if (!this.glass) { this.glass = glasses(); this.gun = flareGun(); this.group.add(this.glass, this.gun); } this.glass.visible = on; this.gun.visible = !!f; if (s.air) return;
     q3.setFromEuler(E1.set(-s.aimPitch * (s.aim || f ? 1 : 0.2), s.aim || f ? s.aimYaw : s.yaw, 0, 'YXZ')); this.bend(on ? (f ? { flare: 1 } : s.aim ? { glass: 1 } : { low: 1 }) : {}, q3, dt, 11); if (!on) return; this.group.updateMatrixWorld(true); const B = this.bones, up = this.mixed?.get('glass') || 0;

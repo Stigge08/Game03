@@ -59,4 +59,4 @@ test('a house that has come down stays down', () => {
   const { g, h, all: [p], run } = match('cottage', [1, ENGINEER, 60, 60]); g.ruins.give(h); run(120); const n = h.b.findIndex((b) => b.f === 0 && kindOf(b) === 'wall' && b.st), [x, , z] = spot(h, h.b[n]), [ux, uz] = [[0, 1], [1, 0], [0, -1], [-1, 0]][h.b[n].s], [px, pz] = toWorld(h, x + ux * 3.2, z + uz * 3.2), [ax, az] = toWorld(h, x, z); Object.assign(p.s, { x: px, z: pz, y: 0 });
   const was = JSON.stringify(h.b); run(400, [work(Math.atan2(ax - px, az - pz), -0.2)]); assert.equal(p.fix.what, AT.FALLEN); assert.equal(JSON.stringify(h.b), was);
 });
-test('the key asks for it, and brings nobody without one anything', () => { const { all: [p, q] } = match(null, [1, ENGINEER, 0, 0], [1, 0, 9, 0]); const o = new Orders(p.s), r = new Orders(q.s); o.gadget(); r.gadget(); assert.equal(o.cmd, CMD.GADGET); assert.equal(r.cmd, 0); });
+test('the key asks for it, and brings nobody without one anything', () => { const { all: [p, q] } = match(null, [1, ENGINEER, 0, 0], [1, 1, 9, 0]); const o = new Orders(p.s), r = new Orders(q.s); o.gadget(); r.gadget(); assert.equal(o.cmd, CMD.GADGET); assert.equal(r.cmd, 0); });

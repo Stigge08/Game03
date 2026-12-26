@@ -32,7 +32,7 @@ export const GUNS = [null, CLASSES[0].gun, {
 }, {
   name: 'Machine gun', take: 'rifle_shot_heavy', rate: 0.8, loud: 1.35, every: 6, speed: 640, drag: 0.0007, life: 2.5, damage: [34, 20], near: 50, far: 300, legs: 0.9, metal: 1.4, aimed: 0.22, hip: 0.22, moving: 0, heat: 0.3, warms: 2, cools: 1, kick: [0.12, 0.08],
 }];
-const CREW = { 6: 10, 7: 11, 8: 14, 9: 15 };   // (slots a crew has: PODS and NOSE, CANNON and HATCH)
+const CREW = { 10: 4, 6: 10, 7: 11, 8: 14, 9: 15 };   // (slots a crew has: PODS and NOSE, CANNON and HATCH)
 export const LOBS = 9;   // the grenade launcher's number here
 // which gun is in slot k of soldier s, and the one in his hands: its number here, and the gun itself (undefined or null: none)
 export const gunIn = (s, k) => (k === 1 ? classOf(s).gun : k === 3 ? GUNS[classOf(s).launcher] : GUNS[CREW[k] ?? k]), gunId = (s) => (s.weapon === 1 ? classOf(s).gun.id : s.weapon === 3 ? classOf(s).launcher : CREW[s.weapon] ?? s.weapon), gunOf = (s) => gunIn(s, s.weapon);

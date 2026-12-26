@@ -16,7 +16,7 @@ const RADIO = { order: [660, 880, 880], idea: [700, 700], yes: [620, 830], no: [
 // Which kind each sound is of, for the volumes (volumes.js): by the method that makes it. What isn't here is of the
 // surroundings; test/volumes.test.js asks for a line for every new one. (the war far off: distant, by its own level)
 const OF = {
-  weapons: ['shot', 'crack', 'impact', 'boom', 'ring', 'launch', 'cannon', 'breech', 'rocket', 'pin', 'clink', 'flare', 'whistle', 'casing', 'draw', 'struck', 'helmetOff', 'helmetLands', 'click', 'crumble', 'breaks', 'glass', 'slam', 'creak', 'sentry', 'mend', 'placed'],
+  weapons: ['shot', 'crack', 'impact', 'boom', 'ring', 'launch', 'cannon', 'breech', 'rocket', 'pin', 'clink', 'flare', 'whistle', 'casing', 'draw', 'struck', 'helmetOff', 'helmetLands', 'click', 'crumble', 'breaks', 'glass', 'slam', 'creak', 'sentry', 'mend', 'placed', 'stick', 'beep'],
   vehicles: ['motors', 'motor', 'clatter', 'rotor', 'clang', 'crash', 'door', 'aloft', 'buzzer', 'jet'],
   around: ['happen', 'step', 'fall', 'landed', 'canopy', 'rustle', 'snap', 'thud', 'song', 'owl', 'blaze', 'burn', 'weather', 'update'],
   radio: ['speak', 'radio', 'flag'], screen: ['marked', 'pick'],
@@ -305,6 +305,9 @@ export class Sound extends AudioCore {
     const c = this._chain([x, y, z], what === 'up' ? 2.4 : 3, 90, 0.12); if (!c) return; const t = c.when; if (what === 'found') { for (const k of [0, 0.1]) this._tone(c.out, t + k, 0.07, 1760, 1760, 0.35); return; }
     for (const [k, f] of [[0, 900], [0.11, 1300], [0.24, 700]]) { this._noise(c.out, t + k, 0.045, { freq: f * 2.4, q: 2.5, gain: 0.7, attack: 0.001 }); this._tone(c.out, t + k, 0.06, f, f * 0.6, 0.25); } this._tone(c.out, t + 0.3, 0.22, 420, 980, 0.12);
   }
+  // a charge is pressed against something: canvas and a click. And the proximity bomb that has woken: k 0 to 1, higher towards the end
+  stick(x, y, z, own) { const c = own ? this._chain(null, 0.5, 0) : this._chain([x, y, z], 1.6, 45, 0.05); if (!c) return; const t = c.when; this._noise(c.out, t, 0.09, { type: 'lowpass', freq: 700, gain: 0.9, attack: 0.002, sweepTo: 180 }); this._noise(c.out, t + 0.14, 0.016, { freq: 3300, q: 3, gain: 0.7, attack: 0.0005 }); this._tone(c.out, t + 0.3, 0.05, 1500, 1500, 0.18); }
+  beep(x, y, z, k) { const c = this._chain([x, y, z], 5, 70, 0.08, false); if (!c) return; const t = c.when, f = 2050 + 420 * k; this._tone(c.out, t, 0.055, f, f, 0.55); this._tone(c.out, t, 0.055, f * 2, f * 2, 0.14); }
   // a stroke of the repair tool: the hiss of the flame, and its crackle where it is held on something (at)
   mend(x, y, z, own, at) {
     const c = own ? this._chain(null, 0.34, 0) : this._chain([x, y, z], 2, 60, 0.05); if (!c) return; const t = c.when;

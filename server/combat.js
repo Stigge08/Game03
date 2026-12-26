@@ -22,9 +22,9 @@ export function ticksBack(now, see) { const d = ((now * 4 - see) & 65535) / 4; r
 
 export class Combat {
   // harmless: hits count and show, but nobody loses anything (the benchmark, which must stay the same fight)
-  constructor(game, { harmless = false } = {}) { this.game = game; this.harmless = harmless; this.bullets = []; this.nades = []; this.pose = {}; }
+  constructor(game, { harmless = false } = {}) { this.game = game; this.harmless = harmless; this.bullets = []; this.nades = []; this.later = []; this.pose = {}; }   // later: [tick, what then happens]
   fresh(p) { Object.assign(p, { blood: 0, helped: 0, help: 0, quit: 0, felledBy: null, hurtAt: -1e9, deadAt: 0, safeTill: this.game.tick + SAFE, spottedTill: 0, past: p.past || Array.from({ length: KEEP }, () => ({ tick: -1 })) }); for (const q of p.past) q.tick = -1; }
-  shoot(p, b, back) { if (b.pack) return this.game.packs.drop(p, b); if (b.sentry) return this.game.sentries.put(p, b); if (b.mend) return this.game.repairs.work(p); p.safeTill = 0; p.fired = this.game.tick; b.by = p; if (b.flare) return this.game.strikes.call(p, b); if (b.nade) { this.nades.push(b); writeThrown(this.game.events.push(), p.id, b); return; } const rocket = GUNS[b.gun].blast; p.loud = this.game.tick; if (b.met) { if (rocket !== undefined) this.blast(rocket, b.met.x, b.met.y, b.met.z, p); else if (b.met.sentry) { if (!this.harmless && this.game.sentries.struck(b.met.sentry, b) && !p.bot) writeHit(p.events.push(), 0, 0); } else if (b.met.house && !this.harmless) this.game.ruins.bullet(b.met.house, b.met.block, b.met.x, b.met.y, b.met.z, p); return; } b.back = rocket === undefined ? back : 0; this.bullets.push(b); }
+  shoot(p, b, back) { if (b.pack) return this.game.packs.drop(p, b); if (b.sentry) return this.game.sentries.put(p, b); if (b.charge) return this.game.charges.put(p, b); if (b.setOff) return this.game.charges.setOff(p); if (b.mend) return this.game.repairs.work(p); p.safeTill = 0; p.fired = this.game.tick; b.by = p; if (b.flare) return this.game.strikes.call(p, b); if (b.nade) { this.nades.push(b); writeThrown(this.game.events.push(), p.id, b); return; } const rocket = GUNS[b.gun].blast; p.loud = this.game.tick; if (b.met) { if (rocket !== undefined) this.blast(rocket, b.met.x, b.met.y, b.met.z, p); else if (b.met.sentry) { if (!this.harmless && this.game.sentries.struck(b.met.sentry, b) && !p.bot) writeHit(p.events.push(), 0, 0); } else if (b.met.house && !this.harmless) this.game.ruins.bullet(b.met.house, b.met.block, b.met.x, b.met.y, b.met.z, p); return; } b.back = rocket === undefined ? back : 0; this.bullets.push(b); }
 
   // soldier p as it was at a tick (between two: in between)
   at(p, tick) {
@@ -35,6 +35,7 @@ export class Combat {
   landed(p) { const v = p.s.fell, n = Math.round((v - 8.5) * 14); p.s.fell = 0; if (n < 1 || !p.alive || p.s.dead || p.s.hp <= 0) return; if (n > 99) p.s.air = 2; this.harm(p, p, n, null, 0); if (n > 99) p.s.air = 0; }
   update() {
     for (const p of this.game.players.values()) if (p.s.fell) this.landed(p);
+    if (this.later.length) { const due = this.later.filter((q) => q[0] <= this.game.tick); if (due.length) { this.later = this.later.filter((q) => q[0] > this.game.tick); for (const q of due) this.game.part('a blast', q[1]); } }
     const ends = [], { game } = this, map = game.current.map, now = game.tick, cars = map.cars || [], boxes = cars.map((c) => c.box); this.boxes ??= []; this.boxes[now % KEEP] = boxes;   // (cars too are met where the shooter saw them)
     for (const p of game.players.values()) { if (!p.alive) continue; const q = p.past[now % KEEP], s = p.s; q.tick = now; q.x = s.x; q.y = s.y; q.z = s.z; q.yaw = s.yaw; q.vx = s.vx; q.vz = s.vz; q.crouch = s.crouch; q.prone = s.prone; q.act = s.act; q.actT = s.actT; q.ride = s.ride; }
     this.nades = this.nades.filter((g) => { toss(map, g, DT); if (g.t < FUSE) return true; ends.push([BOOM.grenade, g.x, g.y + 0.05, g.z, g.by]); return false; });
@@ -42,6 +43,7 @@ export class Combat {
       const then = b.back > 0 && this.boxes[(now - Math.round(b.back) + KEEP) % KEEP]; if (then && then.length === cars.length) cars.forEach((c, i) => { c.box = then[i]; }); const ax = b.x, ay = b.y, az = b.z, from = b.gone, met = fly(map, b, DT), bx = met ? met.x : b.x, by = met ? met.y : b.y, bz = met ? met.z : b.z; let hit = null, who = null;
       for (const p of game.players.values()) { if (p === b.by || !p.alive || p.s.dead || p.s.air === AIR.RIDE) continue; const mate = friends(b.by, p); if (mate && (b.by.bot || b.from || !p.s.helmet || GUNS[b.gun].blast !== undefined)) continue; const h = strike(this.at(p, now - b.back), ax, ay, az, bx, by, bz, map); if (h && (!mate || h.part === 'head') && (!hit || h.t < hit.t)) { hit = h; who = p; } }
       for (const c of cars) { const x = bx - ax, z = bz - az, t = Math.max(0, Math.min(1, ((c.x - ax) * x + (c.z - az) * z) / (x * x + z * z || 1))); if (Math.hypot(ax + x * t - c.x, az + z * t - c.z) < (c.kind ? 8 : 4) && Math.abs(ay + (by - ay) * t - c.y) < 3 && !c.seats.includes(b.by.id)) c.shotAt = now; }   // (nobody drops in on a car under fire: squads.js)
+      const laid = game.charges.list.length && !this.harmless && game.charges.shot(ax, ay, az, hit ? ax + (bx - ax) * hit.t : bx, hit ? ay + (by - ay) * hit.t : by, hit ? az + (bz - az) * hit.t : bz, b.by); if (laid) { this.later.push([now, () => game.charges.go(laid)]); return false; }
       const kind = GUNS[b.gun].blast; if (kind !== undefined && (hit || met)) { const t = hit ? Math.max(0, hit.t - 0.02) : 1, v = Math.hypot(b.vx, b.vy, b.vz) || 1, off = hit ? 0 : 0.15; ends.push([kind, ax + (bx - ax) * t - b.vx / v * off, ay + (by - ay) * t - b.vy / v * off, az + (bz - az) * t - b.vz / v * off, b.by, !hit && met.what === 'metal']); return false; }
       if (!hit && met?.house && !this.harmless) game.ruins.bullet(met.house, met.block, met.x, met.y, met.z, b.by);
       if (!hit && met?.sentry && !this.harmless && !b.from && game.sentries.struck(met.sentry, b) && !b.by.bot) writeHit(b.by.events.push(), 0, 0);
@@ -78,7 +80,7 @@ export class Combat {
     }
     if (this.harmless) return; if (B.heat && y - heightAt(map, x, z) < 2.5) game.fire.kindle(x, z, B.heat, by, B.lights);
     for (const c of map.cars || []) { const tank = c.kind === 2, l = alongOf(c).map((q) => toWorld(c, q)).reduce((m, q) => Math.min(m, Math.hypot(q[0] - x, q[1] - y, q[2] - z)), 99), k = fades(B, Math.max(0, l - 0.7)); if (!k) continue; shove(c, x, y, z, B.push * 0.12 * k); if (tank && Math.abs(y - c.y - 1.8) < 1.8 && k > 0.4 && B.tank > 8 && Math.hypot(x - c.x, z - c.z) > 1) c.radar = Math.max(0, c.radar - (y > c.y + 1 ? 60 : 20)); game.garage.hurt(c, tank ? B.tank * k * weak(c, x, y, z) : B.car * k * (straight ? 1 : 0.7), by, straight && kind === BOOM.shell); }
-    game.ruins.blast(kind, x, y, z, by); game.sentries.blast(kind, x, y, z, by);
+    game.ruins.blast(kind, x, y, z, by); game.sentries.blast(kind, x, y, z, by); game.charges.blast(kind, x, y, z);
     if (map.trees) for (const i of near(map, x, z, B.reach)) { const T = map.trees, dx = T.x[i] - x, dz = T.z[i] - z, d = Math.hypot(dx, dz) || 1, k = 1 - d / B.reach; if (k > 0 && y - T.y[i] < 5) fell(map, i, (B.fells ?? B.push) * k * k, dx / d, dz / d); }
   }
   // how much of a blast reaches someone in a vehicle, by where he sits: in a tank only the one in the hatch

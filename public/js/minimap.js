@@ -32,7 +32,7 @@ export class Minimap {
     c.fillStyle = '#e4ded0'; c.strokeStyle = '#2a2723'; c.lineWidth = 0.7 * k; for (const h of map.houses?.list || []) { const a = h.w * M.cell / 2, b = h.d * M.cell / 2; c.beginPath(); for (const [i, j] of [[-a, -b], [a, -b], [a, b], [-a, b]]) { const [x, z] = toWorld(h, i, j); c.lineTo(U(x), U(z)); } c.closePath(); c.fill(); c.stroke(); }
   }
   // s: he; yaw: where he looks; others: everyone else as drawn; b: the battle; team: ours; squad: ours, as told; cars: as drawn
-  update({ s, yaw, others, b, team, squad, cars, sentries = [], shown, dt }) {
+  update({ s, yaw, others, b, team, squad, cars, sentries = [], charges = [], shown, dt }) {
     shown = !!(shown && this.map && this.size.px); if (shown !== this.shown) { this.shown = shown; this.box.hidden = !shown; this.fit(); } if (!shown) { this.marks.clear(); return; } if (this.mode !== document.body.dataset.mode || this.seen !== globalThis.devicePixelRatio) this.fit();
     const { c, dpr, map } = this, half = this.px / 2, want = this.size.reach * (s.air ? 2.6 : s.ride ? 1.6 : 1); this.reach = this.reach ? this.reach + (want - this.reach) * Math.min(1, dt * 3) : want; const k = half / this.reach, C = Math.cos(yaw), S = Math.sin(yaw), at = (x, z) => onMap(s, yaw, k, x, z), inside = ([x, y]) => Math.abs(x) < half + 6 && Math.abs(y) < half + 6;
     // the land: only the square of it that can show is copied
@@ -46,6 +46,7 @@ export class Minimap {
     // cars: ours blue, empty ones white. Theirs show as the soldiers in them do, when they are spotted
     const sides = new Map(others.map((o) => [o.id, o.team])); for (const v of cars || []) { if (v.hp <= 0) continue; const who = v.seats.find((id) => id && sides.has(id)), foe = who && team && sides.get(who) !== team; if (foe || (s.ride && cars[s.ride - 1] === v)) continue; const p = at(v.x, v.z); if (inside(p)) this[['car', 'heli', 'tank', 'lift'][v.kind || 0]](p, yaw - heading(v), who ? US : '#e9ece6'); }
     for (const q of sentries) { const p = at(q.x, q.z); if (!inside(p)) continue; c.fillStyle = US; c.strokeStyle = '#0c1a2a'; c.lineWidth = 1; c.beginPath(); for (let i = 0; i < 3; i++) c.lineTo(p[0] + Math.sin(i * 2.094) * 5.5, p[1] - Math.cos(i * 2.094) * 5.5); c.closePath(); c.fill(); c.stroke(); }   // (our sentry guns)
+    for (const q of charges) { const p = at(q.x, q.z); if (!inside(p)) continue; c.fillStyle = US; c.strokeStyle = '#0c1a2a'; c.lineWidth = 1; c.beginPath(); c.arc(p[0], p[1], 3.2, 0, TURN); c.fill(); c.stroke(); }   // (our breach packs and proximity bombs)
     // the enemy, as far as they are spotted
     for (const m of traces(this.marks, others, team, dt).values()) { const p = at(m.x, m.z); if (!inside(p)) continue; const z = m.ride ? 7 : 5.4; c.globalAlpha = m.a; c.fillStyle = THEM; c.strokeStyle = '#2b0d08'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(p[0], p[1] - z); c.lineTo(p[0] + z, p[1]); c.lineTo(p[0], p[1] + z); c.lineTo(p[0] - z, p[1]); c.closePath(); c.fill(); c.stroke(); c.globalAlpha = 1; }
     // our own side; the squad in green, over the others and kept at the edge

@@ -27,7 +27,7 @@ test('no gun is best at every distance: in the time it takes to bring someone do
   assert.ok(spreadOf(G[2], { ...s, prone: true }, true) < spreadOf(G[0], s, true)); assert.ok(spreadOf(G[3], s, true) < spreadOf(G[0], s, true) / 3); assert.ok(damageAt(G[3], 300) > 2 * damageAt(G[0], 300));
 });
 test('only Recon has the binoculars; asking for them as another does nothing and the wheel goes past them', () => {
-  for (const k of [0, 1, 2, 3]) { const s = Object.assign(newSoldier(k), { weapon: 1 }); assert.equal(canTake(s, RECON), k === 3); step(flat(), s, { ...idle, cmd: CMD.RECON }); assert.equal(s.act > 0, k === 3); const o = new Orders(Object.assign(newSoldier(k), { weapon: 1 })); o.turn(-1); assert.equal(o.want, [3, 4, 4, 5][k]); o.want = null; o.take(5); assert.equal(o.want, k === 3 ? 5 : null); }
+  for (const k of [0, 1, 2, 3]) { const s = Object.assign(newSoldier(k), { weapon: 1 }); assert.equal(canTake(s, RECON), k === 3); step(flat(), s, { ...idle, cmd: CMD.RECON }); assert.equal(s.act > 0, k === 3); const o = new Orders(Object.assign(newSoldier(k), { weapon: 1 })); o.turn(-1); assert.equal(o.want, [10, 4, 4, 10][k]); o.want = null; o.take(5); assert.equal(o.want, k === 3 ? 5 : null); }
 });
 test('the class is told with the drop, holds all through a life, and is seen by everyone', () => {
   const m = flat(), g = new Game({ hash: 'x', map: m }, { cars: false }), p = g.add('A', null), say = (w) => g.message(p, w.bytes()); say(writePlace(new Writer(32).u8(C.READY).str('x').u8(2), null)); assert.ok(p.alive); assert.equal(p.s.kit, 2); assert.equal(gunOf({ ...p.s, weapon: 1 }).name, 'Machine gun');

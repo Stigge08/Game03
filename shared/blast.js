@@ -17,9 +17,10 @@ export const BLASTS = [
   { name: 'pod rocket', reach: 5.5, core: 1.2, damage: 95, car: 24, tank: 9, push: 30000, breaks: [46, 1.6], wide: 0.95, heat: 3, lights: 0.12 },
   { name: 'sentry gun', reach: 2.2, core: 0.4, damage: 18, car: 0, tank: 0, push: 400, wide: 0.35 },   // (one shot to pieces: more to see than to fear)
   { name: 'tank shell', reach: 7.5, core: 1.8, damage: 150, car: 200, tank: 30, push: 150000, breaks: [165, 3], wide: 1.45, heat: 4, lights: 0.25 },
-  { name: 'charge', reach: 6, core: 1.8, damage: 140, car: 95, tank: 55, push: 90000, breaks: [190, 3], wide: 1.4, heat: 4, lights: 0.3 },   // (what will be the Assault's breach pack: beneath a tank it is the end of it)
+  { name: 'charge', reach: 6, core: 1.8, damage: 140, car: 130, tank: 55, push: 90000, breaks: [190, 3], wide: 1.4, heat: 4, lights: 0.3 },   // (the Assault's breach pack: beneath a tank it is the end of it)
+  { name: 'proximity bomb', reach: 7, core: 3, damage: 130, car: 45, tank: 10, push: 22000, breaks: [34, 1.6], wide: 0.95, heat: 3, lights: 0.15 },
 ];
-export const BOOM = { rocket: 0, grenade: 1, car: 2, light: 3, heavy: 4, launched: 5, pod: 6, sentry: 7, shell: 8, charge: 9 };
+export const BOOM = { rocket: 0, grenade: 1, car: 2, light: 3, heavy: 4, launched: 5, pod: 6, sentry: 7, shell: 8, charge: 9, near: 10 };
 export const FUSE = 3.2, THROW = 16.5;
 const R = 0.045, REST = { vx: 0, vy: 0, vz: 0 };
 

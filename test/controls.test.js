@@ -7,12 +7,13 @@ import { blankMap } from '../shared/terrain.js';
 import { newSoldier, step, BTN, CMD } from '../shared/sim.js';
 import { reading } from '../public/js/height.js';
 import { PODS } from '../shared/heli.js';
+import { BREACH, carried } from '../shared/charges.js';
 import { Controls, Orders, WheelSteps, SLOTS, helpFor, holding, onMac } from '../public/js/controls.js';
 const map = blankMap(512), play = (o, s, n, held = {}) => { for (let t = 0; t < n; t++) { step(map, s, { seq: 0, yaw: 0, pitch: 0, ...o.input({ mx: 0, mz: 0, ...held }) }); o.sent(); } };
 test('weapons: what was asked for last ends up in the hands, however fast the wheel turned', () => {
   const s = newSoldier(3), o = new Orders(s); o.reset(); play(o, s, 60); assert.equal(s.weapon, 1); assert.equal(o.want, null);
   o.turn(1); play(o, s, 3); o.turn(1); play(o, s, 20); assert.equal(holding(s), 5, 'past the launcher he has not'); play(o, s, 160); assert.equal(s.weapon, 5);
-  o.last(); play(o, s, 160); assert.equal(s.weapon, 1); o.last(); play(o, s, 160); assert.equal(s.weapon, 5); o.turn(-1); o.turn(-1); o.turn(-1); play(o, s, 160); assert.equal(s.weapon, 5, 'round past the first');
+  o.last(); play(o, s, 160); assert.equal(s.weapon, 1); o.last(); play(o, s, 160); assert.equal(s.weapon, 5); o.turn(-1); o.turn(-1); o.turn(-1); o.turn(-1); play(o, s, 160); assert.equal(s.weapon, 5, 'round past the first');
   o.take(1); play(o, s, 60); o.cmd = CMD.GRENADE; play(o, s, 30); o.take(2); play(o, s, 260); assert.equal(s.weapon, 2, 'chosen during a throw'); o.take(0); play(o, s, 60); assert.equal(s.weapon, 0);
 });
 test('a choice made in the air waits for the ground', () => { const s = newSoldier(), o = new Orders(s); play(o, s, 1, { jump: true }); play(o, s, 15); assert.ok(!s.grounded); o.take(2); play(o, s, 200); assert.equal(s.weapon, 2); });
@@ -118,8 +119,8 @@ test('on a gamepad one button goes between the two weapons used last, one takes 
   const make = (kit) => { const map = new Bindings(), s = newSoldier(kit), o = new Orders(s), zooms = [], c = Object.assign(Object.create(Controls.prototype), { map, enabled: true, still: false, device: 'pad', orders: o, on: (n) => zooms.push(n), latches: {}, pad: {}, talk: new Talk(), preferences: { pad: {} } }); let old = [];
     const poll = (...on) => { c.padGame({}, (i) => on.includes(i), (i) => on.includes(i) && !old.includes(i)); old = on; }; poll(); o.reset(); play(o, s, 150); return { s, o, c, map, zooms, press: (b, n = 150) => { poll(b); poll(); play(o, s, n); return s.weapon; } }; };
   const Y = 3, RS = 11, DOWN = 13, LEFT = 14, UP = 12, RIGHT = 15;
-  for (const [kit, gear] of [[0, 0], [1, 4], [2, 4], [3, 5], [4, 4]]) {
-    const p = make(kit); assert.equal(p.s.weapon, 1); assert.equal(p.press(Y), 2, 'the pistol at first'); assert.equal(p.press(Y), 1); assert.equal(p.press(DOWN, 1), 1, 'nothing changes hands'); assert.equal(p.s.wait > 0, kit === 4, 'the sentry gun, for the Engineer alone');
+  for (const [kit, gear] of [[0, 4], [1, 4], [2, 4], [3, 5], [4, 4]]) {
+    const p = make(kit); assert.equal(p.s.weapon, 1); assert.equal(p.press(Y), 2, 'the pistol at first'); assert.equal(p.press(Y), 1); if (kit === 0) assert.deepEqual([p.press(DOWN), p.press(DOWN), p.press(DOWN), p.press(Y)], [10, 1, 10, 1], 'the pack, away, the pack; and Y to the gun'); else if (kit === 3) assert.deepEqual([p.press(DOWN), p.press(DOWN)], [10, 1], 'the bomb, and away'); else assert.equal(p.press(DOWN, 1), 1, 'nothing changes hands'); assert.equal(p.s.wait > 0, kit === 4, 'the sentry gun, for the Engineer alone');
     assert.equal(p.press(RS), gear || 1); assert.equal(p.press(RS), 1, 'and away again'); if (kit !== 3) { assert.equal(p.press(RIGHT), 3); assert.equal(p.press(Y), 1); assert.equal(p.press(Y), 3, 'the launcher was used last, not the pistol'); }
     else { p.press(UP); p.press(LEFT); } const [a, b] = p.o.arms; p.press(RS); assert.equal(p.press(Y), gear ? a : b, 'from the pack to the weapon before it'); assert.equal(p.press(Y), gear ? b : a, 'a pack is no weapon');
     p.press(LEFT); p.press(Y, 1); p.press(Y); assert.equal(p.s.weapon, 1, 'pressed twice at once'); p.s.ride = 1; p.c.padGame({}, () => false, () => false); p.c.do('swap'); assert.equal(p.o.cmd, CMD.NEXT_SEAT); p.o.cmd = 0; p.c.do('gear'); assert.equal(p.o.cmd, 0);
@@ -130,6 +131,22 @@ test('on a gamepad one button goes between the two weapons used last, one takes 
   const p = make(3); p.s.aim = true; p.s.buttons = BTN.AIM; p.c.do('swap'); assert.deepEqual(p.zooms, ['zoom']); assert.equal(p.o.want, null); assert.equal(padOf(p.map, 'binoculars'), RS); p.map.setPad('tool', DOWN); assert.equal(padOf(p.map, 'binoculars'), DOWN); assert.equal(p.map.pad.gadget, RS, 'they change places');
 });
 
+test('with a breach pack in hand the aim button changes to the detonator and back, once a press, and never aims', () => {
+  for (const device of ['kbm', 'pad', 'touch']) for (const toggles of [false, true]) {
+    const s = newSoldier(0), o = new Orders(s), c = Object.assign(Object.create(Controls.prototype), { device, isTouch: device === 'touch', enabled: true, locked: true, still: false, orders: o, talk: new Talk(), keys: new Set(), pad: {}, finger: {}, touch: {}, gp: {}, mouse: {}, latches: {}, held: {}, wasHeld: {}, preferences: { kbm: { aim: toggles }, pad: { aim: toggles }, touch: { aim: toggles } }, yaw: 0, pitch: 0 });
+    const aim = (on) => { c.mouse.r = on && device === 'kbm'; c.pad.aim = on && device === 'pad'; c.finger.aim = on && device === 'touch'; const b = c.tick().buttons & BTN.AIM; play(o, s, 100); return b; }, press = () => { assert.equal(aim(true), 0, 'he does not aim'); assert.equal(aim(true), 0); aim(false); return s.weapon; };
+    o.reset(); play(o, s, 150); aim(false); o.gadget(); play(o, s, 150); assert.equal(s.weapon, 10); assert.deepEqual([press(), press(), press()], [4, 10, 4], device);
+    s.laid = 3; assert.equal(carried(s, BREACH), 0); assert.equal(press(), 4, 'no pack left: the detonator stays'); s.laid = 0; o.gadget(); play(o, s, 150); assert.equal(s.weapon, 1, 'and away'); assert.ok(aim(true), 'the rifle aims as ever'); assert.equal(s.weapon, 1);
+  }
+});
+test('after the last breach pack his hands stay empty until he takes the detonator, and with nothing left out there his last weapon comes back; after the last bomb at once', () => {
+  const go = (kit, first) => { const s = newSoldier(kit), o = new Orders(s); let lying = 0; const run = (n) => { for (let i = 0; i < n; i++) { const q = o.input({ mx: 0, mz: 0, lying }); step(map, s, { seq: 0, yaw: 0, pitch: 0, ...q }); o.sent(); } }; o.reset(); run(150); if (first !== 1) { o.take(first); run(200); } o.gadget(); run(150); assert.equal(s.weapon, 10); return { s, o, run, out: (n) => { lying = n; } }; };
+  for (const first of [1, 2]) {
+    const a = go(0, first); a.s.laid = 2; a.out(2); a.run(60); assert.equal(a.s.weapon, 10, 'one left'); a.s.laid = 3; a.s.cool = 18; a.out(3); a.run(200); assert.equal(a.s.weapon, 10, 'not by itself'); a.o.flip(); a.run(5); assert.equal(a.s.weapon, 4); a.run(200); assert.equal(a.s.weapon, 4, 'as long as they lie there'); a.out(0); a.run(20); assert.equal(a.s.weapon, 4); a.run(200); assert.equal(a.s.weapon, first);
+    a.o.gadget(); a.run(100); assert.equal(a.s.weapon, first, 'nothing to take out'); a.out(1); a.run(1); a.o.gadget(); a.run(100); assert.equal(a.s.weapon, 4); a.s.laid = 2; a.out(0); a.run(200); assert.equal(a.s.weapon, 4, 'one carried: it stays');
+    const b = go(3, first); b.s.laid = 2; b.s.cool = 18; b.run(200); assert.equal(b.s.weapon, first); b.o.gadget(); b.run(100); assert.equal(b.s.weapon, first);
+  }
+});
 test('both helicopters answer to the same keys, triggers and sticks, with rockets or without', () => {
   const pilot = (device, weapon, more) => { const s = newSoldier(); Object.assign(s, { ride: 1, seat: 0, weapon }); return Object.assign(Object.create(Controls.prototype), { device, isTouch: false, orders: new Orders(s), talk: new Talk(), keys: new Set(), pad: {}, finger: {}, touch: {}, gp: {}, mouse: {}, latches: {}, held: {}, wasHeld: {}, preferences: { pad: {}, touch: {} }, pilots: true, yaw: 0, pitch: 0, ...more }).tick(); };
   const UD = BTN.JUMP | BTN.CROUCH; for (const weapon of [PODS, 0]) {

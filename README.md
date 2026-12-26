@@ -33,6 +33,8 @@ The maps everyone plays are in `maps/official/`. The editor opens them but saves
 | Binoculars (Recon) | 5 or B | Press the right stick, and again to put them away | The bar |
 | Repair tool (Engineer): hold fire on a vehicle or a broken wall | 4 | Press the right stick, and again to put it away | The bar |
 | Sentry gun (Engineer) | V | D-pad down | The bar |
+| Breach pack (Assault): take it out, then fire sticks it where you aim. Aim changes to the detonator and back; with it fire sets them all off | V, and again to put it away; right mouse changes (detonator also 4) | D-pad down, and again to put it away; LT changes | The bar |
+| Proximity bomb (Recon): take it out, then fire sticks it where you aim | V | D-pad down, and again to put it away | The bar |
 | Last weapon, put away | Q, X | Y (the two weapons used last), hold LB and press the right stick | Last, Stow |
 | Reload, use (hold to help someone up) | R, E | X for both | Buttons |
 | Sprint | Shift | Press the left stick | Run button |
@@ -44,7 +46,7 @@ The maps everyone plays are in `maps/official/`. The editor opens them but saves
 
 \* On a Mac always. On Windows and Linux only in full screen, in browsers that let a game hold the keys (Chrome, Edge): otherwise Ctrl+W would close the tab.
 
-D-pad down is for what a class puts down. So far that is the Engineer's sentry gun; the Assault's breach pack and Recon's proximity bomb come later.
+D-pad down is for a class's special equipment: the Engineer's sentry gun, the Assault's breach packs and Recon's proximity bombs.
 
 These are the standard keys and buttons. Under **Controls**, on the start screen or in the menu while playing, a drawing shows what each does, and you can change them: choose one and press the key you want. A key that is taken changes places with the old one. There you also find look speed, and **Hold** or **Toggle** for aiming and sprinting, separately for keyboard and mouse, gamepad, and touch, and whether hints for keys and buttons are shown.
 
@@ -111,19 +113,23 @@ Choose one on the map before you drop in. To change, open the map again (M): the
 
 | Class | Its gun | Rounds | Launcher | Tool | Good at |
 | --- | --- | --- | --- | --- | --- |
-| Assault | Rifle | 30 | Grenades | | Every distance |
+| Assault | Rifle | 30 | Grenades | Breach packs, detonator | Every distance, and blowing up vehicles and walls |
 | Medic | Light gun | 30 | Grenades | Medpack | Close by and on the move |
 | Support | Machine gun | 100 | Rockets | Ammo pack | Holding a place, best crouched or lying down. Slow to reload |
-| Recon | Long rifle with a sight, two steps of zoom | 10 | None | Binoculars | Far away, one shot at a time. Calls in fire. Fewer grenades |
+| Recon | Long rifle with a sight, two steps of zoom | 10 | None | Binoculars, proximity bombs | Far away, one shot at a time. Calls in fire. Fewer grenades |
 | Engineer | Carbine | 25 | Rockets | Repair tool, sentry gun | Keeping vehicles and houses standing, and holding a place. Fewer grenades |
 
 Everyone also has the pistol and grenades, and can help others up.
 
-**Packs** help everyone of your side within 4 m, bots too. A medpack gives 12 health a second, from one second after you were last hit, 400 in all. An ammo pack gives a magazine for each gun every 1.25 s, and every third time a round for the launcher and a grenade; what you see flying to you is just what you get. You can put one down every 20 seconds and have one lying at a time. A sign hangs over a pack you have use for.
+**Packs** help everyone of your side within 4 m, bots too. A medpack gives 12 health a second, from one second after you were last hit, 400 in all. An ammo pack gives a magazine for each gun every 1.25 s, and every third time a round for the launcher, a grenade, and a breach pack or proximity bomb; what you see flying to you is just what you get. You can put one down every 20 seconds and have one lying at a time. A sign hangs over a pack you have use for.
 
 **Repairs.** Only the Engineer repairs. Hold the tool on a car or helicopter, or on a broken wall: it is marked in a colour that goes from red over yellow to green as it gets whole, with the percentage below, and in a wall you also see the piece that comes next. Walls are built up slowly, piece by piece, from what still stands. A house that has come down stays down, and so does a wreck.
 
 **Sentry gun.** Put down a step ahead of you, it shoots enemies on foot within 42 m that it can see, not anyone in a vehicle. It needs a moment to turn, lasts 90 seconds or 160 rounds, and can be shot to pieces, blown up or run over. You have one at a time, and a new one 35 seconds after the last was put down.
+
+**Breach packs.** Assault carries three; more come only from an ammo pack, or with a new life. After the last one your hands are empty until you change to the detonator. When nothing is left to set off, your last weapon comes back. They stick to vehicles, walls, trees and the ground, within arm's reach; an outline shows where. Nothing but your own detonator sets them off, and it sets off all of them at once. One destroys a car or a helicopter, or a tank that stands over it; on a tank's side it takes two. They stay for four minutes, and are gone if you change class.
+
+**Proximity bombs.** Recon carries two; more come only from an ammo pack, or with a new life. After the last one your last weapon comes back. Three can be out at once. They stick to walls, trees and the ground, not to vehicles. Two seconds later they are awake: an enemy who comes within 4.5 m, on foot or in a vehicle, hears it beep faster and faster for 1.5 seconds before it goes off. Run at once and you get away. A bullet or a blast sets it off too. Yours blink blue, theirs red.
 
 **Glint.** Look through the long rifle at an enemy and they see your scope shine, at any distance over 25 m, for as long as it points roughly at them. Hills, trees, houses and smoke hide it. Bots notice it too, but not what smoke hides.
 

@@ -58,7 +58,8 @@ await withChrome({ real: true }, async ({ go, run: ev, call }) => {
 
   // ---- what is in the hands ----
   const hand = () => ev('G3.input.orders.s.weapon'), takes = async (b, k, what) => { await tap(b); let w; for (let i = 0; i < 30 && (w = await hand()) !== k; i++) await wait(100); check(what, w === k, `slot ${w}`); };
-  { const G = await ev('G3.input.orders.s.kit'), was = game.battle.rest; game.battle.rest = 'still'; const tool = [5, 4].find((k) => carries({ kit: G }, k)); await takes(14, 1, 'cross left: the class\u2019s gun'); await takes(3, 2, 'Y: the pistol'); await takes(3, 1, 'Y: the gun again'); if (tool) { await takes(11, tool, 'right stick: the pack or the binoculars'); await takes(11, 1, 'right stick: away again'); }
+  { if (people()[0].s.ride) { game.garage.out(people()[0]); await wait(400); } const G = await ev('G3.input.orders.s.kit'), was = game.battle.rest;   // (a car that came by may have taken him along)
+    game.battle.rest = 'still'; const tool = [5, 4].find((k) => carries({ kit: G }, k)); await takes(14, 1, 'cross left: the class\u2019s gun'); await takes(3, 2, 'Y: the pistol'); await takes(3, 1, 'Y: the gun again'); if (tool) { await takes(11, tool, 'right stick: the pack or the binoculars'); await takes(11, 1, 'right stick: away again'); }
     // as Recon: the cross chooses what to call in, through the binoculars or not
     const me = people()[0]; me.s.kit = 3; await wait(400); await takes(11, 5, 'Recon, right stick: the binoculars'); const calls = []; for (const aim of [false, true]) { if (aim) { await ev('__on.add(6);1'); await wait(700); } for (const b of [DOWN, DOWN, UP, RIGHT, LEFT]) { await tap(b); await wait(150); calls.push(me.s.call); } if (aim) { await shot('calls'); await ev('__on.delete(6);1'); await wait(300); } } check('the cross: tank, artillery or plane', calls.join() === '2,3,2,3,2,3,4,3,4,3' && await hand() === 5, calls.join()); await takes(3, 1, 'Y: the gun');
     game.battle.rest = was; }

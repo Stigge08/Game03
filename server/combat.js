@@ -31,7 +31,10 @@ export class Combat {
     const i = Math.floor(tick), k = tick - i, a = p.past[i % KEEP], b = p.past[(i + 1) % KEEP], o = this.pose; if (tick >= this.game.tick || a.tick !== i) return p.s; if (b.tick !== i + 1 || k < 0.01) return a;
     if (Math.abs(a.x - b.x) + Math.abs(a.z - b.z) > 3) return a; Object.assign(o, a); o.x += (b.x - a.x) * k; o.y += (b.y - a.y) * k; o.z += (b.z - a.z) * k; o.yaw += wrapAngle(b.yaw - a.yaw) * k; return o;
   }
+  // came down without a parachute: how hard, in m/s. Over 15.6 (about 12 m) nobody gets up again
+  landed(p) { const v = p.s.fell, n = Math.round((v - 8.5) * 14); p.s.fell = 0; if (n < 1 || !p.alive || p.s.dead || p.s.hp <= 0) return; if (n > 99) p.s.air = 2; this.harm(p, p, n, null, 0); if (n > 99) p.s.air = 0; }
   update() {
+    for (const p of this.game.players.values()) if (p.s.fell) this.landed(p);
     const ends = [], { game } = this, map = game.current.map, now = game.tick, cars = map.cars || [], boxes = cars.map((c) => c.box); this.boxes ??= []; this.boxes[now % KEEP] = boxes;   // (cars too are met where the shooter saw them)
     for (const p of game.players.values()) { if (!p.alive) continue; const q = p.past[now % KEEP], s = p.s; q.tick = now; q.x = s.x; q.y = s.y; q.z = s.z; q.yaw = s.yaw; q.vx = s.vx; q.vz = s.vz; q.crouch = s.crouch; q.prone = s.prone; q.act = s.act; q.actT = s.actT; q.ride = s.ride; }
     this.nades = this.nades.filter((g) => { toss(map, g, DT); if (g.t < FUSE) return true; ends.push([BOOM.grenade, g.x, g.y + 0.05, g.z, g.by]); return false; });
@@ -79,7 +82,7 @@ export class Combat {
     if (map.trees) for (const i of near(map, x, z, B.reach)) { const T = map.trees, dx = T.x[i] - x, dz = T.z[i] - z, d = Math.hypot(dx, dz) || 1, k = 1 - d / B.reach; if (k > 0 && y - T.y[i] < 5) fell(map, i, (B.fells ?? B.push) * k * k, dx / d, dz / d); }
   }
   // how much of a blast reaches someone in a vehicle, by where he sits: in a tank only the one in the hatch
-  shelter(s) { return this.game.current.map.cars[s.ride - 1]?.kind === 2 ? (s.seat === 2 ? 0.45 : 0) : s.seat === 4 ? 0.55 : 0.25; }
+  shelter(s) { if (s.hold) return 0.5; return this.game.current.map.cars[s.ride - 1]?.kind === 2 ? (s.seat === 2 ? 0.45 : 0) : s.seat === 4 ? 0.55 : 0.25; }
   die(p, way = null) { perish(this.game.current.map, p.s, way); p.blood = p.helped = p.help = 0; p.deadAt = this.game.tick; this.game.battle?.died(p); }
   live(p, now) {
     const s = p.s; if (s.dead) return; const use = !!(s.buttons & BTN.USE);

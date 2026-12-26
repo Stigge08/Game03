@@ -3,11 +3,12 @@ import { clamp } from '../fieldkit/core/math.js';
 import { EXACT } from './sim.js';
 export { readBattle, writeBattle } from './battle.js';
 export { readPacks, writePacks } from './packs.js';
+import { KIND as LIFT } from './transport.js';
 import { glassUp } from './glint.js';
 import { readSquad, writeSquad } from './squad.js';
 import { exactOf, fromTold, travels } from './car.js';
 
-export const VERSION = 40, SNAPSHOT_EVERY = 3;
+export const VERSION = 41, SNAPSHOT_EVERY = 3;
 export const LEFT = 4010;   // the code a player who leaves for good closes the connection with
 export const C = { HELLO: 1, INPUT: 2, ACK: 3, PING: 4, READY: 5, DROP: 6, ORDER: 7, SQUAD: 8, COMMAND: 9 };
 export const S = { WELCOME: 10, SNAPSHOT: 11, DELTA: 12, EVENTS: 13, PONG: 14, KICK: 15, MAP: 16, HOUSES: 17, BREAK: 18, COMMANDER: 19 };   // HOUSES: the whole list (houses.js), after MAP and whenever it changes; BREAK: blocks of one of them are damaged, gone or whole again (server/ruins.js)
@@ -49,7 +50,7 @@ export function readSelf(r) {
 }
 // the cars, for drawing and to walk into; the driver's own is in writeSelf besides
 export function writeCars(w, cars = [], isBot = () => false) {
-  w.u8(cars.length); for (const c of cars) { w.pos(c.x).pos(c.y).pos(c.z).i16(c.qx * 32767).i16(c.qy * 32767).i16(c.qz * 32767).i16(c.qw * 32767).i16(c.vx * 200).i16(c.vy * 200).i16(c.vz * 200).i8(c.steer * 180).u8((c.hand ? 1 : 0) | (c.horn ? 2 : 0) | (c.kind === 1 ? 4 : c.kind ? 64 : 0) | (c.doom ? 8 : 0) | (c.down ? 16 : 0) | (c.kind && c.load ? 32 : 0) | (c.radar ? 128 : 0)).u8(c.hp); if (c.kind === 2) w.i16(c.gy * 10000).i16(c.gp * 10000).u8(Math.ceil(c.load / 2)); else if (c.kind) w.u8(Math.round(c.rev * 255)).i8(c.gy * 70).i8(c.gp * 100).u8(c.pods); else for (const t of travels(c)) w.i8(t * 800); for (const id of c.seats) w.u8(id); w.u8(c.seats.reduce((mask, id, seat) => mask | (isBot(id) ? 1 << seat : 0), 0)); } return w;
+  w.u8(cars.length); for (const c of cars) { w.pos(c.x).pos(c.y).pos(c.z).i16(c.qx * 32767).i16(c.qy * 32767).i16(c.qz * 32767).i16(c.qw * 32767).i16(c.vx * 200).i16(c.vy * 200).i16(c.vz * 200).i8(c.steer * 180).u8((c.hand ? 1 : 0) | (c.horn ? 2 : 0) | [0, 4, 64, 68][c.kind || 0] | (c.doom ? 8 : 0) | (c.down ? 16 : 0) | (c.kind && c.load ? 32 : 0) | (c.radar || (c.kind === LIFT && c.open) ? 128 : 0)).u8(c.hp); if (c.kind === 2) w.i16(c.gy * 10000).i16(c.gp * 10000).u8(Math.ceil(c.load / 2)); else if (c.kind === LIFT) w.u8(Math.round(c.rev * 255)).u8(Math.round(c.ramp * 255)); else if (c.kind) w.u8(Math.round(c.rev * 255)).i8(c.gy * 70).i8(c.gp * 100).u8(c.pods); else for (const t of travels(c)) w.i8(t * 800); for (const id of c.seats) w.u8(id); const bots = c.seats.reduce((mask, id, seat) => mask | (isBot(id) ? 1 << seat : 0), 0); if (c.kind === LIFT) w.u16(bots); else w.u8(bots); } return w;
 }
 // the trees that lie (shared/trees.js): the whole list each time, which costs next to nothing while it stays the same
 export function writeDown(w, trees) { const d = trees?.down; w.u8(d?.size || 0); if (d) for (const [k, b] of d) w.u16(k).u8(b); return w; }
@@ -57,19 +58,19 @@ export function writeFire(w, fire) { w.u8(fire?.size || 0); if (fire) for (const
 export function readFire(r) { const f = new Map(); for (let n = r.u8(); n > 0; n--) { const c = r.u16(); f.set(c, r.u16()); } return f; }
 export function readDown(r) { const d = new Map(); for (let n = r.u8(); n > 0; n--) { const k = r.u16(); d.set(k, r.u8()); } return d; }
 export function readCars(r) {
-  const out = []; for (let n = r.u8(); n > 0; n--) { const c = { x: r.pos(), y: r.pos(), z: r.pos(), qx: r.i16() / 32767, qy: r.i16() / 32767, qz: r.i16() / 32767, qw: r.i16() / 32767, vx: r.i16() / 200, vy: r.i16() / 200, vz: r.i16() / 200, steer: r.i8() / 180 }, f = r.u8(); c.hand = !!(f & 1); c.horn = !!(f & 2); c.kind = f & 64 ? 2 : f & 4 ? 1 : 0; c.hp = r.u8(); if (c.kind === 2) { c.down = f & 16 ? 1 : 0; c.radar = f & 128 ? 1 : 0; c.gy = r.i16() / 10000; c.gp = r.i16() / 10000; c.load = r.u8() * 2; } else if (c.kind) { c.doom = f & 8 ? 1 : 0; c.down = f & 16 ? 1 : 0; c.filling = !!(f & 32); c.rev = r.u8() / 255; c.gy = r.i8() / 70; c.gp = r.i8() / 100; c.pods = r.u8(); } else c.travel = [r.i8() / 800, r.i8() / 800, r.i8() / 800, r.i8() / 800]; c.seats = [r.u8(), r.u8(), r.u8(), r.u8(), r.u8()]; c.botSeats = r.u8(); out.push(fromTold(c)); } return out;
+  const out = []; for (let n = r.u8(); n > 0; n--) { const c = { x: r.pos(), y: r.pos(), z: r.pos(), qx: r.i16() / 32767, qy: r.i16() / 32767, qz: r.i16() / 32767, qw: r.i16() / 32767, vx: r.i16() / 200, vy: r.i16() / 200, vz: r.i16() / 200, steer: r.i8() / 180 }, f = r.u8(); c.hand = !!(f & 1); c.horn = !!(f & 2); c.kind = (f & 64 ? 2 : 0) + (f & 4 ? 1 : 0); c.hp = r.u8(); if (c.kind === 2) { c.down = f & 16 ? 1 : 0; c.radar = f & 128 ? 1 : 0; c.gy = r.i16() / 10000; c.gp = r.i16() / 10000; c.load = r.u8() * 2; } else if (c.kind === LIFT) { c.doom = f & 8 ? 1 : 0; c.down = f & 16 ? 1 : 0; c.open = f & 128 ? 1 : 0; c.rev = r.u8() / 255; c.ramp = r.u8() / 255; c.pods = 0; } else if (c.kind) { c.doom = f & 8 ? 1 : 0; c.down = f & 16 ? 1 : 0; c.filling = !!(f & 32); c.rev = r.u8() / 255; c.gy = r.i8() / 70; c.gp = r.i8() / 100; c.pods = r.u8(); } else c.travel = [r.i8() / 800, r.i8() / 800, r.i8() / 800, r.i8() / 800]; c.seats = Array.from({ length: c.kind === LIFT ? 10 : 5 }, () => r.u8()); c.botSeats = c.kind === LIFT ? r.u16() : r.u8(); out.push(fromTold(c)); } return out;
 }
 // everyone, for drawing
 export function writePlayer(w, p) {
-  const s = p.s, on = s.air === 1; w.u8(p.id).u8(flags(s) | (p.alive ? 8 : 0) | (p.team || 0) << 5).pos(on ? s.ox : s.x).pos(on ? 0 : s.y).pos(on ? s.oz : s.z).i8(s.vx * 16).i8(s.vz * 16).u16(ang(s.yaw)).u16(ang(s.aimYaw)).i8(s.aimPitch * 80)
-    .u8(s.weapon).u8(s.act).u16(s.actT).u8(s.hit).u8(s.hitN).u8(s.shots & 255).u8(s.ride | s.seat << 4).u8(p.kills || 0).u8(p.falls || 0).u16(p.score || 0).u8(s.air | (s.flare || glassUp(s) ? 4 : 0) | s.kit << 3 | (s.helmet ? 64 : 0) | (p.spotted ? 128 : 0)).str(p.name);   // (4: with the binoculars, firing a flare; with the rifle, looking through its glass: glint.js. in the plane: where in it. spotted: the other side knows where he is, server/spotting.js)
+  const s = p.s, on = s.air === 1 || s.hold; w.u8(p.id).u8(flags(s) | (p.alive ? 8 : 0) | (p.team || 0) << 5).pos(on ? s.ox : s.x).pos(on ? 0 : s.y).pos(on ? s.oz : s.z).i8(s.vx * 16).i8(s.vz * 16).u16(ang(s.yaw)).u16(ang(s.aimYaw)).i8(s.aimPitch * 80)
+    .u8(s.weapon).u8(s.act).u16(s.actT).u8(s.hit).u8(s.hitN).u8(s.shots & 255).u8(s.ride | (s.seat + (s.hold ? 2 : 0)) << 4).u8(p.kills || 0).u8(p.falls || 0).u16(p.score || 0).u8(s.air | (s.flare || glassUp(s) ? 4 : 0) | s.kit << 3 | (s.helmet ? 64 : 0) | (p.spotted ? 128 : 0)).str(p.name);   // (4: with the binoculars, firing a flare; with the rifle, looking through its glass: glint.js. in the plane, and in a transport helicopter's hold, whose places are told as two higher: where in it. spotted: the other side knows where he is, server/spotting.js)
 }
 export function readPlayers(r) {
   const out = new Map();
   for (let n = r.u8(); n > 0; n--) {
     const p = { id: r.u8() }, f = r.u8(); unflag(p, f); p.alive = !!(f & 8); p.team = f >> 5 & 3;
     p.x = r.pos(); p.y = r.pos(); p.z = r.pos(); p.vx = r.i8() / 16; p.vz = r.i8() / 16; p.yaw = unang(r.u16()); p.aimYaw = unang(r.u16()); p.aimPitch = r.i8() / 80;
-    p.weapon = r.u8(); p.act = r.u8(); p.actT = r.u16(); p.hit = r.u8(); p.hitN = r.u8(); p.shots = r.u8(); const at = r.u8(); p.ride = at & 15; p.seat = at >> 4; p.kills = r.u8(); p.falls = r.u8(); p.score = r.u16(); const up = r.u8(); p.air = up & 3; p.glass = !!(up & 4) && p.weapon === 1; p.flare = p.glass ? 0 : up >> 2 & 1; p.kit = up >> 3 & 7; p.helmet = !!(up & 64); p.spotted = !!(up & 128); p.name = r.str(); out.set(p.id, p);
+    p.weapon = r.u8(); p.act = r.u8(); p.actT = r.u16(); p.hit = r.u8(); p.hitN = r.u8(); p.shots = r.u8(); const at = r.u8(); p.ride = at & 15; p.seat = at >> 4; p.hold = p.seat > 4; if (p.hold) { p.seat -= 2; p.ox = p.x; p.oz = p.z; } p.kills = r.u8(); p.falls = r.u8(); p.score = r.u16(); const up = r.u8(); p.air = up & 3; p.glass = !!(up & 4) && p.weapon === 1; p.flare = p.glass ? 0 : up >> 2 & 1; p.kit = up >> 3 & 7; p.helmet = !!(up & 64); p.spotted = !!(up & 128); p.name = r.str(); out.set(p.id, p);
   }
   return out;
 }

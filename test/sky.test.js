@@ -20,7 +20,7 @@ test('the plane never jumps, and is over the map more than half of the time', ()
 });
 test('nobody gets out before the green light; then one runs for the ramp, falls, and lands with the parachute', () => {
   const m = flat(), s = aboard(m, 0); let t = until(m, s, 0, () => planeAt(s.t = (s.t || 0) + 1, 512).green, () => none({ yaw: planeAt(0, 512).yaw + Math.PI, mz: 1, buttons: BTN.JUMP })); assert.equal(s.air, AIR.RIDE); assert.ok(s.oz > CABIN.edge);
-  t = until(m, s, t, () => s.air === AIR.FALL, () => none({ cmd: CMD.USE })); assert.ok(planeAt(t, 512).left > 5, 'out in time'); let fast = 0; t = until(m, s, t, () => { fast = Math.max(fast, -s.vy); return s.air === AIR.CHUTE; }); assert.ok(fast > 40 && fast < 50, `${fast}`); assert.ok(above(m, s) > 80, 'opened by itself in time');
+  t = until(m, s, t, () => s.air === AIR.FALL, () => none({ cmd: CMD.USE })); assert.ok(planeAt(t, 512).left > 5, 'out in time'); let fast = 0; t = until(m, s, t, () => { fast = Math.max(fast, -s.vy); return s.air === AIR.CHUTE; }); assert.ok(fast > 40 && fast < 50, `${fast}`); assert.ok(above(m, s) > 58 && above(m, s) < 61, `opened by itself at ${above(m, s)} m`);
   until(m, s, t, () => { fast = -s.vy; return !s.air; }); assert.ok(s.grounded && s.hp === 100 && s.y === heightAt(m, s.x, s.z));
 });
 test('whoever stays gets a shove, runs out over the ramp, and is gone by the end of the pass; whoever boards late has until the next', () => {

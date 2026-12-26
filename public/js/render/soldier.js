@@ -245,6 +245,7 @@ export class SoldierView {
 
   // In a car (car.js, a CarView): the seat's own pose, carried along with it
   sit(s, car, eye, dt = 0) {
+    if (s.hold && car.hold) { if (this.sat !== undefined) { this.mixer.stopAllAction(); for (const q of [this.low, this.up, this.hands]) { q.on.clear(); q.id = 0; } this.rise_(); } return this.aloft(s, dt, car.world.map, eye, null, car); }   // (on his feet in a transport helicopter)
     if (car.kind) return this.aboard(s, car, eye);
     if (s.act !== ID.vehicle_enter_driver) this.leap = null; else if (this.leap || s.seat || (this.sat === undefined && (s.actT > 30 || s.ox || s.oz))) return this.hop(s, car, eye, dt);
     if (s.seat === 0) return this.atWheel(s, car, eye, dt); if (this.sat === 'wheel' || this.sat === 'hop') this.rise_(); this.seatIn(s, car, eye);
@@ -390,7 +391,7 @@ export class SoldierView {
   // Not on the ground: in the plane (plane: its PlaneView), falling, or under a parachute, which hangs from this.hang.
   // kick: how far the jumpmaster's leg is out
   aloft(s, dt, map, eye, off, plane, kick = 0) {
-    const ride = s.air === 1, q = Object.assign({}, s, { act: 0, actT: 0, dead: false, aim: false, crouch: false, prone: false, grounded: ride, weapon: 0, next: 0, flare: 0 }); this.update(q, dt, map, eye, off); this.dead = false; const G = this.group; if (this.glass) this.glass.visible = this.gun.visible = false;
+    const ride = s.air === 1 || !!s.hold, q = Object.assign({}, s, { act: 0, actT: 0, dead: false, aim: false, crouch: false, prone: false, grounded: ride, weapon: 0, next: 0, flare: 0 }); this.update(q, dt, map, eye, off); this.dead = false; const G = this.group; if (this.glass) this.glass.visible = this.gun.visible = false;
     if (ride) { this.hang = null; this.fly = null; plane?.hold(G, s.ox, s.oz, s.yaw); this.bend(kick ? { kick } : {}, G.quaternion, dt, 30); return; }
     // how he moves, from where he was: velocities aren't told of the others
     const F = (this.fly ??= { x: s.x, y: s.y, z: s.z, yaw: s.yaw, vx: s.vx || 0, vz: s.vz || 0, vy: -4, turn: 0, side: 0, on: 0, open: 0, up: s.air === 3 ? 0 : Math.PI / 2 * 0, t: 0 }), k = 1 - Math.exp(-dt * 6); F.t += dt; if (dt > 0) { const lx = (s.x - F.x) / dt, ly = (s.y - F.y) / dt, lz = (s.z - F.z) / dt; if (Math.hypot(lx, ly, lz) < 160) { F.vx += (lx - F.vx) * k; F.vy += (ly - F.vy) * k; F.vz += (lz - F.vz) * k; } F.turn += (wrapAngle(s.yaw - F.yaw) / dt / 1.14 - F.turn) * k; } F.x = s.x; F.y = s.y; F.z = s.z; F.yaw = s.yaw;

@@ -6,7 +6,7 @@ import { CLIPS, ID, clipOf, DRAW, STOW, RELOAD, reloads, AIM } from './clips.js'
 import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { GUNS, HOT, MAG, SPARE, gunIn, gunOf, rateOf } from './weapons.js';
-import { CLASSES, carries, classOf } from './classes.js';
+import { CLASSES, carries, classOf, gadgetOf } from './classes.js';
 import { grenadeOf } from './blast.js';
 import { bulletOf, kneels, meet } from './bullets.js';
 import { around, treeAt } from './trees.js';
@@ -15,6 +15,8 @@ import { AIR, sky } from './sky.js';
 import { eyeOf, lying, roomToLie } from './prone.js';
 import { CALLS, LOWERED, RAISED, RECON, flareOf, spotted } from './strike.js';
 import { PACKS, TOOL, TOOL_WAIT, packOf } from './packs.js';
+import { REPAIRS, STROKE } from './repair.js';
+import { besideSentries, sentryOf, sentryWait } from './sentry.js';
 import { HELI, NOSE, PODS, gunAim } from './heli.js';
 import { HOP, atDoor, besides, canStep, carHit, change, drive, hop, hopping, leave, ride, seatFor, sit, slips, speedOf } from './car.js';
 
@@ -23,8 +25,8 @@ export const TICK_RATE = 60, DT = 1 / TICK_RATE;
 export const BTN = { JUMP: 1, SPRINT: 2, WALK: 4, CROUCH: 8, AIM: 16, FIRE: 32, USE: 64, PRONE: 128 };   // (PRONE comes with CROUCH: he goes down by way of it)
 // what an input can ask for once: 1..CLIPS.length plays that clip (the test panel), or one of these
 // HANDS + n: take slot n of clips.js in hand (0: put everything away). USE: whatever there is to do here: get up, get in, get out.
-// SEAT + n: move to seat n of the car (car.js), NEXT_SEAT: to the next seat a rider can take. CALL + n: what the next flare asks for (strike.js)
-export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113, SEAT: 120, NEXT_SEAT: 119, RECON: 105, CALL: 130 };
+// SEAT + n: move to seat n of the car (car.js), NEXT_SEAT: to the next seat a rider can take. GADGET: puts down what his class has for it (gadget in classes.js). CALL + n: what the next flare asks for (strike.js)
+export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113, SEAT: 120, NEXT_SEAT: 119, RECON: 105, GADGET: 114, CALL: 130 };
 export const MOVE = {
   walk: 1.4062, hip: 2.3, run: 3.4773, sprint: 5.2, crouch: 0.838, stairs: 2.8,   // m/s
   aside: 1.1,   // sideways or backwards with the sights up
@@ -83,7 +85,7 @@ function slowedByStairs(map, x, z, dx, dz, y) {
   return SOLID.some((f) => f.stairs && lx >= f.x0 && lx <= f.x1 && (dz > 0 ? lz < f.z0 && lz > f.z0 - 0.7 : lz > f.z1 && lz < f.z1 + 0.7)) ? MOVE.stairs : 0;
 }
 export function collide(map, s, x, z, tall) {   // push a standing circle out of the trunks and the fixtures
-  [x, z] = around(map, x, z, MOVE.radius); if (map.cars) [x, z] = besides(map, s, x, z, tall, MOVE.radius); if (map.houses) [x, z] = pushOut(map, x, z, s.y + MOVE.step, s.y + tall, MOVE.radius); const c = map.meta.course; if (!c) return [x, z]; const R = MOVE.radius; let lx = x - c.x, lz = z - c.z;
+  [x, z] = around(map, x, z, MOVE.radius); if (map.cars) [x, z] = besides(map, s, x, z, tall, MOVE.radius); if (map.sentries?.length) [x, z] = besideSentries(map, x, z, s.y, MOVE.radius); if (map.houses) [x, z] = pushOut(map, x, z, s.y + MOVE.step, s.y + tall, MOVE.radius); const c = map.meta.course; if (!c) return [x, z]; const R = MOVE.radius; let lx = x - c.x, lz = z - c.z;
   if (lx < -12 || lx > 12 || lz < -2 || lz > 20) return [x, z];
   for (const f of SOLID) {
     if (lx <= f.x0 - R || lx >= f.x1 + R || lz <= f.z0 - R || lz >= f.z1 + R) continue;
@@ -199,13 +201,14 @@ function board(map, s) {
   const to = s.grounded && !s.dead && !s.prone && !isDown(s) && !getsUp(s) && map.cars && !clipOf(s.act)?.travel ? seatFor(map, s) : null; if (!to) return false; const door = atDoor(map, s, to), { x, y, z } = s;
   Object.assign(s, { weapon: 0, next: 0, act: 0, actT: 0, up: 0, ready: 0, cool: 0, heat: 0, eye: EYE.stand, side: EYE.hip, ox: 0, oz: 0, grab: 0, flare: 0 }); sit(map, s, to); if (map.cars[to.car - 1].kind) return true; if (door) begin(s, ID.vehicle_enter_driver); else { Object.assign(s, { x, y, z }); hop(map, s); } ride(map, s); return true;
 }
-function command(map, s, cmd) {
+function command(map, s, cmd, shot) {
   if (cmd === CMD.USE) {   // (shot down: only someone else can help)
     if (isDown(s)) { if (s.hp > 0) revive(map, s, s.hp); return; } if (s.grounded && toHelp(map, s)) return; if (!board(map, s) && map.cars?.length) s.grab = GRAB; return;
   }
   if (cmd >= 1 && cmd <= CLIPS.length) { s.prone = false; return play(map, s, cmd); }
   if (isDown(s)) return;
   if (cmd === CMD.DOWN) { s.next = 0; s.crouch = s.prone = false; return begin(s, ID.downed); }
+  if (cmd === CMD.GADGET) { const at = gadgetOf(s) && !s.wait && !s.aid && s.grounded && !busy(s) && sentryOf(map, s); if (at) { s.wait = sentryWait(); shot?.(at, s); } return; }
   if (s.prone) { if (cmd === CMD.RELOAD && !s.act) reload(s); return; }   // (for all else he gets up first: controls.js)
   if (cmd >= CMD.HANDS && cmd <= CMD.RECON) return take(s, cmd - CMD.HANDS);
   if (cmd > CMD.CALL && cmd < CMD.CALL + CALLS.length) { if (!s.flare) s.call = cmd - CMD.CALL; return; } if (s.flare) return;
@@ -316,7 +319,7 @@ export function step(map, s, input, shot) {
   if (s.ride) { if (map.cars?.[s.ride - 1]) return riding(map, s, input, shot); s.ride = 0; } if (clipOf(s.act)?.car) begin(s, 0);
   const pressed = input.buttons & ~s.buttons; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch;
   if (s.aid || input.buttons & BTN.USE) input = helping(map, s, input);
-  if (input.cmd) command(map, s, input.cmd); if (s.grab && !s.ride && !s.aid) { s.grab--; board(map, s); } if (s.ride) return settle(s);
+  if (input.cmd) command(map, s, input.cmd, shot); if (s.grab && !s.ride && !s.aid) { s.grab--; board(map, s); } if (s.ride) return settle(s);
   if (s.cool) s.cool--; s.heat = Math.max(0, s.heat - COOLING); s.pull = pressed & BTN.FIRE ? 20 : s.pull && s.pull - 1; const trigger = !!(input.buttons & BTN.FIRE), sights = !!(input.buttons & BTN.AIM); s.ready = trigger ? READY : input.buttons & BTN.SPRINT ? 0 : Math.max(0, s.ready - 1);
   s.eye += ((isDown(s) || (getsUp(s) && s.actT < UP_KNEE / 2) ? EYE.down : s.prone && !(s.act === ID.crouch_to_prone && s.actT < 24) && !(s.act === ID.prone_to_crouch && s.actT > 40) ? eyeOf(map, s) : s.crouch || kneels(s) || (getsUp(s) && s.actT < UP_KNEE) ? EYE.crouch : EYE.stand) - s.eye) * 0.14; let side = s.aim && sights ? EYE.aim : EYE.hip; if (map.cars?.length) { const w = side + 0.3, h = carHit(map, s.x, s.y + s.eye, s.z, -Math.cos(s.aimYaw) * w, 0, Math.sin(s.aimYaw) * w); if (h) side = Math.max(0, h.t * w - 0.3); } if (map.houses) side = besideWall(map, s, side); s.side += (side - s.side) * 0.17;   // (the view keeps out of a car or wall beside him)
   let mx = input.mx, mz = input.mz; const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
@@ -403,11 +406,11 @@ export function step(map, s, input, shot) {
       let to = Math.atan2(s.vx, s.vz); if (s.aim) { const off = wrapAngle(to - s.aimYaw), a = Math.abs(off); if (a > (s.crouch ? 1.75 : 2.1)) to += Math.PI; else if (a > 1.05 && !s.crouch) to -= Math.sign(off) * Math.PI / 2; }
       s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(to - s.yaw), -0.16, 0.16));
     } else if (s.aim && !s.act && !s.crouch) { const off = wrapAngle(s.aimYaw - s.yaw); if (Math.abs(off) > 1.2) begin(s, off > 0 ? ID.turn_l_90 : ID.turn_r_90); }
-    else if (s.act === ID.grenade_throw || s.flare) s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(s.aimYaw - s.yaw), -0.14, 0.14));
+    else if (s.act === ID.grenade_throw || s.flare || (trigger && s.weapon === TOOL && classOf(s).tool === REPAIRS)) s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(s.aimYaw - s.yaw), -0.14, 0.14));
     else if (s.aim && s.crouch) s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(s.aimYaw - s.yaw), -0.06, 0.06));
   }
   settle(s);
-  if (s.weapon === RECON) return mark(map, s, shot); if (s.weapon === TOOL) return lay(map, s, shot);
+  if (s.weapon === RECON) return mark(map, s, shot); if (s.weapon === TOOL) return classOf(s).tool === REPAIRS ? repair(s, shot, trigger) : lay(map, s, shot);
   shoot(map, s, shot, trigger, sights);
 }
 // shooting, from where this tick has brought him
@@ -422,6 +425,8 @@ function mark(map, s, shot) {
   if (s.flare) { s.flare++; if (s.flare === RAISED) shot?.(flareOf(s), s); if (s.flare > LOWERED) { s.flare = 0; s.ex = s.ey = s.ez = 0; } return; }
   if (!s.aim || s.up < 12 || !s.pull || s.wait) return; const m = spotted(map, s); s.pull = 0; if (!m) return; s.ex = m.x; s.ey = m.y; s.ez = m.z; s.flare = 1; s.wait = CALLS[s.call].wait * TICK_RATE; settle(s);
 }
+// the repair tool, as long as he holds it on something: what it does is worked out from each stroke (server/repairs.js)
+function repair(s, shot, trigger) { if (!trigger || s.cool || s.act || s.next || !s.grounded) return; s.cool = STROKE; s.shots = (s.shots + 1) & 65535; shot?.({ mend: true }, s); }
 // a pack at his feet, and his own gun comes out again
 function lay(map, s, shot) { const kind = classOf(s).tool; if (!PACKS[kind] || !s.pull || s.wait || s.act || s.next || !s.grounded) return; s.pull = 0; s.wait = TOOL_WAIT(kind); shot?.(packOf(map, s, kind), s); take(s, 1); }
 export { AIR };

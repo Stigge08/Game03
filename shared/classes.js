@@ -1,4 +1,4 @@
-// The four classes, and all that makes one differ from another: to tune a class, change a number here and nothing else.
+// The five classes, and all that makes one differ from another: to tune a class, change a number here and nothing else.
 // A soldier's class is `kit`, its number in this table (3 bits on the wire, so there is room for more). It is chosen before dropping in and holds until the
 // next time (server/game.js). Everyone also has the pistol and grenades (weapons.js).
 //   gun      what is in slot 1; what the numbers mean is told in weapons.js. id: its place in GUNS
@@ -13,7 +13,8 @@
 //   calls    has the binoculars, and may call in fire
 //   helmet   wears one: the first hit in the head only knocks it off (server/combat.js)
 //   launcher what is in slot 3: its number in GUNS (weapons.js), 0: none
-//   tool     what is in slot 4: its number in PACKS (packs.js), 0: nothing yet
+//   tool     what is in slot 4: its number in PACKS (packs.js; 3: the repair tool, repair.js), 0: nothing yet
+//   gadget   what one press puts down (V, the cross down on a gamepad): its number in GADGETS below, 0: nothing yet
 //   nades, rockets   carried; rockets: rounds for the launcher, besides what is loaded
 //   bot      how bots fight with it: from: metres, how far off they open fire; close: nearer than this they take the pistol; hold: ticks in a burst;
 //            low: how often they crouch; sees: how much farther they see; shakes: how much of the usual shaking of their hands is left
@@ -37,9 +38,15 @@ export const CLASSES = [{
   gun: { id: 8, name: 'Long rifle', once: true, every: 32, mag: 10, spare: 50, speed: 900, drag: 0.0005, damage: [62, 54], near: 120, far: 450, legs: 0.8,
     aimed: 0.012, hip: 3.4, moving: 2.6, heat: 0.25, kick: [1.9, 0.5], raise: 15, take: 'rifle_shot_loud', rate: 0.86, loud: 1.25, cross: 'thin', reload: 0.85, pace: 0.98,
     scope: { zoom: [15, 7.5], through: true, lift: 9, reticle: 'marks', look: 1.1, sway: 0.24, breath: 4 } },
+}, {
+  name: 'Engineer', gunName: 'Carbine', text: 'Repairs vehicles, and houses piece by piece. A sentry gun against people, and rockets for cars', launcher: 3, tool: 3, gadget: 1, nades: 2, rockets: 5, calls: false, helmet: true, bot: { from: [38, 58], hold: [14, 32], shakes: 0.93 },
+  gun: { id: 12, name: 'Carbine', every: 5, mag: 25, spare: 175, speed: 640, drag: 0.0013, damage: [25, 14], near: 42, far: 180, legs: 0.87,
+    aimed: 0.09, hip: 0.9, moving: 0.55, heat: 0.75, kick: [0.36, 0.28], take: 'rifle_shot', rate: 1.14, loud: 0.9, cross: 'plain', reload: 1.2, pace: 1.02,
+    scope: { zoom: [45], dist: 1.6, lift: 15, reticle: 'dot' } },
 }];
+export const GADGETS = [null, { name: 'Sentry gun' }];
 export const classOf = (s) => CLASSES[s.kit] || CLASSES[0];
 // has his class anything in slot k? (5: the binoculars, strike.js)
-export const carries = (s, k) => { const C = classOf(s); return k === 3 ? !!C.launcher : k === 4 ? !!C.tool : k === 5 ? !!C.calls : true; };
+export const carries = (s, k) => { const C = classOf(s); return k === 3 ? !!C.launcher : k === 4 ? !!C.tool : k === 5 ? !!C.calls : true; }, gadgetOf = (s) => classOf(s).gadget || 0;
 export const kitFrom = (n) => (CLASSES[n] ? n : 0);   // (as a browser sent it)
 const HELPS = 7.5; export const helpTime = (s) => classOf(s).helps ?? HELPS;

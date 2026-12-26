@@ -26,6 +26,9 @@ export class Ruins {
     let v = this.hurt.get(h); if (!v) this.hurt.set(h, (v = [])); if (v[n] !== undefined) return v[n]; const b = h.b[n], g = gridOf(b, h.m), k = kindOf(b); if (b.f === 0 && k === 'floor') return (v[n] = null);
     return (v[n] = g ? Float32Array.from({ length: g.n }, () => PIECE[k][h.m] * (0.6 + this.luck() * 0.8)) : TOUGH[k] ?? null);   // (no two pieces alike)
   }
+  // the strength of a piece of block n as it was built, and which pieces are out of it
+  sound(h, n) { const b = h.b[n], k = kindOf(b); return gridOf(b, h.m) ? PIECE[k][h.m] : TOUGH[k] ?? null; }
+  gone(h, n) { return gone(h, h.b[n]); }
   // Block n is hit: take(x, y, z, d, e) says how much from a piece whose middle is there, d metres off, its edge e (all in the
   // house's frame). Returns what it is now, as `change` wants it, or null if it looks the same. shaken: pieces that hold only just
   hit(h, n, x, y, z, take, shaken = null) {
@@ -60,9 +63,9 @@ export class Ruins {
   // a bullet struck block b
   bullet(h, b, x, y, z, by) { const [a, c] = toHouse(h, x, z), o = gridOf(b, h.m) && this.hit(h, h.b.indexOf(b), a, y - h.y, c, (X, Y, Z, _, d) => (d < 0.02 ? BULLET : d < 0.2 ? BULLET * SPREAD : 0)); if (o) { h.by = by; this.tell(h, [o], 5, [x, y, z]); } }
   // why: 0 a blast (at), 1 it came loose and falls, 2 the whole house comes down (at: from its middle a metre towards where it leans),
-  // 3 it is about to (nothing changes yet), 4 it was put right, 5 bullets
+  // 3 it is about to (nothing changes yet), 4 it was put right as a whole, 5 bullets, 6 a piece was put back
   tell(h, list, why, at = [h.x, h.y, h.z]) {
-    const { game, map } = this; change(map, h, list); game.broken(game.breakMessage(map.houses.list.indexOf(h), list, why, at)); if (why === 4) return;
+    const { game, map } = this; change(map, h, list); game.broken(game.breakMessage(map.houses.list.indexOf(h), list, why, at)); if (why === 4 || why === 6) return;
     this.due.set(h, Math.min(this.due.get(h) ?? Infinity, game.tick + 2)); for (const g of game.combat.nades) if ((g.x - h.x) ** 2 + (g.z - h.z) ** 2 < h.r * h.r) g.still = false;   // (what lay on a floor falls with it)
   }
   // whose doing the fall of a house is, for someone it hurts

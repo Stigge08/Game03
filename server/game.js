@@ -13,6 +13,9 @@ import { Strikes } from './strikes.js';
 import { Ruins } from './ruins.js';
 import { board } from '../shared/sky.js';
 import { Packs } from './packs.js';
+import { Sentries } from './sentries.js';
+import { Repairs } from './repairs.js';
+import { writeSentries } from '../shared/sentry.js';
 import { kitFrom } from '../shared/classes.js';
 import { Practice } from './practice.js';
 import { ride, sit } from '../shared/car.js';
@@ -24,7 +27,7 @@ export class Game {
   // map: { hash, map } (server/maps.js)
   // guarded: a fault in one part of the match is written down and the rest goes on (tests leave it out, so that they fail)
   // practice: how many practice soldiers; harmless: see combat.js; battle: soldiers in all, in two sides (0: no sides)
-  constructor(current, { log = () => {}, practice = 0, harmless = false, cars = true, battle = 0, luck = Math.random, guarded = false } = {}) { this.current = current; this.log = log; this.guarded = guarded; this.faults = new Map(); this.tick = 0; this.players = new Map(); this.events = new EventQueue(256); this.stats = createNetStats(); this.quiet = new Uint8Array(0); this.combat = new Combat(this, { harmless }); this.garage = new Garage(this, cars); this.practice = new Practice(this, practice); this.fire = new Wildfire(this, luck); this.strikes = new Strikes(this, luck); this.ruins = new Ruins(this, luck); this.packs = new Packs(this); this.battle = battle ? new Battle(this, battle, luck) : null; this.commander = new Commander(this); this.battle?.open(); this.riders(current.map);
+  constructor(current, { log = () => {}, practice = 0, harmless = false, cars = true, battle = 0, luck = Math.random, guarded = false } = {}) { this.current = current; this.log = log; this.guarded = guarded; this.faults = new Map(); this.tick = 0; this.players = new Map(); this.events = new EventQueue(256); this.stats = createNetStats(); this.quiet = new Uint8Array(0); this.combat = new Combat(this, { harmless }); this.garage = new Garage(this, cars); this.practice = new Practice(this, practice); this.fire = new Wildfire(this, luck); this.strikes = new Strikes(this, luck); this.ruins = new Ruins(this, luck); this.packs = new Packs(this); this.sentries = new Sentries(this); this.repairs = new Repairs(this); this.battle = battle ? new Battle(this, battle, luck) : null; this.commander = new Commander(this); this.battle?.open(); this.riders(current.map);
     current.map.people = this.people = () => [...this.players.values()].filter((p) => p.alive && !p.s.dead && !p.s.air && !p.s.ride).map((p) => person(p.id, p.team, p.s, p.s.hp === 0));   // (whom one can help up: sim.js)
     }
   riders(map) {
@@ -40,7 +43,7 @@ export class Game {
   setMap(current) { this.tellBroken();   // everyone loads it and starts again at its spawn
     this.current = current; this.log(`[game] map ${current.map.meta.name} (${current.hash})`);
     for (const p of this.players.values()) { p.alive = false; p.conn?.send(this.mapMessage()); p.conn?.send(this.housesMessage()); }
-    this.combat.bullets = []; this.combat.nades = []; this.strikes.clear(); this.packs.clear(); this.ruins.open(); for (const p of this.players.values()) p.s.ride = p.s.air = 0; this.garage.open(); this.fire.open(); this.riders(current.map); current.map.people = this.people; this.battle?.open(); if (this.battle) for (const p of this.players.values()) if (p.bot) p.alive = false;
+    this.combat.bullets = []; this.combat.nades = []; this.strikes.clear(); this.packs.clear(); this.sentries.clear(); this.ruins.open(); for (const p of this.players.values()) p.s.ride = p.s.air = 0; this.garage.open(); this.fire.open(); this.riders(current.map); current.map.people = this.people; this.battle?.open(); if (this.battle) for (const p of this.players.values()) if (p.bot) p.alive = false;
   }
   mapMessage() { return new Writer(64).u8(S.MAP).str(this.current.hash).str(this.current.map.meta.name).bytes(); }
   housesMessage() { return new Writer(64).u8(S.HOUSES).raw(packHouses(this.current.map.houses?.list || [])).bytes(); }
@@ -67,13 +70,13 @@ export class Game {
     if (!this.guarded) return work(); try { return work(); } catch (e) { const f = this.faults.get(e.message) || { n: 0, at: -Infinity }; f.n++; this.faults.set(e.message, f); if (this.tick - f.at > TICK_RATE * 10) { f.at = this.tick; this.log(`[game] fault in ${name} (${f.n} times)`, e); } }
   }
   update() {
-    this.tick++; for (const name of ['commander', 'garage', 'practice', 'battle', 'strikes', 'combat', 'packs', 'ruins', 'fire']) if (this[name]) this.part(name, () => this[name].update());
+    this.tick++; for (const name of ['commander', 'garage', 'practice', 'battle', 'strikes', 'sentries', 'combat', 'packs', 'repairs', 'ruins', 'fire']) if (this[name]) this.part(name, () => this[name].update());
     for (const p of this.players.values()) p.budget = Math.min(TICK_RATE, p.budget + 1.05);   // (inputs carry a tick each: no more than time allows)
     for (const p of this.players.values()) if (p.alive && p.s.air && !p.bot && this.tick - (p.steppedAt || 0) > TICK_RATE / 2) step(this.current.map, p.s, { mx: 0, mz: 0, yaw: p.s.aimYaw, pitch: 0, buttons: 0, cmd: 0, at: this.tick });   // (nothing heard from him: he falls all the same)
     if (this.tick % SNAPSHOT_EVERY) return;
-    const common = new Writer(1024).u8(this.players.size); for (const p of this.players.values()) writePlayer(common, p); this.garage.told(); writeCars(common, this.current.map.cars, this.current.map.isBot); writeDown(common, this.current.map.trees); writeFire(common, this.current.map.fire); writeBattle(common, this.battle); writePacks(common, this.packs.list);
+    const common = new Writer(1024).u8(this.players.size); for (const p of this.players.values()) writePlayer(common, p); this.garage.told(); writeCars(common, this.current.map.cars, this.current.map.isBot); writeDown(common, this.current.map.trees); writeFire(common, this.current.map.fire); writeBattle(common, this.battle); writePacks(common, this.packs.list); writeSentries(common, this.sentries.list);
     const body = common.bytes();
-    for (const p of this.players.values()) if (p.conn) p.session.flush(this.tick, this.events, p.events, (w) => { p.told = this.battle?.squads.told(p); p.car = this.current.map.cars[p.s.ride - 1]; writeSelf(w, p); }, body);
+    for (const p of this.players.values()) if (p.conn) p.session.flush(this.tick, this.events, p.events, (w) => { p.told = this.battle?.squads.told(p); p.mends = this.repairs.told(p); p.car = this.current.map.cars[p.s.ride - 1]; writeSelf(w, p); }, body);
     this.events.reset(); this.tellBroken();
   }
   message(p, data) {

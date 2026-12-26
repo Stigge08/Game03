@@ -17,6 +17,7 @@ import { KINDS, near, treeAt } from '../shared/trees.js';
 import { LOBS, gunOf } from '../shared/weapons.js';
 import { CLASSES, classOf, helpTime } from '../shared/classes.js';
 import { MEDPACK, TOOL } from '../shared/packs.js';
+import { REPAIRS } from '../shared/repair.js';
 import { glassUp, shines } from '../shared/glint.js';
 import { MATE, SQUAD } from '../shared/squad.js';
 import { ZONE, friends, inZone, other } from '../shared/battle.js';
@@ -126,7 +127,7 @@ export class Bots {
   }
   // the medic's and Support's packs: put down when he or someone of ours close by needs it, people first of all
   gives(p, now) {
-    const b = p.bot, s = p.s, { tool } = classOf(s), { packs } = this.game; if (!tool || s.wait || b.hand || b.run || b.aid || b.shell || b.rocket || b.calling || s.weapon !== 1 || s.act || (b.foe && b.far < 45 && !b.cover) || packs.near(p, tool, 9)) return;
+    const b = p.bot, s = p.s, { tool } = classOf(s), { packs } = this.game; if (!tool || tool === REPAIRS || s.wait || b.hand || b.run || b.aid || b.shell || b.rocket || b.calling || s.weapon !== 1 || s.act || (b.foe && b.far < 45 && !b.cover) || packs.near(p, tool, 9)) return;
     for (const q of this.game.players.values()) if ((q === p || friends(p, q)) && Math.hypot(q.s.x - s.x, q.s.z - s.z) < 7 && Math.abs(q.s.y - s.y) < 2 && packs.need(q, tool) > (q.bot ? 0.4 : 0.2)) { b.hand = now + 4 * TICK_RATE; return; }
   }
   // hurt or short of rounds, with one of ours lying near by: there first, until he has had enough
@@ -170,7 +171,7 @@ export class Bots {
   }
   // who is in sight: the nearest first, at most four looks
   see(p, now) {
-    const { game } = this, { map } = game.current, b = p.bot, s = p.s, sight = this.sight * (classOf(s).bot.sees ?? 1), list = []; for (const q of game.players.values()) {
+    const { game } = this, { map } = game.current, b = p.bot, s = p.s, sight = this.sight * (classOf(s).bot.sees ?? 1), list = []; for (const q of game.sentries.list.length ? [...game.players.values(), ...game.sentries.list] : game.players.values()) {
       if (!q.alive || q === p || q.target || q.s.air === AIR.RIDE || friends(p, q) || q.s.dead || q.s.hp === 0) continue; const x = q.s.x - s.x, z = q.s.z - s.z, d = Math.hypot(x, z), loud = now - (q.fired ?? -999) < 45, glint = glassUp(q.s) && shines(q.s, s.x, s.y + s.eye, s.z) > 0.3; if (d > (loud || glint ? sight * 1.15 : sight * (q.s.air ? 0.6 : q.s.prone ? (hid(q.s, map) ? 0.2 : 0.32) : q.s.crouch && !q.s.ride ? 0.45 : 1))) continue; const front = (x * Math.sin(b.yaw) + z * Math.cos(b.yaw)) / (d || 1); if (front < 0.2 && d > 9 && !(loud && d < 70) && q !== b.foe) continue; list.push([d * (q === b.foe ? 0.6 : 1), d, q]);
     }
     list.sort((a, c) => a[0] - c[0]); let foe = null, far = 0; const y = s.y + s.eye; for (const [, d, q] of list.slice(0, 4)) {
@@ -188,7 +189,7 @@ export class Bots {
   // bullets that pass close by
   whiz(now) {
     const { game } = this, all = [...game.players.values()].filter((p) => p.alive && !p.target && !p.s.dead && p.s.hp > 0 && !p.s.air && !p.s.ride && (p.bot ? now - p.bot.heard > 20 : now - (p.shotAt ?? -99) > 20)); if (!all.length) return;
-    for (const q of game.combat.bullets) { if (!q.by) continue; const dx = q.vx / TICK_RATE, dy = q.vy / TICK_RATE, dz = q.vz / TICK_RATE, l2 = dx * dx + dy * dy + dz * dz || 1; for (const p of all) { const s = p.s, x = s.x - q.x, z = s.z - q.z, y = s.y + 1.1 - q.y, k = clamp((x * dx + y * dy + z * dz) / l2, -1, 0); if ((x - dx * k) ** 2 + (y - dy * k) ** 2 + (z - dz * k) ** 2 > WHIZ * WHIZ || q.by === p || friends(q.by, p)) continue; p.shotAt = now; if (!p.bot || p.bot.heard === now) continue; p.bot.heard = now; this.shotAt(p, q.by, q.by.s, 0.65, now); } }
+    for (const q of game.combat.bullets) { if (!q.by) continue; const dx = q.vx / TICK_RATE, dy = q.vy / TICK_RATE, dz = q.vz / TICK_RATE, l2 = dx * dx + dy * dy + dz * dz || 1; for (const p of all) { const s = p.s, x = s.x - q.x, z = s.z - q.z, y = s.y + 1.1 - q.y, k = clamp((x * dx + y * dy + z * dz) / l2, -1, 0); if ((x - dx * k) ** 2 + (y - dy * k) ** 2 + (z - dz * k) ** 2 > WHIZ * WHIZ || q.by === p || friends(q.by, p)) continue; p.shotAt = now; if (!p.bot || p.bot.heard === now) continue; p.bot.heard = now; this.shotAt(p, q.by, q.from || q.by.s, 0.65, now); } }
   }
   // How much of someone shows between the branches, 0 to 1. Measured from the models at the height of a body: kinds a and b
   // are green to the ground and hide all that is within a metre of the trunk, less and less out to 2.4 m; c is a bare trunk.

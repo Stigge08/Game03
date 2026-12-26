@@ -16,7 +16,7 @@ const RADIO = { order: [660, 880, 880], idea: [700, 700], yes: [620, 830], no: [
 // Which kind each sound is of, for the volumes (volumes.js): by the method that makes it. What isn't here is of the
 // surroundings; test/volumes.test.js asks for a line for every new one. (the war far off: distant, by its own level)
 const OF = {
-  weapons: ['shot', 'crack', 'impact', 'boom', 'ring', 'launch', 'rocket', 'pin', 'clink', 'flare', 'whistle', 'casing', 'draw', 'struck', 'helmetOff', 'helmetLands', 'click', 'crumble', 'breaks', 'glass', 'slam', 'creak'],
+  weapons: ['shot', 'crack', 'impact', 'boom', 'ring', 'launch', 'rocket', 'pin', 'clink', 'flare', 'whistle', 'casing', 'draw', 'struck', 'helmetOff', 'helmetLands', 'click', 'crumble', 'breaks', 'glass', 'slam', 'creak', 'sentry', 'mend', 'placed'],
   vehicles: ['motors', 'motor', 'rotor', 'clang', 'crash', 'door', 'aloft', 'buzzer', 'jet'],
   around: ['happen', 'step', 'fall', 'landed', 'canopy', 'rustle', 'snap', 'thud', 'song', 'owl', 'blaze', 'burn', 'weather', 'update'],
   radio: ['speak', 'radio', 'flag'], screen: ['marked', 'pick'],
@@ -289,6 +289,18 @@ export class Sound extends AudioCore {
   // cloth and webbing: someone kneels, or has their hands full with someone
   rustle(x, y, z, knee) { const c = this._chain([x, y, z], 0.9, 30, 0, false); if (!c) return; for (let i = 0; i < (knee ? 2 : 4); i++) this._noise(c.out, c.when + i * 0.13 + rnd(0, 0.06), rnd(0.07, 0.16), { freq: rnd(1400, 3200), q: 0.6, gain: rnd(0.25, 0.6), attack: 0.03 }); if (!knee && Math.random() < 0.5) this._noise(c.out, c.when + rnd(0.1, 0.4), 0.02, { freq: rnd(3200, 5200), q: 5, gain: 0.35 }); }
   thud(x, y, z, r) { const c = this._chain([x, y, z], 8 + r * 34, 420, 0.3); if (!c) return; const t = c.when; this._tone(c.out, t, 0.4, 74, 30, 1); this._noise(c.out, t, 0.5, { type: 'lowpass', freq: 380, gain: 0.9, attack: 0.004, sweepTo: 60 }); this._noise(c.out, t, 0.9, { type: 'highpass', freq: 1800, q: 0.3, gain: 0.35, attack: 0.01 }); for (let i = 0; i < 6; i++) this._noise(c.out, t + rnd(0, 0.5), 0.03, { freq: rnd(1200, 3400), q: 2, gain: rnd(0.1, 0.35) }); }
+  // a sentry gun: it unfolds, or has found someone (two high notes, for whoever is near: a warning too)
+  sentry(what, x, y, z) {
+    const c = this._chain([x, y, z], what === 'up' ? 2.4 : 3, 90, 0.12); if (!c) return; const t = c.when; if (what === 'found') { for (const k of [0, 0.1]) this._tone(c.out, t + k, 0.07, 1760, 1760, 0.35); return; }
+    for (const [k, f] of [[0, 900], [0.11, 1300], [0.24, 700]]) { this._noise(c.out, t + k, 0.045, { freq: f * 2.4, q: 2.5, gain: 0.7, attack: 0.001 }); this._tone(c.out, t + k, 0.06, f, f * 0.6, 0.25); } this._tone(c.out, t + 0.3, 0.22, 420, 980, 0.12);
+  }
+  // a stroke of the repair tool: the hiss of the flame, and its crackle where it is held on something (at)
+  mend(x, y, z, own, at) {
+    const c = own ? this._chain(null, 0.34, 0) : this._chain([x, y, z], 2, 60, 0.05); if (!c) return; const t = c.when;
+    this._noise(c.out, t, 0.2, { type: 'highpass', freq: 2600, q: 0.4, gain: at ? 0.22 : 0.12, attack: 0.03 }); if (at) for (let i = 0; i < 3; i++) this._noise(c.out, t + rnd(0, 0.16), 0.012, { freq: rnd(3000, 6500), q: 2, gain: rnd(0.2, 0.55), attack: 0.0005 });
+  }
+  // a piece of a wall set in its place
+  placed(x, y, z) { const c = this._chain([x, y, z], 3, 60, 0.1); if (!c) return; const t = c.when; this._noise(c.out, t, 0.08, { type: 'lowpass', freq: 900, gain: 1, attack: 0.001, sweepTo: 200 }); this._tone(c.out, t, 0.09, 190, 90, 0.8); }
   casing(x, y, z, on) { const hard = on === 'rock', c = this._chain([x, y, z], hard ? 0.5 : 0.16, 14); if (c && !(hard ? this._rec(c, 'casing_rock') : this._rec(c, 'casing_earth'))) for (const k of [0, 0.09]) this._tone(c.out, c.when + k, 0.07, rnd(4300, 5600), 4200, hard ? 0.3 : 0.14); }
   marked(flags) { const c = this._chain(null, 0.3, 0); if (!c) return; if (flags & 128) { const t = c.when; this._noise(c.out, t, 0.02, { freq: 4200, q: 2, gain: 0.7 }); this._metal(c.out, t, [1180, 1890, 2960, 4430], 0.28, 0.5); return; } if (this.rec.has('hit_marker')) { if (flags & 6) this._rec(c, 'kill_marker'); else if (flags & 1) this._rec(c, 'head_marker'); else this._rec(c, 'hit_marker'); return; } this._noise(c.out, c.when, 0.025, { freq: flags & 1 ? 4600 : 3100, q: 3, gain: 0.9 }); if (flags & 6) { this._tone(c.out, c.when + 0.03, 0.12, 880, 860, 0.3); this._tone(c.out, c.when + 0.1, 0.16, 1175, 1160, 0.3); } else if (flags & 1) this._tone(c.out, c.when, 0.09, 2100, 2050, 0.35); }
   // a helmet: struck off somebody's head (own: his own, which rings in his ears), what the one who hit it hears, and the helmet on the ground

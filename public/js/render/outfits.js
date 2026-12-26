@@ -7,6 +7,7 @@ const TABLE = [
   ['rugged_operator', 'rebel_jacket', 'smg_generic'],      // Medic
   ['rugged_operator', 'rebel_vest', 'lmg_generic'],        // Support
   ['rugged_operator', 'rebel_recon', 'marksman_generic'],  // Recon
+  ['rugged_operator', 'rebel_jacket', 'smg_generic'],      // Engineer
 ];
 const of = (kit) => TABLE[kit] || TABLE[0];
 export const outfitOf = (team, kit) => of(kit)[team === 2 ? 1 : 0];

@@ -5,19 +5,21 @@ import { MOVE, isDown } from './sim.js';
 import { GRAVITY, meet } from './bullets.js';
 
 // by number, as they are sent. reach: metres it hurts within; core: full damage this close; damage: of 100; car: of a
-// car's 100, right beside it; push: what it does to trunks and cars there (kg m/s, trees.js toBreak); fells: the same for trunks alone, if it differs; breaks: what it does to a house, and within how many metres (server/ruins.js); wide: how big it looks;
+// car's 100, right beside it; tank: of a tank's, from the front (tank.js, weak); push: what it does to trunks and cars there (kg m/s, trees.js toBreak); fells: the same for trunks alone, if it differs; breaks: what it does to a house, and within how many metres (server/ruins.js); wide: how big it looks;
 // heat, lights: how far a fire it starts can go, and how often it starts one on dry ground (fire.js)
 export const BLASTS = [
-  { name: 'rocket', reach: 7.5, core: 1.6, damage: 135, car: 58, push: 95000, breaks: [84, 2.3], wide: 1.25, heat: 6, lights: 0.9 },
-  { name: 'grenade', reach: 7, core: 1.8, damage: 115, car: 22, push: 26000, breaks: [28, 1.6], wide: 0.9, heat: 4, lights: 0.4 },
-  { name: 'car', reach: 8, core: 2.4, damage: 120, car: 30, push: 60000, breaks: [95, 3], wide: 1.9, heat: 8, lights: 1 },
-  { name: 'light shell', reach: 8.5, core: 2, damage: 125, car: 45, push: 70000, breaks: [110, 3], wide: 1.3, heat: 3, lights: 0.03 },
-  { name: 'heavy shell', reach: 15, core: 4, damage: 190, car: 110, push: 240000, breaks: [250, 5], wide: 2.3, heat: 4, lights: 0.06 },
-  { name: 'launched grenade', reach: 5, core: 1.1, damage: 85, car: 25, push: 16000, fells: 95000, breaks: [62, 1.1], wide: 0.7, heat: 3, lights: 0.2 },
-  { name: 'pod rocket', reach: 5.5, core: 1.2, damage: 95, car: 24, push: 30000, breaks: [46, 1.6], wide: 0.95, heat: 3, lights: 0.12 },
-  { name: 'sentry gun', reach: 2.2, core: 0.4, damage: 18, car: 0, push: 400, wide: 0.35 },   // (one shot to pieces: more to see than to fear)
+  { name: 'rocket', reach: 7.5, core: 1.6, damage: 135, car: 58, tank: 22, push: 95000, breaks: [84, 2.3], wide: 1.25, heat: 6, lights: 0.9 },
+  { name: 'grenade', reach: 7, core: 1.8, damage: 115, car: 22, tank: 4, push: 26000, breaks: [28, 1.6], wide: 0.9, heat: 4, lights: 0.4 },
+  { name: 'car', reach: 8, core: 2.4, damage: 120, car: 30, tank: 8, push: 60000, breaks: [95, 3], wide: 1.9, heat: 8, lights: 1 },
+  { name: 'light shell', reach: 8.5, core: 2, damage: 125, car: 45, tank: 18, push: 70000, breaks: [110, 3], wide: 1.3, heat: 3, lights: 0.03 },
+  { name: 'heavy shell', reach: 15, core: 4, damage: 190, car: 110, tank: 60, push: 240000, breaks: [250, 5], wide: 2.3, heat: 4, lights: 0.06 },
+  { name: 'launched grenade', reach: 5, core: 1.1, damage: 85, car: 25, tank: 4, push: 16000, fells: 95000, breaks: [62, 1.1], wide: 0.7, heat: 3, lights: 0.2 },
+  { name: 'pod rocket', reach: 5.5, core: 1.2, damage: 95, car: 24, tank: 9, push: 30000, breaks: [46, 1.6], wide: 0.95, heat: 3, lights: 0.12 },
+  { name: 'sentry gun', reach: 2.2, core: 0.4, damage: 18, car: 0, tank: 0, push: 400, wide: 0.35 },   // (one shot to pieces: more to see than to fear)
+  { name: 'tank shell', reach: 7.5, core: 1.8, damage: 150, car: 200, tank: 30, push: 150000, breaks: [165, 3], wide: 1.45, heat: 4, lights: 0.25 },
+  { name: 'charge', reach: 6, core: 1.8, damage: 140, car: 95, tank: 55, push: 90000, breaks: [190, 3], wide: 1.4, heat: 4, lights: 0.3 },   // (what will be the Assault's breach pack: beneath a tank it is the end of it)
 ];
-export const BOOM = { rocket: 0, grenade: 1, car: 2, light: 3, heavy: 4, launched: 5, pod: 6, sentry: 7 };
+export const BOOM = { rocket: 0, grenade: 1, car: 2, light: 3, heavy: 4, launched: 5, pod: 6, sentry: 7, shell: 8, charge: 9 };
 export const FUSE = 3.2, THROW = 16.5;
 const R = 0.045, REST = { vx: 0, vy: 0, vz: 0 };
 

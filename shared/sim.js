@@ -18,6 +18,7 @@ import { PACKS, TOOL, TOOL_WAIT, packOf } from './packs.js';
 import { REPAIRS, STROKE } from './repair.js';
 import { besideSentries, sentryOf, sentryWait } from './sentry.js';
 import { HELI, NOSE, PODS, gunAim } from './heli.js';
+import { TANK, hatchAim, kick, layGun, mans } from './tank.js';
 import { HOP, atDoor, besides, canStep, carHit, change, drive, hop, hopping, leave, ride, seatFor, sit, slips, speedOf } from './car.js';
 
 export const TICK_RATE = 60, DT = 1 / TICK_RATE;
@@ -302,8 +303,19 @@ function crew(map, s, input, shot) {
     s.cool = gun.every; s.shots = (s.shots + 1) & 65535; if (s.weapon === PODS) { c.pods--; if (!c.pods) c.load = HELI.reload; } s.heat = Math.min(HOT, s.heat + (gun.warms || 0)); const b = shot && bulletOf(map, s, s.shots, true); if (b) shot(b, s);
   } if (s.heat >= HOT) s.up = 1; else if (s.heat < 25) s.up = 0; settle(s);   // (too hot: it stops until it has cooled down. Whole numbers, as they travel)
 }
+// In a tank: the driver drives, and aims and fires the main gun too while nobody sits as its gunner; the commander has the
+// machine gun in the hatch, which gets hot. The reload belongs to the tank, so changing seats doesn't shorten it
+function tankers(map, s, input, shot) {
+  const c = map.cars[s.ride - 1], fire = !!(input.buttons & BTN.FIRE); s.buttons = input.buttons; s.act = s.actT = 0; s.aimYaw = input.yaw; s.aimPitch = input.pitch; if (s.cool) s.cool--; const gun = gunOf(s), top = s.seat === 2; if (!fire || s.up) s.heat = Math.max(0, s.heat - gun.cools);
+  if (input.cmd === CMD.USE && leave(map, s)) return settle(s); if (input.cmd >= CMD.NEXT_SEAT && input.cmd <= CMD.SEAT + 4) { change(map, s, input.cmd - CMD.SEAT); ride(map, s); return settle(s); }
+  if (!s.seat) { drive(map, c, { mx: input.mx, mz: input.mz, hand: !!(input.buttons & BTN.JUMP) }); c.idle = 0; }
+  const has = !top && mans(c, s); if (has) layGun(c, s, input.yaw, input.pitch); else { s.oz = 0; if (top) [s.aimYaw, s.aimPitch] = hatchAim(c, input.yaw, input.pitch); } ride(map, s);
+  if (fire && !s.cool && c.hp > 0 && (top ? !s.up : has)) {
+    s.cool = gun.every; s.shots = (s.shots + 1) & 65535; if (has) c.load = TANK.reload; s.heat = Math.min(HOT, s.heat + (gun.warms || 0)); const b = shot && bulletOf(map, s, s.shots, true); if (has) kick(c); if (b) shot(b, s);
+  } if (s.heat >= HOT) s.up = 1; else if (s.heat < 25) s.up = 0; settle(s);
+}
 function riding(map, s, input, shot) {
-  if (map.cars[s.ride - 1].kind) return crew(map, s, input, shot);
+  const kind = map.cars[s.ride - 1].kind; if (kind) return (kind === 2 ? tankers : crew)(map, s, input, shot);
   const c = map.cars[s.ride - 1]; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch;
   // getting in and out at the driver's door takes a while; at speed, or anywhere else, he is out at once
   const hops = hopping(s); if (s.act) { s.actT += QUICK; if (slips(map, s)) { leave(map, s, true); return settle(s); } if (hops && s.actT >= HOP.end) { begin(s, 0); s.ox = s.oz = 0; } else if (s.actT >= ticksOf(s.act)) { if (s.act === ID.vehicle_exit_driver) { leave(map, s, true); return settle(s); } begin(s, 0); } }

@@ -6,6 +6,7 @@ import { styleOf } from './focus.js';
 import { BTN, CMD, THROW, canTake, isDown } from '../../shared/sim.js';
 import { CALLS, RECON } from '../../shared/strike.js';
 import { NOSE, PODS } from '../../shared/heli.js';
+import { CANNON, HATCH } from '../../shared/tank.js';
 import { carries, gadgetOf } from '../../shared/classes.js';
 import { DRAW, STOW } from '../../shared/clips.js';
 import { CTRL, isMouse, keyName, load, padName, padOf, Bindings } from './bindings.js';
@@ -233,7 +234,7 @@ export class Controls extends InputDevices {
       this.riding = !!o.s.ride;
       this.dead = !!o.s.dead;
     }
-    if (this.still) { this.talk.drop(); return { ...o.input({ mx: 0, mz: 0 }), yaw: this.yaw, pitch: this.pitch }; } const flies = o.s.ride > 0 && o.s.weapon === PODS, shoots = o.s.ride > 0 && o.s.weapon === NOSE, say = this.talk.tick(this.down('talk') || (p.talk && !flies) || f.talk);   // (at the stick of a helicopter that button fires the rockets)
+    if (this.still) { this.talk.drop(); return { ...o.input({ mx: 0, mz: 0 }), yaw: this.yaw, pitch: this.pitch }; } const flies = o.s.ride > 0 && o.s.weapon === PODS, shoots = o.s.ride > 0 && [NOSE, CANNON, HATCH].includes(o.s.weapon), say = this.talk.tick(this.down('talk') || (p.talk && !flies) || f.talk);   // (at the stick of a helicopter that button fires the rockets)
     if (say !== null) this.do('order', say);
     let mx = d('right', 'left'), mz = d('forward', 'back'); if (t.move) { mx = t.mx; mz = t.mz; } else if (this.gp.mx || this.gp.mz) { mx = this.gp.mx; mz = this.gp.mz; }
     if (flies) { const pad = this.device === 'pad'; return { ...o.input({ mx, mz, jump: this.down('jump') || f.jump || (pad && p.fire), sink: this.down('crouch') || this.down('duck') || f.low || (pad && p.aim), fire: this.down('fire') || f.fire || (pad && p.talk) }), yaw: this.yaw, pitch: this.pitch }; }   // (the triggers are up and down)

@@ -7,7 +7,7 @@ import { glassUp } from './glint.js';
 import { readSquad, writeSquad } from './squad.js';
 import { exactOf, fromTold, travels } from './car.js';
 
-export const VERSION = 39, SNAPSHOT_EVERY = 3;
+export const VERSION = 40, SNAPSHOT_EVERY = 3;
 export const LEFT = 4010;   // the code a player who leaves for good closes the connection with
 export const C = { HELLO: 1, INPUT: 2, ACK: 3, PING: 4, READY: 5, DROP: 6, ORDER: 7, SQUAD: 8, COMMAND: 9 };
 export const S = { WELCOME: 10, SNAPSHOT: 11, DELTA: 12, EVENTS: 13, PONG: 14, KICK: 15, MAP: 16, HOUSES: 17, BREAK: 18, COMMANDER: 19 };   // HOUSES: the whole list (houses.js), after MAP and whenever it changes; BREAK: blocks of one of them are damaged, gone or whole again (server/ruins.js)
@@ -49,7 +49,7 @@ export function readSelf(r) {
 }
 // the cars, for drawing and to walk into; the driver's own is in writeSelf besides
 export function writeCars(w, cars = [], isBot = () => false) {
-  w.u8(cars.length); for (const c of cars) { w.pos(c.x).pos(c.y).pos(c.z).i16(c.qx * 32767).i16(c.qy * 32767).i16(c.qz * 32767).i16(c.qw * 32767).i16(c.vx * 200).i16(c.vy * 200).i16(c.vz * 200).i8(c.steer * 180).u8((c.hand ? 1 : 0) | (c.horn ? 2 : 0) | (c.kind ? 4 : 0) | (c.doom ? 8 : 0) | (c.down ? 16 : 0) | (c.load ? 32 : 0)).u8(c.hp); if (c.kind) w.u8(Math.round(c.rev * 255)).i8(c.gy * 70).i8(c.gp * 100).u8(c.pods); else for (const t of travels(c)) w.i8(t * 800); for (const id of c.seats) w.u8(id); w.u8(c.seats.reduce((mask, id, seat) => mask | (isBot(id) ? 1 << seat : 0), 0)); } return w;
+  w.u8(cars.length); for (const c of cars) { w.pos(c.x).pos(c.y).pos(c.z).i16(c.qx * 32767).i16(c.qy * 32767).i16(c.qz * 32767).i16(c.qw * 32767).i16(c.vx * 200).i16(c.vy * 200).i16(c.vz * 200).i8(c.steer * 180).u8((c.hand ? 1 : 0) | (c.horn ? 2 : 0) | (c.kind === 1 ? 4 : c.kind ? 64 : 0) | (c.doom ? 8 : 0) | (c.down ? 16 : 0) | (c.kind && c.load ? 32 : 0) | (c.radar ? 128 : 0)).u8(c.hp); if (c.kind === 2) w.i16(c.gy * 10000).i16(c.gp * 10000).u8(Math.ceil(c.load / 2)); else if (c.kind) w.u8(Math.round(c.rev * 255)).i8(c.gy * 70).i8(c.gp * 100).u8(c.pods); else for (const t of travels(c)) w.i8(t * 800); for (const id of c.seats) w.u8(id); w.u8(c.seats.reduce((mask, id, seat) => mask | (isBot(id) ? 1 << seat : 0), 0)); } return w;
 }
 // the trees that lie (shared/trees.js): the whole list each time, which costs next to nothing while it stays the same
 export function writeDown(w, trees) { const d = trees?.down; w.u8(d?.size || 0); if (d) for (const [k, b] of d) w.u16(k).u8(b); return w; }
@@ -57,7 +57,7 @@ export function writeFire(w, fire) { w.u8(fire?.size || 0); if (fire) for (const
 export function readFire(r) { const f = new Map(); for (let n = r.u8(); n > 0; n--) { const c = r.u16(); f.set(c, r.u16()); } return f; }
 export function readDown(r) { const d = new Map(); for (let n = r.u8(); n > 0; n--) { const k = r.u16(); d.set(k, r.u8()); } return d; }
 export function readCars(r) {
-  const out = []; for (let n = r.u8(); n > 0; n--) { const c = { x: r.pos(), y: r.pos(), z: r.pos(), qx: r.i16() / 32767, qy: r.i16() / 32767, qz: r.i16() / 32767, qw: r.i16() / 32767, vx: r.i16() / 200, vy: r.i16() / 200, vz: r.i16() / 200, steer: r.i8() / 180 }, f = r.u8(); c.hand = !!(f & 1); c.horn = !!(f & 2); c.kind = f & 4 ? 1 : 0; c.hp = r.u8(); if (c.kind) { c.doom = f & 8 ? 1 : 0; c.down = f & 16 ? 1 : 0; c.filling = !!(f & 32); c.rev = r.u8() / 255; c.gy = r.i8() / 70; c.gp = r.i8() / 100; c.pods = r.u8(); } else c.travel = [r.i8() / 800, r.i8() / 800, r.i8() / 800, r.i8() / 800]; c.seats = [r.u8(), r.u8(), r.u8(), r.u8(), r.u8()]; c.botSeats = r.u8(); out.push(fromTold(c)); } return out;
+  const out = []; for (let n = r.u8(); n > 0; n--) { const c = { x: r.pos(), y: r.pos(), z: r.pos(), qx: r.i16() / 32767, qy: r.i16() / 32767, qz: r.i16() / 32767, qw: r.i16() / 32767, vx: r.i16() / 200, vy: r.i16() / 200, vz: r.i16() / 200, steer: r.i8() / 180 }, f = r.u8(); c.hand = !!(f & 1); c.horn = !!(f & 2); c.kind = f & 64 ? 2 : f & 4 ? 1 : 0; c.hp = r.u8(); if (c.kind === 2) { c.down = f & 16 ? 1 : 0; c.radar = f & 128 ? 1 : 0; c.gy = r.i16() / 10000; c.gp = r.i16() / 10000; c.load = r.u8() * 2; } else if (c.kind) { c.doom = f & 8 ? 1 : 0; c.down = f & 16 ? 1 : 0; c.filling = !!(f & 32); c.rev = r.u8() / 255; c.gy = r.i8() / 70; c.gp = r.i8() / 100; c.pods = r.u8(); } else c.travel = [r.i8() / 800, r.i8() / 800, r.i8() / 800, r.i8() / 800]; c.seats = [r.u8(), r.u8(), r.u8(), r.u8(), r.u8()]; c.botSeats = r.u8(); out.push(fromTold(c)); } return out;
 }
 // everyone, for drawing
 export function writePlayer(w, p) {

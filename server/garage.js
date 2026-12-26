@@ -1,9 +1,11 @@
 // The cars of the match: those nobody drives roll on and come to rest, whoever stands in the way is run over, and one
 // left far off, on its roof or in deep water goes back to a base. A base is never long without one.
-import { friends } from '../shared/battle.js';
+import { GRACE, LOSES, friends, trespass } from '../shared/battle.js';
 import { BOOM } from '../shared/blast.js';
+import { clamp } from '../fieldkit/core/math.js';
 import { BOX, CAR, shove, asTold, drive, heading, leave, newCar, parked, ride, stand, toWorld, upright } from '../shared/car.js';
 import { aloft, clear, newHeli } from '../shared/heli.js';
+import { BODY, KIND as TANK_KIND, crushes, newTank } from '../shared/tank.js';
 import { M, housesAt, toHouse } from '../shared/houses.js';
 import { MOST_DOWN, near } from '../shared/trees.js';
 import { TICK_RATE } from '../shared/sim.js';
@@ -16,8 +18,8 @@ const ALONE = 180 * TICK_RATE, STUCK = 20 * TICK_RATE, SILENT = 8;   // SILENT: 
 // A base always has a car to take: AT, how near counts as there (m); EMPTY, how long it may be without one; SHY, how much longer
 // one waits for somebody to look away; OWN, how many the map may have, besides those put down for testing
 const AT = 48, EMPTY = 10 * TICK_RATE, SHY = 4 * TICK_RATE; export const OWN = 8;
-// Each side has one helicopter, on a level place by its base. Lost, it is there again after BACK
-export const BACK = 60 * TICK_RATE; const HARD = 4.6, CREWLESS = 90 * TICK_RATE;   // HARD: m/s it takes without harm
+// Each side has one helicopter and one tank, on level places by its base. Lost, they are there again after BACK and TANK_BACK
+export const BACK = 60 * TICK_RATE, TANK_BACK = 90 * TICK_RATE; const HARD = 4.6, CREWLESS = 90 * TICK_RATE;   // HARD: m/s it takes without harm
 export class Garage {
   constructor(game, on) { this.game = game; this.on = on; this.open(); }
   open() { const { map } = this.game.current; map.cars = this.on ? parked(map) : []; for (const c of map.cars) c.idle = c.alone = 0; map.trees?.down.clear(); this.fell = new Map(); this.bases = null; }
@@ -25,14 +27,16 @@ export class Garage {
   settle(spots, bases) {
     const { map } = this.game.current; this.bases = bases.map((b, i) => ({ x: b.x, z: b.z, team: i + 1, spots: spots[i], since: null })); let n = 0;
     for (const c of map.cars) { if (c.kind) continue; const b = this.bases[n % 2], p = b.spots[n >> 1]; n++; if (p) this.put(c, p); }
-    const pads = this.bases.map((b) => this.pad(b)); if (pads.every(Boolean)) for (const p of pads) { const c = newHeli(map, p.x, p.z, p.yaw); c.idle = c.alone = 0; map.cars.push(c); }   // (both sides or neither)
+    const pads = this.bases.map((b) => this.pad(b)); if (pads.every(Boolean)) for (const p of pads) this.add(newHeli(map, p.x, p.z, p.yaw));   // (both sides or neither)
+    const stands = this.bases.map((b, i) => this.pad(b, pads[i])); if (stands.every(Boolean)) for (const p of stands) this.add(newTank(map, p.x, p.z, p.yaw));
   }
-  // a place for a helicopter: level, open all round and clear of the cars, as near the base as there is one; its nose to the middle of the map
-  pad(b) {
+  add(c) { c.idle = c.alone = 0; this.game.current.map.cars.push(c); return c; }
+  // a place for a helicopter or a tank: level, open all round and clear of the cars, as near the base as there is one; its nose to the middle of the map
+  pad(b, but = null) {
     const { map } = this.game.current, open = (x, z) => {
       const y = heightAt(map, x, z), w = waterAt(map, x, z); if ((w !== null && w > y - 0.3) || Math.max(Math.abs(x), Math.abs(z)) > map.half - 40) return false; for (let a = 0; a < 8; a++) for (const r of [3, 7]) if (Math.abs(heightAt(map, x + Math.sin(a * 0.785) * r, z + Math.cos(a * 0.785) * r) - y) > r * 0.13) return false;
       if (map.trees) for (const k of near(map, x, z, 10)) if (Math.hypot(map.trees.x[k] - x, map.trees.z[k] - z) < 9) return false; for (const p of [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]]) for (const h of housesAt(map, x + p[0], z + p[1])) { const [u, v] = toHouse(h, x, z); if (Math.abs(u) < h.w * M.cell / 2 + 9 && Math.abs(v) < h.d * M.cell / 2 + 9) return false; }
-      return b.spots.every((p) => Math.hypot(p.x - x, p.z - z) > 12);
+      return b.spots.every((p) => Math.hypot(p.x - x, p.z - z) > 12) && !(but && Math.hypot(but.x - x, but.z - z) < 18);
     };
     for (let r = 16; r < 150; r += 4) for (let a = 0; a < 24; a++) { const x = Math.round(b.x + Math.sin(a * 0.2618) * r), z = Math.round(b.z + Math.cos(a * 0.2618) * r); if (open(x, z)) return { x, z, yaw: Math.atan2(-x, -z) }; } return null;
   }
@@ -65,7 +69,7 @@ export class Garage {
   }
   // where one goes that burnt out, lies on its roof or was forgotten: to the base with fewest, or, without a battle, where it began
   home(c) {
-    if (c.kind) { const { x, z, yaw } = c.home, { map } = this.game.current; if (map.cars.some((q) => q !== c && Math.hypot(q.x - x, q.z - z) < 9) || [...this.game.players.values()].some((p) => p.alive && !p.s.dead && Math.hypot(p.s.x - x, p.s.z - z) < 8)) return false; c.hp = 100; c.by = null; c.dent = c.lost = c.alone = c.idle = 0; c.hold = null; stand(map, c, x, z, yaw); return true; }
+    if (c.kind) { const { x, z, yaw } = c.home, { map } = this.game.current; if (map.cars.some((q) => q !== c && Math.hypot(q.x - x, q.z - z) < 7) || [...this.game.players.values()].some((p) => p.alive && !p.s.dead && Math.hypot(p.s.x - x, p.s.z - z) < 8)) return false; c.hp = 100; c.by = null; c.dent = c.lost = c.alone = c.idle = 0; c.hold = null; stand(map, c, x, z, yaw); return true; }
     if (!this.bases) { c.hp = 100; c.by = null; stand(this.game.current.map, c, c.home.x, c.home.z, c.home.yaw); return true; }
     for (const b of [...this.bases].sort((p, q) => this.waiting(p) - this.waiting(q))) { const f = this.free(b, c), p = f.find((q) => !this.seen(q.x, q.z)) || f[0]; if (p) { this.put(c, p); return true; } } return false;
   }
@@ -74,7 +78,7 @@ export class Garage {
   update() {
     const { game } = this, map = game.current.map;
     for (const c of map.cars) {
-      if (c.kind) { this.aloft(c, map); continue; }
+      if (c.kind) { if (c.kind === TANK_KIND) this.tank(c, map); else this.aloft(c, map); this.barred(c); continue; }
       if (c.hp > 0 && c.hp < BURNS && game.tick % 24 === 0) this.hurt(c, 1); if (c.hp <= 0 && game.tick - c.wreckedAt > WRECK && (!this.bases || game.tick - c.wreckedAt > WRECK + EMPTY * 2) && game.tick % 12 === 0) this.home(c);   // (with bases, they come first: supply)
       const full = c.seats.some(Boolean); if (!c.seats[0]) c.horn = false; if (!c.seats[0] || ++c.idle > SILENT) drive(map, c, null);
       c.alone = full ? 0 : c.alone + 1; const w = waterAt(map, c.x, c.z), lost = !upright(c) || (w !== null && w > c.y + 0.3); c.lost = lost && !full ? (c.lost || 0) + 1 : 0;
@@ -91,14 +95,27 @@ export class Garage {
     if (c.doom ? c.hit > 1.5 || c.down || c.doom > 900 : c.hit >= 99) { this.hurt(c, 1000, game.players.get(c.by?.id) || null, true); return; } if (c.hit > HARD && now - (c.struck ?? -99) > 18) { c.struck = now; this.hurt(c, (c.hit - HARD) * 5 + 5); } c.hit = 0;
     const full = c.seats.some(Boolean); c.alone = full || c.hold ? 0 : c.alone + 1; if (c.alone > CREWLESS && Math.hypot(c.x - c.home.x, c.z - c.home.z) > 20 && !this.watched(c)) this.home(c); if (!c.down && Math.hypot(c.vx, c.vz) > 3.5) this.run(c, map);
   }
+  // a tank's tick: nobody at its levers, what it drives through and over, burning, and back to its place in the end
+  tank(c, map) {
+    const { game } = this, now = game.tick; if (!c.seats[0] || ++c.idle > SILENT) drive(map, c, null); if (c.hp <= 0) { if (now - c.wreckedAt > (c.put ? WRECK : TANK_BACK) && now % 12 === 0) this.home(c); return; }
+    if (c.hit > 10) this.hurt(c, (c.hit - 10) * 4); if (c.hp < BURNS && now % 36 === 0) this.hurt(c, 1); const v = Math.hypot(c.vx, c.vz), full = c.seats.some(Boolean); c.alone = full ? 0 : c.alone + 1; const w = waterAt(map, c.x, c.z); c.lost = !full && w !== null && w > c.y + 0.8 ? (c.lost || 0) + 1 : 0;
+    if ((c.lost > STUCK || (c.alone > CREWLESS && Math.hypot(c.x - c.home.x, c.z - c.home.z) > 20 && !this.watched(c))) && now % 12 === 0) this.home(c); const R = c.rammed; c.rammed = null; if (R && now - (c.struck ?? -99) > 20) { c.struck = now; game.ruins.ram(R.h, R.x, c.y, R.z, R.v, game.players.get(c.seats[0]) || null); }
+    if (v < 0.25 && !c.wy) return; const h = heading(c), ahead = c.vx * Math.sin(h) + c.vz * Math.cos(h), by = game.players.get(c.seats[0]) || null;
+    if (map.houses && now % 6 === 0) { const through = new Map(); for (const [H, p] of crushes(map, c, h, ahead, 0.2)) { if (!through.has(H)) through.set(H, new Set()); through.get(H).add(p.block); } for (const [H, blocks] of through) game.ruins.crush(H, blocks, c, by); }
+    if (v > 0.8) for (const o of map.cars) {   // cars and what stands low are flattened
+      if (o === c || o.kind === TANK_KIND || o.hp <= 0 || Math.abs(o.y - c.y) > 2.6 || (o.kind && !o.down)) continue; const dx = o.x - c.x, dz = o.z - c.z, a = dx * Math.cos(h) - dz * Math.sin(h), d = dx * Math.sin(h) + dz * Math.cos(h); if (Math.abs(a) < (o.kind ? 2.8 : 3) && Math.abs(d) < BODY.box.front + 2.4 && d * ahead > 0) this.hurt(o, 1.3, by); }
+    if (v > 1.8) this.run(c, map);
+  }
+  // nobody waits outside the others' base in a tank or a helicopter
+  barred(c) { const team = c.hp > 0 && this.bases ? c.seats.map((id) => this.game.players.get(id)?.team || 0).find(Boolean) || 0 : 0; if (!trespass(this.bases, team, c)) { c.barred = Math.max(0, (c.barred || 0) - 2); return; } if (++c.barred > GRACE * TICK_RATE && this.game.tick % 10 === 0) this.hurt(c, LOSES / 6); }
   // hp: 100 whole; under BURNS it is on fire and burns out; at 0 it blows up, and later another stands where it began
   hurt(c, n, by = null, end = false) {
-    if (c.hp <= 0 || (c.doom && !end)) return; if (by) c.shotAt = this.game.tick; c.dent = (c.dent || 0) + n; const whole = Math.floor(c.dent + 1e-6); if (!whole) return; c.dent -= whole; c.hp = Math.max(0, c.hp - whole); c.by = by || c.by; if (c.hp) return;
-    if (c.kind && !end && clear(this.game.current.map, c) > 3) { c.hp = 1; c.doom = 1; c.hold = null; return; } this.wreck(c);   // (shot down in the air: it falls first)
+    if (c.hp <= 0 || (c.doom && !end)) return; if (by) c.shotAt = this.game.tick; c.dent = (c.dent || 0) + n; const whole = Math.floor(c.dent + 1e-6); if (!whole) return; c.dent -= whole; if (c.kind === TANK_KIND) c.still = 0; c.hp = Math.max(0, c.hp - whole); c.by = by || c.by; if (c.hp) return;
+    if (c.kind === 1 && !end && clear(this.game.current.map, c) > 3) { c.hp = 1; c.doom = 1; c.hold = null; return; } this.wreck(c);   // (shot down in the air: it falls first)
   }
   wreck(c) {
     const { combat, players } = this.game, by = players.get(c.by?.id) || null, inside = c.seats.map((id) => players.get(id)).filter(Boolean); c.wreckedAt = this.game.tick; c.horn = false;
-    for (const p of inside) { if (!p.alive) continue; leave(this.game.current.map, p.s, true); combat.harm(p, by || p, 255, c.wy, 16, c); } c.seats.fill(0); if (c.kind) { c.rev = 0; c.doom = c.down ? 0 : 1; c.hit = 0; } else shove(c, c.x + 0.3, c.y - 1.5, c.z + 0.2, CAR.mass * 5.5); combat.blast(BOOM.car, c.x, c.y + 0.3, c.z, by);
+    for (const p of inside) { if (!p.alive) continue; leave(this.game.current.map, p.s, true); combat.harm(p, by || p, 255, c.wy, 16, c); } c.seats.fill(0); if (c.kind === TANK_KIND) c.wx += 0.8; else if (c.kind) { if (c.down) { c.vx = clamp(c.vx, -5, 5); c.vz = clamp(c.vz, -5, 5); c.vy = 6.5; c.wy = c.wreckedAt % 2 ? 1.1 : -1.1; c.wx += 0.5; c.down = 0; } c.rev = 0; c.doom = 1; c.hit = 0; } else shove(c, c.x + 0.3, c.y - 1.5, c.z + 0.2, CAR.mass * 5.5); combat.blast(BOOM.car, c.x, c.y + 0.3, c.z, by);   // (a helicopter that stood there is thrown up too)
   }
   watched(c) { for (const p of this.game.players.values()) if (!p.bot && p.alive && Math.hypot(p.s.x - c.x, p.s.z - c.z) < 90) return true; return false; }
   regrow(map) {   // (sooner when the list is nearly full)
@@ -106,11 +123,11 @@ export class Garage {
       const far = (o, r) => Math.hypot(o.x - T.x[k], o.z - T.z[k]) > r; if ([...this.game.players.values()].every((p) => !p.alive || far(p.s, UNSEEN)) && map.cars.every((c) => far(c, 8))) { T.down.delete(k); this.fell.delete(k); } }
   }
   run(c, map) {   // over whoever is there
-    const { game } = this, v = Math.hypot(c.vx, c.vz), h = heading(c), S = Math.sin(h), C = Math.cos(h), foot = toWorld(c, [0, 0, 0])[1];
+    const { game } = this, tank = c.kind === TANK_KIND, box = tank ? BODY.box : BOX, heli = c.kind === 1, v = Math.hypot(c.vx, c.vz), h = heading(c), S = Math.sin(h), C = Math.cos(h), foot = toWorld(c, [0, 0, 0])[1];
     for (const p of game.players.values()) {
       const s = p.s; if (!p.alive || p.target || s.dead || s.ride || game.tick - (p.ranAt ?? -99) < 40 || Math.abs(s.y - foot) > 1.4) continue; let dx = s.x - c.x, dz = s.z - c.z; if (s.prone) { const f = Math.sin(s.yaw), g = Math.cos(s.yaw), k = Math.max(-0.95, Math.min(0.95, -(dx * f + dz * g))); dx += f * k; dz += g * k; } const a = dx * C - dz * S, d = dx * S + dz * C;   // (lying: what of him is nearest)
-      if (Math.abs(a) > (c.kind ? 0.9 : BOX.side + 0.4) || d > (c.kind ? 5.2 : BOX.front + 0.55) || d < (c.kind ? -2.8 : BOX.back - 0.55) || (c.vx * dx + c.vz * dz) / Math.max(0.5, Math.hypot(dx, dz)) < 2.5) continue;
-      const by = c.seats[0] ? game.players.get(c.seats[0]) || p : p; if (game.tick < p.safeTill || friends(by, p)) continue; p.ranAt = game.tick; s.vx = c.vx * 0.9; s.vz = c.vz * 0.9; c.vx *= 0.97; c.vz *= 0.97; game.combat.harm(p, by, Math.round((v - 2) * 13), Math.atan2(c.vx, c.vz), 8);
+      if (Math.abs(a) > (heli ? 0.9 : box.side + 0.4) || d > (heli ? 5.2 : box.front + 0.55) || d < (heli ? -2.8 : box.back - 0.55) || (c.vx * dx + c.vz * dz) / Math.max(0.5, Math.hypot(dx, dz)) < (tank ? 1.6 : 2.5)) continue;
+      const by = c.seats[0] ? game.players.get(c.seats[0]) || p : p; if (game.tick < p.safeTill || friends(by, p)) continue; p.ranAt = game.tick; s.vx = c.vx * 0.9; s.vz = c.vz * 0.9; if (!tank) { c.vx *= 0.97; c.vz *= 0.97; } game.combat.harm(p, by, tank ? Math.round(v * 28) : Math.round((v - 2) * 13), Math.atan2(c.vx, c.vz), 8);
     }
   }
 }

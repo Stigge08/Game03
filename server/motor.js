@@ -2,7 +2,11 @@
 // input. A bot joins a friend who waits at the wheel (the horn calls them from further off), or takes a car nobody
 // wants for a long way, waits a moment for the others, and stops short of the flag.
 import { BTN, CMD, TICK_RATE } from '../shared/sim.js';
-import { SEATS, heading, seatFor, speedOf, toWorld, upright } from '../shared/car.js';
+import { HATCH, muzzle as muzzleOf } from '../shared/tank.js';
+import { friends } from '../shared/battle.js';
+import { meet } from '../shared/bullets.js';
+import { GUNS } from '../shared/weapons.js';
+import { seatsOf, SEATS, heading, seatFor, speedOf, toWorld, upright } from '../shared/car.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { Nav } from './nav.js';
 
@@ -28,7 +32,8 @@ export class Motor {
   wants(p, flag, now) {
     const { map, players } = { map: this.game.current.map, players: this.game.players }, b = p.bot, s = p.s; if (!map.cars?.length || s.air) return null; const { squads } = this.battle, lead = squads.guide(p), sent = !!squads.party(p), beside = !sent && lead?.alive && !lead.s.dead && !lead.s.air && (b.home || Math.hypot(lead.s.x - s.x, lead.s.z - s.z) < 80); if (now < (b.noCar || 0) && !(lead?.s.ride && now > b.noCar - 22 * TICK_RATE)) return null; let best = null, least = Infinity;
     map.cars.forEach((c, i) => {
-      if (c.kind) return;   // (bots don't fly yet)
+      if (c.kind === 1) return;   // (bots don't fly yet)
+      if (c.kind === 2 && (c.seats[2] || this.coming(i, p) || !players.get(c.seats[0]) || players.get(c.seats[0]).bot)) return;   // (nor drive a tank: they only take the machine gun of one a person drives)
       const d = Math.hypot(c.x - s.x, c.z - s.z); if (d > CALLED || c.hp < LEAST || !upright(c) || Math.abs(speedOf(c)) > 3.5 || Math.abs(c.y - s.y) > 7) return;
       const aboard = c.seats.map((id) => players.get(id)).filter(Boolean); if (aboard.some((q) => q.team !== p.team || (sent && q === lead))) return; const mine = aboard.some((q) => q === lead), kept = mine ? 0 : this.kept(aboard, c, p), free = SEATS.length - aboard.length - (mine ? 0 : this.coming(i, p)) - kept; if (free <= 0 || (beside && !mine)) return;   // (his leader's before all others; on foot beside him he takes none)
       if (aboard.length) { const person = aboard.some((q) => !q.bot); const near = mine ? -99 : person ? -30 : 0; if (d < (mine || (person && now < (c.calls || 0)) ? CALLED : NEAR) && d + near < least) { least = d + near; best = i; } return; }
@@ -42,14 +47,23 @@ export class Motor {
   // on foot, on the way to it: [x, z] to go, or true when he gets in
   approach(p, now) {
     const map = this.game.current.map, b = p.bot, s = p.s, c = map.cars[b.trip.car], at = seatFor(map, s); if (now > b.trip.till || !c || c.hp < LEAST || Math.abs(speedOf(c)) > 6) { b.trip = null; b.noCar = now + 6 * TICK_RATE; return null; }
-    if (at?.car === b.trip.car + 1 && s.grounded) return true; let best = null, least = Infinity; SEATS.forEach((q, k) => { if (c.seats[k]) return; const w = toWorld(c, [q.door[0] * 1.35, 0, q.door[1]]), l = Math.hypot(w[0] - s.x, w[2] - s.z); if (l < least) { least = l; best = [w[0] - s.x, w[2] - s.z]; } }); return best;
+    if (at?.car === b.trip.car + 1 && s.grounded) return true; let best = null, least = Infinity; seatsOf(c).forEach((q, k) => { if (c.seats[k] || (c.kind === 2 && k !== 2)) return; const w = toWorld(c, [q.door[0] * 1.35, 0, q.door[1]]), l = Math.hypot(w[0] - s.x, w[2] - s.z); if (l < least) { least = l; best = [w[0] - s.x, w[2] - s.z]; } }); return best;
+  }
+  // at the machine gun in a tank's hatch: whom he sees nearest, in short bursts
+  gun(p, i, c, now) {
+    const { game } = this, map = game.current.map, b = p.bot, s = p.s, I = b.in, from = muzzleOf(c, { weapon: HATCH, aimYaw: s.aimYaw, aimPitch: s.aimPitch }); I.yaw ??= i.yaw; I.pitch ??= 0;
+    if ((now + p.id) % 12 === 0) { let best = null, least = 120; for (const q of game.players.values()) { if (!q.alive || q.target || q.s.dead || q.s.hp === 0 || q.s.air === 1 || friends(p, q) || q === p) continue; const m = map.cars[q.s.ride - 1]; if (m?.kind === 2) continue; const d = Math.hypot(q.s.x - c.x, q.s.z - c.z) * (q === I.foe ? 0.7 : 1); if (d >= least || d < 5) continue; const hit = meet(map, ...from.slice(0, 3), q.s.x, q.s.y + 1, q.s.z); if (hit && !(m && hit.what === 'metal')) continue; best = q; least = d; } if (best !== I.foe) I.track = 0; I.foe = best; }
+    const q = I.foe; let yaw = i.yaw, pitch = 0; if (q?.alive && !q.s.dead) { const g = GUNS[15], x = q.s.x - from[0], z = q.s.z - from[2], d = Math.hypot(x, z), t = d / g.speed; yaw = Math.atan2(x + q.s.vx * t, z + q.s.vz * t); pitch = Math.atan2(q.s.y + 0.95 + 4.9 * t * t - from[1], d); const wide = (0.012 + 0.04 * Math.exp(-(I.track = (I.track || 0) + 1) / 70)) / (b.skill || 1), k = now * 0.07 + p.id; yaw += Math.sin(k) * wide; pitch += Math.sin(k * 1.7) * wide * 0.6; if (Math.abs(wrapAngle(yaw - I.yaw)) < 0.05 && Math.abs(wrapAngle(I.yaw - s.aimYaw)) < 0.12 && I.track > 25 && now % 70 < 34) i.buttons |= BTN.FIRE; }
+    I.yaw += clamp(wrapAngle(yaw - I.yaw) * 0.16, -0.06, 0.06); I.pitch += (pitch - I.pitch) * 0.16; i.yaw = I.yaw; i.pitch = I.pitch;
   }
   // in the car: his input
   aboard(p, now) {
     const { game } = this, map = game.current.map, b = p.bot, s = p.s, c = map.cars[s.ride - 1], v = speedOf(c), i = { seq: 0, mx: 0, mz: 0, yaw: heading(c), pitch: 0, buttons: 0, cmd: 0 };
     b.yaw = i.yaw; b.pitch = 0; b.foe = null; b.cover = b.run = b.aid = b.way = b.spot = null; b.stuck = 0; if (!b.in) b.in = { since: now, still: 0, flag: b.trip?.flag ?? this.battle.bots.goal(p), tries: 0, back: 0 }; const I = b.in, driver = this.driver(c); b.trip = null; I.still = Math.abs(v) < 1 ? I.still + 1 : 0;
     const out = () => { if (!s.act && Math.abs(v) < 7) i.cmd = CMD.USE; i.mz = s.seat || Math.abs(v) < 0.5 ? 0 : -Math.sign(v); if (!s.seat) i.buttons |= BTN.JUMP; b.noCar = now + 25 * TICK_RATE; return i; }, lead = this.battle.squads.guide(p), led = lead?.alive && lead.s.ride === s.ride && !lead.s.dead;
+    if (c.kind === 2 && !s.seat) { if (c.hp < BURNING) return out(); i.buttons = BTN.JUMP; return i; }   // (put at its wheel for testing: he only sits there)
     if (c.hp < BURNING || (now - p.hurtAt < 40 && Math.abs(v) < 3 && !(led && I.still < TICK_RATE))) return out();
+    if (c.kind === 2 && s.seat === 2) this.gun(p, i, c, now);
     if (s.seat) {   // goes along: until it stops where there is something to do, or nobody drives any more
       if (led && this.battle.squads.party(p)) return out(); if (led) { I.with = true; return i; } if (I.with) return out();   // (with a person who leads him he stays as long as that one does)
       if (!driver) return I.alone = (I.alone || 0) + 1, I.alone > 2 * TICK_RATE ? out() : i; I.alone = 0; if (driver.bot) return driver.bot.in?.done ? out() : i;

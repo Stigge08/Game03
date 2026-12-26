@@ -95,7 +95,7 @@ export class Client {
     const pair = this.net.sample(this.seen()); if (!pair || !this.map?.cars) return []; const [a, b, k] = pair, own = this.alive && this.s.ride && !this.s.seat ? this.s.ride - 1 : -1;
     return b.cars.map((q, i) => {
       if (i === own && this.map.cars[i]) { const c = this.map.cars[i]; c.travel = travels(c); return c; } const p = a.cars[i]; if (!p || p.kind !== q.kind || Math.hypot(p.x - q.x, p.z - q.z) > 6) return q; const s = p.qx * q.qx + p.qy * q.qy + p.qz * q.qz + p.qw * q.qw < 0 ? -k : k, j = 1 - k, o = { ...q };
-      for (const f of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'steer', ...(q.kind ? ['rev', 'gy', 'gp'] : [])]) o[f] = lerp(p[f], q[f], k); for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] = p[f] * j + q[f] * s; const l = Math.hypot(o.qx, o.qy, o.qz, o.qw) || 1; for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] /= l; if (!q.kind) o.travel = q.travel.map((t, w) => lerp(p.travel[w], t, k)); return o;
+      for (const f of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'steer', ...(q.kind === 1 ? ['rev', 'gy', 'gp'] : q.kind ? ['gp'] : [])]) o[f] = lerp(p[f], q[f], k); for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] = p[f] * j + q[f] * s; const l = Math.hypot(o.qx, o.qy, o.qz, o.qw) || 1; for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] /= l; if (q.kind === 2) o.gy = lerpAngle(p.gy, q.gy, k); if (!q.kind) o.travel = q.travel.map((t, w) => lerp(p.travel[w], t, k)); return o;
     });
   }
   // the trees that lie, as they are drawn: those we run down fall at once, the others' with their cars

@@ -9,6 +9,10 @@ export const sideOf = (i) => 1 + i % 2, kitOf = (i) => (i >> 1) % 4;
 // four cars among them: where each starts, metres from the spawn, and how it is driven (null: it stands)
 export const CARS = [[-9, 14, 0.4], [12, 16, 2.4], [16, -8, 0], [-15, 4, 1.2]];
 export function drives(i, tick) { return i < 2 ? { mx: i ? 0.8 : -0.7, mz: 0.5, hand: tick % 600 > 570 } : null; }
+// and two tanks: one drives round, the other stands and fires its main gun as often as it can
+export const TANKS = [[-17, -13, 0.9], [21, 5, -1.2]];
+export function rolls(i, tick) { return i ? null : { mx: 0.45, mz: 0.7, hand: tick % 700 > 660 }; }
+export const fires = (i, tick) => i === 1 && tick % 240 === 60;
 export function orders(i, tick) {
   const t = (tick + i * 97) % LOOP, turn = i * 0.7 + t / LOOP * Math.PI * 2, leg = Math.floor(t / 150), at = t % 150;
   const o = { mx: 0, mz: 1, yaw: turn, pitch: Math.sin(t / 60) * 0.2, buttons: 0, cmd: 0 };

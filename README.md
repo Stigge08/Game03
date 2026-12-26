@@ -13,7 +13,7 @@ npm start       # for others to join: prints the addresses on your network; no e
 npm test
 ```
 
-`MAP=<name>` picks the map (from `maps/official/` or `maps/custom/`), `PORT` the port, and `BOTS` how many soldiers fight in all, people and bots together (32; `BOTS=0` turns the battle off). The first `npm start` takes longer: it compresses the files once.
+`MAP=<name>` picks the map (from `maps/official/` or `maps/custom/`; `MAP=valley-old` is the map before it got its military bases, kept to compare with), `PORT` the port, and `BOTS` how many soldiers fight in all, people and bots together (32; `BOTS=0` turns the battle off). The first `npm start` takes longer: it compresses the files once.
 
 ## Make a map
 
@@ -129,7 +129,7 @@ Everyone also has the pistol and grenades, and can help others up.
 
 **Fuel** (on the same copy of the map). Cars, tanks and helicopters use fuel; the panel at the bottom right shows how much is left. A helicopter fills up when it has landed on the paved area in the middle of your base, a car or tank when it stands in the hangar: 15 seconds from empty to full. Out of fuel, a helicopter sinks slowly and can still be steered down. If the enemy destroys a depot, nothing fills up there and new vehicles of that kind come with about a minute of fuel, until an Engineer has rebuilt it with the repair tool.
 
-**Base guns** (so far only on the copy of the map: `MAP=valley-bases npm run dev`). Each military base has four anti-air guns at its corners and four anti-tank guns in its walls. They fire by themselves at enemy helicopters lower than 150 m, and at enemy tanks and cars. Press E at one of your own to take it over, and E again to leave. To destroy one for the rest of the battle, get into its bunker from inside the base and use a launcher, grenades or a breach pack there.
+**Base guns**. Each military base has four anti-air guns at its corners and four anti-tank guns in its walls. They fire by themselves at enemy helicopters lower than 150 m, and at enemy tanks and cars. Press E at one of your own to take it over, and E again to leave. To destroy one for the rest of the battle, get into its bunker from inside the base and use a launcher, grenades or a breach pack there.
 
 **Breach packs.** Assault carries three; more come only from an ammo pack, or with a new life. After the last one your hands are empty until you change to the detonator. When nothing is left to set off, your last weapon comes back. They stick to vehicles, walls, trees and the ground, within arm's reach; an outline shows where. Nothing but your own detonator sets them off, and it sets off all of them at once. One destroys a car or a helicopter, or a tank that stands over it; on a tank's side it takes two. They stay for four minutes, and are gone if you change class.
 

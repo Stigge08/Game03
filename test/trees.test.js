@@ -17,7 +17,7 @@ test('woods stand on dry land, off the spawn and the course, and the same every 
   for (let k = 0; k < T.n; k++) { const w = waterAt(map, T.x[k], T.z[k]); assert.ok(w === null || T.y[k] > w, 'a tree in the water'); assert.ok(far(k, map.meta.spawn) > 39, 'a tree at the spawn'); assert.ok(Math.abs(heightAt(map, T.x[k], T.z[k]) - T.y[k]) < 0.2); }
   const again = plant(map), sum = (t) => createHash('sha256').update(JSON.stringify([t.x, t.y, t.z, t.scale, t.turn, t.kind])).digest('hex'); assert.equal(sum(again), sum(T));
   // a change here moves the woods of everyone's maps: do it on purpose, and bump VERSION in protocol.js
-  assert.equal(sum(T).slice(0, 12), 'dde6e0daf6cf');
+  assert.equal(sum(T).slice(0, 12), '359018874551');
 });
 test('nobody walks through a trunk, or lands in one', () => {
   let k = 0; while (T.scale[k] < 0.9 || Math.abs(heightAt(map, T.x[k], T.z[k] - 6) - T.y[k]) > 1) k++;

@@ -36,6 +36,6 @@ export function bases(map) {
   for (const r of roads) ford(map, r.slice(1)); quantize(map); meta.roads = [...meta.roads, ...roads]; meta.clear = [...meta.clear, ...FORTS.map((f) => [f.x, f.z, FORT.clear])]; map.trees = plant(map); setHouses(map, [...list, ...FORTS.flatMap((f, i) => build(f, told[i].y).map((h) => raise(snap(h))))]); return told;
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [out, from = 'valley'] = process.argv.slice(2), store = new MapStore(join(dirname(fileURLToPath(import.meta.url)), '..', 'maps')), map = decodeMap(store.read(from)), told = bases(map); store.save(out, encodeMap(map));
+  const [out, from = 'valley-old'] = process.argv.slice(2), store = new MapStore(join(dirname(fileURLToPath(import.meta.url)), '..', 'maps')), map = decodeMap(store.read(from)), told = bases(map); store.save(out, encodeMap(map));
   console.log(`maps/custom/${out}.g3map: ${map.houses.list.length} houses, ${map.trees.n} trees`); for (const f of told) console.log(`base at ${f.x}, ${f.z}: level at ${f.y} m, at most ${f.dug} m of earth moved, ${f.wet} wet places left alone`);
 }

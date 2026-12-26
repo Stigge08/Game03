@@ -15,7 +15,7 @@ import { SMOKE } from '../shared/smoke.js';
 import { EV, readEvent, readSelf, writeGlance, writeSelf, writeSmoke } from '../shared/protocol.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 
-const load = () => decodeMap(new Uint8Array(readFileSync(new URL('../maps/custom/valley-bases.g3map', import.meta.url))));
+const load = () => decodeMap(new Uint8Array(readFileSync(new URL('../maps/official/valley.g3map', import.meta.url))));
 const begun = () => { let n = 99; const luck = () => { n = (n * 16807) % 2147483647; return n / 2147483647; }, g = new Game({ hash: 'x', map: load() }, { battle: 32, luck }); for (let k = 0; k < 400; k++) g.update(); return g; };
 const man = (g, team) => [...g.players.values()].find((p) => p.team === team && p.alive && !p.s.dead && p.s.hp > 0 && !p.s.ride);
 // `up` m over the ground or a tank, `d` m out from the first base, with somebody of `team` in it, until it is lost or `secs` have gone

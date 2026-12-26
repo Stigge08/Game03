@@ -1,4 +1,4 @@
-// The classes on the screen (shared/classes.js): their icons, and the four cards beside the map where one chooses.
+// The classes on the screen (shared/classes.js): their icons, and the cards beside the map where one chooses.
 import { CLASSES } from '/shared/classes.js';
 
 const PATHS = [
@@ -6,6 +6,7 @@ const PATHS = [
   'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',   // a plus
   'M5 9.500 6.500 5 8 9.500V20H5zM10.500 9.500 12 5l1.500 4.500V20h-3zM16 9.500 17.500 5 19 9.500V20h-3z',   // three rounds
   'M11 2h2v3.100A7 7 0 0 1 18.900 11H22v2h-3.100A7 7 0 0 1 13 18.900V22h-2v-3.100A7 7 0 0 1 5.100 13H2v-2h3.100A7 7 0 0 1 11 5.100zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 3.500a1.500 1.500 0 1 1 0 3 1.500 1.500 0 0 1 0-3z',   // a sight
+  'M21 6.200a5 5 0 0 1-6.600 5.600L7.200 19a2.100 2.100 0 0 1-3-3l7.200-7.200A5 5 0 0 1 17 2.200l-3 3 .6 2.600 2.600.6z',   // a spanner
 ];
 const NS = 'http://www.w3.org/2000/svg';
 export function kitIcon(k) {

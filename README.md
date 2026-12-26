@@ -31,6 +31,8 @@ The maps everyone plays are in `maps/official/`. The editor opens them but saves
 | Medpack (Medic) or ammo pack (Support): take it out, then fire puts it down | 4 | Press the right stick, and again to put it away | The bar |
 | Grenade | G | LB | A button |
 | Binoculars (Recon) | 5 or B | Press the right stick, and again to put them away | The bar |
+| Repair tool (Engineer): hold fire on a vehicle or a broken wall | 4 | Press the right stick, and again to put it away | The bar |
+| Sentry gun (Engineer) | V | D-pad down | The bar |
 | Last weapon, put away | Q, X | Y (the two weapons used last), hold LB and press the right stick | Last, Stow |
 | Reload, use (hold to help someone up) | R, E | X for both | Buttons |
 | Sprint | Shift | Press the left stick | Run button |
@@ -42,7 +44,7 @@ The maps everyone plays are in `maps/official/`. The editor opens them but saves
 
 \* On a Mac always. On Windows and Linux only in full screen, in browsers that let a game hold the keys (Chrome, Edge): otherwise Ctrl+W would close the tab.
 
-D-pad down does nothing yet: it is kept for the breach pack, the proximity bomb and the sentry gun.
+D-pad down is for what a class puts down. So far that is the Engineer's sentry gun; the Assault's breach pack and Recon's proximity bomb come later.
 
 These are the standard keys and buttons. Under **Controls**, on the start screen or in the menu while playing, a drawing shows what each does, and you can change them: choose one and press the key you want. A key that is taken changes places with the old one. There you also find look speed, and **Hold** or **Toggle** for aiming and sprinting, separately for keyboard and mouse, gamepad, and touch, and whether hints for keys and buttons are shown.
 
@@ -93,10 +95,15 @@ Choose one on the map before you drop in. To change, open the map again (M): the
 | Medic | Light gun | 30 | Grenades | Medpack | Close by and on the move |
 | Support | Machine gun | 100 | Rockets | Ammo pack | Holding a place, best crouched or lying down. Slow to reload |
 | Recon | Long rifle with a sight, two steps of zoom | 10 | None | Binoculars | Far away, one shot at a time. Calls in fire. Fewer grenades |
+| Engineer | Carbine | 25 | Rockets | Repair tool, sentry gun | Keeping vehicles and houses standing, and holding a place. Fewer grenades |
 
 Everyone also has the pistol and grenades, and can help others up.
 
 **Packs** help everyone of your side within 4 m, bots too. A medpack gives 12 health a second, from one second after you were last hit, 400 in all. An ammo pack gives a magazine for each gun every 1.25 s, and every third time a round for the launcher and a grenade; what you see flying to you is just what you get. You can put one down every 20 seconds and have one lying at a time. A sign hangs over a pack you have use for.
+
+**Repairs.** Only the Engineer repairs. Hold the tool on a car or helicopter, or on a broken wall: it is marked in a colour that goes from red over yellow to green as it gets whole, with the percentage below, and in a wall you also see the piece that comes next. Walls are built up slowly, piece by piece, from what still stands. A house that has come down stays down, and so does a wreck.
+
+**Sentry gun.** Put down a step ahead of you, it shoots enemies on foot within 42 m that it can see, not anyone in a vehicle. It needs a moment to turn, lasts 90 seconds or 160 rounds, and can be shot to pieces, blown up or run over. You have one at a time, and a new one 35 seconds after the last was put down.
 
 **Glint.** Look through the long rifle at an enemy and they see your scope shine, at any distance over 25 m, for as long as it points roughly at them. Hills, trees, houses and smoke hide it. Bots notice it too, but not what smoke hides.
 
@@ -108,7 +115,7 @@ Then you choose where to drop in: click a base, a flag or a squad mate and confi
 
 ## The battle
 
-Two sides of 16 fight over five flags, A to E. People who join fill one squad of four after another, in turn on either side, and bots make room for them. Your side is always blue on the screen, the enemy red.
+Two sides of 16, the Iron Division and the Rebels, fight over five flags, A to E. People who join fill one squad of four after another, in turn on either side, and bots make room for them. Your side is always blue on the screen, the enemy red.
 
 Open **Game Commander** from the pause or deployment screen. The commander can set match weather, time of day with a 24-hour slider, and bot difficulty. Weather and time changes fade in over eight seconds. **Automatic** follows the match clock. **Players** sets the match capacity to 4, 8, 16, or 32. Turn **Bots** on to fill every empty slot or off to play with humans only. The capacity cannot be lowered below the number of humans holding a place. The next longest-connected human takes over when the commander leaves. Other players can request command for the commander to pass to them. With three or more humans, another player can nominate a replacement. A vote lasts 30 seconds and passes with a majority of connected humans. A new vote can start 60 seconds after the last vote started.
 

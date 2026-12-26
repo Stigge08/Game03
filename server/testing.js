@@ -91,6 +91,12 @@ const THINGS = {
   t_empty: { group: 'Class tools', name: 'Take my spare rounds and grenades', does: (t, p) => { Object.assign(p.s, { spare: 0, spare2: 0, spare3: 0, nades: 0 }); return YES('Only what is loaded'); } },
   t_mate: { group: 'Class tools', name: 'I am hurt: a medic of ours comes', does: (t, p) => t.helper(p, 1) },
   t_ammo: { group: 'Class tools', name: 'I am out of rounds: a Support comes', does: (t, p) => t.helper(p, 2) },
+  t_engineer: { group: 'Engineer', name: 'Me as Engineer, sentry gun ready', air: true, does: (t, p) => { p.s.wait = 0; const a = t.as(p, 4); return a.ok ? { ...a, said: 'Engineer: 4 is the repair tool, V puts the sentry gun down' } : a; } },
+  t_foes: { group: 'Engineer', name: 'Three enemies come at me, 35 m ahead', does: (t, p, l) => t.foes(p, l) },
+  t_theirs: { group: 'Engineer', name: 'An enemy sentry gun, 25 m ahead', does: (t, p, l) => t.theirs(p, l) },
+  t_burning: { group: 'Engineer', name: 'A damaged car in front of me', does: (t, p, l) => { const a = t.car(p, l); if (a.ok) t.map.cars.at(-1).hp = 32; return a; } },
+  t_heli: { group: 'Engineer', name: 'A damaged helicopter in front of me', does: (t, p, l) => { const a = t.heli(p, l); if (a.ok) t.map.cars.at(-1).hp = 32; return a; } },
+  t_hole: { group: 'Engineer', name: 'A hole in the nearest wall', does: (t, p) => t.hole(p) },
   t_lobs: { group: 'Class tools', name: 'An enemy fires a grenade launcher at me', does: (t, p, l) => t.lobbed(p, l) },
   t_glint: { group: 'Class tools', name: 'An enemy Recon far off aims at me', does: (t, p, l) => t.glint(p, l) },
   sounds: { group: 'Effects', name: 'One sound of each kind, for the volumes', air: true, does: () => ({ ok: true, said: 'A shot, a car door, steps, the radio, a hit. The volumes are in the menu, under Sound', sounds: true }) },
@@ -211,6 +217,17 @@ export class Testing {
     const { map } = this, { s } = p, y = s.y + 1.58, bots = this.game.battle?.bots; if (!bots) return NO('Only in a battle');
     for (const d of [60, 52, 45, 38, 32, 26]) for (const o of [0, 0.12, -0.12, 0.25, -0.25]) { const a = yaw + o, q = landing(map, s.x + Math.sin(a) * d, s.z + Math.cos(a) * d), h = heightAt(map, q.x, q.z), far = Math.hypot(q.x - s.x, q.z - s.z); if (Math.abs(far - d) > 4 || meet(map, s.x, y, s.z, q.x, h + 0.9, q.z) || bots.clear(map, s, q, far, y, h + 1.2) < 0.8) continue; const r = this.enemy(p, { yaw: a }, undefined, d); return r.ok ? YES(`${r.said}, at ${Math.round(far)} m`) : r; }
     return NO('No clear view from here: try another way');
+  }
+  // a few of them, who see for themselves what to do
+  foes(p, l) { this.bring(p, false, 3); let n = 0, a; for (const d of [-0.2, 0, 0.2]) { a = this.enemy(p, { yaw: l.yaw + d }, 0, 35 + n * 2); if (!a.ok) break; n++; this.last.bot.yaw = l.yaw + Math.PI; } return n ? YES(`${n} on their way`) : a; }
+  // one of theirs, that stands and waits
+  theirs(p, { yaw }) {
+    const { map, game } = this, { s } = p, a = this.enemy(p, { yaw }, 4, 28); if (!a.ok) return a; for (const d of [25, 22, 28, 19]) { const at = landing(map, s.x + Math.sin(yaw) * d, s.z + Math.cos(yaw) * d), y = groundAt(map, at.x, at.z, 1e4); if (meet(map, s.x, s.y + 1.5, s.z, at.x, y + 0.9, at.z)) continue; game.sentries.put(this.last, { x: at.x, y, z: at.z, yaw: yaw + Math.PI }); return YES(`${Math.round(d)} m ahead: keep moving`); } return NO('No clear view from here: try another way');
+  }
+  // the wall nearest to him, as a rocket leaves it
+  hole(p) {
+    const { map, game } = this, { s } = p; let best = null, far = 30; for (const h of map.houses?.list || []) h.b.forEach((b) => { if (b.f || b.st || b.m || (b.k !== K.wall && b.k !== K.window)) return; const [x, y, z] = spot(h, b), [ux, uz] = [[0, 1], [1, 0], [0, -1], [-1, 0]][b.s], [X, Z] = toWorld(h, x + ux * (M.cell / 2 + 0.3), z + uz * (M.cell / 2 + 0.3)), d = Math.hypot(X - s.x, Z - s.z); if (d < far) { far = d; best = [X, h.y + y + 1.2, Z, h]; } });
+    if (!best) return NO('No house near by: put one down first, under Houses'); if (far < 3) return NO('A few steps back, please'); game.ruins.blast(BOOM.rocket, best[0], best[1], best[2], null); return YES(`A hole ${Math.round(far)} m from you`);
   }
   // his class, for the class tools, with the pack ready
   as(p, kit) { if (p.s.hp <= 0) return NO('Not while you are down'); p.kit = kit; outfit(p.s, kit); return { ...YES(`${CLASSES[kit].name}: 4, then fire, puts it down`), kit }; }

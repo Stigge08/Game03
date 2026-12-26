@@ -10,6 +10,7 @@ export const TOOL = 4;
 export const PACKS = [null,
   { name: 'Medpack', gives: 'Healing', heals: 12, calm: 1, holds: 400, lasts: 45, wait: 20, reach: 4 },
   { name: 'Ammo pack', gives: 'Taking ammunition', every: 1.25, holds: 30, lasts: 60, wait: 20, reach: 4 },
+  { name: 'Repair tool', wait: 0 },   // (never put down: held on what is broken, repair.js)
 ];
 export const MEDPACK = 1, AMMO = 2;
 export const inReach = (q, s) => { const P = PACKS[q.kind]; return (s.x - q.x) ** 2 + (s.z - q.z) ** 2 < P.reach * P.reach && Math.abs(s.y - q.y) < 2.2; };

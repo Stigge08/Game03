@@ -1,6 +1,7 @@
 // The launch page: who you are, your settings, the match that runs on this server and starting one. Play opens the game
 // itself (play.html, main.js), which reads the name, the settings and the difficulty from what is kept here.
 import { LEVELS } from '/shared/squad.js';
+import { SIDES } from '/shared/battle.js';
 import { readChoice } from './render/quality.js';
 import { mobileProfile } from './mobile.js';
 import { worker } from './app.js';
@@ -90,7 +91,7 @@ function list() {
       <div class="row">
         <strong>${escapeText(title(match.map))}</strong><span>${match.battle ? 'Conquest' : 'Free practice'}</span>
         <span>${some(match.people)} <em>· ${match.size-match.people} bots</em></span>
-        <span>${match.battle ? match.level : '—'}</span><span>${match.tickets ? match.tickets.join(' – ') : '—'}</span>
+        <span>${match.battle ? match.level : '—'}</span><span>${match.tickets ? `${SIDES[1]} ${match.tickets[0]} – ${match.tickets[1]} ${SIDES[2]}` : '—'}</span>
         <span class="ping"><i data-icon="ping"></i>${match.ping} ms</span>
         <button data-action="play" aria-label="Join ${escapeText(title(match.map))}">Join</button>
       </div>`);
@@ -100,7 +101,7 @@ function home() {
   $('#map').textContent = title(status?.map);
   $('#mode').textContent = battle ? 'Conquest' : 'Free practice';
   $('#size').textContent = battle ? (status?.capacity || 32) + ' player slots' : 'No sides';
-  $('#goal').textContent = battle ? 'Capture and hold the flags to drain enemy tickets.' : 'Drop in anywhere and try things out.';
+  $('#goal').textContent = battle ? `${SIDES[1]} against ${SIDES[2]}. Capture and hold the flags to drain enemy tickets.` : 'Drop in anywhere and try things out.';
   $('[data-action=create]').disabled = !!match || lost || !battle;   // (one match a server: whoever comes now joins it)
   $('#hint').textContent = lost ? 'The server can’t be reached. Trying again…' : !status ? '' : !battle ? '' :
     match ? `Play joins the match that is running: ${some(match.people)}, ${match.bots ? match.level.toLowerCase() + ' enemy bots' : 'bots off'}` : `Play starts a match with ${status.bots ? LEVELS[level].toLowerCase() + ' enemy bots' : 'bots off'}`;

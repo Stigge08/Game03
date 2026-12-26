@@ -25,6 +25,8 @@ export const GUNS = [null, CLASSES[0].gun, {
   name: 'Rockets', every: 9, speed: 125, drag: 0, falls: 0.12, life: 5, blast: 6, damage: [0, 0], near: 1, far: 2, legs: 1, aimed: 0.35, hip: 0.35, moving: 0, heat: 0, cools: 1, kick: [0, 0],
 }, {
   name: 'Nose gun', take: 'rifle_shot_heavy', rate: 0.7, loud: 1.5, every: 6, speed: 620, drag: 0.0006, life: 2.5, damage: [42, 26], near: 60, far: 400, legs: 0.9, metal: 2.4, aimed: 0.16, hip: 0.16, moving: 0, heat: 0.25, warms: 2, cools: 1, kick: [0, 0],
+}, CLASSES[4].gun, {   // the Engineer's sentry gun (sentry.js): it shoots by itself, so nothing here is about hands
+  name: 'Sentry gun', take: 'rifle_shot', rate: 1.45, loud: 0.8, every: 7, speed: 620, drag: 0.0014, life: 1.2, damage: [12, 8], near: 22, far: 60, legs: 0.9, aimed: 0.85, hip: 0.85, moving: 0, heat: 0, kick: [0, 0],
 }];
 const CREW = { 6: 10, 7: 11 };   // (slots a crew has: PODS and NOSE)
 export const LOBS = 9;   // the grenade launcher's number here

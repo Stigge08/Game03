@@ -1,6 +1,8 @@
 // What shooting looks like: tracers, flashes and smoke at the barrel, spent casings, and what a bullet throws up where it
 // lands. Bullets here only show: they fly by the server's own rules (shared/bullets.js), but the server decides hits.
 // Flashes, dust from bullets and tracers are simple shapes made in code; what explodes or burns is filmed (films.js).
+import { atHand } from '/shared/repair.js';
+import { toWorld } from '/shared/houses.js';
 import { Q } from './quality.js';
 import * as THREE from 'three';
 import { fly, lost, strike } from '/shared/bullets.js';
@@ -59,6 +61,13 @@ export class Fight {
     this.flashes.push({ view, t: 0, seed: Math.random() * 9, d: [b.vx / l, b.vy / l, b.vz / l] });
     if (far < 70) { const w = this.wind(); this.bit({ x: at.x + b.vx / l * 0.12, y: at.y, z: at.z + b.vz / l * 0.12, vx: b.vx / l * 1.6 + w[0], vy: 0.35, vz: b.vz / l * 1.6 + w[1], life: rnd(0.35, 0.7), size: 0.05, grow: 0.34, c: [0.62, 0.62, 0.62], a: 0.15, drag: 3 }); }
     if (far < 22 && !view.crew) { const y = view.group.rotation.y, a = view.lastAim ?? y, rx = -Math.cos(a), rz = Math.sin(a), port = view.grip(v2); this.cases.push({ i: this.nextCase, x: port.x, y: port.y, z: port.z, vx: rx * rnd(1.7, 2.6), vy: rnd(1.2, 2), vz: rz * rnd(1.7, 2.6), q: new THREE.Quaternion().setFromAxisAngle(UPISH, a), w: new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), spin: rnd(12, 28), t: 0, own }); this.nextCase = (this.nextCase + 1) % CASES; }
+  }
+  // a stroke of someone's repair tool: sparks where he holds it (shared/repair.js), or only its small flame
+  mend(map, s, own) {
+    const at = atHand(map, s), eye = this.eye || s; let p = at?.met, on = !!at?.car; if (at?.list?.length) { const b = at.list[0].box, [x, z] = toWorld(at.h, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2); p = { x, y: at.h.y + (b.y0 + b.y1) / 2, z }; on = true; }
+    const S = Math.sin(s.aimYaw), C = Math.cos(s.aimYaw), c = Math.cos(s.aimPitch * 0.7), hx = s.x + S * (0.42 + 0.36 * c), hy = s.y + (s.crouch ? 0.86 : 1.24) + Math.sin(s.aimPitch * 0.7) * 0.36, hz = s.z + C * (0.42 + 0.36 * c), far = Math.hypot(hx - eye.x, hz - eye.z); this.sound?.mend(on ? p.x : hx, on ? p.y : hy, on ? p.z : hz, own, on); if (far > 90) return;
+    for (let i = 0; i < 2; i++) this.bit({ x: hx, y: hy, z: hz, vx: S * 1.4, vy: Math.sin(s.aimPitch) * 1.4, vz: C * 1.4, life: 0.14, size: 0.018, grow: 0.02, c: [0.8, 2.2, 6], a: 0, kind: 'flash' }); if (!on) return; this.bit({ x: p.x, y: p.y, z: p.z, vx: 0, vy: 0, vz: 0, life: 0.13, size: 0.1, grow: 0.08, c: [6, 4.4, 2.6], a: 0, kind: 'flash' });
+    for (let i = 0; i < 9; i++) this.bit({ x: p.x, y: p.y, z: p.z, vx: rnd(-2.2, 2.2) - S, vy: rnd(0.2, 3), vz: rnd(-2.2, 2.2) - C, life: rnd(0.2, 0.6), size: 0.004, c: [6, 3.6, 1.3], a: 0, kind: 3, fall: 9.8, drag: 0.8, wait: rnd(0, 0.12) }); const w = this.wind(); this.bit({ x: p.x, y: p.y, z: p.z, vx: w[0], vy: 0.5, vz: w[1], life: rnd(0.6, 1.1), size: 0.05, grow: 0.3, c: [0.6, 0.6, 0.62], a: 0.12, drag: 1 });
   }
   wind() { const w = this.world.air.w.wind; return [0.83 * w * 2.2, 0.55 * w * 2.2]; }
   // o.film: one of films.js, `size` half its picture, o.slow: at about half speed for so long; o.wait: it starts so many seconds from now. stand: films asked for anew each frame

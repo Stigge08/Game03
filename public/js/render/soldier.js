@@ -1,6 +1,7 @@
 // Draws soldiers: the characters (outfits.js says who wears which) with their clips and weapons, posed from a soldier's state alone (what it's
 // doing and for how long), so a player who has just joined sees the same as everyone else.
 // Follows the Game Asset Workbench's integration guide (sockets, markers, additive hits, travel, LOD).
+import { REPAIRS } from '/shared/repair.js';
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { CLIPS, ID, clipOf, AIM, CARRY, DRAW, STOW } from '/shared/clips.js';
@@ -378,7 +379,7 @@ export class SoldierView {
     const kind = s.weapon === TOOL && !s.dead && s.act !== ID.downed && !this.limp && !s.air ? classOf(s).tool : 0; if (this.pack && this.pack.kind !== kind) { this.group.remove(this.pack.o); this.pack = null; }
     if (kind) {   // (the pack, held in both hands before him)
       if (!this.pack) { this.pack = { kind, o: packModel(kind) }; this.group.add(this.pack.o); } if (this.glass) this.glass.visible = this.gun.visible = false; q3.setFromEuler(E1.set(0, s.yaw, 0, 'YXZ')); this.bend({ low: 1 }, q3, dt, 11); this.group.updateMatrixWorld(true); const B = this.bones, o = this.pack.o;
-      B.middle_01_l.getWorldPosition(v2); B.middle_01_r.getWorldPosition(v3); v2.lerp(v3, 0.5).add(v4.set(0, -0.13, 0.1).applyQuaternion(q3)); o.position.copy(this.group.worldToLocal(v2)); o.quaternion.copy(this.group.quaternion).invert().multiply(q3); return;
+      B.middle_01_l.getWorldPosition(v2); B.middle_01_r.getWorldPosition(v3); if (kind === REPAIRS) q3.multiply(q4.setFromAxisAngle(v4.set(1, 0, 0), -s.aimPitch * 0.7)); v2.lerp(v3, 0.5).add((kind === REPAIRS ? v4.set(0, 0.03, 0.07) : v4.set(0, -0.13, 0.1)).applyQuaternion(q3)); o.position.copy(this.group.worldToLocal(v2)); o.quaternion.copy(this.group.quaternion).invert().multiply(q3); return;
     }
     const on = s.weapon === RECON && !s.dead && s.act !== ID.downed && !this.limp && !s.air, f = on && s.flare > 0; if (!on && !this.glass?.visible && !this.mixed?.size) return; if (!this.glass) { this.glass = glasses(); this.gun = flareGun(); this.group.add(this.glass, this.gun); } this.glass.visible = on; this.gun.visible = !!f; if (s.air) return;
     q3.setFromEuler(E1.set(-s.aimPitch * (s.aim || f ? 1 : 0.2), s.aim || f ? s.aimYaw : s.yaw, 0, 'YXZ')); this.bend(on ? (f ? { flare: 1 } : s.aim ? { glass: 1 } : { low: 1 }) : {}, q3, dt, 11); if (!on) return; this.group.updateMatrixWorld(true); const B = this.bones, up = this.mixed?.get('glass') || 0;

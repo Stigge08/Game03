@@ -3,13 +3,14 @@ export const SIDES = ['', 'Iron Division', 'Rebels'], ZONE = 14, TICKETS = 250, 
 export const other = (team) => 3 - team, letter = (i) => 'ABCDEFGH'[i];
 // on one side? Without a battle nobody is (team 0), and everyone can hurt everyone
 // What is worth how much, and what the one who earned it is told (EV.POINTS)
-export const POINTS = { down: 100, revive: 100, mate: 125, flag: 250, supply: 20, repair: 20, sentry: 50 };
-export const WHY = { DOWN: 1, KILLED: 2, HELPED: 3, FLAG: 4, HEALED: 5, SUPPLIED: 6, REPAIRED: 7, SENTRY: 8 };   // KILLED: for good. With no points: the one he shot down before
+export const POINTS = { down: 100, revive: 100, mate: 125, flag: 250, supply: 20, repair: 20, sentry: 50, gun: 150, depot: 200 };
+export const WHY = { DOWN: 1, KILLED: 2, HELPED: 3, FLAG: 4, HEALED: 5, SUPPLIED: 6, REPAIRED: 7, SENTRY: 8, GUN: 9, DEPOT: 10 };   // KILLED: for good. With no points: the one he shot down before
 export const friends = (a, b) => !!a && !!b && a !== b && a.team > 0 && a.team === b.team;
 // An enemy base is no place for a tank or a helicopter: with a crew in it, within KEEP_OUT m of it, there are GRACE s to turn
 // round; after that it is shot to pieces, LOSES of 100 each second. at: { x, z }
 export const KEEP_OUT = 75, GRACE = 8, LOSES = 6;
-export const trespass = (bases, team, at) => { const b = team > 0 && bases?.[other(team) - 1]; return !!b && (at.x - b.x) ** 2 + (at.z - b.z) ** 2 < KEEP_OUT * KEEP_OUT; };
+// (a military base has guns for that: emplacement.js)
+export const trespass = (bases, team, at, guns = null) => { if (guns) return false; const b = team > 0 && bases?.[other(team) - 1]; return !!b && (at.x - b.x) ** 2 + (at.z - b.z) ** 2 < KEEP_OUT * KEEP_OUT; };
 export const inZone = (f, s) => (s.x - f.x) ** 2 + (s.z - f.z) ** 2 < ZONE * ZONE;
 // Told with every snapshot; bytes that don't change cost next to nothing. hold: -100 all side 1's to 100 all side 2's
 export function writeBattle(w, b) {

@@ -15,6 +15,7 @@ import { Blasts } from './blast.js';
 import { Skidmarks } from './skidmarks.js';
 import { StrikeView } from './strikes.js';
 import { FILMS } from './films.js';
+import { SMOKE, cloudsOf } from '/shared/smoke.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), BITS = 1100, COVER = 2.2, HOLES = 160, CASES = 40, v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m1 = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1), Z = new THREE.Vector3(0, 0, 1), NONE = new THREE.Matrix4().makeScale(0, 0, 0);
 // dust: colour of the cloud, clod: of the bits that fly, n: how many of each; hole: how wide a mark it leaves (m)
@@ -46,7 +47,7 @@ export class Fight {
   }
   chip(x, z) { for (let i = this.holes.count - 1; i >= 0; i--) { this.holes.getMatrixAt(i, m1); if (Math.hypot(m1.elements[12] - x, m1.elements[14] - z) < 2) this.holes.setMatrixAt(i, NONE); } this.holes.instanceMatrix.needsUpdate = true; }   // (bullet marks go with the ground they were in)
   rocket(b, view, own, id, at, far) {
-    if (b.gun === 14) return this.cannon(b, view, own, id, at, far);
+    if (b.gun === 14 || b.gun === 17) return this.cannon(b, view, own, id, at, far);
     const lobbed = b.gun === LOBS; this.sound?.launch(b.x, b.y, b.z, own, lobbed, !!view?.crew); if (b.met) { if (this.alone) this.boom(GUNS[b.gun].blast, b.met.x, b.met.y, b.met.z, id); return; } const l = Math.hypot(b.vx, b.vy, b.vz), d = [b.vx / l, b.vy / l, b.vz / l], o = new THREE.Mesh(this.shell[0], this.shell[1]); o.position.set(b.x, b.y, b.z); if (lobbed) o.scale.set(0.8, 0.8, 0.45); this.group.add(o);
     const hid = !!this.secret?.(id); if (hid) { o.visible = false; at = null; }
     this.shots.push({ b, id, own, o, hid, off: at ? [at.x - b.x, at.y - b.y, at.z - b.z] : [0, 0, 0], d, passed: own, laid: 0 }); if (!at || far > 260) return; this.flashes.push({ view, b: view.crew && { x: at.x, y: at.y, z: at.z }, t: 0, seed: Math.random() * 9, d });
@@ -82,6 +83,12 @@ export class Fight {
   }
   wind() { const w = this.world.air.w.wind; return [0.83 * w * 2.2, 0.55 * w * 2.2]; }
   // o.film: one of films.js, `size` half its picture, o.slow: at about half speed for so long; o.wait: it starts so many seconds from now. stand: films asked for anew each frame
+  // a tank's smoke (shared/smoke.js): each cloud bursts from a thrown pot, swells to its size and thins at the end
+  smoke(e) {
+    const w = this.wind(), wind = [w[0] * 0.12, w[1] * 0.12]; cloudsOf(e.x, e.y, e.z, e.yaw).forEach(([x, y, z], i) => {
+      for (let n = 0; n < (i ? 13 : 9); n++) { const a = n * 2.4, r = Math.sqrt((n + 0.5) / 13) * SMOKE.wide * 0.62, g = rnd(0.27, 0.36); this.bit({ wait: rnd(0, 0.5), x: x + Math.cos(a) * r * 0.25, y: y - 1 + rnd(0, 0.6), z: z + Math.sin(a) * r * 0.25, vx: Math.cos(a) * r * 1.5, vy: rnd(0.4, 2.3), vz: Math.sin(a) * r * 1.5, wind, life: SMOKE.lasts / 60 + rnd(0, 3), size: 0.5, grow: rnd(2.9, 3.7), c: [g, g, g * 1.02], a: 0.92, thick: 1, drag: 2 }); }
+    });
+  }
   bit(o) { if (Q.effects < 1 && (o.kind === 2 || o.kind === 3) && Math.random() > Q.effects) return; if (this.bits.length >= BITS) this.bits.shift(); o.t = -(o.wait || 0); o.seed = Math.random(); o.spin = rnd(0, 6.28); this.bits.push(o); }
   // it hit the world
   land(m, b, own) {

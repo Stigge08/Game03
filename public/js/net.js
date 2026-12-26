@@ -13,6 +13,7 @@ import { ENV_FIELDS } from '../../shared/commander.js';
 import { alter, change, setHouses, unpackHouses } from '../../shared/houses.js';
 import { LEFT, VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePlace, readSelf, readPlayers, readCars, readDown, readFire, readBattle, readPacks, readEvent } from '../../shared/protocol.js';
 import { readSentries } from '../../shared/sentry.js';
+import { readGuns, tellGuns } from '../../shared/emplacement.js';
 import { readCharges } from '../../shared/charges.js';
 
 // By this the server knows a player again who comes back to the same battle, and gives him his side and score. Made once and kept in this
@@ -81,7 +82,7 @@ export class Client {
   joinSquad(k) { this.net.send(new Writer(2).u8(C.SQUAD).u8(k).bytes()); }   // (would rather be in that one, 0 to 7: the server decides)
   seen() { return Math.max(0, this.net.serverTick() - this.net.interpDelay()); }   // the tick the others are drawn at
   snapshot(r) {
-    const tick = r.u32(), me = readSelf(r), players = readPlayers(r), cars = readCars(r), down = readDown(r), fire = readFire(r), battle = readBattle(r); this.packs = readPacks(r); this.sentries = readSentries(r); this.charges = readCharges(r); if (this.map) { this.map.sentries = this.sentries; this.map.charges = this.charges; } this.mends = me.mends; this.last = { tick, players, cars, down, battle }; this.battle = battle; this.team = this.s.team = players.get(this.id)?.team || 0; this.net.pushSnapshot(this.last);
+    const tick = r.u32(), me = readSelf(r), players = readPlayers(r), cars = readCars(r), down = readDown(r), fire = readFire(r), battle = readBattle(r); this.packs = readPacks(r); this.sentries = readSentries(r); this.charges = readCharges(r); const guns = readGuns(r); if (this.map) { tellGuns(this.map, guns); this.map.sentries = this.sentries; this.map.charges = this.charges; } this.mends = me.mends; this.last = { tick, players, cars, down, battle }; this.battle = battle; this.team = this.s.team = players.get(this.id)?.team || 0; this.net.pushSnapshot(this.last);
     if (!this.map) return;
     const riders = new Set();
     for (const car of cars) car.seats.forEach((id, seat) => { if (car.botSeats & (1 << seat)) riders.add(id); });

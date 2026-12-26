@@ -9,7 +9,7 @@ import { Q } from './quality.js';
 import { crumb, crumbOf } from './masonry.js';
 import { Slabs, lots, solid } from './slabs.js';
 
-const MOST = 340, FAR = 320, SMALL = new Set(['eaves', 'ridge', 'rail', 'rail_end']), rnd = (a, b) => a + Math.random() * (b - a), DUST = [0.44, 0.41, 0.36], q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), m1 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), C = new THREE.Color();
+const MOST = 340, FAR = 320, SMALL = new Set(['eaves', 'ridge', 'rail', 'rail_end', 'fuel']), rnd = (a, b) => a + Math.random() * (b - a), DUST = [0.44, 0.41, 0.36], q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), m1 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), C = new THREE.Color();
 export class Ruins {
   constructor(world) {
     this.world = world; this.list = []; this.waits = []; this.jolt = 0; this.heard = 0; this.mesh = new THREE.InstancedMesh(crumb(), world.houses.mat, MOST); this.mesh.setColorAt(0, C.set(1, 1, 1)); this.mesh.count = 0; this.mesh.visible = false; this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; world.scene.add(this.mesh);

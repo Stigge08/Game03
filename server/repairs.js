@@ -4,7 +4,7 @@
 import { AT, REPAIRS, STROKE, atHand } from '../shared/repair.js';
 import { TOOL } from '../shared/packs.js';
 import { classOf } from '../shared/classes.js';
-import { GONE, WHOLE, bit, gridOf, toHouse } from '../shared/houses.js';
+import { GONE, WHOLE, bit, gridOf, kindOf, toHouse } from '../shared/houses.js';
 import { POINTS, WHY } from '../shared/battle.js';
 import { falling } from './stands.js';
 
@@ -24,10 +24,11 @@ export class Repairs {
   with(h, n, c) { const g = gridOf(h.b[n], h.m); if (c < 0 || !g) return [n, WHOLE, 0]; const m = (this.game.ruins.gone(h, n) & ~(1 << c) & ~g.none) >>> 0; return m ? this.game.ruins.left(h, n, m) : [n, WHOLE, 0]; }
   // is there anything at all it could rest on or hang by? (asked first, since it costs next to nothing)
   touches(h, n, c) {
+    if (kindOf(h.b[n]) === 'fuel') return true;   // (the tanks of a depot stand on the ground, each by itself)
     const all = this.game.ruins.frame(h), at = (all.pieces ??= new Map(all.map((q) => [q.n * 64 + q.c + 1, q]))), o = at.get(n * 64 + c + 1), here = (q) => (q.c < 0 ? h.b[q.n].st !== GONE : !bit(this.game.ruins.gone(h, q.n), q.c)); return !!o && (o.ground || o.under.some(here) || o.side.some((l) => l.some(here)));
   }
   // would it stay there?
-  carried(h, n, c) { const b = h.b[n], { st, m } = b, [, a, k] = this.with(h, n, c); b.st = a; b.m = k; const out = falling(h, this.game.ruins.frame(h)).get(n); b.st = st; b.m = m; return out === undefined || (out !== -1 && c >= 0 && !bit(out, c)); }
+  carried(h, n, c) { if (kindOf(h.b[n]) === 'fuel') return true; const b = h.b[n], { st, m } = b, [, a, k] = this.with(h, n, c); b.st = a; b.m = k; const out = falling(h, this.game.ruins.frame(h)).get(n); b.st = st; b.m = m; return out === undefined || (out !== -1 && c >= 0 && !bit(out, c)); }
   // does somebody stand there, or a vehicle?
   taken(h, q) {
     const { game } = this, inside = (x, y, z, r, tall) => { const [u, w] = toHouse(h, x, z), v = y - h.y; return u > q.x0 - r && u < q.x1 + r && w > q.z0 - r && w < q.z1 + r && v < q.y1 - 0.05 && v + tall > q.y0 + 0.05; };

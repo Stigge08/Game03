@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { EventQueue, SnapshotSession, createNetStats } from '../fieldkit/server/session.js';
 import { packHouses, setHouses } from '../shared/houses.js';
-import { landing, newSoldier, person, spawnSoldier, step, TICK_RATE } from '../shared/sim.js';
+import { CMD, landing, newSoldier, person, spawnSoldier, step, TICK_RATE } from '../shared/sim.js';
 import { Garage } from './garage.js';
 import { Commander } from './commander.js';
 import { Battle } from './battle.js';
@@ -14,7 +14,11 @@ import { Ruins } from './ruins.js';
 import { board } from '../shared/sky.js';
 import { Packs } from './packs.js';
 import { Sentries } from './sentries.js';
+import { Emplacements } from './emplacements.js';
+import { writeGuns } from '../shared/emplacement.js';
 import { Charges } from './charges.js';
+import { Screens } from './screens.js';
+import { Depots } from './depots.js';
 import { Repairs } from './repairs.js';
 import { writeSentries } from '../shared/sentry.js';
 import { writeCharges } from '../shared/charges.js';
@@ -29,7 +33,7 @@ export class Game {
   // map: { hash, map } (server/maps.js)
   // guarded: a fault in one part of the match is written down and the rest goes on (tests leave it out, so that they fail)
   // practice: how many practice soldiers; harmless: see combat.js; battle: soldiers in all, in two sides (0: no sides)
-  constructor(current, { log = () => {}, practice = 0, harmless = false, cars = true, battle = 0, luck = Math.random, guarded = false } = {}) { this.current = current; this.log = log; this.guarded = guarded; this.faults = new Map(); this.tick = 0; this.players = new Map(); this.events = new EventQueue(256); this.stats = createNetStats(); this.quiet = new Uint8Array(0); this.combat = new Combat(this, { harmless }); this.garage = new Garage(this, cars); this.practice = new Practice(this, practice); this.fire = new Wildfire(this, luck); this.strikes = new Strikes(this, luck); this.ruins = new Ruins(this, luck); this.packs = new Packs(this); this.sentries = new Sentries(this); this.charges = new Charges(this); this.repairs = new Repairs(this); this.battle = battle ? new Battle(this, battle, luck) : null; this.commander = new Commander(this); this.battle?.open(); this.riders(current.map);
+  constructor(current, { log = () => {}, practice = 0, harmless = false, cars = true, battle = 0, luck = Math.random, guarded = false } = {}) { this.current = current; this.log = log; this.guarded = guarded; this.faults = new Map(); this.tick = 0; this.players = new Map(); this.events = new EventQueue(256); this.stats = createNetStats(); this.quiet = new Uint8Array(0); this.combat = new Combat(this, { harmless }); this.garage = new Garage(this, cars); this.practice = new Practice(this, practice); this.fire = new Wildfire(this, luck); this.strikes = new Strikes(this, luck); this.ruins = new Ruins(this, luck); this.packs = new Packs(this); this.sentries = new Sentries(this); this.charges = new Charges(this); this.screens = new Screens(this); this.depots = new Depots(this); this.repairs = new Repairs(this); this.battle = battle ? new Battle(this, battle, luck) : null; this.commander = new Commander(this); this.battle?.open(); this.guns = new Emplacements(this); this.riders(current.map);
     current.map.people = this.people = () => [...this.players.values()].filter((p) => p.alive && !p.s.dead && !p.s.air && !p.s.ride).map((p) => person(p.id, p.team, p.s, p.s.hp === 0));   // (whom one can help up: sim.js)
     }
   riders(map) {
@@ -43,7 +47,7 @@ export class Game {
   setMap(current) { this.tellBroken();   // everyone loads it and starts again at its spawn
     this.current = current; this.log(`[game] map ${current.map.meta.name} (${current.hash})`);
     for (const p of this.players.values()) { p.alive = false; p.conn?.send(this.mapMessage()); p.conn?.send(this.housesMessage()); }
-    this.combat.bullets = []; this.combat.nades = []; this.combat.later = []; this.strikes.clear(); this.packs.clear(); this.sentries.clear(); this.charges.clear(); this.ruins.open(); for (const p of this.players.values()) p.s.ride = p.s.air = 0; this.garage.open(); this.fire.open(); this.riders(current.map); current.map.people = this.people; this.battle?.open(); if (this.battle) for (const p of this.players.values()) if (p.bot) p.alive = false;
+    this.combat.bullets = []; this.combat.nades = []; this.combat.later = []; this.strikes.clear(); this.packs.clear(); this.sentries.clear(); this.charges.clear(); this.screens.clear(); this.depots.open(); this.ruins.open(); for (const p of this.players.values()) p.s.ride = p.s.air = 0; this.garage.open(); this.fire.open(); this.riders(current.map); current.map.people = this.people; this.battle?.open(); this.guns.open(); if (this.battle) for (const p of this.players.values()) if (p.bot) p.alive = false;
   }
   mapMessage() { return new Writer(64).u8(S.MAP).str(this.current.hash).str(this.current.map.meta.name).bytes(); }
   housesMessage() { return new Writer(64).u8(S.HOUSES).raw(packHouses(this.current.map.houses?.list || [])).bytes(); }
@@ -56,7 +60,7 @@ export class Game {
   // His class (p.kit, what he last asked for) becomes the soldier's here and nowhere else.
   // place: where the player asked to drop in; null: at the map's spawn, a little apart from the others
   spawn(p, place) {
-    p.dropAt = this.tick; p.s.kit = p.kit; this.combat.fresh(p); if (place?.plane) { const c = p.s.ride && this.current.map.cars?.[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; board(this.current.map, p.s, this.tick); p.alive = true; return; } const asked = place?.mate && this.players.get(place.mate); if (this.battle) place = this.battle.where(p, place); else if (place?.mate) place = null; if (place) { spawnSoldier(p.s, this.current.map, [0, 0], place.seat ? place : landing(this.current.map, place.x, place.z)); if (place.seat) sit(this.current.map, p.s, place.seat); else this.battle?.face(p, asked); p.alive = true; return; }   // (straight into a mate's car: squads.js)
+    p.dropAt = this.tick; p.s.kit = p.kit; this.combat.fresh(p); if (place?.plane) { const c = p.s.ride && this.current.map.cars?.[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; board(this.current.map, p.s, this.tick); p.alive = true; return; } const asked = place?.mate && this.players.get(place.mate); if (this.battle) place = this.battle.where(p, place); else if (place?.mate) place = null; if (place) { spawnSoldier(p.s, this.current.map, [0, 0], place.seat || place.indoors ? place : landing(this.current.map, place.x, place.z)); if (place.seat) sit(this.current.map, p.s, place.seat); else this.battle?.face(p, asked); p.alive = true; return; }   // (straight into a mate's car: squads.js)
     const a = p.id * 2.4, r = p.id === 1 ? 0 : 1.2 + (p.id % 5) * 0.35; spawnSoldier(p.s, this.current.map, [Math.sin(a) * r, Math.cos(a) * r * 0.6]); p.alive = true;
   }
   add(name, conn) {
@@ -70,11 +74,11 @@ export class Game {
     if (!this.guarded) return work(); try { return work(); } catch (e) { const f = this.faults.get(e.message) || { n: 0, at: -Infinity }; f.n++; this.faults.set(e.message, f); if (this.tick - f.at > TICK_RATE * 10) { f.at = this.tick; this.log(`[game] fault in ${name} (${f.n} times)`, e); } }
   }
   update() {
-    this.tick++; for (const name of ['commander', 'garage', 'practice', 'battle', 'strikes', 'sentries', 'charges', 'combat', 'packs', 'repairs', 'ruins', 'fire']) if (this[name]) this.part(name, () => this[name].update());
+    this.tick++; for (const name of ['commander', 'garage', 'practice', 'battle', 'strikes', 'sentries', 'guns', 'screens', 'charges', 'combat', 'packs', 'repairs', 'ruins', 'depots', 'fire']) if (this[name]) this.part(name, () => this[name].update());
     for (const p of this.players.values()) p.budget = Math.min(TICK_RATE, p.budget + 1.05);   // (inputs carry a tick each: no more than time allows)
     for (const p of this.players.values()) if (p.alive && p.s.air && !p.bot && this.tick - (p.steppedAt || 0) > TICK_RATE / 2) step(this.current.map, p.s, { mx: 0, mz: 0, yaw: p.s.aimYaw, pitch: 0, buttons: 0, cmd: 0, at: this.tick });   // (nothing heard from him: he falls all the same)
     if (this.tick % SNAPSHOT_EVERY) return;
-    const common = new Writer(1024).u8(this.players.size); for (const p of this.players.values()) writePlayer(common, p); this.garage.told(); writeCars(common, this.current.map.cars, this.current.map.isBot); writeDown(common, this.current.map.trees); writeFire(common, this.current.map.fire); writeBattle(common, this.battle); writePacks(common, this.packs.list); writeSentries(common, this.sentries.list); writeCharges(common, this.charges.list, this.current.map.cars);
+    const common = new Writer(1024).u8(this.players.size); for (const p of this.players.values()) writePlayer(common, p); this.garage.told(); writeCars(common, this.current.map.cars, this.current.map.isBot); writeDown(common, this.current.map.trees); writeFire(common, this.current.map.fire); writeBattle(common, this.battle); writePacks(common, this.packs.list); writeSentries(common, this.sentries.list); writeCharges(common, this.charges.list, this.current.map.cars); writeGuns(common, this.guns.list);
     const body = common.bytes();
     for (const p of this.players.values()) if (p.conn) p.session.flush(this.tick, this.events, p.events, (w) => { p.told = this.battle?.squads.told(p); p.mends = this.repairs.told(p); p.car = this.current.map.cars[p.s.ride - 1]; writeSelf(w, p); }, body);
     this.events.reset(); this.tellBroken();
@@ -82,7 +86,7 @@ export class Game {
   message(p, data) {
     const r = new Reader(data), type = r.u8();
     if (type === C.INPUT) {
-      for (let n = r.u8(); n > 0; n--) { const i = readInput(r); if (i.seq <= p.lastSeq || p.budget < 1) continue; p.budget--; p.lastSeq = i.seq; i.at = this.tick - ticksBack(this.tick, i.see); p.steppedAt = this.tick; if (p.alive) step(this.current.map, p.s, i, (b) => this.combat.shoot(p, b, ticksBack(this.tick, i.see))); }
+      for (let n = r.u8(); n > 0; n--) { const i = readInput(r); if (i.seq <= p.lastSeq || p.budget < 1) continue; p.budget--; p.lastSeq = i.seq; i.at = this.tick - ticksBack(this.tick, i.see); p.steppedAt = this.tick; if (i.cmd === CMD.GRENADE && p.s.ride) this.screens.asked(p); if (p.alive) step(this.current.map, p.s, i, (b) => this.combat.shoot(p, b, ticksBack(this.tick, i.see))); }
     } else if (type === C.ACK) p.session.ack(r.u32());
     else if (type === C.PING) p.conn.send(new Writer(17).u8(S.PONG).f64(r.f64()).f64(this.tick).bytes());
     else if (type === C.READY && r.str() === this.current.hash && !p.alive) { p.kit = kitFrom(r.u8()); this.spawn(p, readPlace(r)); }

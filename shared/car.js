@@ -2,6 +2,7 @@
 // the driver's inputs and the driver's own browser predicts it with the same code, one tick for each input; whatever a
 // tick reads is in EXACT, which travels to the driver whole. Axes as in the asset contract: x left, y up, z ahead.
 // The workings follow the workbench's reference (its workbench/src/vehicle/sim.ts), written here without Three.js.
+import { dry } from './fuel.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
@@ -37,8 +38,8 @@ const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t
 export const EXACT = ['x', 'y', 'z', 'qx', 'qy', 'qz', 'qw', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz', 'steer', 'h0', 'h1', 'h2', 'h3', 'u0', 'u1', 'u2', 'u3', 'o0', 'o1', 'o2', 'o3', 'still'];
 const settle = (c) => { for (const k of EXACT) c[k] = Math.fround(c[k]); return c; };
 export function newCar(map, x, z, yaw) { const c = { seats: [0, 0, 0, 0, 0], home: { x, z, yaw }, hand: false, horn: false, hp: 100, hit: 0, load: [1, 1, 1, 1] }; return stand(map, c, x, z, yaw); }
-export function stand(map, c, x, z, yaw) { if (c.kind) return (c.kind === 2 ? park : land)(map, c, x, z, yaw);   // on its wheels, as the ground lies
-  const s = Math.sin(yaw), k = Math.cos(yaw), p = CAR.wheels.map(([a, , b]) => { const X = x + k * a + s * b, Z = z - s * a + k * b; return [X, contact(map, X, Z, s, k, 1e4) - CAR.r, Z]; });
+export function stand(map, c, x, z, yaw) { if (c.kind) return (c.kind === 2 ? park : land)(map, c, x, z, yaw);   // on its wheels, as the ground lies (under a roof, not on it)
+  const s = Math.sin(yaw), k = Math.cos(yaw), from = heightAt(map, x, z) + 1, p = CAR.wheels.map(([a, , b]) => { const X = x + k * a + s * b, Z = z - s * a + k * b; return [X, contact(map, X, Z, s, k, from) - CAR.r, Z]; });
   const L = unit([0, 1, 2].map((i) => p[0][i] + p[2][i] - p[1][i] - p[3][i])), A = unit([0, 1, 2].map((i) => p[0][i] + p[1][i] - p[2][i] - p[3][i])), U = unit(cross(A, L)), F = unit(cross(L, U)), q = quat(L, U, F), y = (p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4;
   Object.assign(c, { x: x + U[0] * CAR.cog, y: y + U[1] * CAR.cog, z: z + U[2] * CAR.cog, qx: q[0], qy: q[1], qz: q[2], qw: q[3], vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, steer: 0, still: 0, o0: 0, o1: 0, o2: 0, o3: 0, u0: 0, u1: 0, u2: 0, u3: 0 });
   axes(c); CAR.wheels.forEach((w, i) => { c[`h${i}`] = c.y + R[1] * w[0] + R[4] * (w[1] - CAR.cog) + R[7] * w[2]; }); settle(c); c.box = boxOf(c); return c;
@@ -72,6 +73,7 @@ function contact(map, x, z, s, k, y) { let best = -1e9; for (let i = -3; i <= 3;
 // i: { mx, mz } as walking (left and right steer, ahead and back drive), hand: the handbrake; null: nobody drives
 export function drive(map, c, i) {
   if (c.kind) return (c.kind === 2 ? roll : fly)(map, c, i);
+  if (i && dry(c)) i = { ...i, mz: 0 };   // (it rolls on, and steers and stops)
   axes(c); const v = c.vx * R[6] + c.vy * R[7] + c.vz * R[8], mz = i ? i.mz : 0, wet = waterAt(map, c.x, c.z), deep = wet === null ? 0 : wet - (c.y - CAR.cog), dead = deep > 1.15 || c.hp <= 0; let throttle = 0, brake = 0;
   if (Math.abs(mz) > 0.05) { if (v > 0.8 && mz < 0) brake = -mz; else if (v < -0.8 && mz > 0) brake = mz; else throttle = dead ? 0 : mz > 0 ? mz : mz * 0.7; } if (!i) brake = Math.abs(v) < 3 ? 1 : 0.35;
   const hand = c.hand = !!i?.hand, steer = i ? -i.mx : 0; c.hit = 0;
@@ -321,7 +323,8 @@ function hanging(s) { if (s.actT >= HOP.in) return null; const from = hopFrom(s.
 export const outside = (s) => { if (hopping(s)) return hanging(s); const D = DOORSTEP[s.act]; return s.ride && D && s.actT >= D.from && s.actT < D.to ? D : null; };
 export const atDoor = (map, s, { car, seat }) => { const c = map.cars[car - 1]; if (seat || !upright(c) || Math.abs(speedOf(c)) > 0.6) return false; const h = heading(c), dx = s.x - c.x, dz = s.z - c.z, a = dx * Math.cos(h) - dz * Math.sin(h), d = dx * Math.sin(h) + dz * Math.cos(h); return a > 1 && Math.hypot(a - 1.8, d + 0.45) < 1.7; };
 export const canStep = (map, s) => { const c = map.cars[s.ride - 1]; return !s.seat && upright(c) && Math.hypot(c.vx, c.vz) < 0.6 && !!room(map, c, DOORSTEP[OUT].at[0], DOORSTEP[OUT].at[2], 0.35); };
-function room(map, c, a, d, step = 1.3, drop = step) { const h = heading(c), S = Math.sin(h), C = Math.cos(h), x = c.x + C * a + S * d, z = c.z - S * a + C * d, y = groundAt(map, x, z, c.y), w = waterAt(map, x, z), foot = c.y - cogOf(c); return y < foot + step && y > foot - drop && !(w !== null && w - y > 1.2) && !treeAt(map, x, z, 0.35) && !(map.houses && pushOut(map, x, z, y + 0.4, y + 1.8, 0.3)[0] !== x) && Math.max(Math.abs(x), Math.abs(z)) < map.half - 13 ? [x, y, z] : null; }
+// (nobody gets out into deep water from a car on the bank; one that stands in it lets them out all the same, or they would sit there for good)
+function room(map, c, a, d, step = 1.3, drop = step) { const h = heading(c), S = Math.sin(h), C = Math.cos(h), x = c.x + C * a + S * d, z = c.z - S * a + C * d, y = groundAt(map, x, z, c.y), w = waterAt(map, x, z), foot = c.y - cogOf(c); return y < foot + step && y > foot - drop && !(w !== null && w - y > 1.2 && !((waterAt(map, c.x, c.z) ?? -1e9) - foot > 0.9)) && !treeAt(map, x, z, 0.35) && !(map.houses && pushOut(map, x, z, y + 0.4, y + 1.8, 0.3)[0] !== x) && Math.max(Math.abs(x), Math.abs(z)) < map.half - 13 ? [x, y, z] : null; }
 // where the rider is now
 export function ride(map, s) {
   const c = map.cars[s.ride - 1]; s.hold = isHold(c, s.seat); if (s.hold) { const h = heading(c), S = Math.sin(h), C = Math.cos(h); [s.x, s.y, s.z] = standing(c, s); s.yaw = wrapAngle(h + s.ex); s.vx = C * s.ey + S * s.ez; s.vz = C * s.ez - S * s.ey; s.vy = c.vy; s.grounded = true; s.crouch = s.prone = s.aim = false; return; }   // (on his feet: his speed is how he walks in it)

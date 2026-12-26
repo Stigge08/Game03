@@ -17,6 +17,7 @@ import { CALLS, LOWERED, RAISED, RECON, flareOf, spotted } from './strike.js';
 import { DETONATOR, PACKS, TOOL, TOOL_WAIT, packOf } from './packs.js';
 import { REPAIRS, STROKE } from './repair.js';
 import { besideSentries, sentryOf, sentryWait } from './sentry.js';
+import { KINDS as BASE_GUNS, besideGuns, gunBullet, gunBy, limit } from './emplacement.js';
 import { CHARGE, press } from './charges.js';
 import { HELI, NOSE, PODS, gunAim } from './heli.js';
 import { TANK, hatchAim, kick, layGun, mans } from './tank.js';
@@ -45,13 +46,13 @@ const EYE = { stand: 1.58, crouch: 1.12, down: 0.7, hip: 0.42, aim: 0.66 }, RAIS
 export function newSoldier(kit = 0) {   // kit: his class (classes.js)
   const C = CLASSES[kit]; return { kit, helmet: C.helmet, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aimYaw: 0, aimPitch: 0, grounded: true, crouch: false, prone: false, aim: false, buttons: 0,
     weapon: 0, next: 0, act: 0, actT: 0, hit: 0, hitN: 0, ex: 0, ey: 0, ez: 0, ox: 0, oz: 0,
-    eye: EYE.stand, side: EYE.hip, hp: 100, dead: false, mag: C.gun.mag, spare: C.gun.spare, mag2: GUNS[2].mag, spare2: GUNS[2].spare, mag3: GUNS[C.launcher]?.mag || 0, spare3: C.rockets, nades: C.nades, pull: 0, cool: 0, heat: 0, up: 0, ready: 0, shots: 0, aid: 0, grab: 0, ride: 0, seat: 0,   // ride: which car he sits in, counted from 1
+    eye: EYE.stand, side: EYE.hip, hp: 100, dead: false, mag: C.gun.mag, spare: C.gun.spare, mag2: GUNS[2].mag, spare2: GUNS[2].spare, mag3: GUNS[C.launcher]?.mag || 0, spare3: C.rockets, nades: C.nades, pull: 0, cool: 0, heat: 0, up: 0, ready: 0, shots: 0, aid: 0, grab: 0, ride: 0, seat: 0, man: 0,   // man: which gun of a base he is at, counted from 1 (emplacement.js); ride: which car he sits in, counted from 1
     air: 0, leg: 0, call: 1, flare: 0, wait: 0, laid: 0 };   // air: in the plane, falling, under a parachute (sky.js). call: what a flare asks for, flare: ticks since he began to fire one, wait: ticks until the next (strike.js), or until he can put down another pack (packs.js); laid: how many breach packs or proximity bombs he has used (charges.js)
 }
 export function spawnSoldier(s, map, offset = [0, 0], from = map.meta.spawn) {
   const x = from.x + offset[0], z = from.z + offset[1];
   const c = s.ride && map.cars?.[s.ride - 1]; if (c && c.seats[s.seat] === s.id) c.seats[s.seat] = 0;
-  Object.assign(s, newSoldier(s.kit), { x: Math.fround(x), z: Math.fround(z), hitN: s.hitN, shots: s.shots, wait: s.wait, call: s.call }); s.y = Math.fround(groundAt(map, x, z, 1e4));
+  Object.assign(s, newSoldier(s.kit), { x: Math.fround(x), z: Math.fround(z), hitN: s.hitN, shots: s.shots, wait: s.wait, call: s.call }); s.y = Math.fround(groundAt(map, x, z, from.y ?? 1e4));   // (from.y: under a roof)
 }
 
 // Where a soldier dropped at (x, z) lands: there, or the nearest place to stand (not a cliff, deep water, a tree, the test
@@ -88,7 +89,7 @@ function slowedByStairs(map, x, z, dx, dz, y) {
   return SOLID.some((f) => f.stairs && lx >= f.x0 && lx <= f.x1 && (dz > 0 ? lz < f.z0 && lz > f.z0 - 0.7 : lz > f.z1 && lz < f.z1 + 0.7)) ? MOVE.stairs : 0;
 }
 export function collide(map, s, x, z, tall) {   // push a standing circle out of the trunks and the fixtures
-  [x, z] = around(map, x, z, MOVE.radius); if (map.cars) [x, z] = besides(map, s, x, z, tall, MOVE.radius); if (map.sentries?.length) [x, z] = besideSentries(map, x, z, s.y, MOVE.radius); if (map.houses) [x, z] = pushOut(map, x, z, s.y + MOVE.step, s.y + tall, MOVE.radius); const c = map.meta.course; if (!c) return [x, z]; const R = MOVE.radius; let lx = x - c.x, lz = z - c.z;
+  [x, z] = around(map, x, z, MOVE.radius); if (map.cars) [x, z] = besides(map, s, x, z, tall, MOVE.radius); if (map.sentries?.length) [x, z] = besideSentries(map, x, z, s.y, MOVE.radius); if (map.guns) [x, z] = besideGuns(map, x, z, s.y, MOVE.radius); if (map.houses) [x, z] = pushOut(map, x, z, s.y + MOVE.step, s.y + tall, MOVE.radius); const c = map.meta.course; if (!c) return [x, z]; const R = MOVE.radius; let lx = x - c.x, lz = z - c.z;
   if (lx < -12 || lx > 12 || lz < -2 || lz > 20) return [x, z];
   for (const f of SOLID) {
     if (lx <= f.x0 - R || lx >= f.x1 + R || lz <= f.z0 - R || lz >= f.z1 + R) continue;
@@ -206,7 +207,7 @@ function board(map, s) {
 }
 function command(map, s, cmd, shot) {
   if (cmd === CMD.USE) {   // (shot down: only someone else can help)
-    if (isDown(s)) { if (s.hp > 0) revive(map, s, s.hp); return; } if (s.grounded && toHelp(map, s)) return; if (!board(map, s) && map.cars?.length) s.grab = GRAB; return;
+    if (isDown(s)) { if (s.hp > 0) revive(map, s, s.hp); return; } if (s.grounded && toHelp(map, s)) return; const gun = !s.next && !busy(s) && gunBy(map, s); if (gun) { Object.assign(s, { man: gun, act: 0, actT: 0, up: 0, heat: 0, cool: Math.max(s.cool, 12), crouch: false, prone: false, aim: false, grab: 0, vx: 0, vz: 0 }); map.guns[gun - 1].who = s.id; return; } if (!board(map, s) && map.cars?.length) s.grab = GRAB; return;
   }
   if (cmd >= 1 && cmd <= CLIPS.length) { s.prone = false; return play(map, s, cmd); }
   if (isDown(s)) return;
@@ -343,7 +344,14 @@ function riding(map, s, input, shot) {
   if (s.seat === 0) { drive(map, c, ready ? { mx: input.mx, mz: input.mz, hand: !!(input.buttons & BTN.JUMP) } : { mx: 0, mz: 0, hand: !hops || Math.abs(speedOf(c)) < 1 }); c.horn = ready && !!(input.buttons & BTN.FIRE); c.idle = 0; }
   ride(map, s); settle(s);
 }
+// At a gun of the base: he stands where he took it, and it points where he looks, as far as it turns
+function manning(map, s, input, shot) {
+  const g = map.guns[s.man - 1], G = GUNS[BASE_GUNS[g.kind].gun], fire = !!(input.buttons & BTN.FIRE); s.buttons = input.buttons; [s.aimYaw, s.aimPitch] = limit(g, input.yaw, input.pitch); s.yaw = s.aimYaw; s.vx = s.vz = 0; if (s.cool) s.cool--; if (!fire || s.up) s.heat = Math.max(0, s.heat - G.cools);
+  if (input.cmd === CMD.USE) { Object.assign(s, { man: 0, up: 0, heat: 0 }); if (g.who === s.id) g.who = 0; return settle(s); }
+  if (fire && !s.cool && !s.up) { s.cool = G.every; s.heat = Math.min(HOT, s.heat + (G.warms || 0)); if (shot) { const b = gunBullet(g, input.seq & 65535, s.aimYaw, s.aimPitch); b.base = s.man; shot(b, s); } } if (s.heat >= HOT) s.up = 1; else if (s.heat < 25) s.up = 0; settle(s);
+}
 export function step(map, s, input, shot) {
+  if (s.man) { if (map.guns?.[s.man - 1]?.hp > 0 && s.hp > 0 && !s.dead && !s.ride && !s.air) return manning(map, s, input, shot); s.man = s.up = 0; s.heat = 0; }
   if (s.wait) s.wait--; if (s.air) { s.aid = 0; return sky(map, s, input); }
   if (s.ride) { if (map.cars?.[s.ride - 1]) return riding(map, s, input, shot); s.ride = 0; } s.hold = false; if (clipOf(s.act)?.car) begin(s, 0);
   if (map.cars?.length && s.grounded && s.hp > 0 && !s.dead && !s.prone && !s.aid && !isDown(s) && !getsUp(s) && !clipOf(s.act)?.travel && upRamp(map, s)) { Object.assign(s, { next: 0, act: 0, actT: 0, ready: 0, eye: EYE.stand, side: EYE.hip, grab: 0, flare: 0, crouch: false, aim: false, buttons: input.buttons }); return settle(s); }

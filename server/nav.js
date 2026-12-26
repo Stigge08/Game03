@@ -4,7 +4,7 @@ import { MOVE } from '../shared/sim.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
 import { near, toBreak } from '../shared/trees.js';
 import { CAR } from '../shared/car.js';
-import { K, M, ceiling, houseHit, spot, toHouse, toWorld } from '../shared/houses.js';
+import { CONCRETE, K, M, ceiling, houseHit, spot, toHouse, toWorld } from '../shared/houses.js';
 
 export const SQUARE = 4;
 const AROUND = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
@@ -21,8 +21,14 @@ export class Nav {
   // no way through houses (bots walk round them for now): the squares they stand on are closed, and a car would rather not scrape along the walls
   around() {
     const { map } = this; if (this.bare) this.cost.set(this.bare); else this.bare = this.cost.slice(); const more = this.wheels ? 2.5 : 1.2, near = this.wheels ? 2.5 : 0;
-    for (const h of map.houses?.list || []) { const X = h.w * M.cell / 2 + more, Z = h.d * M.cell / 2 + more, r = Math.hypot(X, Z) + near, a = this.at(h.x - r, h.z - r), b = this.at(h.x + r, h.z + r); if (a < 0 || b < 0) continue;
+    for (const h of map.houses?.list || []) { if (h.m === CONCRETE) { this.cast(h); continue; } const X = h.w * M.cell / 2 + more, Z = h.d * M.cell / 2 + more, r = Math.hypot(X, Z) + near, a = this.at(h.x - r, h.z - r), b = this.at(h.x + r, h.z + r); if (a < 0 || b < 0) continue;
       for (let j = Math.floor(a / this.n); j <= Math.floor(b / this.n); j++) for (let i = a % this.n; i <= b % this.n; i++) { const k = j * this.n + i, [u, v] = toHouse(h, ...this.mid(k)); if (Math.abs(u) < X && Math.abs(v) < Z) this.cost[k] = 0; else if (this.cost[k] && Math.abs(u) < X + near && Math.abs(v) < Z + near) this.cost[k] += 2; } }
+  }
+  // Concrete stands in long walls with gates in them, and halls one drives into: only the squares too near a wall are closed (so near
+  // that no step from one square to the next goes through it), and rooms with a low roof
+  cast(h) {
+    const R = SQUARE / 2 + 0.05, r = h.r, a = this.at(h.x - r, h.z - r), b = this.at(h.x + r, h.z + r); if (a < 0 || b < 0) return; const parts = h.solids.filter((p) => (p.flat ? p.b0 > 1 && p.t0 < 4 : p.t0 > 0.4 && p.b0 < 1.9));
+    for (let j = Math.floor(a / this.n); j <= Math.floor(b / this.n); j++) for (let i = a % this.n; i <= b % this.n; i++) { const k = j * this.n + i, [u, v] = toHouse(h, ...this.mid(k)); if (this.cost[k] && parts.some((p) => { const dx = Math.max(p.x0 - u, 0, u - p.x1), dz = Math.max(p.z0 - v, 0, v - p.z1); return p.flat ? !dx && !dz : dx * dx + dz * dz < R * R; })) this.cost[k] = 0; }
   }
   mid(k) { return [((k % this.n) + 0.5) * SQUARE - this.map.half, (Math.floor(k / this.n) + 0.5) * SQUARE - this.map.half]; }
   at(x, z) { const { n } = this, i = Math.floor((x + this.map.half) / SQUARE), j = Math.floor((z + this.map.half) / SQUARE); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; }

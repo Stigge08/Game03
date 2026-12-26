@@ -4,15 +4,15 @@
 import { BLASTS } from '../shared/blast.js';
 import { heading } from '../shared/car.js';
 import { BODY, TANK } from '../shared/tank.js';
-import { DAMAGED, GONE, M, WHOLE, bit, bits, change, gridOf, kindOf, placed, quarter, toHouse, toWorld as inWorld, topAt } from '../shared/houses.js';
+import { CONCRETE, DAMAGED, GONE, K, M, WHOLE, bit, bits, change, gridOf, kindOf, placed, quarter, toHouse, toWorld as inWorld, topAt } from '../shared/houses.js';
 import { heightAt } from '../shared/terrain.js';
 import { TICK_RATE } from '../shared/sim.js';
 import { falling, gone, skeleton } from './stands.js';
 
 // How much a piece stands (blast.js, `breaks`: a rocket is 95 where it strikes), for what the house is built of: plaster over
-// rubble, stone, boards. And what has no pieces, as a whole
-const PIECE = { wall: [32, 44, 25], gable: [32, 44, 25], corner: [46, 60, 30], band: [46, 56, 32], inner: [15, 15, 15], floor: [40, 40, 40], roof: [28, 28, 28] };
-const TOUGH = { wall: 100, floor: 110, gable: 60, eaves: 25, ridge: 30, stairs: 130, rail: 15, rail_end: 15 };   // (wall: the gate; floor: those round the stairs)
+// rubble, stone, boards, concrete. And what has no pieces, as a whole
+const PIECE = { wall: [32, 44, 25, 75], gable: [32, 44, 25, 75], corner: [46, 60, 30, 110], band: [46, 56, 32, 95], inner: [15, 15, 15, 30], floor: [40, 40, 40, 85], roof: [28, 28, 28, 85], rampart: [90, 90, 90, 90] };
+const TOUGH = { wall: 100, floor: 110, gable: 60, eaves: 25, ridge: 30, stairs: 130, rail: 15, rail_end: 15, fuel: 260 };   // (wall: the gate; floor: those round the stairs)
 const BULLET = 1, SPREAD = 0.28;   // a bullet takes that much from the piece it strikes, and SPREAD of it from those beside: some 20 for a board, 45 for a stone
 const S = TICK_RATE, CREAK = Math.round(0.8 * S), GIVES = [0, 0.5, 0.54, 0.58];   // from the first creak to the fall of the house; and how much of its ground storey a house of so many storeys can lose
 const SHAKEN = 0.62, DROPS = 0.75;   // a piece with less than SHAKEN of its strength left beside a fresh hole falls out a moment later, DROPS of them
@@ -71,6 +71,7 @@ export class Ruins {
   // A tank ran into its stone at v m/s: it holds, but what is struck cracks or falls out, the faster the more, once each time. The
   // hole is narrower than the tank, and the posts take little: from one blow it never gets in
   ram(h, x, y, z, v, by) {
+    if (h.m === CONCRETE) return false;   // (a base's walls: driving into them does nothing)
     const [a, b] = toHouse(h, x, z), n = Math.min(75, v * 7), up = y + 0.2 - h.y, list = []; h.b.forEach((q, i) => { const post = kindOf(q) === 'corner' ? 0.35 : 1, o = this.hit(h, i, a, up, b, (X, Y, Z, _, e) => post * n * Math.max(0, 1 - e / 1.5)); if (o) list.push(o); }); if (!list.length) return false; h.by = by; this.tell(h, list, 1, [x, y, z]); return true;
   }
   // a bullet struck block b
@@ -108,7 +109,7 @@ export class Ruins {
     if (now % 20 === 0 && this.map.houses) for (const h of this.map.houses.list) if (!this.frames.has(h)) { this.frame(h); break; }   // (what touches what, worked out ahead: one house at a time)
   }
   // it begins to give way: a creak and falling dust, time to run
-  give(h) { if (this.falls.has(h) || h.b.every((b) => b.f === 0 || b.st === GONE)) return false; this.falls.set(h, this.game.tick + CREAK); this.game.broken(this.game.breakMessage(this.map.houses.list.indexOf(h), [], 3, [h.x, h.y, h.z])); return true; }
+  give(h) { if (this.falls.has(h) || h.b.some((b) => b.k === K.rampart) || h.b.every((b) => b.f === 0 || b.st === GONE)) return false; this.falls.set(h, this.game.tick + CREAK); this.game.broken(this.game.breakMessage(this.map.houses.list.indexOf(h), [], 3, [h.x, h.y, h.z])); return true; }
   // block n as it is when it has fallen: nothing left of it, or a jagged stump
   whole(h, n) { const g = gridOf(h.b[n], h.m); if (!g) return [n, GONE, 0]; let m = h.b[n].f ? g.all : gone(h, h.b[n]) | g.low; if (g.low !== g.all) for (let i = 0; i < g.w; i++) if (this.luck() < 0.3) m |= 1 << i; return [n, GONE, (m & ~g.none) >>> 0]; }
   // The whole house: everything above the ground storey, the roof and most of the walls. What is left is rubble as high as the

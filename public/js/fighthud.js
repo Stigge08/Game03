@@ -35,6 +35,8 @@ export class FightHud {
   }
   // mate: it was the helmet of one of his own side
   hit(flags, mate = false) { const m = this.mark; m.className = `mark ${flags & 6 ? 'fell' : flags & 128 ? (mate ? 'helm mate' : 'helm') : flags & 1 ? 'head' : ''}`; void m.offsetWidth; m.classList.add('show'); }
+  // his shots do nothing to what he fires at
+  glance() { const m = this.none ??= this.root.appendChild(el('none', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.4 9-8 11-4.6-2-8-6-8-11V5z"/><path d="M5 20L19 4"/></svg><span>Armour: rocket, shell or breach pack</span>')); m.classList.add('show'); clearTimeout(this.noneT); this.noneT = setTimeout(() => m.classList.remove('show'), 1100); }
   hurt(e) { this.pain = Math.min(1, this.pain + e.amount / 40); const a = el('arc'); this.arcs.append(a); this.from.push({ e: a, x: e.x, z: e.z, t: 1.4 }); if (this.from.length > 5) this.from.shift().e.remove(); }
   // names are other people's words: always as text
   fell(by, who, flags, mine, [byCls = '', whoCls = ''] = []) { const d = el(`line ${mine ? 'mine' : ''}`), n = (t) => { const b = document.createElement('b'); b.textContent = t; b.className = t === by && !(by === who) ? byCls : whoCls; return b; }; if (by === who) d.append(n(who), flags & 8 ? ' was run over' : flags & 32 ? ' burned to death' : flags & 16 ? ' blew themselves up' : ' bled out'); else d.append(n(by), flags & 32 ? ' burned ' : flags & 16 ? ' blew up ' : flags & 8 ? ' ran over ' : flags & 4 ? (flags & 1 ? ' shot in the head ' : ' killed ') : ' shot down ', n(who), flags & 64 ? ' with a sentry gun' : ''); this.feed.append(d); while (this.feed.children.length > 5) this.feed.firstChild.remove(); setTimeout(() => d.remove(), 6000); }

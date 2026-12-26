@@ -16,7 +16,7 @@ const RADIO = { order: [660, 880, 880], idea: [700, 700], yes: [620, 830], no: [
 // Which kind each sound is of, for the volumes (volumes.js): by the method that makes it. What isn't here is of the
 // surroundings; test/volumes.test.js asks for a line for every new one. (the war far off: distant, by its own level)
 const OF = {
-  weapons: ['shot', 'crack', 'impact', 'boom', 'ring', 'launch', 'cannon', 'breech', 'rocket', 'pin', 'clink', 'flare', 'whistle', 'casing', 'draw', 'struck', 'helmetOff', 'helmetLands', 'click', 'crumble', 'breaks', 'glass', 'slam', 'creak', 'sentry', 'mend', 'placed', 'stick', 'beep'],
+  weapons: ['shot', 'crack', 'impact', 'boom', 'ring', 'launch', 'cannon', 'breech', 'rocket', 'pin', 'clink', 'flare', 'whistle', 'casing', 'draw', 'struck', 'helmetOff', 'helmetLands', 'click', 'crumble', 'breaks', 'glass', 'slam', 'creak', 'sentry', 'mend', 'placed', 'stick', 'beep', 'glance', 'smoke'],
   vehicles: ['motors', 'motor', 'clatter', 'rotor', 'clang', 'crash', 'door', 'aloft', 'buzzer', 'jet'],
   around: ['happen', 'step', 'fall', 'landed', 'canopy', 'rustle', 'snap', 'thud', 'song', 'owl', 'blaze', 'burn', 'weather', 'update'],
   radio: ['speak', 'radio', 'flag'], screen: ['marked', 'pick'],
@@ -127,7 +127,8 @@ export class Sound extends AudioCore {
       const f = own ? 0 : blend(d, 45, 190), c = own ? this._chain(null, 1.5, 0, 0.1) : this._chain([x, y, z], 11, 1500, 0.15 + 0.2 * f, false, 1 + 1.5 * f); if (!c) return;
       if (f < 1) this._rec(c, take, Math.cos(f * Math.PI / 2) * (G.loud ?? 1), 0, G.rate ?? 1); if (f > 0) this._rec(c, 'rifle_far', Math.sin(f * Math.PI / 2) * (G.loud ?? 1), 0, G.rate ?? 1); return;
     }
-    if (gun === 2 && this.rec.has('pistol_shot')) { const f = own ? 0 : blend(d, 40, 170), c = own ? this._chain(null, 1.2, 0, 0.1) : this._chain([x, y, z], 8, 900, 0.15 + 0.2 * f, false, 1 + 1.5 * f); if (!c) return; if (f < 1) this._rec(c, 'pistol_shot', Math.cos(f * Math.PI / 2)); if (f > 0) this._rec(c, 'pistol_far', Math.sin(f * Math.PI / 2)); return; }
+    if (gun === 2 && this.rec.has('pistol_shot')) { const f = own ? 0 : blend(d, 40, 170), c = own ? this._chain(null, 1.75, 0, 0.16) : this._chain([x, y, z], 10.5, 1000, 0.15 + 0.2 * f, false, 1 + 1.5 * f); if (!c) return; if (f < 1) { this._rec(c, 'pistol_shot', Math.cos(f * Math.PI / 2), 0, 0.94); if (d < 60) { this._noise(c.out, c.when, 0.014, { type: 'highpass', freq: 2600, gain: 0.35, attack: 0.0005 }); this._tone(c.out, c.when, 0.09, 175, 52, 0.55); this._noise(c.out, c.when, 0.1, { type: 'lowpass', freq: 520, gain: 0.45, attack: 0.001, sweepTo: 110 }); } }   // (a snap and a thump under the take, which is thin by itself)
+      if (f > 0) this._rec(c, 'pistol_far', Math.sin(f * Math.PI / 2)); return; }
     if (gun === 2) { const c = own ? this._chain(null, 0.5, 0, 0.3) : this._chain([x, y, z], 7, 900, 0.35); if (!c) return; const t = c.when, v = rnd(0.94, 1.06); this._noise(c.out, t, 0.022, { type: 'highpass', freq: 2900 * v, q: 0.4, gain: 0.9, attack: 0.0005 }); this._noise(c.out, t, 0.09, { type: 'lowpass', freq: 2700 * v, q: 0.8, gain: 0.9, attack: 0.001, sweepTo: 420 }); this._tone(c.out, t, 0.06, 230 * v, 90, 0.6); if (d < 30) this._noise(c.out, t + 0.04, 0.016, { freq: 3300, q: 4, gain: 0.25 }); this._noise(c.out, t + 0.04, 0.32, { type: 'lowpass', freq: 800, q: 0.3, gain: 0.14, attack: 0.03, sweepTo: 200, buffer: this.brown }); return; }
     const c = own ? this._chain(null, 0.62, 0, 0.35) : this._chain([x, y, z], 10, 1500, 0.4); if (!c) return; const t = c.when, far = clamp01(d / 350), v = rnd(0.92, 1.08);
     if (far < 0.8) this._noise(c.out, t, 0.035, { type: 'highpass', freq: 2300 * v, q: 0.4, gain: 0.85 * (1 - far), attack: 0.0006 }); this._noise(c.out, t, 0.13, { type: 'lowpass', freq: 2100 * v * (1 - far * 0.6), q: 0.7, gain: 1, attack: 0.001, sweepTo: 240 }); this._tone(c.out, t, 0.1, 165 * v, 46, 0.8);
@@ -260,6 +261,10 @@ export class Sound extends AudioCore {
   }
   round(id, dst, all) { const g = this.ctx.createGain(); g.gain.value = 0; g.connect(dst); const src = this.rec.loop(this.ctx, g, id); if (src) all.push(src); return { g, src }; }
   // a piece of a car comes down
+  // a shot that glances off armour: a hard, bright ping, heard by whoever fired it however far off
+  glance(x, y, z) { const { listener: l } = this, d = Math.hypot(x - l.x, y - l.y, z - l.z), c = this._chain(null, 0.62 * (1 - clamp01(d / 400) * 0.45), 0, 0.1); if (!c) return; const t = c.when + Math.min(0.25, d / 340 * 0.4), f = rnd(1500, 1900); this._noise(c.out, t, 0.018, { type: 'highpass', freq: 3800, gain: 0.8, attack: 0.0005 }); this._metal(c.out, t, [f, f * 1.52, f * 2.34, f * 3.1], 0.24, 0.42); this._tone(c.out, t + 0.02, 0.22, f * 1.9, f * 1.1, 0.12); }
+  // a tank's smoke pots: a row of dull thumps, and the hiss of them
+  smoke(x, y, z, own) { const c = own ? this._chain(null, 0.7, 0, 0.2) : this._chain([x, y, z], 6, 400, 0.3); if (!c) return; for (let i = 0; i < 5; i++) { const t = c.when + i * 0.045; this._noise(c.out, t, 0.11, { type: 'lowpass', freq: 900, q: 0.6, gain: 0.8, attack: 0.001, sweepTo: 150 }); this._tone(c.out, t, 0.1, 150, 60, 0.6); } this._noise(c.out, c.when + 0.25, 2.2, { freq: 3000, q: 0.4, gain: 0.16, attack: 0.15, sweepTo: 1200 }); }
   clang(x, y, z, k, wheel) { const c = this._chain([x, y, z], 1 + 4 * k, 160, 0.15); if (!c || (!wheel && this._rec(c, 'metal_part_lands'))) return; const t = c.when; this._noise(c.out, t, 0.09, { type: 'lowpass', freq: 700, gain: 1, attack: 0.001, sweepTo: 130 }); if (wheel) { this._tone(c.out, t, 0.16, 120, 58, 0.8); return; } const f = rnd(210, 330); this._metal(c.out, t, [f, f * 1.72, f * 2.63, f * 4.1, f * 5.9], rnd(0.35, 0.7), 0.3); this._noise(c.out, t + 0.02, 0.12, { freq: rnd(2400, 3600), q: 2, gain: 0.35 }); }
   // ---- in the air ----  plane: its PlaneView; inside: in its cabin; rush: the air past the ears, 0..1; cloth: a parachute overhead
   aloft(plane, inside, rush, cloth, dt) {

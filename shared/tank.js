@@ -3,11 +3,11 @@
 // with the same code, as with the car. Its hull rests on the twelve places where its road wheels stand, on soft springs: heavy
 // to start, turning on the spot, and going where no car can. Walls don't stop it, they slow it down; the server breaks them.
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
-import { waterAt } from './terrain.js';
+import { heightAt, waterAt } from './terrain.js';
 import { groundAt } from './sim.js';
 import { against, boxOf } from './car.js';
 import { yields } from './car.js';
-import { M, housesAt, partTop, partsBy, toHouse, toWorld as inWorld } from './houses.js';
+import { CONCRETE, M, housesAt, partTop, partsBy, toHouse, toWorld as inWorld } from './houses.js';
 
 export const KIND = 2;
 const DT = 1 / 60, G = 9.81, RAD = Math.PI / 180;
@@ -44,7 +44,7 @@ function under(map, x, z, yaw, y) {
   a /= XX; b /= ZZ; let top = 0; i = 0; for (const d of TANK.wheels) for (const e of [TANK.track, -TANK.track]) top = Math.max(top, H[i++] - m - a * e - b * d); let belly = 0; for (const d of [1.6, 0, -1.6]) belly = Math.max(belly, groundAt(map, x + s * d, z + k * d, y) - m - b * d - 0.45); lie.nose = Math.atan(b); lie.lean = Math.atan(a); lie.on = b; lie.over = a; lie.y = m + Math.max(belly, Math.min(0.5, Math.max(0, top - 0.08) * 0.7)); return lie;   // (belly: over a sharp crest it slides on its bottom plate)
 }
 export function park(map, c, x, z, yaw) {
-  const g = under(map, x, z, yaw, 1e4); turned(c, yaw, g.nose, g.lean); Object.assign(c, { x, y: g.y + TANK.cog, z, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, gy: 0, gp: 0, load: 0, still: 0, down: 1, steer: 0, radar: TANK.radar }); settle(c); c.box = boxOf(c); return c;
+  const g = under(map, x, z, yaw, heightAt(map, x, z) + 1); turned(c, yaw, g.nose, g.lean); Object.assign(c, { x, y: g.y + TANK.cog, z, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, gy: 0, gp: 0, load: 0, still: 0, down: 1, steer: 0, radar: TANK.radar }); settle(c); c.box = boxOf(c); return c;
 }
 
 // ---- one tick ----
@@ -89,7 +89,7 @@ export function* crushes(map, c, yaw, v, more = 0.25) {
   }
 }
 function mired(map, c, yaw, v) {
-  let slow = 99; for (const h of housesAt(map, c.x, c.z)) { const [u, w] = toHouse(h, c.x, c.z); if (Math.abs(u) < h.w * M.cell / 2 + 1 && Math.abs(w) < h.d * M.cell / 2 + 1 && c.y - TANK.cog < h.y + 2.5) slow = TANK.rubble; }
+  let slow = 99; for (const h of housesAt(map, c.x, c.z)) { if (h.m === CONCRETE) continue; const [u, w] = toHouse(h, c.x, c.z); if (Math.abs(u) < h.w * M.cell / 2 + 1 && Math.abs(w) < h.d * M.cell / 2 + 1 && c.y - TANK.cog < h.y + 2.5) slow = TANK.rubble; }
   for (const o of crushes(map, c, yaw, v)) return o && TANK.mire; return slow;
 }
 

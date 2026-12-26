@@ -72,6 +72,7 @@ export class Motor {
     b.yaw = i.yaw; b.pitch = 0; b.foe = null; b.cover = b.run = b.aid = b.way = b.spot = null; b.stuck = 0; if (!b.in) b.in = { since: now, still: 0, flag: b.trip?.flag ?? this.battle.bots.goal(p), tries: 0, back: 0 }; const I = b.in, driver = this.driver(c); b.trip = null; I.still = Math.abs(v) < 1 ? I.still + 1 : 0;
     const out = () => { if (!s.act && Math.abs(v) < 7) i.cmd = CMD.USE; i.mz = s.seat || Math.abs(v) < 0.5 ? 0 : -Math.sign(v); if (!s.seat) i.buttons |= BTN.JUMP; b.noCar = now + 25 * TICK_RATE; return i; }, lead = this.battle.squads.guide(p), led = lead?.alive && lead.s.ride === s.ride && !lead.s.dead;
     if (c.kind === 2 && !s.seat) { if (c.hp < BURNING) return out(); i.buttons = BTN.JUMP; return i; }   // (put at its wheel for testing: he only sits there)
+    if (c.kind === 1 && !s.seat) return i;   // (put at its stick for testing: it hovers)
     if (s.hold) return this.standing(p, i, c, I, now, led); if (c.kind === LIFT && !s.seat) { i.buttons = c.down ? 0 : BTN.CROUCH; return i; }   // (put at its stick for testing: he lands)
     if (c.hp < BURNING || (now - p.hurtAt < 40 && Math.abs(v) < 3 && !(led && I.still < TICK_RATE))) return out();
     if (c.kind === LIFT) i.yaw = heading(c) + (s.seat === 1 ? 1 : -1) * Math.PI / 2; if ((c.kind === 2 && s.seat === 2) || c.kind === LIFT) this.gun(p, i, c, now);

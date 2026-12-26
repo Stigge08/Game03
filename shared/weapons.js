@@ -31,6 +31,10 @@ export const GUNS = [null, CLASSES[0].gun, {
   name: 'Main gun', every: 240, speed: 260, drag: 0, falls: 0.6, life: 5, blast: 8, damage: [0, 0], near: 1, far: 2, legs: 1, aimed: 0.04, hip: 0.04, moving: 0, heat: 0, cools: 1, kick: [0, 0],
 }, {
   name: 'Machine gun', take: 'rifle_shot_heavy', rate: 0.8, loud: 1.35, every: 6, speed: 640, drag: 0.0007, life: 2.5, damage: [34, 20], near: 50, far: 300, legs: 0.9, metal: 1.4, aimed: 0.22, hip: 0.22, moving: 0, heat: 0.3, warms: 2, cools: 1, kick: [0.12, 0.08],
+}, {   // the guns of a military base (emplacement.js), against helicopters and against tanks
+  name: 'Anti-air gun', take: 'rifle_shot_heavy', rate: 0.6, loud: 1.7, every: 8, speed: 520, drag: 0.0003, falls: 0.4, life: 1.5, damage: [60, 45], near: 80, far: 400, legs: 0.9, metal: 3.6, aimed: 0.65, hip: 0.65, moving: 0, heat: 0, warms: 3, cools: 1, kick: [0.1, 0.06],
+}, {
+  name: 'Anti-tank gun', every: 210, speed: 320, drag: 0, falls: 0.15, life: 3, blast: 8, damage: [0, 0], near: 1, far: 2, legs: 1, aimed: 0.05, hip: 0.05, moving: 0, heat: 0, cools: 1, kick: [0.6, 0.1],
 }];
 const CREW = { 10: 4, 6: 10, 7: 11, 8: 14, 9: 15 };   // (slots a crew has: PODS and NOSE, CANNON and HATCH)
 export const LOBS = 9;   // the grenade launcher's number here

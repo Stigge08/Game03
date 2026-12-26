@@ -7,6 +7,7 @@ import { BOX, CAR, shove, asTold, drive, flies, heading, leave, newCar, parked, 
 import { KIND as LIFT } from '../shared/transport.js';
 import { aloft, clear, newHeli } from '../shared/heli.js';
 import { BODY, KIND as TANK_KIND, crushes, newTank } from '../shared/tank.js';
+import { fortAt, yard } from '../shared/fort.js';
 import { M, housesAt, toHouse } from '../shared/houses.js';
 import { MOST_DOWN, near } from '../shared/trees.js';
 import { TICK_RATE } from '../shared/sim.js';
@@ -28,6 +29,7 @@ export class Garage {
   settle(spots, bases) {
     const { map } = this.game.current; this.bases = bases.map((b, i) => ({ x: b.x, z: b.z, team: i + 1, spots: spots[i], since: null })); let n = 0;
     for (const c of map.cars) { if (c.kind) continue; const b = this.bases[n % 2], p = b.spots[n >> 1]; n++; if (p) this.put(c, p); }
+    const forts = this.bases.map((b) => fortAt(map, b)); if (forts.every(Boolean)) { for (const kind of [0, LIFT]) for (const f of forts) { const p = yard(f).pads[kind ? 1 : 0]; this.add(newHeli(map, p.x, p.z, p.yaw, ...(kind ? [kind] : []))); } for (const f of forts) { const p = yard(f).tank; this.add(newTank(map, p.x, p.z, p.yaw)); } return; }   // (a military base has places for them)
     const pads = this.bases.map((b) => this.pad(b)); if (pads.every(Boolean)) for (const p of pads) this.add(newHeli(map, p.x, p.z, p.yaw));   // (both sides or neither)
     const lifts = this.bases.map((b, i) => this.pad(b, [pads[i]], 24)); if (lifts.every(Boolean)) for (const p of lifts) this.add(newHeli(map, p.x, p.z, p.yaw, LIFT));
     const stands = this.bases.map((b, i) => this.pad(b, [pads[i], lifts[i]])); if (stands.every(Boolean)) for (const p of stands) this.add(newTank(map, p.x, p.z, p.yaw));
@@ -54,7 +56,7 @@ export class Garage {
   seen(x, z) {
     const { map } = this.game.current, y = heightAt(map, x, z) + 1.2; for (const p of this.game.players.values()) { if (p.bot || !p.alive || p.s.dead) continue; const { s } = p, dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz); if (d < 25) return true; if (d < 260 && (dx * Math.sin(s.aimYaw) + dz * Math.cos(s.aimYaw)) / d > 0.35 && !meet(map, s.x, s.y + 1.6, s.z, x, y, z)) return true; } return false;
   }
-  free(b, c) { const { map } = this.game.current; return b.spots.filter((p) => map.cars.every((q) => q === c || Math.hypot(q.x - p.x, q.z - p.z) > 6) && ![...this.game.players.values()].some((q) => q.alive && Math.hypot(q.s.x - p.x, q.s.z - p.z) < 4.5 && !q.s.air)); }
+  free(b, c) { const { map } = this.game.current; return b.spots.filter((p) => map.cars.every((q) => q === c || Math.hypot(q.x - p.x, q.z - p.z) > (p.near || 6)) && ![...this.game.players.values()].some((q) => q.alive && Math.hypot(q.s.x - p.x, q.s.z - p.z) < 4.5 && !q.s.air)); }
   // once a second: whichever base has none gets one. With people on its side it has two, so that the bots have one to take as well
   supply() {
     const { game } = this, { map } = game.current, now = game.tick; for (const b of this.bases) {
@@ -109,7 +111,7 @@ export class Garage {
     if (v > 1.8) this.run(c, map);
   }
   // nobody waits outside the others' base in a tank or a helicopter
-  barred(c) { const team = c.hp > 0 && this.bases ? c.seats.map((id) => this.game.players.get(id)?.team || 0).find(Boolean) || 0 : 0; if (!trespass(this.bases, team, c)) { c.barred = Math.max(0, (c.barred || 0) - 2); return; } if (++c.barred > GRACE * TICK_RATE && this.game.tick % 10 === 0) this.hurt(c, LOSES / 6); }
+  barred(c) { const team = c.hp > 0 && this.bases ? c.seats.map((id) => this.game.players.get(id)?.team || 0).find(Boolean) || 0 : 0; if (!trespass(this.bases, team, c, this.game.current.map.guns)) { c.barred = Math.max(0, (c.barred || 0) - 2); return; } if (++c.barred > GRACE * TICK_RATE && this.game.tick % 10 === 0) this.hurt(c, LOSES / 6); }
   // hp: 100 whole; under BURNS it is on fire and burns out; at 0 it blows up, and later another stands where it began
   hurt(c, n, by = null, end = false) {
     if (c.hp <= 0 || (c.doom && !end)) return; if (c.kind === LIFT && !end) n *= 0.65; if (by) c.shotAt = this.game.tick; c.dent = (c.dent || 0) + n; const whole = Math.floor(c.dent + 1e-6); if (!whole) return; c.dent -= whole; if (c.kind === TANK_KIND) c.still = 0; c.hp = Math.max(0, c.hp - whole); c.by = by || c.by; if (c.hp) return;

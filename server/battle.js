@@ -8,6 +8,7 @@ import { SPARE, gunIn } from '../shared/weapons.js';
 import { classOf } from '../shared/classes.js';
 import { heightAt } from '../shared/terrain.js';
 import { offRoad } from '../shared/trees.js';
+import { fortAt, yard } from '../shared/fort.js';
 import { Nav, lay } from './nav.js';
 import { Bots } from './bots.js';
 import { Spotting } from './spotting.js';
@@ -41,8 +42,14 @@ export class Battle {
   where(p, place) {
     const { map } = this.game.current, mate = place?.mate && this.game.players.get(place.mate); if (place?.mate) { if (this.squads.mates(p, mate)) { const state = this.squads.wait(p) ? -1 : this.squads.state(mate), at = state === MATE.SEAT ? this.squads.beside(mate) : state === MATE.READY && this.squads.behind(mate); if (at) return at; place = { x: mate.s.x, z: mate.s.z }; } else place = null; }   // (not safe by him any more: the nearest place that is ours)
     const to = place ? nearest(drops(this, p.team), place) : this.bases[p.team - 1]; let best = null, most = -1;
+    const fort = (!place || to.base) && fortAt(map, to); if (fort) return this.bunk(fort);
     for (let k = 0; k < 6; k++) { const a = this.luck() * Math.PI * 2, r = 8 + this.luck() * 14, q = landing(map, to.x + Math.sin(a) * r, to.z + Math.cos(a) * r); if (!this.nav.open(q.x, q.z)) continue; let d = 60; for (const e of this.game.players.values()) if (e.alive && !e.s.dead && e.team !== p.team) d = Math.min(d, Math.hypot(e.s.x - q.x, e.s.z - q.z)); for (const e of this.game.players.values()) if (e.alive && e !== p && !e.s.dead && Math.hypot(e.s.x - q.x, e.s.z - q.z) < 1.5) d -= 40; if (d > most) { most = d; best = q; } }
     return best || landing(map, to.x, to.z);
+  }
+  // in the barracks of a base: the place where most room is
+  bunk(fort) {
+    const { map } = this.game.current, y = heightAt(map, fort.x, fort.z) + 1; let best = null, most = -1; for (const q of yard(fort).drops) { let d = 3 + this.luck(); for (const e of this.game.players.values()) if (e.alive && !e.s.dead && Math.abs(e.s.y - y) < 3) d = Math.min(d, Math.hypot(e.s.x - q.x, e.s.z - q.z)); if (d > most) { most = d; best = q; } }
+    return { x: best.x, z: best.z, y, indoors: true };
   }
   // just landed on his feet: he looks at the mate he asked for, or where there is something to do. The view is turned in the browser, by the same rule (main.js)
   face(p, mate) { const at = toFace(this, p.team, p.s, mate && this.squads.mates(p, mate) && !mate.s.ride ? mate.s : null); if (at) p.s.yaw = p.s.aimYaw = Math.fround(wrapAngle(facing(p.s, at))); }
@@ -73,13 +80,14 @@ export class Battle {
   park() {
     const { map } = this.game.current, { motor } = this.bots, { nav } = motor; if (!nav || !map.cars?.length || !this.game.garage.on) return; const { roads } = map.meta, level = (x, z) => [[2, 0], [-2, 0], [0, 2], [0, -2]].every(([p, q]) => Math.abs(heightAt(map, x + p, z + q) - heightAt(map, x, z)) < 0.7);
     this.game.garage.settle(this.bases.map((q) => {
+      const fort = fortAt(map, q); if (fort) return yard(fort).cars.map((p) => ({ ...p, near: 4 }));
       const all = [], spots = []; for (let b = -44; b <= 44; b += 4) for (let a = -44; a <= 44; a += 4) { const x = q.x + a, z = q.z + b, k = nav.at(x, z), d = Math.hypot(a, b); if (d < 10 || !nav.open(x, z) || !level(x, z) || Math.min(...motor.ways.map((w) => w?.[k] ?? Infinity)) > 1e5) continue; const off = roads ? offRoad(roads, x, z) : 0; if (roads && off < 1.5) continue; all.push({ x, z, v: Math.abs(d - 24) + Math.min(40, Math.max(0, off - 3) * 1.5) }); }
       for (const o of all.sort((m, n) => m.v - n.v)) { if (spots.length === PARKED) break; if (spots.some((p) => Math.hypot(p.x - o.x, p.z - o.z) < 7.5)) continue; const way = motor.ways.reduce((m, w) => (w && (!m || w[nav.at(o.x, o.z)] < m[nav.at(o.x, o.z)]) ? w : m), null), to = nav.next(way, o.x, o.z, 3) || [0, 0]; spots.push({ x: o.x, z: o.z, yaw: Math.atan2(to[0] - o.x, to[1] - o.z) }); }
       return spots;
     }), this.bases);
   }
   // the sides change ends: one base is always a little better than the other
-  again() { this.bases = [this.bases[1], this.bases[0]]; this.begin(); }
+  again() { this.bases = [this.bases[1], this.bases[0]]; this.begin(); this.game.guns?.open(); }
   begin() { this.fresh(); const { game } = this; game.combat.bullets = []; game.combat.nades = []; game.strikes.clear(); game.packs.clear(); game.ruins.mendAll(); game.garage.open(); this.park(); game.fire.open(); for (const p of game.players.values()) { p.s.ride = 0; if (p.alive && !p.target) game.spawn(p, null); } }
   // as many bots as there are empty places, evenly
   fill() {

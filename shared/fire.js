@@ -2,6 +2,7 @@
 // only that (map.fire: square -> the second of the match it caught, 16 bits). How far along each is, what is ash by now
 // and where it hurts follows from it, for the server and every browser alike.
 import { heightAt, waterAt } from './terrain.js';
+import { CONCRETE, M, housesAt, toHouse } from './houses.js';
 
 export const PLOT = 4, MOST_FIRE = 220;                                       // metres; squares on fire or in ash at once
 export const GRASS = 14, WOOD = 42, ASH = 300, GREEN = 60, HEAT = 5;          // seconds: how long each burns, until the grass is back, how long that takes; HEAT: hurt every half second
@@ -12,8 +13,10 @@ export function rooted(map, c) {
   const T = map.trees; if (!T) return []; if (!T.plots) { T.plots = new Map(); for (let k = 0; k < T.n; k++) { const q = plotOf(map, T.x[k], T.z[k]); if (T.plots.has(q)) T.plots.get(q).push(k); else T.plots.set(q, [k]); } } return T.plots.get(c) || [];
 }
 // what there is to burn: 0 nothing (water, wet banks, rock, the bare heights, the course), 1 grass, 2 trees
+// (concrete doesn't burn: the paved middle of a military base, its halls)
+const paved = (map, x, z) => housesAt(map, x, z).some((h) => { if (h.m !== CONCRETE) return false; const [u, v] = toHouse(h, x, z); return Math.abs(u) < h.w * M.cell / 2 && Math.abs(v) < h.d * M.cell / 2; });
 export function fuel(map, c) {
-  if (c < 0) return 0; const known = (map.fuel ??= new Uint8Array((map.size / PLOT) ** 2)); if (known[c]) return known[c] - 1;
+  if (c < 0) return 0; const known = (map.fuel ??= new Uint8Array((map.size / PLOT) ** 2)); if (known[c]) return known[c] - 1; if (paved(map, ...midOf(map, c))) { known[c] = 1; return 0; }
   const [x, z] = midOf(map, c), y = heightAt(map, x, z), k = map.meta.course; let n = rooted(map, c).length ? 2 : 1;
   const gx = (heightAt(map, x + 2, z) - heightAt(map, x - 2, z)) / 4, gz = (heightAt(map, x, z + 2) - heightAt(map, x, z - 2)) / 4; if (n === 1 && (y > 80 || gx * gx + gz * gz > 0.36)) n = 0;
   for (const [a, b] of [[0, 0], [2, 2], [-2, 2], [2, -2], [-2, -2]]) { const w = waterAt(map, x + a, z + b); if (w !== null && heightAt(map, x + a, z + b) < w + 0.6) n = 0; }

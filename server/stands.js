@@ -2,10 +2,11 @@
 // each knows what it touches: what is under it, what is over it and what is beside it, also in the blocks next to its own.
 // From the ground up it is then asked of each: does anything carry it? Whatever nothing carries falls, so nothing can be
 // left in the air, whichever way the house was hit. Worked out once for each house, the first time it is hit.
-import { GONE, K, bit, gridOf, kindOf, outOf, partsOf, placed } from '../shared/houses.js';
+import { CONCRETE, GONE, K, bit, gridOf, kindOf, outOf, partsOf, placed } from '../shared/houses.js';
 
 // metres. span: how wide a gap it bridges, held on both sides. out: how far it reaches past what holds it on one side only
-const HOLDS = { wall: [1.9, 0.5], boards: [2.9, 0.7], inner: [1.9, 0.5], gable: [1.6, 0.4], corner: [0, 0], band: [3.2, 0.3], floor: [9.5, 0.6], roof: [3.2, 0.6], eaves: [0, 0], ridge: [0, 0], stairs: [0, 0], rail: [0, 0], rail_end: [0, 0] };
+const HOLDS = { wall: [1.9, 0.5], boards: [2.9, 0.7], inner: [1.9, 0.5], gable: [1.6, 0.4], corner: [0, 0], band: [3.2, 0.3], floor: [9.5, 0.6], roof: [3.2, 0.6], eaves: [0, 0], ridge: [0, 0], stairs: [0, 0], rail: [0, 0], rail_end: [0, 0], rampart: [2.3, 0.8] };
+const CAST = { floor: [13, 0.9], band: [9.5, 0.5] };   // the same in concrete, with iron in it
 const EPS = 0.04, LEAST = 0.1, EDGE = 0.05, ASIDE = new Set(['stairs', 'rail', 'rail_end']), SQ = 1, OTHER = [1, 0, 3, 2];   // LEAST: two that share less than this along an edge only touch at a corner. ASIDE: what holds nothing beside it
 const over = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
 
@@ -14,7 +15,7 @@ export function skeleton(h) {
   const all = [], cells = new Map();
   h.b.forEach((b, n) => {
     const k = kindOf(b), g = gridOf(b, h.m); if (!(k in HOLDS) || (b.f === 0 && k === 'floor')) return;
-    const add = (c, parts) => { if (!parts.length) return; const o = { n, c, k: k === 'wall' && h.m === 2 && b.k !== K.gate ? 'boards' : k, x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9, under: [], on: [], side: [[], [], [], []], ground: false, i: all.length };
+    const add = (c, parts) => { if (!parts.length) return; const o = { n, c, k: k === 'wall' && h.m === 2 && b.k !== K.gate ? 'boards' : k, x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9, under: [], on: [], side: [[], [], [], []], ground: false, i: all.length }; o.hold = (h.m === CONCRETE && CAST[o.k]) || HOLDS[o.k];
       for (const p of parts) { o.x0 = Math.min(o.x0, p.x0); o.x1 = Math.max(o.x1, p.x1); o.z0 = Math.min(o.z0, p.z0); o.z1 = Math.max(o.z1, p.z1); o.y0 = Math.min(o.y0, p.b0, p.b1); o.y1 = Math.max(o.y1, p.t0, p.t1); } if (c < 0 && k === 'floor') o.boxes = parts.map((p) => ({ x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: p.b0, y1: p.t0 })); if (b.k === K.gate) o.y0 = o.y1 - 0.3; o.ground = b.f === 0 && o.y0 < 0.1; all.push(o); };
     if (g) g.cells.forEach((p, c) => p && add(c, [placed(h, b, p)])); else add(-1, partsOf({ ...b, st: 0, m: 0 }, h.m).map((p) => placed(h, b, p)));
   });
@@ -46,14 +47,14 @@ export function falling(h, all) {
   // how far from the edge of o, that way, to what is carried: over pieces that hang together all the way
   const reach = (o, d, most) => { let far = 0, q = o; for (let k = 0; k < 64; k++) { let next = null; for (const s of q.side[d]) if (there[s.i]) { if (firm[s.i] === 2) return far; if (!next && s.k !== 'corner' && s.k === o.k) next = s; else if (!next && s.k === 'corner' && s.k !== o.k) next = s; } if (!next) return Infinity; far += wide(next, d); if (far > most) return Infinity; q = next; } return Infinity; };
   const carried = (o) => {
-    if (o.ground) return true; const [span] = HOLDS[o.k], under = o.under.filter((q) => there[q.i] && firm[q.i]); const b = h.b[o.n];
+    if (o.ground) return true; const [span] = o.hold, under = o.under.filter((q) => there[q.i] && firm[q.i]); const b = h.b[o.n];
     if (o.c < 0 && (o.k === 'eaves' || o.k === 'ridge' || b.k === K.gate)) { if (b.k === K.gate) return reach(o, 0, 0.1) < 1 && reach(o, 1, 0.1) < 1 || reach(o, 2, 0.1) < 1 && reach(o, 3, 0.1) < 1; const L = o.x1 - o.x0; return [0, 1, 2].every((t) => under.some((q) => over(q.x0, q.x1, o.x0 + L * t / 3, o.x0 + L * (t + 1) / 3) > LEAST)); }   // (one long piece: held along all of it)
     if (under.some((q) => firm[q.i] === 2)) return true;
     if (!span) return false; for (const d of [0, 2]) { const a = reach(o, d, span), c = a <= span ? reach(o, d + 1, span) : Infinity; if (a + c + wide(o, d) <= span) return true; } return false;
   };
   for (let more = true, k = 0; more && k < 40; k++) { more = false; for (const o of all) if (there[o.i] && firm[o.i] < 2 && carried(o)) { firm[o.i] = 2; more = true; } }
   // what only reaches out from something carried, and what lies on that
-  for (const o of all) { if (!there[o.i] || firm[o.i]) continue; const [, far] = HOLDS[o.k]; if (o.under.some((q) => there[q.i] && firm[q.i]) || (far && [0, 1, 2, 3].some((d) => o.side[d].some((q) => there[q.i] && firm[q.i] === 2 && wide(o, d) <= far)))) firm[o.i] = 1; }
+  for (const o of all) { if (!there[o.i] || firm[o.i]) continue; const [, far] = o.hold; if (o.under.some((q) => there[q.i] && firm[q.i]) || (far && [0, 1, 2, 3].some((d) => o.side[d].some((q) => there[q.i] && firm[q.i] === 2 && wide(o, d) <= far)))) firm[o.i] = 1; }
   for (const o of all) if (there[o.i] && !firm[o.i]) out.set(o.n, o.c < 0 ? -1 : ((out.get(o.n) || 0) | (1 << o.c)) >>> 0); return out;
 }
 // the pieces that are out of a block as it is now

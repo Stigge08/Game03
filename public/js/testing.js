@@ -62,6 +62,7 @@ export async function testing(client, input, G, radio) {
     if (what !== 'undo' && what !== 'clear') { last = what; localStorage.setItem('game03.test', what); } const a = await post({ what, yaw: input.yaw, pitch: input.pitch }); state(a.rest);
     if (a.kit !== undefined) { client.kit = a.kit; localStorage.setItem('game03.kit', String(a.kit)); for (const t of targets) { t.n = 0; t.fell = ''; t.e.textContent = `${t.m} m`; } }   // (and so it stays at the next drop)
     if (a.fire) { const { yaw, pitch } = input, till = performance.now() + a.fire * 1000, hold = setInterval(() => { const on = performance.now() < till && client.alive; input.mouse.l = on; input.yaw = yaw; input.pitch = pitch; if (!on) clearInterval(hold); }, 16); }   // (his own rifle, held on that spot)
+    if (Number.isFinite(a.yaw)) { input.yaw = a.yaw; input.pitch = 0; }   // (put somewhere, looking that way)
     if (a.minimap) { const q = G.small.next(); a.said = `Small map: ${q.name.toLowerCase()}. Also in the menu under Graphics, and in Settings on the launch page`; }
     if (a.clothes) a.said = G.swap() ? 'You wear the other side’s clothes (only you see it)' : 'Your own side’s clothes again';
     if (a.indoors) a.said = G.indoors();

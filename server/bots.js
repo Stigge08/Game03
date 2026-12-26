@@ -26,6 +26,7 @@ import { sunAt } from '../shared/weather.js';
 import { matchWeatherAt } from '../shared/commander.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { WAIT } from './combat.js';
+import { veiled } from '../shared/smoke.js';
 import { Motor } from './motor.js';
 
 const NAMES = 'Alba Berg Costa Dahl Eriksen Falk Garcia Hale Ito Jansen Kaya Lund Moreau Novak Okoye Petrov Quist Rossi Silva Tanaka Ueda Varga Weber Xu Yilmaz Zeller Adler Brandt Cruz Duval Engel Foss Grant Hossain Ivers Joshi Kovac Leclerc Mbeki Nilsen Ortega Park Reyes Sato Tran Vik Wolf Zhou'.split(' ');
@@ -183,7 +184,7 @@ export class Bots {
       if (!q.alive || q === p || q.target || q.s.air === AIR.RIDE || friends(p, q) || q.s.dead || q.s.hp === 0 || this.armoured(p, q)) continue; const x = q.s.x - s.x, z = q.s.z - s.z, d = Math.hypot(x, z), loud = now - (q.fired ?? -999) < 45, glint = glassUp(q.s) && shines(q.s, s.x, s.y + s.eye, s.z) > 0.3; if (d > (loud || glint ? sight * 1.15 : sight * (q.s.air ? 0.6 : q.s.prone ? (hid(q.s, map) ? 0.2 : 0.32) : q.s.crouch && !q.s.ride ? 0.45 : 1))) continue; const front = (x * Math.sin(b.yaw) + z * Math.cos(b.yaw)) / (d || 1); if (front < 0.2 && d > 9 && !(loud && d < 70) && q !== b.foe) continue; list.push([d * (q === b.foe ? 0.6 : 1), d, q]);
     }
     list.sort((a, c) => a[0] - c[0]); let foe = null, far = 0; const y = s.y + s.eye; for (const [, d, q] of list.slice(0, 4)) {
-      const m = q.s, h = m.ride ? 1 : m.prone ? 0.4 : m.crouch ? 0.9 : 1.35, hit = meet(map, s.x, y, s.z, m.x, m.y + h, m.z); if (hit && !(m.ride && hit.what === 'metal')) continue; const clear = this.clear(map, s, m, d, y, m.y + h); if (clear < 0.3) continue;
+      const m = q.s, h = m.ride ? 1 : m.prone ? 0.4 : m.crouch ? 0.9 : 1.35, hit = meet(map, s.x, y, s.z, m.x, m.y + h, m.z); if (hit && !(m.ride && hit.what === 'metal')) continue; if (d > 5 && veiled(map.smokes, now, s.x, y, s.z, m.x, m.y + h, m.z)) continue; const clear = this.clear(map, s, m, d, y, m.y + h); if (clear < 0.3) continue;
       // not at once: someone far off, still, low or half behind branches takes a while to make out; someone he just saw doesn't
       if (q !== b.foe && !(b.seen?.who === q && !b.seen.rough && now - b.seen.at < 3 * TICK_RATE) && d > 9) { if (b.notice?.who !== q || now - b.notice.at > 90) b.notice = { who: q, n: 0, at: now }; b.notice.at = now; b.notice.n += clamp(1.15 - d / 125, 0.15, 1) * (Math.hypot(m.vx, m.vz) > 2.5 ? 1.2 : 0.7) * (m.prone ? (hid(m, map) ? 0.25 : 0.45) : m.crouch && !m.ride ? 0.6 : 1) * (now - (q.fired ?? -999) < 45 || (glassUp(m) && shines(m, s.x, y, s.z) > 0.3) ? 2 : 1) * clear * b.skill; if (b.notice.n < 1) continue; }
       foe = q; far = d; break; }

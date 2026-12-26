@@ -4,15 +4,16 @@
 // The look, the colours and the shader's sums are the workbench's own (workbench/src/houses.ts, docs/village-houses.md); its
 // computed noise, which cost more than the textures, is one look-up in a small block of baked noise here.
 import * as THREE from 'three';
-import { KINDS, spot } from '/shared/houses.js';
+import { CONCRETE, KINDS, KIT, spot } from '/shared/houses.js';
 import { lit } from './light.js';
 import { json, models } from './load.js';
 
 const DIR = '/assets/buildings/village/', LAYERS = ['stone', 'plaster', 'boards', 'core', 'slate', 'shingle'], [STONE, PLASTER, BOARDS, CORE, SLATE, SHINGLE] = [0, 1, 2, 3, 4, 5];
-const LOOKS = [   // plaster, stone, boards, as `m` of a house. Colour, layer
+const LOOKS = [   // plaster, stone, boards, concrete, as `m` of a house. Colour, layer
   { outer: [1.38, 1.30, 1.12, PLASTER], cover: [0.84, 0.92, 0.93, SLATE], under: [1.75, 1.74, 1.74, STONE], paint: [0.20, 0.042, 0.030] },
   { outer: [1.75, 1.76, 1.80, STONE], cover: [0.84, 0.92, 0.93, SLATE], paint: [0.045, 0.105, 0.078] },
   { outer: [1.45, 1.36, 1.24, BOARDS], cover: [1.15, 1.10, 1.02, SHINGLE], paint: [0.13, 0.145, 0.15] },
+  { outer: [0.80, 0.84, 0.88, PLASTER], cover: [0.62, 0.65, 0.68, PLASTER], paint: [0.20, 0.21, 0.20] },
 ];
 // the surfaces by number, as the models carry them
 export const S = { outer: 0, inner: 1, wood: 2, paint: 3, core: 4, stone: 5, glass: 6, iron: 7, sill: 8, planks: 9, floor: 10, roof: 11 };
@@ -21,7 +22,7 @@ const INSIDE = 0.8;   // how much of the open sky's light reaches a room (a stan
 
 const HEAD = `
   precision highp sampler2DArray; precision highp sampler3D;
-  uniform sampler2DArray tAlbedo, tNormal, tArh; uniform sampler3D tNoise; uniform vec4 uTable[36], uUnder[3]; uniform vec3 uPaint[3]; uniform float uNeed[3];
+  uniform sampler2DArray tAlbedo, tNormal, tArh; uniform sampler3D tNoise; uniform vec4 uTable[48], uUnder[4]; uniform vec3 uPaint[4]; uniform float uNeed[4];
   varying vec2 vTile; varying float vSurface, vLook; varying vec4 vPaint; varying vec3 vWorld;
   const mat3 ASKEW = mat3(.0905, .0681, .0527, -.0862, .0787, .0463, -.0080, -.0700, .1039);   // (an eighth, turned: so it never repeats along a wall)
   float hSum(vec3 p) { return texture(tNoise, ASKEW * p).r; }
@@ -149,6 +150,7 @@ function shape(o) {
 const Y = new THREE.Vector3(0, 1, 0), RISER = 0.17647058823529413, ONE = new THREE.Vector3();
 // the nodes that draw block b of house h, each with its place in the house's frame (table.json; after the workbench's house-table.ts)
 export function nodesOf(h, b, name = KINDS[b.k]) {
+  if (h.m === CONCRETE) return [{ node: grey(name, b.f), at: new THREE.Matrix4().makeRotationAxis(Y, b.s * Math.PI / 2).setPosition(...spot(h, b)) }];
   const { table } = kit, east = b.i + (b.s < 2 ? 1 : 0), south = b.j + (b.s === 0 || b.s === 3 ? 1 : 0), ew = east === 0 || east === h.w, ns = south === 0 || south === h.d, side = ns ? (south ? 0 : 2) : east ? 1 : 3;
   const is = { end: ew && ns, along: ew !== ns, inside: !ew && !ns, deep: b.h > 1.5, left: b.s === 0 ? b.i === 0 : b.i === h.w - 1, right: b.s === 0 ? b.i === h.w - 1 : b.i === 0 }, own = new THREE.Matrix4().makeRotationAxis(Y, b.s * Math.PI / 2).setPosition(...spot(h, b));
   const list = table.blocks[name].filter((e) => (!e.when || is[e.when]) && (!e.looks || e.looks.includes(table.looks.names[h.m]))); if (stackOn(h, b)) list.push({ node: 'chimney', ...table.extras.chimney });
@@ -158,6 +160,19 @@ export function nodesOf(h, b, name = KINDS[b.k]) {
   });
 }
 const ROOF = KINDS.indexOf('roof'), stackOn = (h, b) => b.k === ROOF && h.m !== 2 && b.s === 0 && b.h === h.d - 1 && b.i === (Math.round(h.x + h.z) & 1 ? 0 : h.w - 1);   // (the chimney goes with the roof it stands on)
+
+// Blocks of concrete have no models of their own yet: they are drawn as their solid parts, and look the same near and far
+function grey(name, f) {
+  const slab = /^floor/.test(name), key = `grey_${name}${slab && f ? '_up' : ''}`; if (kit.nodes[`${key}_whole`]) return key; const o = { p: [], n: [], t: [], c: [], s: [], i: [], glass: [] };
+  for (const q of KIT[name].parts) for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+    if (y < 0 && !(slab && f) && q.b0 < 0.1) continue; if (slab && !y) continue;   // (never seen: what lies on the ground, and the edges between slabs)
+    const at = (u, v) => [x ? (x > 0 ? q.x1 : q.x0) : u ? q.x1 : q.x0, y ? (y > 0 ? q.t0 : q.b0) : v ? q.t0 : q.b0, z ? (z > 0 ? q.z1 : q.z0) : x ? (u ? q.z1 : q.z0) : v ? q.z1 : q.z0], base = o.s.length, room = (y < 0 && slab) || (z < 0 && /^(wall|door|window|gate)$/.test(name)) ? 255 : 0;
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const a = at(u, v); o.p.push(...a); o.n.push(x, y, z); o.t.push((x ? a[2] : a[0]) / 3 + 0.5, (y ? a[2] : a[1]) / 3); o.c.push(255, room, 40, 255); o.s.push(name === 'helipad' ? S.sill : name === 'fuel' ? S.roof : S.outer); }
+    const P = (k) => o.p.slice((base + k) * 3, (base + k) * 3 + 3), [a, b, c] = [P(0), P(1), P(2)], u = b.map((v, k) => v - a[k]), v = c.map((w, k) => w - a[k]), out = (u[1] * v[2] - u[2] * v[1]) * x + (u[2] * v[0] - u[0] * v[2]) * y + (u[0] * v[1] - u[1] * v[0]) * z > 0;
+    o.i.push(...(out ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((k) => base + k));
+  }
+  o.fit = o.i.length; kit.nodes[`${key}_whole`] = kit.nodes[`${key}_far`] = o; return key;
+}
 
 // Puts nodes one after another into one shape. Numbers that depend on where a thing stands (each slate's own, the run of a gable's pattern) are
 // worked out here, once
@@ -189,11 +204,11 @@ export function shapeFrom({ p, n, t, c, k }) { const g = new THREE.BufferGeometr
 export const empty = () => shapeFrom({ p: new Float32Array(9), n: new Int8Array(9), t: new Float32Array(6), c: new Uint8Array(12), k: new Uint8Array(12) });
 // one kind of block by itself, for a part that flies off whole: round `c`, in its own frame
 export function loose(name, c) {
-  const pile = new Pile(), list = kit.table.blocks[name], some = list.filter((e) => !e.when && !e.looks); for (const e of some.length ? some : list.slice(0, 1)) { const N = kit.nodes[`${e.node.replace('*', 4)}_whole`], at = new THREE.Matrix4().makeRotationAxis(Y, (e.turn || 0) * Math.PI / 180).setPosition(e.at[0], e.at[1], e.at[2]), base = pile.add(N, at, 0); pile.order(N.i, base); } for (let k = 0; k < pile.p.length; k++) pile.p[k] -= c[k % 3];
+  const pile = new Pile(), list = kit.table.blocks[name] || [{ node: grey(name, 0), at: [0, 0, 0] }], some = list.filter((e) => !e.when && !e.looks); for (const e of some.length ? some : list.slice(0, 1)) { const N = kit.nodes[`${e.node.replace('*', 4)}_whole`], at = new THREE.Matrix4().makeRotationAxis(Y, (e.turn || 0) * Math.PI / 180).setPosition(e.at[0], e.at[1], e.at[2]), base = pile.add(N, at, 0); pile.order(N.i, base); } for (let k = 0; k < pile.p.length; k++) pile.p[k] -= c[k % 3];
   const g = pile.geometry().toNonIndexed(); for (const [name2, size, T, norm] of [['normal', 3, Int8Array, true], ['color', 4, Uint8Array, true], ['mark', 4, Uint8Array, false]]) if (!(g.attributes[name2].array instanceof T)) g.setAttribute(name2, new THREE.BufferAttribute(new T(g.attributes[name2].array), size, norm)); return g;
 }
 
 // what the crumbs of a block are of: [look, surface]
-export function crumbOf(name, m) { return [m || 0, /^(roof|eaves|ridge)/.test(name) ? S.roof : m === 2 && !/^(inner|base|doorstep|gatestep)/.test(name) || /^(band|floor|stairs|rail)/.test(name) ? S.wood : /^(base|doorstep|gatestep)/.test(name) ? S.stone : S.core]; }
+export function crumbOf(name, m) { if (m === CONCRETE) return [m, S.core]; return [m || 0, /^(roof|eaves|ridge)/.test(name) ? S.roof : m === 2 && !/^(inner|base|doorstep|gatestep)/.test(name) || /^(band|floor|stairs|rail)/.test(name) ? S.wood : /^(base|doorstep|gatestep)/.test(name) ? S.stone : S.core]; }
 // their one shape
 export function crumb() { let s = 7; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647), L = lumpOf(1, 1, 1, r), n = L.p.length / 3, mark = new Uint8Array(n * 4); for (let k = 0; k < n; k++) mark[k * 4] = S.core; return shapeFrom({ p: L.p, n: Int8Array.from(L.n, (v) => v * 127), t: new Float32Array(L.t), c: Uint8Array.from({ length: n * 4 }, (_, k) => [235, 0, 77, 255][k % 4]), k: mark }); }

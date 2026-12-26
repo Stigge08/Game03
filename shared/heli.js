@@ -84,7 +84,7 @@ function against(map, c, yaw) {
     if (u + r < p.x0 || u - r > p.x1 || v + r < p.z0 || v - r > p.z1 || h.y + Math.min(p.b0, p.b1) > foot + b) continue; const U = clamp(u, p.x0, p.x1), V = clamp(v, p.z0, p.z1); if (h.y + partTop(p, U, V) < foot + a) continue; const e = Math.hypot(u - U, v - V); if (e >= r) continue;
     const [X, Z] = inWorld(h, U, V), dx = c.x + s * d - X, dz = c.z + k * d - Z, D = Math.hypot(dx, dz), nx = D > 1e-3 ? dx / D : -s, nz = D > 1e-3 ? dz / D : -k; bump(c, nx, nz, Math.min(r - e, 0.6), -(c.vx * nx + c.vz * nz), r > 5);
   } }
-  for (const o of map.cars || []) { const dy = o.y - c.y; if (o === c || Math.abs(dy) > 3) continue; const r = o.kind ? 8 : 3.6, dx = c.x - o.x, dz = c.z - o.z, D = Math.hypot(dx, dz) || 1; if (D < r) { const nx = dx / D, nz = dz / D; bump(c, nx, nz, (r - D) * 0.2, -((c.vx - o.vx) * nx + (c.vz - o.vz) * nz), false); } }
+  for (const o of map.cars || []) { const dy = o.y - c.y; if (o === c || Math.abs(dy) > 3) continue; const r = [3.6, 8, 5][o.kind || 0], dx = c.x - o.x, dz = c.z - o.z, D = Math.hypot(dx, dz) || 1; if (D < r) { const nx = dx / D, nz = dz / D; bump(c, nx, nz, (r - D) * 0.2, -((c.vx - o.vx) * nx + (c.vz - o.vz) * nz), false); } }
 }
 const about = (map, x, z) => { const all = new Set(); for (const a of [-9, 0, 9]) for (const b of [-9, 0, 9]) for (const h of housesAt(map, x + a, z + b)) all.add(h); return all; };
 function bump(c, nx, nz, deep, into, blades) { c.x += nx * deep * 0.6; c.z += nz * deep * 0.6; if (into > 0) { c.vx += nx * into * 1.35; c.vz += nz * into * 1.35; } c.hit = Math.max(c.hit, into + (blades && c.rev > 0.3 ? 5 : 0)); }

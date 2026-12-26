@@ -2,7 +2,9 @@
 // nothing holds it any more, and the house that comes down as a whole. Decided here, told to everyone block by block
 // (S.BREAK); whoever comes later gets the houses as they are now (S.HOUSES).
 import { BLASTS } from '../shared/blast.js';
-import { DAMAGED, GONE, M, WHOLE, bit, bits, change, gridOf, kindOf, placed, quarter, toHouse, topAt } from '../shared/houses.js';
+import { heading } from '../shared/car.js';
+import { BODY, TANK } from '../shared/tank.js';
+import { DAMAGED, GONE, M, WHOLE, bit, bits, change, gridOf, kindOf, placed, quarter, toHouse, toWorld as inWorld, topAt } from '../shared/houses.js';
 import { heightAt } from '../shared/terrain.js';
 import { TICK_RATE } from '../shared/sim.js';
 import { falling, gone, skeleton } from './stands.js';
@@ -19,7 +21,7 @@ export class Ruins {
   // hurt: house => what is left of each block that was hit: one number, or one for each piece; due: houses to look at again, and
   // when; parts: what has come loose and when it falls: { h, at, cells: [[block, piece or -1]] }; landing: where it hits the floor
   // below, and when; falls: houses coming down, and when (0: it has)
-  open() { this.hurt = new Map(); this.due = new Map(); this.falls = new Map(); this.parts = []; this.landing = []; }
+  open() { this.hurt = new Map(); this.due = new Map(); this.falls = new Map(); this.parts = []; this.landing = []; this.rammed = new WeakSet(); }   // rammed: a tank went through it, and shook all of it
   get map() { return this.game.current.map; }
   frame(h) { let f = this.frames.get(h); if (!f) this.frames.set(h, (f = skeleton(h))); return f; }
   of(h, n) {
@@ -60,6 +62,17 @@ export class Ruins {
     const key = (n, c) => n * 64 + c + 1, want = new Set(cells.map(([n, c]) => key(n, c))), out = [], at = new Map(); for (const o of this.frame(h)) if (want.has(key(o.n, o.c))) at.set(key(o.n, o.c), o);
     for (const [k, o] of at) { if (!want.has(k)) continue; want.delete(k); const some = [o], limit = most(); for (let i = 0; i < some.length && some.length < limit; i++) for (const q of [...some[i].side.flat(), ...some[i].under, ...some[i].on]) { const K = key(q.n, q.c); if (some.length < limit && want.delete(K)) some.push(q); } out.push(some.map((q) => [q.n, q.c])); } return out;
   }
+  // A tank drives through: what of these blocks its hull reaches is pushed out, and what that carried falls by itself (settle)
+  crush(h, blocks, c, by) {
+    const yaw = heading(c), s = Math.sin(yaw), k = Math.cos(yaw), foot = c.y - TANK.cog, list = [], X = c.x + s * BODY.box.front, Z = c.z + k * BODY.box.front, [a, b] = toHouse(h, X, Z), v = c.y - h.y;
+    const take = (x, y, z) => { const [wx, wz] = inWorld(h, x, z), dx = wx - c.x, dz = wz - c.z, A = dx * k - dz * s, D = dx * s + dz * k, up = h.y + y - foot; return Math.abs(A) < BODY.box.side + 0.45 && D < BODY.box.front + 0.95 && D > BODY.box.back - 0.95 && up > 0.2 && up < 3.3 ? 999 : 0; };
+    h.b.forEach((q, n) => { if (!blocks.has(q)) return; const g = gridOf(q, h.m), o = this.hit(h, n, a, v, b, g ? take : () => 999); if (o) list.push(o); }); if (!list.length) return false; h.by = by; this.rammed.add(h); this.tell(h, list, 1, [X, foot + 1, Z]); return true;
+  }
+  // A tank ran into its stone at v m/s: it holds, but what is struck cracks or falls out, the faster the more, once each time. The
+  // hole is narrower than the tank, and the posts take little: from one blow it never gets in
+  ram(h, x, y, z, v, by) {
+    const [a, b] = toHouse(h, x, z), n = Math.min(75, v * 7), up = y + 0.2 - h.y, list = []; h.b.forEach((q, i) => { const post = kindOf(q) === 'corner' ? 0.35 : 1, o = this.hit(h, i, a, up, b, (X, Y, Z, _, e) => post * n * Math.max(0, 1 - e / 1.5)); if (o) list.push(o); }); if (!list.length) return false; h.by = by; this.tell(h, list, 1, [x, y, z]); return true;
+  }
   // a bullet struck block b
   bullet(h, b, x, y, z, by) { const [a, c] = toHouse(h, x, z), o = gridOf(b, h.m) && this.hit(h, h.b.indexOf(b), a, y - h.y, c, (X, Y, Z, _, d) => (d < 0.02 ? BULLET : d < 0.2 ? BULLET * SPREAD : 0)); if (o) { h.by = by; this.tell(h, [o], 5, [x, y, z]); } }
   // why: 0 a blast (at), 1 it came loose and falls, 2 the whole house comes down (at: from its middle a metre towards where it leans),
@@ -89,7 +102,7 @@ export class Ruins {
   }
   update() {
     const now = this.game.tick, has = (h) => this.map.houses?.list.includes(h); for (const [h, at] of this.falls) if (at && now >= at) { if (has(h)) this.down(h); else this.falls.delete(h); }
-    for (const [h, at] of this.due) { if (now < at) continue; this.due.delete(h); if (!has(h)) continue; this.settle(h); if (!this.falls.has(h) && this.lost(h).part >= GIVES[Math.min(3, h.n)]) this.give(h); }
+    for (const [h, at] of this.due) { if (now < at) continue; this.due.delete(h); if (!has(h)) continue; this.settle(h); if (!this.falls.has(h) && this.lost(h).part >= GIVES[Math.min(3, h.n)] * (this.rammed.has(h) ? 0.5 : 1)) this.give(h); }
     if (this.parts.length) { const fall = this.parts.filter((o) => now >= o.at); if (fall.length) { this.parts = this.parts.filter((o) => now < o.at); for (const o of fall) if (has(o.h)) this.drop(o); } }
     if (this.landing.length) { const hits = this.landing.filter((o) => now >= o.at); if (hits.length) { this.landing = this.landing.filter((o) => now < o.at); for (const o of hits) if (has(o.h)) this.under(o.h, o.n, (u, w, v) => u > o.x0 - 0.3 && u < o.x1 + 0.3 && w > o.z0 - 0.3 && w < o.z1 + 0.3 && v < o.y - 0.4 && v > o.y - 3.6); } }
     if (now % 20 === 0 && this.map.houses) for (const h of this.map.houses.list) if (!this.frames.has(h)) { this.frame(h); break; }   // (what touches what, worked out ahead: one house at a time)
@@ -106,14 +119,14 @@ export class Ruins {
       const k = kindOf(b), g = gridOf(b, h.m); if (!g && !(k in TOUGH)) return;
       if (b.f === 0 && k === 'wall' && g && b.st !== GONE && luck() < 0.35) { let m = b.m, up = 1 + Math.floor(luck() * g.h); for (let i = 0; i < g.w; i++) { for (let j = up; j < g.h; j++) m |= 1 << (j * g.w + i); up = Math.max(1, Math.min(g.h - 1, up + Math.round((luck() - 0.5) * 3))); } list.push(this.left(h, n, (m | gone(h, b)) >>> 0)); return; }
       if (b.f > 0 || k !== 'floor') { if (b.st !== GONE || (b.f > 0 && g && gone(h, b) !== g.all)) list.push(this.whole(h, n)); return; }
-      const u = (b.i + 0.5) * M.cell - h.w * C, w = (b.j + 0.5) * M.cell - h.d * C; if (cars.some((c) => { const [p, q] = toHouse(h, c.x, c.z); return Math.abs(p - u) < C + 2.3 && Math.abs(q - w) < C + 2.3; })) return; list.push([n, luck() < 0.25 + h.n * 0.2 ? GONE : DAMAGED, 0]);   // (no heap where a car stands: it is crushed instead)
+      const u = (b.i + 0.5) * M.cell - h.w * C, w = (b.j + 0.5) * M.cell - h.d * C; if (cars.some((c) => { const [p, q] = toHouse(h, c.x, c.z), r = C + (c.kind === 2 ? 3.6 : 2.3); return Math.abs(p - u) < r && Math.abs(q - w) < r; })) return; list.push([n, luck() < 0.25 + h.n * 0.2 ? GONE : DAMAGED, 0]);   // (no heap where a car stands: it is crushed instead)
     });
     const caught = [...game.players.values()].filter((p) => p.alive && !p.s.air && !p.s.ride && inside(p.s, 0.2) && p.s.y > h.y - 1 && p.s.y < h.y + h.top + 2).map((p) => [p, p.s.y - h.y]); const l = Math.sqrt(L.x * L.x + L.z * L.z) || 1, a = luck() * 6.3, X = L.x / l + Math.cos(a) * 0.45, Z = L.z / l + Math.sin(a) * 0.45, q = Math.sqrt(X * X + Z * Z) || 1; this.tell(h, list, 2, [h.x + (X * h.c + Z * h.s) / q, h.y, h.z + (Z * h.c - X * h.s) / q]);   // (towards the side that lost most, and never quite the same way)
     // those inside: under it all few live, on top of it more do. Then whoever is in the rubble lies or stands on it
     for (const [p, v] of caught) { const over = Math.max(0, h.n - Math.floor(v / M.storey + 0.2)); if (!p.s.dead && game.tick >= p.safeTill) game.combat.harm(p, this.whose(h, p), 40 + over * 45, p.s.yaw, 16, { x: h.x, z: h.z }); }
-    for (const [{ s }] of caught) { const y = topAt(map, s.x, s.z, h.y + 1.4, heightAt(map, s.x, s.z)); if (s.y < y) { s.y = Math.fround(y); s.vy = 0; } } for (const c of cars) game.garage.hurt(c, 70, h.by);
+    for (const [{ s }] of caught) { const y = topAt(map, s.x, s.z, h.y + 1.4, heightAt(map, s.x, s.z)); if (s.y < y) { s.y = Math.fround(y); s.vy = 0; } } for (const c of cars) game.garage.hurt(c, c.kind === 2 ? 9 : 70, h.by);
   }
   // as it was built
-  mend(h) { const list = h.b.flatMap((b, n) => (b.st !== WHOLE || b.m ? [[n, WHOLE, 0]] : [])); this.hurt.delete(h); this.due.delete(h); this.falls.delete(h); this.parts = this.parts.filter((o) => o.h !== h); if (list.length) this.tell(h, list, 4); return list.length > 0; }
+  mend(h) { const list = h.b.flatMap((b, n) => (b.st !== WHOLE || b.m ? [[n, WHOLE, 0]] : [])); this.hurt.delete(h); this.rammed.delete(h); this.due.delete(h); this.falls.delete(h); this.parts = this.parts.filter((o) => o.h !== h); if (list.length) this.tell(h, list, 4); return list.length > 0; }
   mendAll() { for (const h of this.map.houses?.list || []) this.mend(h); }
 }

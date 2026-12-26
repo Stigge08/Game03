@@ -8,7 +8,7 @@
   "assets": {
     "repo": "https://github.com/Stigge08/Game-Asset-Workbench",
     "branch": "main",
-    "commit": "6e05a8e48f8a899af1d763c010a884259f11833c",
+    "commit": "8214da665004fbfa85904c49f8e5f77f1e5d06ec",
     "packages": {
       "art/characters/rugged_operator/export": "assets/characters/rugged_operator",
       "art/characters/rebel_vest/export": "assets/characters/rebel_vest",
@@ -24,6 +24,7 @@
       "art/vehicles/patrol_generic_wreck/export": "assets/vehicles/patrol_generic_wreck",
       "art/vehicles/attack_heli_generic/export": "assets/vehicles/attack_heli_generic",
       "art/vehicles/attack_heli_generic_wreck/export": "assets/vehicles/attack_heli_generic_wreck",
+      "art/vehicles/tank_generic/export": "assets/vehicles/tank_generic",
       "art/weapons/rifle_generic/export": "assets/weapons/rifle_generic",
       "art/weapons/smg_generic/export": "assets/weapons/smg_generic",
       "art/weapons/lmg_generic/export": "assets/weapons/lmg_generic",

@@ -1,6 +1,6 @@
 # Game03
 
-A browser multiplayer combined-arms game. So far: battles over five flags with bots in every empty place, weapons, explosions, fire, skydiving, artillery to call in, a car, an attack helicopter, weather, and a map editor.
+A browser multiplayer combined-arms game. So far: battles over five flags with bots in every empty place, weapons, explosions, fire, skydiving, artillery to call in, a car, a battle tank, an attack helicopter, weather, and a map editor.
 
 ## Run it
 
@@ -62,6 +62,19 @@ In a car:
 | Change seat | 1–5, or Q for the next | Y |
 
 Human riders can swap seats with bots. On a phone, use **Seat** to cycle and **Get out** to exit. You can bail out while moving if there is room beside the car. A fast exit carries the car’s momentum into the landing.
+
+In a tank (each side has one by its base; a lost one comes back after a minute and a half):
+
+| | Keyboard and mouse | Gamepad |
+| --- | --- | --- |
+| Drive, turn (also on the spot) | WASD | Left stick |
+| Brake | Space | A |
+| Turn the turret or the machine gun | Mouse | Right stick |
+| Fire | Left mouse button | RT |
+| Look through the sight | Right mouse button | LT |
+| Change seat: driver, gunner, commander | 1–3, or Q for the next | Y |
+
+The driver aims and fires the main gun too until somebody sits as gunner. The commander stands in the hatch with a machine gun and can be shot there; the gun turns until it meets the open lid behind him. One shell from the main gun destroys a car or a helicopter. The tank drives straight through wooden houses; stone ones stop it and only lose a piece of the wall. The ring shows where the shell goes now; the turret needs a moment to follow you. Bullets do nothing to it but shoot off its radar, grenades little; rockets hurt it, most from behind, and nothing saves it from a charge that goes off beneath it. It pushes through walls, slowly, and houses come down. Stay away from the enemy's base with a tank or a helicopter: after eight seconds there it starts to take damage.
 
 In a helicopter (each side has one by its base; walk up to the cockpit and get in):
 

@@ -3,8 +3,9 @@
 // Models are only to look at: the server keeps where they lie, the page draws them (public/js/render/props.js).
 // A car is a car like any other: anyone can drive it, bots too, and it burns and comes back where it was put down.
 import { BLASTS, BOOM } from '../shared/blast.js';
-import { heading, leave, newCar, sit, stand, upright } from '../shared/car.js';
+import { heading, leave, newCar, sit, stand, upright, toWorld as onCar } from '../shared/car.js';
 import { aloft, newHeli } from '../shared/heli.js';
+import { newTank, onHull } from '../shared/tank.js';
 import { clamp } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
 import { TICK_RATE, groundAt, knock, spawnSoldier, landing, outfit, restock } from '../shared/sim.js';
@@ -14,12 +15,12 @@ import { gunIn } from '../shared/weapons.js';
 import { plotOf } from '../shared/fire.js';
 import { bulletOf, meet } from '../shared/bullets.js';
 import { treeAt } from '../shared/trees.js';
-import { K, M, MOST_HOUSES, houseHit, spot, toHouse, toWorld } from '../shared/houses.js';
+import { K, M, MOST_HOUSES, STONE, WOOD, houseHit, spot, toHouse, toWorld } from '../shared/houses.js';
 import { OFTEN, place, village } from '../shared/build.js';
 import { SAY } from '../shared/squad.js';
 import { letter, other } from '../shared/battle.js';
 
-export const MOST_CARS = 12;   // (what a rider sits in is told in four bits: 15 at most)
+export const MOST_CARS = 15;   // (what a rider sits in is told in four bits: 15 at most)
 const MOST_MODELS = 60, SPRUCE = '/assets/trees/spruce/', ROCKS = '/assets/rocks/valley/', PLANTS = '/assets/plants/valley/', ARMS = '/assets/weapons/';
 // a model to look at: a line here, once its files are in assets/. kind: how props.js draws it; size: how far in front of him it goes (m)
 const look = (group, name, size, model) => ({ group, name, does: (t, p, l) => t.lay(p, l, name, size, model) });
@@ -38,6 +39,15 @@ const THINGS = {
   h_down: { group: 'Helicopter', name: 'Shoot it down', does: (t, p, l) => t.with(p, l, (c) => { if (!c.kind || c.hp <= 0) return NO('Not a helicopter'); t.game.garage.hurt(c, 200, p); return YES('Shot down'); }) },
   h_burnt: look('Helicopter', 'Its wreck, to look at', 14, { kind: 'wreck', dir: '/assets/vehicles/attack_heli_generic_wreck/' }),
   burnt: look('Vehicles', 'Burnt-out patrol truck', 7, { kind: 'wreck', dir: '/assets/vehicles/patrol_generic_wreck/' }),
+  t_put: { group: 'Tank', name: 'One in front of me', does: (t, p, l) => t.tank(p, l) },
+  t_foe: { group: 'Tank', name: 'An enemy one with a crew, standing still, 45 m ahead', does: (t, p, l) => t.tank(p, l, { d: 45, crew: true }) },
+  t_half: { group: 'Tank', name: 'One half broken', does: (t, p, l) => t.tank(p, l, { hp: 50 }) },
+  t_gun: { group: 'Tank', name: 'I am the gunner; it stands', does: (t, p, l) => t.tank(p, l, { seat: 1 }) },
+  t_top: { group: 'Tank', name: 'I am in the hatch, at the machine gun', does: (t, p, l) => t.tank(p, l, { seat: 2 }) },
+  t_mine: { group: 'Tank', name: 'A charge under the tank I look at', does: (t, p, l) => t.with(p, l, (c) => { if (c.kind !== 2 || c.hp <= 0) return NO('Not a tank'); const [x, y, z] = onHull(c, [0, 0.12, 0.6]); t.game.combat.blast(BOOM.charge, x, y, z, p); return YES(c.hp > 0 ? `${c.hp} left` : 'Destroyed from beneath'); }) },
+  t_rocket: { group: 'Tank', name: 'A rocket into the back of the tank I look at', does: (t, p, l) => t.with(p, l, (c) => { if (c.kind !== 2 || c.hp <= 0) return NO('Not a tank'); const [x, y, z] = onHull(c, [0, 1, -3.7]); t.game.combat.blast(BOOM.rocket, x, y, z, p, true); return YES(`${c.hp} left`); }) },
+  t_shell: { group: 'Tank', name: 'A tank shell into the vehicle I look at, or sit in', does: (t, p, l) => t.with(p, l, (c) => { if (c.hp <= 0) return NO('It is a wreck already'); const [x, y, z] = onCar(c, c.kind === 2 ? [1.3, 1, 3.7] : [1, 1.1, 0.4]); t.game.combat.blast(BOOM.shell, x, y, z, p, true); return YES(c.hp > 0 ? `${c.hp} left` : 'Destroyed'); }) },
+  t_prey: { group: 'Tank', name: 'I am the gunner; a car and a helicopter stand ahead', does: (t, p, l) => t.prey(p, l) },
   onfoot: { group: 'Soldiers', name: 'Squad mate on foot, 60 m ahead', does: (t, p, l) => t.onfoot(p, l) },
   wounded: { group: 'Soldiers', name: 'A wounded mate in front of me', does: (t, p, l) => t.wounded(p, l) },
   enemy: { group: 'Soldiers', name: 'An enemy 20 m in front of me', does: (t, p, l) => t.enemy(p, l) },
@@ -56,6 +66,7 @@ const THINGS = {
   rifle: look('Weapons', 'Rifle', 1.6, { kind: 'weapon', dir: `${ARMS}rifle_generic/` }), rifle_close: look('Weapons', 'Rifle, close-up version', 1.6, { kind: 'weapon', dir: `${ARMS}rifle_generic/`, close: true }), pistol: look('Weapons', 'Pistol', 1.6, { kind: 'weapon', dir: `${ARMS}pistol_generic/` }), pistol_close: look('Weapons', 'Pistol, close-up version', 1.6, { kind: 'weapon', dir: `${ARMS}pistol_generic/`, close: true }),
   launcher: look('Weapons', 'Rocket launcher', 1.8, { kind: 'weapon', dir: `${ARMS}launcher_generic/` }), grenade: look('Weapons', 'Grenade', 1.6, { kind: 'weapon', dir: `${ARMS}grenade_generic/` }),
   cottage: { group: 'Houses', name: 'Cottage', does: (t, p, l) => t.house(p, l, 'cottage') }, house: { group: 'Houses', name: 'House, two storeys', does: (t, p, l) => t.house(p, l, 'house') }, tall: { group: 'Houses', name: 'House, three storeys', does: (t, p, l) => t.house(p, l, 'tall') }, barn: { group: 'Houses', name: 'Barn', does: (t, p, l) => t.house(p, l, 'barn') },
+  walls: { group: 'Houses', name: 'A wooden and a stone house, to drive a tank into', does: (t, p, l) => t.walls(p, l) },
   random: { group: 'Houses', name: 'A random house here', does: (t, p, l) => t.house(p, l, OFTEN[Math.floor(Math.random() * OFTEN.length)]) }, village: { group: 'Houses', name: 'A small village here', does: (t, p, l) => t.village(p, l) }, another: { group: 'Houses', name: 'Another in place of the last', does: (t, p, l) => t.another(p, l) },
   shot: { group: 'Death camera', name: 'An enemy 40 m off shoots me down', does: (t, p, l) => t.shot(p, l, 40) },
   sniped: { group: 'Death camera', name: 'An enemy 150 m off shoots me down', does: (t, p, l) => t.shot(p, l, 150) },
@@ -144,6 +155,21 @@ export class Testing {
       return YES(seat < 0 ? 'Helicopter' : seat ? 'You are the gunner' : 'You have it'); }
     return NO('No level place in front of you');
   }
+  // something to shoot at with the main gun: a helicopter and a car standing 60 m ahead or further, then the tank round him
+  prey(p, l) {
+    const { map } = this, { s } = p; if (s.ride || s.hp <= 0) return NO('On your feet, please'); if (map.cars.length + 3 > MOST_CARS) return NO('Too many vehicles: take some away first'); const heli = this.heli(p, { ...l, yaw: l.yaw + 0.13 }, { d: 62 }); let car = null;
+    for (let d = 58; d < 98 && !car; d += 3) for (const a of [-0.12, -0.2, -0.04]) { const x = s.x + Math.sin(l.yaw + a) * d, z = s.z + Math.cos(l.yaw + a) * d, w = waterAt(map, x, z); if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 20 || (w !== null && w > heightAt(map, x, z)) || treeAt(map, x, z, 3) || map.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 11) || map.houses?.list.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + 3)) continue; const c = newCar(map, x, z, l.yaw + Math.PI / 2); if (!upright(c)) continue; c.idle = c.alone = 0; c.put = true; map.cars.push(c); this.own++; this.order.push('car'); car = c; break; }
+    if (!heli.ok && !car) return NO('No open ground ahead: look another way'); const mine = this.tank(p, l, { seat: 1 }); return mine.ok ? YES(heli.ok && car ? 'A car and a helicopter ahead' : car ? 'Only room for a car' : 'Only room for a helicopter') : mine;
+  }
+  // a tank: standing ahead; crew: an enemy at the wheel, who only sits there; seat: with him in it
+  tank(p, { yaw }, { d = 13, crew = false, hp = 100, seat = -1 } = {}) {
+    const { map } = this, { s } = p; if (map.cars.length >= MOST_CARS) return NO(`${MOST_CARS} vehicles is the most`); if (this.leaving) return NO('One moment'); if (s.ride || s.hp <= 0) return NO('On your feet, please');
+    for (let far = d; far < d + 36; far += 2) for (const a of [0, 0.2, -0.2]) { const x = s.x + Math.sin(yaw + a) * far, z = s.z + Math.cos(yaw + a) * far, w = waterAt(map, x, z), y = heightAt(map, x, z); if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 25) continue; if (map.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 8) || (w !== null && w > y - 0.1) || treeAt(map, x, z, 4) || [[3, 0], [-3, 0], [0, 3], [0, -3]].some(([u, v]) => Math.abs(heightAt(map, x + u, z + v) - y) > 1.6) || map.houses?.list.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + 4)) continue;
+      let who = null; if (crew) { this.bring(p, false); const b = this.game.battle; who = b && [...b.bots.all()].filter((q) => q.team !== p.team && this.fit(q) && !q.s.ride).sort((m, n) => Math.hypot(m.s.x - x, m.s.z - z) - Math.hypot(n.s.x - x, n.s.z - z))[0]; if (!who) return NO('No enemy to put in it'); }
+      const c = newTank(map, x, z, seat < 0 ? yaw + Math.PI / 2 : yaw); c.hp = hp; c.idle = c.alone = 0; c.put = true; map.cars.push(c); this.own++; this.order.push('car'); const q = who || (seat >= 0 ? p : null); if (q) { this.game.garage.out(q); Object.assign(q.s, { next: 0, act: 0, actT: 0, crouch: false, prone: false, air: 0 }); sit(map, q.s, { car: map.cars.length, seat: Math.max(0, seat) }); if (who) who.bot.free = false; }
+      return YES(who ? 'An enemy tank: its driver only sits there' : seat < 0 ? 'Tank' : seat === 1 ? 'You are the gunner' : 'You have the machine gun'); }
+    return NO('No room in front of you');
+  }
   // Houses are the map's own: everyone gets them, and walks, shoots and drives by them. None on top of anyone, a car or a flag
   clear(h) {
     const { game } = this, b = game.battle, inside = (x, z, r) => { const [u, v] = toHouse(h, x, z); return Math.abs(u) < h.w * 1.5 + r && Math.abs(v) < h.d * 1.5 + r; };
@@ -154,6 +180,11 @@ export class Testing {
   house(p, { yaw }, type) {
     const { map } = this, { s } = p; if ((map.houses?.list.length || 0) >= MOST_HOUSES) return NO(`${MOST_HOUSES} houses is the most`); const seed = Math.floor(Math.random() * 4294967296), t = Math.round((yaw + Math.PI) / (Math.PI / 8)) & 15;
     for (let d = type === 'barn' ? 14 : 11; d < 34; d += 2) for (const a of [0, 0.25, -0.25, 0.5, -0.5]) { const h = place(map, { type, seed, x: s.x + Math.sin(yaw + a) * d, z: s.z + Math.cos(yaw + a) * d, t, face: 0 }); if (h && this.clear(h)) return this.build([h], { type, x: h.x, z: h.z, t }); } return this.build([]);
+  }
+  // the same house of wood and of stone, side by side ahead
+  walls(p, { yaw }) {
+    const { map } = this, { s } = p, room = MOST_HOUSES - (map.houses?.list.length || 0); if (room < 2) return NO(`${MOST_HOUSES} houses is the most`); const seed = 5, t = Math.round((yaw + Math.PI) / (Math.PI / 8)) & 15;
+    for (let d = 26; d < 60; d += 3) for (const w of [9, 12]) { const at = (a, m) => { const h = place(map, { type: 'cottage', seed, m, x: s.x + Math.sin(yaw) * d + Math.cos(yaw) * a, z: s.z + Math.cos(yaw) * d - Math.sin(yaw) * a, t, face: 0 }); return h && this.clear(h) ? h : null; }, a = at(w, WOOD), b = at(-w, STONE); if (a && b) return { ...this.build([a, b], { type: 'cottage', x: a.x, z: a.z, t }), said: 'Wood to the left, stone to the right' }; } return this.build([]);
   }
   village(p, { yaw }) {
     const { map } = this, { s } = p, room = MOST_HOUSES - (map.houses?.list.length || 0); if (room < 1) return NO(`${MOST_HOUSES} houses is the most`); const t = Math.round(yaw / (Math.PI / 8)) & 15, d = 34, x = s.x + Math.sin(yaw) * d, z = s.z + Math.cos(yaw) * d; return this.build(village(map, x, z, t, Math.floor(Math.random() * 4294967296), Math.min(12, room), (h) => this.clear(h)), { village: true, x, z, t });

@@ -161,13 +161,13 @@ export function nodesOf(h, b, name = KINDS[b.k]) {
 }
 const ROOF = KINDS.indexOf('roof'), stackOn = (h, b) => b.k === ROOF && h.m !== 2 && b.s === 0 && b.h === h.d - 1 && b.i === (Math.round(h.x + h.z) & 1 ? 0 : h.w - 1);   // (the chimney goes with the roof it stands on)
 
-// Blocks of concrete have no models of their own yet: they are drawn as their solid parts, and look the same near and far
+// (Of a fuel tank only its foot: the tank is in depots.js.) Blocks of concrete have no models of their own yet: they are drawn as their solid parts, and look the same near and far
 function grey(name, f) {
   const slab = /^floor/.test(name), key = `grey_${name}${slab && f ? '_up' : ''}`; if (kit.nodes[`${key}_whole`]) return key; const o = { p: [], n: [], t: [], c: [], s: [], i: [], glass: [] };
-  for (const q of KIT[name].parts) for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+  for (const q of name === 'fuel' ? KIT[name].parts.map((p) => ({ ...p, t0: 0.18, t1: 0.18 })) : KIT[name].parts) for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
     if (y < 0 && !(slab && f) && q.b0 < 0.1) continue; if (slab && !y) continue;   // (never seen: what lies on the ground, and the edges between slabs)
     const at = (u, v) => [x ? (x > 0 ? q.x1 : q.x0) : u ? q.x1 : q.x0, y ? (y > 0 ? q.t0 : q.b0) : v ? q.t0 : q.b0, z ? (z > 0 ? q.z1 : q.z0) : x ? (u ? q.z1 : q.z0) : v ? q.z1 : q.z0], base = o.s.length, room = (y < 0 && slab) || (z < 0 && /^(wall|door|window|gate)$/.test(name)) ? 255 : 0;
-    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const a = at(u, v); o.p.push(...a); o.n.push(x, y, z); o.t.push((x ? a[2] : a[0]) / 3 + 0.5, (y ? a[2] : a[1]) / 3); o.c.push(255, room, 40, 255); o.s.push(name === 'helipad' ? S.sill : name === 'fuel' ? S.roof : S.outer); }
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const a = at(u, v); o.p.push(...a); o.n.push(x, y, z); o.t.push((x ? a[2] : a[0]) / 3 + 0.5, (y ? a[2] : a[1]) / 3); o.c.push(255, room, 40, 255); o.s.push(name === 'helipad' ? S.sill : S.outer); }
     const P = (k) => o.p.slice((base + k) * 3, (base + k) * 3 + 3), [a, b, c] = [P(0), P(1), P(2)], u = b.map((v, k) => v - a[k]), v = c.map((w, k) => w - a[k]), out = (u[1] * v[2] - u[2] * v[1]) * x + (u[2] * v[0] - u[0] * v[2]) * y + (u[0] * v[1] - u[1] * v[0]) * z > 0;
     o.i.push(...(out ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((k) => base + k));
   }

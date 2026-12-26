@@ -17,13 +17,15 @@ import { gunIn } from '../shared/weapons.js';
 import { plotOf } from '../shared/fire.js';
 import { bulletOf, meet } from '../shared/bullets.js';
 import { treeAt } from '../shared/trees.js';
-import { K, M, MOST_HOUSES, STONE, WOOD, houseHit, spot, toHouse, toWorld } from '../shared/houses.js';
+import { GONE, K, M, MOST_HOUSES, STONE, WOOD, houseHit, spot, toHouse, toWorld } from '../shared/houses.js';
 import { OFTEN, place, village } from '../shared/build.js';
 import { SAY } from '../shared/squad.js';
 import { letter, other } from '../shared/battle.js';
 import { fortsOf, inside, yard } from '../shared/fort.js';
+import { FLIERS, WHEELS, depotsOf, sideOf } from '../shared/fuel.js';
 import { AIR, ARMOUR, KINDS } from '../shared/emplacement.js';
 
+const ENGINEER = CLASSES.findIndex((c) => c.name === 'Engineer');
 export const MOST_CARS = 15;   // (what a rider sits in is told in four bits: 15 at most)
 const MOST_MODELS = 60, SPRUCE = '/assets/trees/spruce/', ROCKS = '/assets/rocks/valley/', PLANTS = '/assets/plants/valley/', ARMS = '/assets/weapons/';
 // a model to look at: a line here, once its files are in assets/. kind: how props.js draws it; size: how far in front of him it goes (m)
@@ -154,6 +156,15 @@ const THINGS = {
   e_in2: { group: 'Military base', name: 'Into the enemy’s anti-air bunker', does: (t, p) => t.raid(p, 'air') },
   e_smoke: { group: 'Military base', name: 'Smoke from the tank I look at', does: (t, p, l) => t.with(p, l, (c) => { if (c.kind !== 2) return NO('Not a tank'); c.smoked = undefined; return t.game.screens.throw(c) ? YES('Smoke') : NO('It is a wreck'); }) },
   e_mend: { group: 'Base guns', name: 'All guns whole again', air: true, does: (t) => { if (!t.map.guns) return NO('No military base on this map'); for (const p of t.game.players.values()) p.s.man = 0; t.game.guns.open(); return YES('All 16 as new'); } },
+  f_heli: { group: 'Fuel', name: 'In our helicopter, 60 m over the base, nearly empty', does: (t, p) => t.thirsty(p, 1, 8, 60) },
+  f_dry: { group: 'Fuel', name: 'In our helicopter, 90 m up, no fuel left', does: (t, p) => t.thirsty(p, 1, 0, 90) },
+  f_tank: { group: 'Fuel', name: 'In our tank by the hangar, nearly empty', does: (t, p) => t.thirsty(p, 2, 8) },
+  f_car: { group: 'Fuel', name: 'In a car of ours by the hangar, nearly empty', does: (t, p) => t.thirsty(p, 0, 8) },
+  f_low: { group: 'Fuel', name: 'What I sit in runs low', does: (t, p) => { const c = t.map.cars[p.s.ride - 1]; if (!c) return NO('Sit in something first'); if (c.fuel === undefined) return NO('No fuel needed on this map'); c.fuel = 5; return YES('5 % left'); } },
+  f_boom: { group: 'Fuel', name: 'Our helicopter depot blows up; I am an Engineer beside it', does: (t, p) => t.depot(p, FLIERS) },
+  f_boom2: { group: 'Fuel', name: 'Our hangar’s depot blows up; I am an Engineer beside it', does: (t, p) => t.depot(p, WHEELS) },
+  f_foe: { group: 'Fuel', name: 'At the enemy’s helicopter depot, with breach packs', does: (t, p) => { const d = depotsOf(t.map).find((q) => q.kind === FLIERS && sideOf(t.map)(q.base) === other(p.team)); if (!d) return NO('No military base on this map'); if (p.s.hp <= 0 || p.s.ride) return NO('On your feet, please'); t.stand(p, { x: d.x, z: d.z + 7 }, d.h.y, Math.PI); return { ...t.as(p, 0), said: 'Theirs. You have three packs', yaw: Math.PI }; } },
+  f_mend: { group: 'Fuel', name: 'All depots whole again', air: true, does: (t) => { const all = depotsOf(t.map); if (!all.length) return NO('No military base on this map'); for (const d of all) t.game.ruins.mend(d.h); return YES('All four'); } },
   square: { group: 'Village', name: 'To the village square', does: (t, p) => (t.map.houses ? t.go(p, t.map.meta.spawn) : NO('No village on this map')) },
   onwards: { group: 'Village', name: 'To the next flag', does: (t, p) => { const all = t.game.battle?.places; if (!all?.length) return NO('No battle here'); t.flag = ((t.flag ?? -1) + 1) % all.length; const a = t.go(p, all[t.flag]); return a.ok ? YES(`Flag ${letter(t.flag)}`) : a; } },
   repairs: { group: 'Village', name: 'Repair every house', does: (t) => { if (!t.map.houses) return NO('No houses here'); t.game.ruins.mendAll(); return YES('All as they were built'); } },
@@ -195,6 +206,17 @@ export class Testing {
   }
   stand(p, to, y, yaw) { Object.assign(p.s, { x: Math.fround(to.x), z: Math.fround(to.z), y: Math.fround(groundAt(this.map, to.x, to.z, y + 0.6)), vx: 0, vy: 0, vz: 0, yaw, man: 0 }); }
   wheel(p, yaw) { const a = this.car(p, { yaw }); if (!a.ok) return a; const { map } = this; map.cars.at(-1).seats[0] = 0; this.game.garage.out(p); Object.assign(p.s, { next: 0, act: 0, actT: 0, crouch: false, prone: false, air: 0 }); const c = map.cars.at(-1), x = c.x, z = c.z; stand(map, c, x, z, yaw); sit(map, p.s, { car: map.cars.length, seat: 0 }); return a; }
+  // in a vehicle of ours that stands in the base, with so much fuel; up: in the air over it
+  thirsty(p, kind, fuel, up = 0) {
+    const { map } = this, { s } = p, side = sideOf(map), d = depotsOf(map).find((q) => q.kind === (kind === 1 ? FLIERS : WHEELS) && side(q.base) === p.team); if (!d) return NO('No military base on this map'); if (s.ride || s.hp <= 0) return NO('On your feet, please');
+    const f = fortsOf(map)[d.base], i = map.cars.findIndex((c) => (c.kind || 0) === kind && c.hp > 0 && !c.seats.some(Boolean) && inside(f, c.x, c.z)), c = map.cars[i]; if (!c) return NO('None of ours stands in the base: wait for the next one'); const { tank } = yard(f);
+    if (up) { aloft(map, c, c.x, heightAt(map, c.x, c.z) + up, c.z, heading(c)); c.idle = 0; } else { stand(map, c, tank.x, tank.z, tank.yaw); for (const o of map.cars) if (o !== c && Math.hypot(o.x - tank.x, o.z - tank.z) < 5) stand(map, o, yard(f).cars[2].x, yard(f).cars[2].z, tank.yaw); }
+    c.fuel = fuel; Object.assign(s, { next: 0, act: 0, actT: 0, crouch: false, prone: false, man: 0 }); sit(map, s, { car: i + 1, seat: 0 }); return { ...YES(fuel ? `${fuel} % left` : 'It sinks: steer it down'), yaw: heading(c) };
+  }
+  depot(p, kind) {
+    const { map } = this, side = sideOf(map), d = depotsOf(map).find((q) => q.kind === kind && side(q.base) === p.team); if (!d) return NO('No military base on this map'); if (p.s.ride || p.s.hp <= 0) return NO('On your feet, please'); const f = fortsOf(map)[d.base], to = kind === FLIERS ? { x: d.x, z: d.z + 11 } : { x: d.x + (f.x - d.x) * 0.24, z: d.z + (f.z - d.z) * 0.24 };
+    const yaw = Math.atan2(d.x - to.x, d.z - to.z), a = this.as(p, ENGINEER); if (!a.ok) return a; this.stand(p, to, d.h.y, yaw); p.safeTill = this.game.tick + 3 * TICK_RATE; this.game.ruins.tell(d.h, d.h.b.map((_, n) => [n, GONE, 0]), 0, [d.x, d.h.y + 1, d.z]); return { ...a, said: 'Walk up to where it stood, tool out (4), and hold fire', yaw };
+  }
   raid(p, how) {
     const { map } = this, { s } = p, g = map.guns?.filter((q) => q.kind === (how === 'air' || how === 'fly' ? AIR : ARMOUR) && q.team === other(p.team)).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0]; if (!g) return NO('No military base on this map: start the server with MAP=valley-bases'); if (s.hp <= 0 || s.ride) return NO('On your feet, please'); const S = Math.sin(g.face), C = Math.cos(g.face);
     if (how === 'air' || how === 'armour') { this.stand(p, { x: g.cx - S * 1.6 + C * 1.2, z: g.cz - C * 1.6 - S * 1.2 }, g.y0, g.face); return { ...YES('Their gun is before you'), yaw: g.face }; }

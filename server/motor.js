@@ -1,6 +1,7 @@
 // Bots and cars: who gets in with whom, driving to a flag, getting out again. Like the rest of a bot it is only made-up
 // input. A bot joins a friend who waits at the wheel (the horn calls them from further off), or takes a car nobody
 // wants for a long way, waits a moment for the others, and stops short of the flag.
+import { dry } from '../shared/fuel.js';
 import { BTN, CMD, TICK_RATE } from '../shared/sim.js';
 import { HATCH, muzzle as muzzleOf } from '../shared/tank.js';
 import { CREW, HOLD, KIND as LIFT, green, muzzle as doorMuzzle } from '../shared/transport.js';
@@ -36,7 +37,7 @@ export class Motor {
       if (c.kind === 1) return;   // (bots don't fly yet)
       if (c.kind === 2 && (c.seats[2] || this.coming(i, p) || !players.get(c.seats[0]) || players.get(c.seats[0]).bot)) return;   // (nor drive a tank: they only take the machine gun of one a person drives)
       if (c.kind === LIFT && (!c.down || !players.get(c.seats[0]) || players.get(c.seats[0]).bot)) return;   // (along with a person who flies: at its guns and in its hold)
-      const d = Math.hypot(c.x - s.x, c.z - s.z); if (d > CALLED || c.hp < LEAST || !upright(c) || Math.abs(speedOf(c)) > 3.5 || Math.abs(c.y - s.y) > 7) return;
+      const d = Math.hypot(c.x - s.x, c.z - s.z); if (d > CALLED || c.hp < LEAST || c.fuel < 12 || !upright(c) || Math.abs(speedOf(c)) > 3.5 || Math.abs(c.y - s.y) > 7) return;
       const aboard = c.seats.map((id) => players.get(id)).filter(Boolean); if (aboard.some((q) => q.team !== p.team || (sent && q === lead))) return; const mine = aboard.some((q) => q === lead), kept = mine ? 0 : this.kept(aboard, c, p), free = seatsOf(c).length - aboard.length - (mine ? 0 : this.coming(i, p)) - kept; if (free <= 0 || (beside && !mine)) return;   // (his leader's before all others; on foot beside him he takes none)
       if (aboard.length) { const person = aboard.some((q) => !q.bot); const near = mine ? -99 : person ? -30 : 0; if (d < (mine || (person && now < (c.calls || 0)) ? CALLED : NEAR) && d + near < least) { least = d + near; best = i; } return; }
       if (d > EMPTY || b.foe || this.game.garage.saved(c, p.team) || this.coming(i, p) || !(this.left(flag, c.x, c.z) < 1e5) || this.left(flag, c.x, c.z) < FAR) return;
@@ -74,7 +75,7 @@ export class Motor {
     if (c.kind === 2 && !s.seat) { if (c.hp < BURNING) return out(); i.buttons = BTN.JUMP; return i; }   // (put at its wheel for testing: he only sits there)
     if (c.kind === 1 && !s.seat) return i;   // (put at its stick for testing: it hovers)
     if (s.hold) return this.standing(p, i, c, I, now, led); if (c.kind === LIFT && !s.seat) { i.buttons = c.down ? 0 : BTN.CROUCH; return i; }   // (put at its stick for testing: he lands)
-    if (c.hp < BURNING || (now - p.hurtAt < 40 && Math.abs(v) < 3 && !(led && I.still < TICK_RATE))) return out();
+    if (dry(c)) return out(); if (c.hp < BURNING || (now - p.hurtAt < 40 && Math.abs(v) < 3 && !(led && I.still < TICK_RATE))) return out();
     if (c.kind === LIFT) i.yaw = heading(c) + (s.seat === 1 ? 1 : -1) * Math.PI / 2; if ((c.kind === 2 && s.seat === 2) || c.kind === LIFT) this.gun(p, i, c, now);
     if (s.seat) {   // goes along: until it stops where there is something to do, or nobody drives any more
       if (led && this.battle.squads.party(p)) return out(); if (led) { I.with = true; return i; } if (I.with) return out();   // (with a person who leads him he stays as long as that one does)

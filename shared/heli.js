@@ -1,6 +1,7 @@
 // The attack helicopter: one of the match's vehicles (map.cars, car.js) of another kind. How it flies, its two seats, what of
 // it is solid, and where its gun and rockets fire from. The server flies it from the pilot's inputs and the pilot's browser
 // predicts it with the same code, as with the car. Made to be easy before real: hands off, it hovers level where it is.
+import { dry } from './fuel.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from './terrain.js';
 import { groundAt } from './sim.js';
@@ -57,6 +58,7 @@ const aimed = (H, pitch, fast) => { const k = smooth(fast, ...H.runs), { dip, ri
 // i: { mx, mz } as walking, up: -1 to 1, yaw, pitch: where the pilot looks, which its nose follows; null: nobody flies it, and it
 // sinks and lands by itself. c.hit: how hard it struck something in this tick (m/s), 99: that was the end
 export function fly(map, c, i) {
+  if (dry(c)) i = c.down || !i ? null : { ...i, up: Math.min(i.up, -0.45), mx: i.mx * 0.5, mz: i.mz * 0.5 };   // (its rotor still carries it down, softly enough if one looks where)
   const H = of(c), P = angles(c); let { yaw, nose, lean } = P; c.hit = 0; const air = !c.down, on = !!i && c.hp > 0 && !c.doom;
   if (c.load && !--c.load) c.pods = H.pods;
   c.rev = clamp(c.rev + (on ? 1 / H.spin : c.doom || !air ? -1 / 400 : c.rev > 0.8 ? -1 / 500 : 0), 0, 1); if (!on && !air && !c.rev && c.down) { c.vx = c.vy = c.vz = c.wx = c.wy = c.wz = 0; if (H === LIFTER) moveRamp(c); return; }   // (it stands: it costs nothing)

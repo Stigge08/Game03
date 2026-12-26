@@ -2,6 +2,7 @@
 // the driver's inputs and the driver's own browser predicts it with the same code, one tick for each input; whatever a
 // tick reads is in EXACT, which travels to the driver whole. Axes as in the asset contract: x left, y up, z ahead.
 // The workings follow the workbench's reference (its workbench/src/vehicle/sim.ts), written here without Three.js.
+import { dry } from './fuel.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
@@ -72,6 +73,7 @@ function contact(map, x, z, s, k, y) { let best = -1e9; for (let i = -3; i <= 3;
 // i: { mx, mz } as walking (left and right steer, ahead and back drive), hand: the handbrake; null: nobody drives
 export function drive(map, c, i) {
   if (c.kind) return (c.kind === 2 ? roll : fly)(map, c, i);
+  if (i && dry(c)) i = { ...i, mz: 0 };   // (it rolls on, and steers and stops)
   axes(c); const v = c.vx * R[6] + c.vy * R[7] + c.vz * R[8], mz = i ? i.mz : 0, wet = waterAt(map, c.x, c.z), deep = wet === null ? 0 : wet - (c.y - CAR.cog), dead = deep > 1.15 || c.hp <= 0; let throttle = 0, brake = 0;
   if (Math.abs(mz) > 0.05) { if (v > 0.8 && mz < 0) brake = -mz; else if (v < -0.8 && mz > 0) brake = mz; else throttle = dead ? 0 : mz > 0 ? mz : mz * 0.7; } if (!i) brake = Math.abs(v) < 3 ? 1 : 0.35;
   const hand = c.hand = !!i?.hand, steer = i ? -i.mx : 0; c.hit = 0;

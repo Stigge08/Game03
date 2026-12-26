@@ -44,7 +44,7 @@ export class Garage {
     };
     for (let r = 16; r < 150; r += 4) for (let a = 0; a < 24; a++) { const x = Math.round(b.x + Math.sin(a * 0.2618) * r), z = Math.round(b.z + Math.cos(a * 0.2618) * r); if (open(x, z)) return { x, z, yaw: Math.atan2(-x, -z) }; } return null;
   }
-  put(c, p) { const { map } = this.game.current; c.hp = 100; c.by = null; c.seats.fill(0); c.lost = c.alone = c.idle = 0; c.home = { ...p }; stand(map, c, p.x, p.z, p.yaw); }
+  put(c, p) { const { map } = this.game.current; c.hp = 100; c.fuel = undefined; c.by = null; c.seats.fill(0); c.lost = c.alone = c.idle = 0; c.home = { ...p }; stand(map, c, p.x, p.z, p.yaw); }
   // one that can be got into at once
   ready(c) { return c.hp >= 50 && upright(c) && !c.seats.some(Boolean) && Math.hypot(c.vx, c.vz) < 2; }
   at(b, c) { return !c.kind && Math.hypot(c.x - b.x, c.z - b.z) < AT; }
@@ -73,8 +73,8 @@ export class Garage {
   }
   // where one goes that burnt out, lies on its roof or was forgotten: to the base with fewest, or, without a battle, where it began
   home(c) {
-    if (c.kind) { const { x, z, yaw } = c.home, { map } = this.game.current; if (map.cars.some((q) => q !== c && Math.hypot(q.x - x, q.z - z) < 7) || [...this.game.players.values()].some((p) => p.alive && !p.s.dead && Math.hypot(p.s.x - x, p.s.z - z) < 8)) return false; c.hp = 100; c.by = null; c.dent = c.lost = c.alone = c.idle = 0; c.hold = null; stand(map, c, x, z, yaw); return true; }
-    if (!this.bases) { c.hp = 100; c.by = null; stand(this.game.current.map, c, c.home.x, c.home.z, c.home.yaw); return true; }
+    if (c.kind) { const { x, z, yaw } = c.home, { map } = this.game.current; if (map.cars.some((q) => q !== c && Math.hypot(q.x - x, q.z - z) < 7) || [...this.game.players.values()].some((p) => p.alive && !p.s.dead && Math.hypot(p.s.x - x, p.s.z - z) < 8)) return false; c.hp = 100; c.fuel = undefined; c.by = null; c.dent = c.lost = c.alone = c.idle = 0; c.hold = null; stand(map, c, x, z, yaw); return true; }
+    if (!this.bases) { c.hp = 100; c.fuel = undefined; c.by = null; stand(this.game.current.map, c, c.home.x, c.home.z, c.home.yaw); return true; }
     for (const b of [...this.bases].sort((p, q) => this.waiting(p) - this.waiting(q))) { const f = this.free(b, c), p = f.find((q) => !this.seen(q.x, q.z)) || f[0]; if (p) { this.put(c, p); return true; } } return false;
   }
   out(p) { const c = p.s.ride && this.game.current.map.cars[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; p.s.ride = 0; p.s.hold = false; }

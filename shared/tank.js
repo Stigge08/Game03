@@ -2,6 +2,7 @@
 // what of it is solid, and what it crushes. The server drives it from the driver's inputs and the driver's browser predicts it
 // with the same code, as with the car. Its hull rests on the twelve places where its road wheels stand, on soft springs: heavy
 // to start, turning on the spot, and going where no car can. Walls don't stop it, they slow it down; the server breaks them.
+import { dry } from './fuel.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from './terrain.js';
 import { groundAt } from './sim.js';
@@ -50,7 +51,7 @@ export function park(map, c, x, z, yaw) {
 // ---- one tick ----
 // i: { mx, mz } as walking: left and right turn it, ahead and back drive it; hand: the brake; null: nobody drives
 export function roll(map, c, i) {
-  c.hit = 0; if (c.load > 0) c.load--; const P = angles(c), dead = c.hp <= 0; let { yaw, nose, lean } = P; const wet = waterAt(map, c.x, c.z), deep = wet === null ? 0 : wet - (c.y - TANK.cog); let mz = i && !dead && deep < 1.9 ? i.mz : 0, mx = i && !dead && deep < 1.9 ? i.mx : 0; if (Math.abs(mz) < 0.05) mz = 0; if (Math.abs(mx) < 0.05) mx = 0;
+  if (i && dry(c)) i = { ...i, mx: 0, mz: 0 }; c.hit = 0; if (c.load > 0) c.load--; const P = angles(c), dead = c.hp <= 0; let { yaw, nose, lean } = P; const wet = waterAt(map, c.x, c.z), deep = wet === null ? 0 : wet - (c.y - TANK.cog); let mz = i && !dead && deep < 1.9 ? i.mz : 0, mx = i && !dead && deep < 1.9 ? i.mx : 0; if (Math.abs(mz) < 0.05) mz = 0; if (Math.abs(mx) < 0.05) mx = 0;
   if (!mz && !mx && c.down && Math.hypot(c.vx, c.vy, c.vz) < 0.05 && Math.hypot(c.wx, c.wy, c.wz) < 0.012) c.still = Math.min(60, c.still + 1); else c.still = 0;
   if (c.still >= 30) { c.vx = c.vy = c.vz = c.wx = c.wy = c.wz = 0; return; }
   const s0 = Math.sin(yaw), k0 = Math.cos(yaw); let v = c.vx * s0 + c.vz * k0, side = c.vx * k0 - c.vz * s0, pull = 0; const on = c.down ? 1 : 0, hand = !!i?.hand, rise = Math.sin(nose);

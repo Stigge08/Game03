@@ -3,8 +3,8 @@ export const SIDES = ['', 'Iron Division', 'Rebels'], ZONE = 14, TICKETS = 250, 
 export const other = (team) => 3 - team, letter = (i) => 'ABCDEFGH'[i];
 // on one side? Without a battle nobody is (team 0), and everyone can hurt everyone
 // What is worth how much, and what the one who earned it is told (EV.POINTS)
-export const POINTS = { down: 100, revive: 100, mate: 125, flag: 250, supply: 20, repair: 20, sentry: 50, gun: 150 };
-export const WHY = { DOWN: 1, KILLED: 2, HELPED: 3, FLAG: 4, HEALED: 5, SUPPLIED: 6, REPAIRED: 7, SENTRY: 8, GUN: 9 };   // KILLED: for good. With no points: the one he shot down before
+export const POINTS = { down: 100, revive: 100, mate: 125, flag: 250, supply: 20, repair: 20, sentry: 50, gun: 150, depot: 200 };
+export const WHY = { DOWN: 1, KILLED: 2, HELPED: 3, FLAG: 4, HEALED: 5, SUPPLIED: 6, REPAIRED: 7, SENTRY: 8, GUN: 9, DEPOT: 10 };   // KILLED: for good. With no points: the one he shot down before
 export const friends = (a, b) => !!a && !!b && a !== b && a.team > 0 && a.team === b.team;
 // An enemy base is no place for a tank or a helicopter: with a crew in it, within KEEP_OUT m of it, there are GRACE s to turn
 // round; after that it is shot to pieces, LOSES of 100 each second. at: { x, z }

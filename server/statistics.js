@@ -1,0 +1,102 @@
+import { Writer } from '../fieldkit/wire/codec.js';
+import { S } from '../shared/protocol.js';
+import { WHY, inZone } from '../shared/battle.js';
+import { TICK_RATE } from '../shared/sim.js';
+import { classScore, duties, writeStats } from '../shared/statistics.js';
+
+export function count(p, key, amount = 1, kit = p.s.kit) {
+  if (!p.stats || p.target) return;
+  const row = p.stats[kit] ||= {};
+  row[key] = (row[key] || 0) + amount;
+}
+
+export function points(p, why, amount, kit) {
+  count(p, 'score', amount, kit);
+  if (why === WHY.FLAG) {
+    count(p, 'captures', 1, kit);
+    count(p, 'objective', amount, kit);
+  } else if ([WHY.HELPED, WHY.HEALED, WHY.SUPPLIED, WHY.REPAIRED].includes(why)) {
+    count(p, 'support', amount, kit);
+    if (why === WHY.HELPED) count(p, 'revives', 1, kit);
+  } else if ([WHY.SENTRY, WHY.GUN, WHY.DEPOT].includes(why)) count(p, 'equipment', 1, kit);
+}
+
+// Adapted from sittzon/gridline f28df3a server/game.js (damage, wreck and
+// kill) and shared/constants.js BONUS. Keep object identity across id reuse.
+// Only one assist per teammate even if a spot and damage both qualify.
+const BONUS = { assistMin: 20, assistWindow: 10, vehAssistMin: 0.15, vehAssistWindow: 20 };
+export function damage(victim, attacker, amount, tick, kit, vehicle = false) {
+  const window = (vehicle ? BONUS.vehAssistWindow : BONUS.assistWindow) * TICK_RATE;
+  const h = (victim.contributors ||= new Map()), was = h.get(attacker.id);
+  h.set(attacker.id, { d: (was?.by === attacker && tick - was.t <= window ? was.d : 0) + amount, t: tick, by: attacker, kit });
+}
+export function contribute(game, victim, by, amount, until, kit = by.s.kit) {
+  if (!victim.stats || !by.stats || victim === by || victim.team === by.team || game.battle?.winner) return;
+  if (amount > 0) {
+    count(by, 'damage', amount, kit);
+    damage(victim, by, amount, game.tick, kit);
+  } else if (until) victim.spotter = { by, until, kit };
+}
+export function assists(game, victim, attacker, vehicle = false) {
+  const spot = victim.spotter;
+  const spotter = spot?.until > game.tick && spot.by.team === attacker.team && game.players.get(spot.by.id) === spot.by ? spot.by : null;
+  if (spotter && spotter !== attacker) {
+    count(spotter, 'spots', 1, spot.kit);
+    count(spotter, 'assists', 1, spot.kit);
+  }
+  const min = vehicle ? BONUS.vehAssistMin * 100 : BONUS.assistMin;
+  const window = (vehicle ? BONUS.vehAssistWindow : BONUS.assistWindow) * TICK_RATE;
+  for (const [id, h] of victim.contributors || []) {
+    const q = id !== attacker.id && game.players.get(id);
+    if (!q || q !== h.by || q === spotter || q.team !== attacker.team || h.d < min || game.tick - h.t > window) continue;
+    count(q, vehicle ? 'vehicleAssists' : 'assists', 1, h.kit);
+  }
+  victim.contributors = victim.spotter = null;
+}
+
+export function down(battle, victim, by, source = {}) {
+  const { game } = battle, kit = source.kit ?? by.s.kit;
+  count(by, 'kills', 1, kit);
+  const flag = battle.places?.find((f) => inZone(f, victim.s));
+  if (flag) count(by, battle.flags[battle.places.indexOf(flag)].owner === by.team ? 'defences' : 'attacks', 1, kit);
+  if (source.distance >= 150) count(by, 'long', 1, kit);
+  if (source.head) count(by, 'heads', 1, kit);
+  if (source.sentry) count(by, 'sentries', 1, kit);
+  if (source.strike) count(by, 'strikes', 1, kit);
+  assists(game, victim, by);
+  // Gridline's kill streak and four-second burst counters, shared across kits.
+  const st = by.st ||= { bestLife: 0, life: 0, bestBurst: 0, burst: [], longest: 0 };
+  const now = game.tick / TICK_RATE;
+  st.bestLife = Math.max(st.bestLife, ++st.life);
+  st.burst = st.burst.filter((t) => now - t <= 4); st.burst.push(now); st.bestBurst = Math.max(st.bestBurst, st.burst.length);
+  st.longest = Math.max(st.longest, Math.round(source.distance || 0));
+}
+
+export function leaders(players) {
+  return duties.map((_, kit) => {
+    let best, high = 0;
+    for (const p of players) {
+      const value = classScore(kit, p.stats[kit]);
+      if (!value || p.target) continue;
+      if (!best || (!!best.bot !== !!p.bot ? !p.bot : value > high || (value === high && p.id < best.id))) {
+        best = p;
+        high = value;
+      }
+    }
+    return best;
+  });
+}
+
+// Share one reliable report across connections, only when changed or newly connected.
+export function report(battle) {
+  const players = [...battle.game.players.values()].filter((p) => p.team && !p.target && p.stats);
+  if (!players.some((p) => p.conn)) return;
+  const data = writeStats(new Writer().u8(S.STATS), players, leaders(players)).bytes();
+  const last = battle.lastReport;
+  if (!last || data.length !== last.length || data.some((v, i) => last[i] !== v)) battle.lastReport = data;
+  for (const p of players) if (p.conn && (p.reportConn !== p.conn || p.report !== battle.lastReport)) {
+    p.conn.send(battle.lastReport);
+    p.report = battle.lastReport;
+    p.reportConn = p.conn;
+  }
+}

@@ -1,3 +1,4 @@
+import { readStats } from '../../shared/statistics.js';
 // The player's side of the match, on fieldkit's Connection: predicts the own soldier, corrects it from snapshots and
 // hands out the others interpolated. No page code here: the tests run it headless.
 import { Connection } from '../../fieldkit/client/connection.js';
@@ -28,7 +29,7 @@ class Net extends Connection {
   readWelcome(r) { return { id: r.u8(), tick: r.u32(), token: r.str() }; }
   ackMessage(t) { return new Writer(5).u8(C.ACK).u32(t).bytes(); }
   pingMessage() { return new Writer(9).u8(C.PING).f64(performance.now()).bytes(); }
-  message(type, r) { if (type === S.MAP) this.h.map(r.str(), r.str()); else if (type === S.COMMANDER) this.h.commander(r); else if (type === S.HOUSES) this.h.houses(unpackHouses(r.u.subarray(r.o))); else if (type === S.BREAK) { const o = { house: r.u8(), why: r.u8(), x: r.pos(), y: r.pos(), z: r.pos(), list: [] }; for (let n = r.u8(); n > 0; n--) { const b = r.u8(), st = r.u8(); o.list.push([b, st & 3, st & 128 ? r.u32() : 0]); } this.h.broke(o); } else if (type === S.EVENTS) { r.u32(); for (let n = r.u16(); n > 0; n--) this.h.event(readEvent(r)); } else if (type === S.KICK) { this.h.kicked?.(r.str()); this.fail(); } }
+  message(type, r) { if (type === S.STATS) this.h.stats(readStats(r)); else if (type === S.MAP) this.h.map(r.str(), r.str()); else if (type === S.COMMANDER) this.h.commander(r); else if (type === S.HOUSES) this.h.houses(unpackHouses(r.u.subarray(r.o))); else if (type === S.BREAK) { const o = { house: r.u8(), why: r.u8(), x: r.pos(), y: r.pos(), z: r.pos(), list: [] }; for (let n = r.u8(); n > 0; n--) { const b = r.u8(), st = r.u8(); o.list.push([b, st & 3, st & 128 ? r.u32() : 0]); } this.h.broke(o); } else if (type === S.EVENTS) { r.u32(); for (let n = r.u16(); n > 0; n--) this.h.event(readEvent(r)); } else if (type === S.KICK) { this.h.kicked?.(r.str()); this.fail(); } }
 }
 export class Client {
   // onMap(hash, name): load that map, then call ready(hash, map)
@@ -42,6 +43,7 @@ export class Client {
     this.onHouses = onHouses; this.onSwitch = onSwitch;   // onSwitch(h): the light in house h was turned on or off
     this.s = newSoldier(); this.map = null; this.alive = false; this.id = 0; this.seq = 0; this.offset = [0, 0, 0]; this.pending = new InputQueue(180); this.last = null; this.hash = null; this.place = null; this.waits = false;   // waits: joined, but he hasn't chosen yet where to drop in; place: where to drop in when the map is ready (null: at its spawn)
     this.net = new Net({
+      stats: (data) => { this.statistics = data; },
       welcome: (w) => { this.id = this.s.id = w.id; this.seq = 0; this.alive = false; this.pending.clear(); },
       commander: (r) => {
         const state = { leader: r.u8(), weather: r.u8(), minute: r.u16(), level: r.u8(),

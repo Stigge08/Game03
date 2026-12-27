@@ -21,7 +21,7 @@ export class Strikes {
   }
   update() {
     const { game } = this, now = game.tick; if (!this.shells.length && !this.list.length) return; this.list = this.list.filter((q) => now < q.till);
-    this.shells = this.shells.filter((q) => { if (!q.told && q.at - now <= TOLD) { q.told = true; writeShell(game.events.push(), q.call, q.x, q.y, q.z, q.from, Math.max(0, q.at - now)); } if (now < q.at) return true; game.combat.blast(CALLS[q.call].blast, q.x, q.y, q.z, game.players.get(q.by.id) === q.by ? q.by : null); return false; });
+    this.shells = this.shells.filter((q) => { if (!q.told && q.at - now <= TOLD) { q.told = true; writeShell(game.events.push(), q.call, q.x, q.y, q.z, q.from, Math.max(0, q.at - now)); } if (now < q.at) return true; game.combat.blast(CALLS[q.call].blast, q.x, q.y, q.z, game.players.get(q.by.id) === q.by ? q.by : null, false, { strike: true, kit: 3 }); return false; });
   }
   // the marked spot that soldier p should run from, or null: once the flare burns there
   near(p) { return this.list.find((q) => this.game.tick > q.lit && q.team !== p.team && Math.hypot(q.x - p.s.x, q.z - p.s.z) < q.wide + 9) || null; }

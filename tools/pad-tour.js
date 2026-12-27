@@ -3,6 +3,7 @@
 import { join } from 'node:path';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from '../server/index.js';
+import { count } from '../server/statistics.js';
 import { carries } from '../shared/classes.js';
 import { withChrome, within } from './bench/chrome.js';
 
@@ -49,7 +50,18 @@ await withChrome({ real: true }, async ({ go, run: ev, call }) => {
 
   // ---- the menu in the game ----
   await tap(MENU); check('Menu opens it', await sheet() === 'menu' && await at() === 'resume', await at()); check('hints at its foot', /Tabs/.test(await text('#foot')), await text('#foot')); await shot('menu');
-  await to(DOWN, /^toBoard$/, 5); await tap(A); check('the score', await sheet() === 'board'); await tap(B); check('back in the menu, on Score', await sheet() === 'menu' && await at() === 'toBoard', await at());
+  // Seed the five kinds of work on the server to exercise the report over the real connection.
+  const roster = [...game.players.values()];
+  ['captures', 'revives', 'supplies', 'spots', 'repaired'].forEach((key, kit) => count(roster[kit], key, kit === 4 ? 80 : 6, kit));
+  await to(DOWN, /^toBoard$/, 5); await tap(A); check('the score', await sheet() === 'board'); await wait(600);
+  check('five live class cards and 32 player rows', await ev("document.querySelectorAll('#leaders button').length===5 && document.querySelectorAll('#board button.row').length===32"));
+  await within('class leaders', 4000, () => ev("document.querySelectorAll('#leaders .reason').length===5"));
+  await shot('score');
+  await seek('group score', "document.querySelector('#groupScore')"); await tap(A);
+  check('combine teams', await ev("!!document.querySelector('#board .combined')"));
+  await tap(A); await tap(RIGHT); await tap(A);
+  check('sort by kills', await text('#sortScore') === 'Sort by kills');
+  await tap(B); check('back in the menu, on Score', await sheet() === 'menu' && await at() === 'toBoard', await at());
   await tap(RB); check('RB: Commander', await text('#menu .tabs .on') === 'Commander'); await to(DOWN, /^matchWeather$/); await tap(RIGHT); await tap(RIGHT); await to(DOWN, /^applyMatch$/); await tap(A); await wait(400); check('the commander sets the weather', game.commander.weather > 0, String(game.commander.weather)); await shot('commander');
   await tap(RB); await seek('look speed', "document.querySelector('.cs input[type=range]')"); await tap(RIGHT); check('look speed by left and right', Number(await ev("localStorage['game03.sens']")) > 1, await ev("localStorage['game03.sens']"));
   const hint = (v) => `[...document.querySelectorAll('.cs [aria-label="Button hints"] button')].find((b)=>b.textContent==='${v}')`; await seek('hints off', hint('Off')); await tap(A); check('hints off', await ev("localStorage['game03.hints']==='0'&&document.body.classList.contains('plain')&&document.querySelector('#foot').hidden")); await seek('hints on', hint('On')); await tap(A); check('and on', await ev("!document.body.classList.contains('plain')&&!document.querySelector('#foot').hidden"));

@@ -26,18 +26,23 @@ const groups = {
   helmets:'Combat', pieces:'Engineer Objectives', kills:'Combat Assault'
 };
 export const tiers = ['I','II','III','IV','V'];
+// Array indices travel in STATS. Keep existing families and tiers in wire order.
+export const achievements = goals.flatMap(([art, title, requirement, stat, base]) =>
+  [1,2,5,10,20].map((factor, i) => {
+    const target = base * factor;
+    const id = i ? art + '-' + i : art;
+    const description = stat === 'matches' ? 'Finish ' + target + (target === 1 ? ' match' : ' matches')
+      : requirement.replace(/[0-9,]+/, target.toLocaleString('en-US'));
+    return { id, art, stat, name:title + ' ' + tiers[i], description, target, groups:groups[stat].split(' ') };
+  }));
+
 export function career(profile) {
   const { matches = 0, wins = 0, totals = {} } = profile;
   const counters = { ...totals, matches, wins };
-  const goalsNow = goals.flatMap(([art, title, requirement, stat, base]) =>
-    [1,2,5,10,20].map((factor, i) => {
-      const target = base * factor, value = Math.min(target, counters[stat] || 0);
-      const id = i ? art + '-' + i : art;
-      const description = stat === 'matches' ? 'Finish ' + target + (target === 1 ? ' match' : ' matches')
-        : requirement.replace(/[0-9,]+/, target.toLocaleString('en-US'));
-      return { id, art, name:title + ' ' + tiers[i], description, target, value,
-        groups:groups[stat].split(' '), earned:value === target, date:profile.dates?.[id] };
-    }));
+  const goalsNow = achievements.map(goal => {
+    const value = Math.min(goal.target, counters[goal.stat] || 0);
+    return { ...goal, value, earned:value === goal.target, date:profile.dates?.[goal.id] };
+  });
   const earned = goalsNow.filter(g => g.earned).map(g => g.id);
   return { goals: goalsNow, earned, ...standing({ score: totals.score, wins, medals: earned.length }) };
 }

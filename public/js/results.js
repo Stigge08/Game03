@@ -1,4 +1,4 @@
-import { career } from '/shared/career.js';
+import { achievements, career } from '/shared/career.js';
 import { medalSvg } from './medals.js';
 import { CLASSES } from '/shared/classes.js';
 import { SIDES } from '/shared/battle.js';
@@ -47,7 +47,7 @@ export function results(client, renderer, assets, map, saved = null) {
   function showProgress(result) {
     if (!result) return;
     progress.append(node('xp', result.text));
-    for (const goal of career({}).goals) {
+    for (const goal of achievements) {
       if (!result.unlocked?.includes(goal.id)) continue;
       const badge = node('roundMedal', 'Unlocked · ' + goal.name);
       badge.insertAdjacentHTML('afterbegin', medalSvg(goal.art, 32, goal.id));
@@ -103,6 +103,14 @@ export function results(client, renderer, assets, map, saved = null) {
     card.append(node('placing', ['1st' + (p.score ? ' · MVP' : ''), '2nd', '3rd'][i]), node('handle',p.name),
       node('role',CLASSES[kit].name + ' · ' + SIDES[p.team]), node('points',p.score + ' pts'),
       node('numbers',p.kills + ' K   ' + p.falls + ' D   ' + (entry?.total.assists || 0) + ' A'), collection(entry?.earned,4));
+    for (const index of entry?.unlocks || []) {
+      const goal = achievements[index];
+      if (!goal) continue;
+      const badge = node('podiumMedal', goal.name);
+      badge.title = goal.description;
+      badge.insertAdjacentHTML('afterbegin', medalSvg(goal.art,20,'podium-'+p.id+'-'+goal.id));
+      card.append(badge);
+    }
     card.setAttribute('role','button');
     card.tabIndex = 0;
     card.onclick = () => choose(p.id);

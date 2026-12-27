@@ -1,3 +1,4 @@
+import { achievements } from '../shared/career.js';
 import { track } from './service.js';
 import { activity, award } from './awards.js';
 import { Writer } from '../fieldkit/wire/codec.js';
@@ -106,10 +107,44 @@ export function leaders(players) {
   });
 }
 
+// Read once per enlistment, after the previous round has been saved. A second
+// clean (map change or restart) invalidates any outstanding read.
+export function prepareCareer(battle, p) {
+  p.unlocks = [];
+  p.remaining = null;
+  const db = battle.game.profiles;
+  if (!db || !p.key || p.bot || p.target) return;
+  const token = p.unlocks;
+  return db.pending.then(() => db.read(p.key)).then(profile => {
+    if (!profile || token !== p.unlocks) return;
+    const before = { ...profile.totals, matches:profile.matches, wins:profile.wins };
+    p.remaining = achievements.map(({ stat, target }) => target - (before[stat] || 0));
+  }).catch(error => battle.game.log?.('[profiles] Live progress unavailable: ' + error.message));
+}
+
+// Only newly crossed thresholds go on the wire. Lifetime totals stay private.
+// A testing shortcut can discard provisional progress before the final report.
+export function roundUnlocks(battle, p) {
+  if (!p.remaining || !p.played || battle.practiceResult) return [];
+  const totals = {};
+  for (const row of Object.values(p.stats)) {
+    for (const [stat, n] of Object.entries(row)) totals[stat] = (totals[stat] || 0) + n;
+  }
+  totals.kills = p.kills;
+  totals.matches = Number(!!battle.winner);
+  totals.wins = Number(!!battle.winner && battle.winner === p.team);
+  const indices = [];
+  for (let i=0; i<p.remaining.length; i++) {
+    if (p.remaining[i] > 0 && totals[achievements[i].stat] >= p.remaining[i]) indices.push(i);
+  }
+  return indices;
+}
+
 // Share one reliable report across connections, only when changed or newly connected.
 export function report(battle) {
   const players = [...battle.game.players.values()].filter((p) => p.team && !p.target && p.stats);
   if (!players.some((p) => p.conn)) return;
+  for (const p of players) if (p.remaining) p.unlocks = roundUnlocks(battle, p);
   const data = writeStats(new Writer().u8(S.STATS), players, leaders(players)).bytes();
   const last = battle.lastReport;
   if (!last || data.length !== last.length || data.some((v, i) => last[i] !== v)) battle.lastReport = data;

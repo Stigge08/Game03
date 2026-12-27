@@ -6,7 +6,7 @@ import { GUNS } from '/shared/weapons.js';
 import { ribbons } from '/shared/awards.js';
 import { labels } from '/shared/statistics.js';
 import { TICK_RATE } from '/shared/sim.js';
-import { medalSvg, ribbonBar, MEDAL_LOOK } from './medals.js';
+import { medalSvg, serviceRibbon } from './medals.js';
 
 const date = at => at ? new Date(at).toLocaleDateString() : '—';
 const number = n => (n || 0).toLocaleString(undefined, { maximumFractionDigits: 1 });
@@ -170,25 +170,13 @@ function gallery(root,p,rank) {
   draw('All');
 }
 
-// Keep Gridline's named stripes where the two games share a ribbon.
-// Game03-specific awards use the same SVG renderer with distinct stripe patterns.
-const looks = ['headhunter','rampage','unstoppable','triple','marksman','buster','lifesaver','medic',
-  'mechanic','supplier','runner','spotter',null,null,'teamplayer',null,null,null,'demolition'];
-const colours = ['#903b37','#285c78','#426a50','#584978','#92612a','#276867'];
-for (const r of ribbons) {
-  if (r.key === 'mvp') looks[r.id] = 'mvp';
-  if (looks[r.id]) continue;
-  const id = 'service'+r.id;
-  looks[r.id] = id;
-  MEDAL_LOOK[id] = { tier:'silver', stripes:[colours[r.id%6],'#e7d79e',colours[Math.floor(r.id/6)],'#15252b'] };
-}
 function collection(root,p) {
   add(root,'h3','Service ribbons · '+Object.keys(p.ribbons).length+' / '+ribbons.length);
   const detail = add(root,'div','','ribbonDetail'), grid = add(root,'div','','ribbonGrid');
   function choose(r) {
     detail.replaceChildren();
     [...grid.children].forEach((el,i)=>el.setAttribute('aria-pressed',String(i===r.id)));
-    add(detail,'span').innerHTML = ribbonBar(looks[r.id],216,54);
+    add(detail,'span').innerHTML = serviceRibbon(r.id,216,54);
     add(detail,'h3',r.name);
     add(detail,'p',r.desc+' · Repeatable during a match');
     const info = p.ribbonInfo?.[r.id];
@@ -201,7 +189,7 @@ function collection(root,p) {
       if (detail.getBoundingClientRect().top < 0) detail.scrollIntoView({block:'start'});
     });
     item.title = r.desc;
-    item.innerHTML = ribbonBar(looks[r.id],112,30);
+    item.innerHTML = serviceRibbon(r.id,112,30);
     add(item,'span',r.name+' ×'+(p.ribbons[r.id] || 0));
   }
   choose(ribbons.find(r=>p.ribbons[r.id]) || ribbons[0]);

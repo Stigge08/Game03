@@ -1,7 +1,8 @@
 // The whole game with nothing but a (made-up) gamepad: from the start screen into a match and out again. Fails where one gets
 // stuck. npm run test:pad; with a folder after it (-- <folder>) it leaves pictures there. Needs Chrome, takes about a minute.
 import { join } from 'node:path';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from '../server/index.js';
 import { count } from '../server/statistics.js';
 import { carries } from '../shared/classes.js';
@@ -11,7 +12,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms)), shots = process.argv
 const A = 0, B = 1, X = 2, LB = 4, RB = 5, MENU = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
 // before each page's own code: a gamepad that __pad presses. No page hears of a key or a mouse
 const FAKE = `window.__on=new Set();window.__pad={id:'DualSense Wireless Controller (054c)',there:true,axes:[0,0,0,0]};navigator.getGamepads=()=>[__pad.there?{id:__pad.id,index:0,connected:true,mapping:'standard',axes:__pad.axes,buttons:Array.from({length:17},(_,i)=>({pressed:__on.has(i),value:__on.has(i)?1:0}))}:null];`;
-const sv = await createServer({ port: 0, host: '127.0.0.1', dev: true, battle: 32 }), { game } = sv, people = () => [...game.players.values()].filter((p) => !p.bot); let failed = 0;
+const profilesDir = process.argv.includes('--results') ? mkdtempSync(join(tmpdir(),'game03-pad-')) : undefined;
+const sv = await createServer({ profilesDir, port: 0, host: '127.0.0.1', dev: true, battle: 32 }), { game } = sv, people = () => [...game.players.values()].filter((p) => !p.bot); let failed = 0;
 const check = (what, ok, more = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${more ? `  (${more})` : ''}`); if (!ok) failed++; };
 await withChrome({ real: true }, async ({ go, run: ev, call }) => {
   await call('Page.enable'); await call('Emulation.setFocusEmulationEnabled', { enabled: true }); await call('Page.addScriptToEvaluateOnNewDocument', { source: FAKE }); await go(`http://127.0.0.1:${sv.port}/`);
@@ -64,6 +66,9 @@ await withChrome({ real: true }, async ({ go, run: ev, call }) => {
     await wait(1200);
     check('ribbon notification', (await text('#awardFeed')).includes('Lifesaver'));
     await shot('ribbon');
+    count(human,'revives',15,1);
+    await within('live achievement',10000,()=>ev("document.querySelector('#awardFeed:not([hidden]) strong')?.textContent==='Second Wind I'"));
+    await shot('achievement');
     game.battle.tickets[3-human.team] = 0;
     await within('early results',4000,()=>ev("!!document.querySelector('#results')"));
     check('ribbon rain and delayed full board', await ev("!!document.querySelector('.awardRain .serviceBar') && document.querySelector('#board .halves').inert"));
@@ -71,6 +76,7 @@ await withChrome({ real: true }, async ({ go, run: ev, call }) => {
     await shot('results');
     console.log(await ev('failures.slice(0,3)'));
     check('three visible portraits', await ev("document.querySelectorAll('#results canvas').length===3 && [...document.querySelectorAll('#results canvas')].every(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(x=>x))"));
+    check('podium and saved progression agree',await ev("document.querySelector('#results .podiumMedal')?.parentElement.textContent.includes('Second Wind I') && JSON.parse(localStorage['game03.lastReport']).progress?.unlocked.includes('lifesaver')"));
     check('full report saved', await ev("JSON.parse(localStorage['game03.lastReport']).players.length === 32"));
     check('honours, self colour and full board', await ev("document.querySelectorAll('.honourNames button').length>=2 && !!document.querySelector('#board .row.me.mate') && !document.querySelector('#board .halves').inert"));
     await ev("document.querySelector('#board .row:not(.me)[data-player]').click();1");
@@ -142,4 +148,5 @@ await withChrome({ real: true }, async ({ go, run: ev, call }) => {
   // ---- out again ----
   await to(DOWN, /^leaveMatch$/, 14); await tap(A); check('exit asks, on Stay', await sheet() === 'leave' && await at() === 'stay'); await tap(B); check('B: back, on Exit', await at() === 'leaveMatch', await at()); await tap(A); await tap(RIGHT); await shot('leave'); await tap(A); await within('the start screen again', 8000, () => ev("location.pathname==='/'&&!!document.querySelector('#hint')?.textContent").catch(() => false)); check('left, and the place is free', people().length === 0);
 }).catch((e) => { failed++; console.error(e.message); });
+if (profilesDir) rmSync(profilesDir,{recursive:true,force:true});
 console.log(failed ? `${failed} failed` : 'all of it by gamepad'); process.exit(failed ? 1 : 0);

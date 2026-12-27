@@ -793,7 +793,7 @@ function turn(now) {
     once('dropSide', client.battle && client.team ? `You fight for the ${SIDES[client.team]}. ` : '', (t) => { $('#dropSide').textContent = t; });
     once('dropText', client.battle ? 'Select a base, held flag or squadmate, then confirm your spawn. ' : 'Choose where you want to land. ', (t) => { $('#dropText').textContent = t; });
     once('dropping', wish ? 'Dropping in…' : client.waits || s.dead ? 'Choose where to drop in' : s.hp === 0 ? 'You are down' : 'Drop in somewhere else', (t) => { $('#dropTitle').textContent = t; }); once('home', client.waits, (w) => { spawnButton.hidden = false; $('#drop .close').hidden = w; $('#drop .nokeys').hidden = w; }); }
-  awards.tick(now, client.statistics?.players.get(client.id), sound);
+  awards.tick(now, client.statistics?.players.get(client.id), sound, !!client.battle?.winner || !!finalReport);
   board(now);
   const actors = timing ? performance.now() : 0;
   const tactical = !$('#drop').hidden;

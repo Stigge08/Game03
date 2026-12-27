@@ -99,7 +99,8 @@ export class Land {
     this.clear(); this.map = map; this.reach.value = map.half; this.tracks?.clear(); const n = map.n; this.N = new Float32Array(n * n * 3); this.wet = new Float32Array(n * n); this.near = new Float32Array(n * n); this.shade(0, 0, n - 1, n - 1);
     this.index = LODS.map((s) => tileIndex(TILE / s)); this.tiles = [];
     for (let j = 0; j < n - 1; j += TILE) for (let i = 0; i < n - 1; i += TILE) this.tiles.push({ i, j, x: (i + TILE / 2) * CELL - map.half, z: (j + TILE / 2) * CELL - map.half, lod: -1, mesh: null, geo: [], wet: this.hasWater(i, j) });   // (rivers are narrow: land beside water stays detailed)
-    this.far = new THREE.Mesh(farLand(map, this.compact), this.bare ? this.plain : this.mat); this.far.receiveShadow = false; this.group.add(this.far);
+    this.far = patches(farLand(map, this.compact), map.half * 0.52, this.bare ? this.plain : this.mat);
+    this.group.add(...this.far);
   }
   // normals, and how far each point stands above the nearest water
   shade(i0, j0, i1, j1) {
@@ -159,7 +160,7 @@ export class Land {
   }
   // one colour in place of all its detail, or back again (testing only)
   async prepare(renderer, camera, scene) {   // its shader made in the background, so the first time doesn't stop the game
-    if (this.plain) return; const m = lit(new THREE.MeshLambertMaterial({ color: 0x4d5a2a }), { tag: 'plain' }), both = new THREE.Group(); for (const shade of [true, false]) { const o = new THREE.Mesh(this.far.geometry, m); o.receiveShadow = shade; both.add(o); } await renderer.compileAsync(both, camera, scene); this.plain = m;
+    if (this.plain) return; const m = lit(new THREE.MeshLambertMaterial({ color: 0x4d5a2a }), { tag: 'plain' }), both = new THREE.Group(); for (const shade of [true, false]) { const o = new THREE.Mesh(this.far[0].geometry, m); o.receiveShadow = shade; both.add(o); } await renderer.compileAsync(both, camera, scene); this.plain = m;
   }
   strip(on) { this.bare = on; const m = on ? this.plain : this.mat; for (const o of this.group.children) o.material = m; }
   soften() { this.tracks = new Tracks(); this.soft = softGround(landMaterial(this.cover, { exact: this.exact, reach: this.reach })); }
@@ -168,7 +169,7 @@ export class Land {
     if (!this.tracks) return; if (!Q.prints || Q.off.prints || Q.off.land) { if (this.tracks.count) this.tracks.clear(); this.soft.visible = false; TRACKS.soft.value.w = 0; return; } const m = this.map, y = heightAt(m, focus.x, focus.z), i = Math.round((focus.x + m.half) / CELL), j = Math.round((focus.z + m.half) / CELL); let damp = SHADE.lying.value > 0.02 || y > 78; for (let b = -6; b <= 6 && !damp; b += 2) for (let a = -6; a <= 6 && !damp; a += 2) if (this.wet[(j + b) * m.n + i + a] < 1.15) damp = true;
     const { x, y: z } = this.soft.place(focus); this.tracks.update(camera.position, bodies); this.soft.visible = damp; TRACKS.soft.value.set(focus.x, focus.z, 11, damp ? 1 : 0); if (damp) this.soft.cull(camera, x, z, (a, b) => heightAt(m, a, b), SHADE.lying.value > 0.1 || y > 78);
   }
-  clear() { for (const t of this.tiles || []) t.geo.forEach((q) => q?.dispose()); this.far?.geometry.dispose(); this.group.clear(); }
+  clear() { for (const t of this.tiles || []) t.geo.forEach((q) => q?.dispose()); for (const o of this.far || []) o.geometry.dispose(); this.group.clear(); }
 }
 function tileIndex(c) { const W = c + 3, I = []; for (let b = 0; b < W - 1; b++) for (let a = 0; a < W - 1; a++) { const k = b * W + a; I.push(k, k + W, k + 1, k + 1, k + W, k + W + 1); } return new THREE.BufferAttribute(new Uint16Array(I), 1); }
 const fold = (v, H) => { v = Math.abs(((v + H) % (4 * H) + 4 * H) % (4 * H)); return (v > 2 * H ? 4 * H - v : v) - H; };   // (as the far land is mirrored)
@@ -181,7 +182,33 @@ function farLand(map, compact) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('moist', new THREE.Float32BufferAttribute(A, 1)); g.setIndex(I); g.computeVertexNormals(); return g;
 }
 
-// ---- water: one mesh over every wet cell, at each lake's and river's own height ----
+// Group the existing pairs of triangles by location. Shared vertex buffers
+// preserve the normals at every seam. Bounds include all four corners.
+function patches(geometry, size, material) {
+  const pos = geometry.attributes.position, indices = geometry.index.array;
+  const bins = new Map(), point = new THREE.Vector3();
+  for (let i = 0; i < indices.length; i += 6) {
+    const k = indices[i], key = Math.floor(pos.getX(k) / size) + 1024 * Math.floor(pos.getZ(k) / size);
+    let bin = bins.get(key);
+    if (!bin) bins.set(key, bin = { box: new THREE.Box3(), list: [] });
+    for (let j = i; j < i + 6; j++) {
+      bin.list.push(indices[j]);
+      bin.box.expandByPoint(point.fromBufferAttribute(pos, indices[j]));
+    }
+  }
+  return Array.from(bins.values(), ({ box, list }) => {
+    const g = new THREE.BufferGeometry();
+    for (const [name, attr] of Object.entries(geometry.attributes)) g.setAttribute(name, attr);
+    g.setIndex(list);
+    g.boundingBox = box;
+    g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const mesh = new THREE.Mesh(g, material);
+    mesh.matrixAutoUpdate = false;
+    return mesh;
+  });
+}
+
+// ---- water at each lake's and river's own height ----
 // It mirrors the sky and the mountains, which it finds by stepping along the reflected ray over a small copy of the
 // map's heights: far cheaper than drawing the scene twice. Where a river runs down a cliff it breaks up and turns white.
 const WATER_VS = `attribute float depth; attribute vec2 flow; attribute float fall; varying float vD; varying float vFall; varying vec2 vF; varying vec3 vW;
@@ -222,7 +249,7 @@ void main(){
   #include <colorspace_fragment>
 }`;
 export class Water {
-  constructor(map, land) { this.land = land; this.mat = new THREE.ShaderMaterial({ vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: false, uniforms: { ...SHADE, ...DOME, coarse: land.coarse, span: land.span, rings: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, -99, 0)) }, ringing: { value: 0 }, time: { value: 0 }, sun: SHADE.lamp, thick: { value: 0.001 } } }); this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; this.setMap(map); }
+  constructor(map, land) { this.land = land; this.mat = new THREE.ShaderMaterial({ vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: false, uniforms: { ...SHADE, ...DOME, coarse: land.coarse, span: land.span, rings: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, -99, 0)) }, ringing: { value: 0 }, time: { value: 0 }, sun: SHADE.lamp, thick: { value: 0.001 } } }); this.mesh = new THREE.Group(); this.setMap(map); }
   setMap(map) {
     this.land.textures(); this.falls = []; const { n, h, w, half } = map, id = new Int32Array(n * n).fill(-1), P = [], D = [], F = [], S = [], I = [];
     const lv = (i, j) => (i < 0 || j < 0 || i >= n || j >= n ? DRY : w[j * n + i]);
@@ -235,7 +262,10 @@ export class Water {
       // Reject dry cells before allocating corner lists.
       if (this.land.compact && w[j * n + i] <= DRY) continue;
       const q = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]; if (q.some(([a, b]) => w[b * n + a] <= DRY) || q.every(([a, b]) => w[b * n + a] < h[b * n + a])) continue; const [a, b, c, d] = q.map((v) => vert(...v)); I.push(a, c, b, b, c, d); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('depth', new THREE.Float32BufferAttribute(D, 1)); g.setAttribute('flow', new THREE.Float32BufferAttribute(F, 2)); g.setAttribute('fall', new THREE.Float32BufferAttribute(S, 1)); g.setIndex(I); this.mesh.geometry.dispose(); this.mesh.geometry = g; this.mesh.visible = I.length > 0;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('depth', new THREE.Float32BufferAttribute(D, 1)); g.setAttribute('flow', new THREE.Float32BufferAttribute(F, 2)); g.setAttribute('fall', new THREE.Float32BufferAttribute(S, 1)); g.setIndex(I); for (const o of this.mesh.children) o.geometry.dispose();
+    this.mesh.clear();
+    for (const o of patches(g, 128, this.mat)) { o.renderOrder = 1; this.mesh.add(o); }
+    this.mesh.visible = I.length > 0;
   }
 }
 

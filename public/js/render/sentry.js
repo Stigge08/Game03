@@ -1,8 +1,8 @@
-// The Engineer's sentry guns (shared/sentry.js) and what he sees of his repairs (shared/repair.js). Made in code until the
-// workbench has models of them. All guns on the map are three draw calls: the legs, the head that turns, and its lamp.
+// The Engineer's sentry guns (shared/sentry.js) and what he sees of his repairs (shared/repair.js). The
+// model is the workbench's (guns.js). Put down, it swings its legs out; shot down, its wreck lies there for a while.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { lit } from './light.js';
+import { Battery } from './guns.js';
 import { SENTRY, sentryBullet } from '/shared/sentry.js';
 import { AT, pieceBox, standing } from '/shared/repair.js';
 import { SHADOW_ONLY } from './world.js';
@@ -13,37 +13,36 @@ const MOST = 32;
 export const dyed = (g, c) => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, a = new Float32Array(n * 3), q = new THREE.Color(c); for (let i = 0; i < n; i++) a.set([q.r, q.g, q.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
 export const box = (w, h, d, x, y, z, c) => dyed(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c), tube = (r, l, x, y, z, c, way = 'z', n = 10, r2 = r) => { const g = new THREE.CylinderGeometry(r2, r, l, n); if (way === 'z') g.rotateX(Math.PI / 2); else if (way === 'x') g.rotateZ(Math.PI / 2); return dyed(g.translate(x, y, z), c); };
 export const rod = (a, b, r, c) => { const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), d = q.clone().sub(p), g = new THREE.CylinderGeometry(r, r, d.length(), 7); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); return dyed(g.translate((p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2), c); };
-const OLIVE = 0x4b5138, DARK = 0x23251f, STEEL = 0x55584f, BRASS = 0xa9803a, MUZZLE = 0.62, UP = new THREE.Vector3(0, 1, 0);
-let made = null; function make() {
-  if (made) return made; const legs = [], head = [];
-  for (let i = 0; i < 3; i++) { const a = Math.PI + i * Math.PI * 2 / 3, x = Math.sin(a), z = Math.cos(a); legs.push(rod([x * 0.05, 0.56, z * 0.05], [x * 0.4, 0.03, z * 0.4], 0.019, OLIVE), rod([x * 0.03, 0.34, z * 0.03], [x * 0.22, 0.3, z * 0.22], 0.01, STEEL), tube(0.045, 0.02, x * 0.41, 0.012, z * 0.41, DARK, 'y')); }
-  legs.push(tube(0.035, 0.42, 0, 0.45, 0, STEEL, 'y'), tube(0.075, 0.05, 0, 0.58, 0, DARK, 'y', 14), tube(0.06, 0.04, 0, 0.665, 0, STEEL, 'y', 14));
-  // the head, round the point it turns about (SENTRY.eye over the ground)
-  head.push(box(0.15, 0.15, 0.34, 0, 0, -0.02, OLIVE), box(0.13, 0.035, 0.27, 0, 0.09, -0.03, DARK), box(0.03, 0.2, 0.09, 0.095, -0.07, 0, STEEL), box(0.03, 0.2, 0.09, -0.095, -0.07, 0, STEEL), box(0.22, 0.025, 0.1, 0, -0.17, 0, STEEL));
-  head.push(tube(0.03, 0.2, 0, -0.005, 0.24, DARK), tube(0.0155, 0.34, 0, -0.005, 0.42, DARK), tube(0.024, 0.06, 0, -0.005, 0.59, DARK), box(0.03, 0.045, 0.02, 0, 0.03, 0.335, DARK));
-  head.push(box(0.13, 0.15, 0.17, 0.16, -0.035, -0.02, OLIVE), box(0.135, 0.02, 0.175, 0.16, 0.045, -0.02, DARK), ...[0, 1, 2].map((i) => box(0.012, 0.016, 0.075, 0.075, 0.055 + i * 0.004, -0.02 + (i - 1) * 0.022, BRASS)));   // (its box of rounds)
-  head.push(box(0.075, 0.085, 0.12, -0.115, 0.03, 0.06, DARK), tube(0.03, 0.02, -0.115, 0.035, 0.125, 0x0b1418), tube(0.012, 0.022, -0.09, 0.005, 0.125, 0x3a1210), rod([-0.05, 0.1, -0.15], [-0.05, 0.34, -0.19], 0.004, DARK));   // (its eye, and an aerial)
-  return (made = { legs: mergeGeometries(legs), head: mergeGeometries(head), lamp: new THREE.SphereGeometry(0.017, 8, 6).translate(0.03, 0.118, -0.12), material: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.25 }), { rim: true }) });
-}
-const m1 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), p1 = new THREE.Vector3(), s1 = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), OURS = new THREE.Color(0.25, 0.75, 2.4), THEIRS = new THREE.Color(2.8, 0.3, 0.12), C1 = new THREE.Color();
+const OLIVE = 0x4b5138, DARK = 0x23251f, STEEL = 0x55584f, BRASS = 0xa9803a, UP = new THREE.Vector3(0, 1, 0);
+const m1 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), p1 = new THREE.Vector3(), s1 = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), OURS = new THREE.Color(0.25, 0.75, 2.4), THEIRS = new THREE.Color(2.8, 0.3, 0.12), C1 = new THREE.Color();
 // One of them, for whoever draws shots (fight.js): where its barrel ends
 class One {
-  constructor() { this.crew = true; this.group = { visible: true }; this.t = 0; this.back = 0; this.yaw = null; this.pitch = 0; }
+  constructor(long) { this.long = long; this.crew = true; this.group = { visible: true }; this.t = 0; this.back = 0; this.yaw = null; this.pitch = 0; }
   recoil() { this.back = 1; }
-  muzzle(v) { const c = Math.cos(this.pitch), l = MUZZLE; return v.set(this.q.x + Math.sin(this.yaw) * c * l, this.q.y + SENTRY.eye + Math.sin(this.pitch) * l, this.q.z + Math.cos(this.yaw) * c * l); }
+  muzzle(v) { const c = Math.cos(this.pitch), l = this.long; return v.set(this.q.x + Math.sin(this.yaw) * c * l, this.q.y + SENTRY.eye + Math.sin(this.pitch) * l, this.q.z + Math.cos(this.yaw) * c * l); }
 }
+const FOLD = 0.57, OPENS = 0.4, LIES = 45, MOST_WRECKS = 8, FAR = 260;   // FOLD: how far in its legs hang while it is carried; OPENS: seconds till it stands; LIES: how long a wreck stays at least, and then until nobody is near
 export class SentryView {
-  constructor(scene) { const { legs, head, lamp, material } = make(), of = (g, m) => { const o = new THREE.InstancedMesh(g, m, MOST); o.castShadow = o.receiveShadow = m === material; o.frustumCulled = false; o.count = 0; o.visible = false; scene.add(o); return o; }; this.legs = of(legs, material); this.head = of(head, material); this.lamp = of(lamp, new THREE.MeshBasicMaterial()); this.lamp.setColorAt(0, OURS); this.all = new Map(); }
-  // list: as the server tells it; ours(q); fight, sound: for what they fire and say; hidden(q): not while the map is looked at
-  update(list, dt, eye, { ours, fight, sound, hidden }) {
-    const here = new Set(); let n = 0; for (const q of list) {
-      here.add(q.id); let o = this.all.get(q.id); if (!o) { this.all.set(q.id, (o = new One())); o.yaw = q.yaw; o.pitch = q.pitch; o.shots = q.shots; if (Math.hypot(q.x - eye.x, q.z - eye.z) < 60) sound.sentry('up', q.x, q.y + 0.5, q.z); } o.q = q; o.t += dt; o.yaw = lerpAngle(o.yaw, q.yaw, 1 - Math.exp(-dt * 18)); o.pitch += (q.pitch - o.pitch) * (1 - Math.exp(-dt * 18)); o.back *= Math.exp(-dt * 26); const hide = hidden(q);
-      if (q.up && !o.up) sound.sentry('found', q.x, q.y + 0.9, q.z); o.up = q.up; const shot = (q.shots - o.shots) & 255; o.shots = q.shots; if (shot && shot < 5) for (let i = shot; i > 0; i--) fight.shot(sentryBullet(q, q.shots - i + 1), hide ? null : o, false, q.by); if (hide || n >= MOST) continue;
-      const grow = Math.min(1, o.t / 0.35), k = 1 - (1 - grow) ** 3; m1.compose(p1.set(q.x, q.y, q.z), q1.setFromAxisAngle(UP, q.id * 1.7), s1.set(0.5 + 0.5 * k, k, 0.5 + 0.5 * k)); this.legs.setMatrixAt(n, m1);
-      q1.setFromAxisAngle(UP, o.yaw).multiply(q2.setFromAxisAngle(X, -o.pitch)); p1.set(0, 0, -0.025 * o.back).applyQuaternion(q1); m1.compose(p1.set(q.x + p1.x, q.y + SENTRY.eye * k + p1.y, q.z + p1.z), q1, s1.setScalar(0.4 + 0.6 * k)); this.head.setMatrixAt(n, m1); this.lamp.setMatrixAt(n, m1);
+  // guns: from loadGuns
+  constructor(scene, guns) {
+    const { whole, wreck, at } = guns.sentry; this.at = at; this.legs = ['leg_a', 'leg_b', 'leg_c'].map((k) => [new THREE.Vector3(...at[k]), Math.atan2(at[k][0], at[k][2])]); this.whole = new Battery(scene, whole, MOST, { leg_a: 3 }); this.wreck = new Battery(scene, wreck, MOST_WRECKS);
+    this.lamp = new THREE.InstancedMesh(new THREE.SphereGeometry(0.017, 8, 6).translate(at.lamp[0], at.lamp[1] - at.tilt[1], at.lamp[2]), new THREE.MeshBasicMaterial(), MOST); this.lamp.frustumCulled = false; this.lamp.count = 0; this.lamp.visible = false; this.lamp.setColorAt(0, OURS); scene.add(this.lamp); this.all = new Map(); this.lately = []; this.wrecks = [];
+  }
+  // one was blown to pieces at x, z (the server's word, which may come just before or just after it leaves the list)
+  fell(x, z) { let best = null, d = 1; for (const o of [...this.all.values(), ...this.lately]) { const l = Math.hypot(o.q.x - x, o.q.z - z); if (l < d) { d = l; best = o; } } if (!best) return; const { q } = best; this.wrecks.push({ x: q.x, y: q.y, z: q.z, yaw: best.yaw, t: 0 }); if (this.wrecks.length > MOST_WRECKS) this.wrecks.shift(); }
+  clear() { this.all.clear(); this.lately = []; this.wrecks = []; }
+  // list: as the server tells it; ours(q); fight, sound: for what they fire and say; hidden(q): not while the map is looked at; zoom: how many times nearer the picture shows things
+  update(list, dt, eye, { ours, fight, sound, hidden, zoom = 1 }) {
+    const here = new Set(), W = this.whole, { at } = this; let n = 0; W.begin(); for (const q of list) {
+      here.add(q.id); let o = this.all.get(q.id); if (!o) { this.all.set(q.id, (o = new One(at.muzzle[2]))); o.yaw = q.yaw; o.pitch = q.pitch; o.shots = q.shots; if (Math.hypot(q.x - eye.x, q.z - eye.z) < 60) sound.sentry('up', q.x, q.y + 0.5, q.z); } o.q = q; o.t += dt; o.yaw = lerpAngle(o.yaw, q.yaw, 1 - Math.exp(-dt * 18)); o.pitch += (q.pitch - o.pitch) * (1 - Math.exp(-dt * 18)); o.back *= Math.exp(-dt * 26); const hide = hidden(q);
+      if (q.up && !o.up) sound.sentry('found', q.x, q.y + 0.9, q.z); o.up = q.up; const shot = (q.shots - o.shots) & 255; o.shots = q.shots; if (shot && shot < 5) for (let i = shot; i > 0; i--) fight.shot(sentryBullet(q, q.shots - i + 1), hide ? null : o, false, q.by); const far = Math.hypot(q.x - eye.x, q.z - eye.z) / zoom; if (hide || n >= MOST || far > FAR) continue;
+      const lod = far < 7 ? 0 : far < 55 ? 1 : 2, k = Math.min(1, o.t / OPENS), open = 1 - (1 - k) ** 3, y = q.y + 0.1 * (1 - open), stands = q.id * 1.7; q1.setFromAxisAngle(UP, stands); W.put(lod, 'still', m1.compose(p1.set(q.x, y, q.z), q1, s1.setScalar(1)));
+      for (const [v, a] of this.legs) { q2.setFromAxisAngle(UP, stands + a).multiply(q3.setFromAxisAngle(X, FOLD * (1 - open))); p1.copy(v).applyQuaternion(q1); W.put(lod, 'leg_a', m1.compose(p1.set(q.x + p1.x, y + p1.y, q.z + p1.z), q2, s1)); }
+      q1.setFromAxisAngle(UP, o.yaw); W.put(lod, 'turn', m1.compose(p1.set(q.x, y + at.turn[1], q.z), q1, s1)); q1.multiply(q2.setFromAxisAngle(X, -o.pitch + 0.6 * (1 - open))); p1.set(0, 0, -0.025 * o.back).applyQuaternion(q1); m1.compose(p1.set(q.x + p1.x, y + SENTRY.eye + p1.y, q.z + p1.z), q1, s1); W.put(lod, 'tilt', m1); this.lamp.setMatrixAt(n, m1);
       const blink = q.up ? (o.t * 9) % 1 < 0.6 : q.low ? (o.t * 2) % 1 < 0.5 : true; this.lamp.setColorAt(n, C1.copy(ours(q) ? OURS : THEIRS).multiplyScalar(blink ? 1 : 0.08)); n++;
     }
-    for (const id of this.all.keys()) if (!here.has(id)) this.all.delete(id); for (const m of [this.legs, this.head, this.lamp]) { m.count = n; m.visible = n > 0; if (n) m.instanceMatrix.needsUpdate = true; } if (n) this.lamp.instanceColor.needsUpdate = true;
+    W.end(); this.lately = this.lately.filter((o) => (o.gone += dt) < 1); for (const [id, o] of this.all) if (!here.has(id)) { o.gone = 0; this.lately.push(o); this.all.delete(id); } this.lamp.count = n; this.lamp.visible = n > 0; if (n) this.lamp.instanceMatrix.needsUpdate = this.lamp.instanceColor.needsUpdate = true;
+    this.wreck.begin(); this.wrecks = this.wrecks.filter((w) => { w.t += dt; const far = Math.hypot(w.x - eye.x, w.z - eye.z) / zoom; if (w.t > LIES && (far > 30 || w.t > LIES * 4)) return false; if (far > FAR) return true; const lod = far < 55 ? 1 : 2; q1.setFromAxisAngle(UP, w.yaw); for (const [part, up] of [['still', 0], ['turn', at.turn[1]], ['tilt', at.tilt[1]]]) this.wreck.put(lod, part, m1.compose(p1.set(w.x, w.y + up, w.z), q1, s1.setScalar(1))); return true; }); this.wreck.end();
   }
 }
 // What he is mending, marked by how much of it is whole: red, over yellow, to green. A vehicle glows in its own shape. In a house

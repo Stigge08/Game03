@@ -11,6 +11,7 @@
     "commit": "bb91577ff815f652ac85399e8120668f63583cdf",
     "packages": {
       "art/characters/rugged_operator/export": "assets/characters/rugged_operator",
+      "art/characters/iron_medic/export": "assets/characters/iron_medic",
       "art/characters/rebel_vest/export": "assets/characters/rebel_vest",
       "art/characters/rebel_jacket/export": "assets/characters/rebel_jacket",
       "art/characters/rebel_recon/export": "assets/characters/rebel_recon",
@@ -26,6 +27,8 @@
       "art/vehicles/attack_heli_generic_wreck/export": "assets/vehicles/attack_heli_generic_wreck",
       "art/vehicles/tank_generic/export": "assets/vehicles/tank_generic",
       "art/vehicles/tank_generic_wreck/export": "assets/vehicles/tank_generic_wreck",
+      "art/emplacements/at_gun_generic/export": "assets/emplacements/at_gun_generic",
+      "art/emplacements/sentry_generic/export": "assets/emplacements/sentry_generic",
       "art/weapons/rifle_generic/export": "assets/weapons/rifle_generic",
       "art/weapons/smg_generic/export": "assets/weapons/smg_generic",
       "art/weapons/lmg_generic/export": "assets/weapons/lmg_generic",

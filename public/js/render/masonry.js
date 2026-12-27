@@ -4,16 +4,17 @@
 // The look, the colours and the shader's sums are the workbench's own (workbench/src/houses.ts, docs/village-houses.md); its
 // computed noise, which cost more than the textures, is one look-up in a small block of baked noise here.
 import * as THREE from 'three';
-import { CONCRETE, KINDS, KIT, spot } from '/shared/houses.js';
+import { CONCRETE, KINDS, KIT, army, spot } from '/shared/houses.js';
 import { lit } from './light.js';
 import { json, models } from './load.js';
 
 const DIR = '/assets/buildings/village/', LAYERS = ['stone', 'plaster', 'boards', 'core', 'slate', 'shingle'], [STONE, PLASTER, BOARDS, CORE, SLATE, SHINGLE] = [0, 1, 2, 3, 4, 5];
-const LOOKS = [   // plaster, stone, boards, concrete, as `m` of a house. Colour, layer
+const LOOKS = [   // plaster, stone, boards, concrete, green sheet, as `m` of a house. Colour, layer
   { outer: [1.38, 1.30, 1.12, PLASTER], cover: [0.84, 0.92, 0.93, SLATE], under: [1.75, 1.74, 1.74, STONE], paint: [0.20, 0.042, 0.030] },
   { outer: [1.75, 1.76, 1.80, STONE], cover: [0.84, 0.92, 0.93, SLATE], paint: [0.045, 0.105, 0.078] },
   { outer: [1.45, 1.36, 1.24, BOARDS], cover: [1.15, 1.10, 1.02, SHINGLE], paint: [0.13, 0.145, 0.15] },
   { outer: [0.80, 0.84, 0.88, PLASTER], cover: [0.62, 0.65, 0.68, PLASTER], paint: [0.20, 0.21, 0.20] },
+  { outer: [1.05, 1.35, 0.78, BOARDS], cover: [0.62, 0.80, 0.48, PLASTER], paint: [0.10, 0.12, 0.07] },
 ];
 // the surfaces by number, as the models carry them
 export const S = { outer: 0, inner: 1, wood: 2, paint: 3, core: 4, stone: 5, glass: 6, iron: 7, sill: 8, planks: 9, floor: 10, roof: 11 };
@@ -22,7 +23,7 @@ const INSIDE = 0.8;   // how much of the open sky's light reaches a room (a stan
 
 const HEAD = `
   precision highp sampler2DArray; precision highp sampler3D;
-  uniform sampler2DArray tAlbedo, tNormal, tArh; uniform sampler3D tNoise; uniform vec4 uTable[48], uUnder[4]; uniform vec3 uPaint[4]; uniform float uNeed[4];
+  uniform sampler2DArray tAlbedo, tNormal, tArh; uniform sampler3D tNoise; uniform vec4 uTable[${LOOKS.length * 12}], uUnder[${LOOKS.length}]; uniform vec3 uPaint[${LOOKS.length}]; uniform float uNeed[${LOOKS.length}];
   varying vec2 vTile; varying float vSurface, vLook; varying vec4 vPaint; varying vec3 vWorld;
   const mat3 ASKEW = mat3(.0905, .0681, .0527, -.0862, .0787, .0463, -.0080, -.0700, .1039);   // (an eighth, turned: so it never repeats along a wall)
   float hSum(vec3 p) { return texture(tNoise, ASKEW * p).r; }
@@ -120,9 +121,10 @@ function material(maps, far) {
       .replace('#include <lights_physical_fragment>', 'if (lying > .01) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .84, .9), lying * (1. - room) * smoothstep(.55, .8, dot(normal, viewMatrix[1].xyz)));\n#include <lights_physical_fragment>')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
       { float dim = houseAo * mix(1., ${INSIDE}, room); reflectedLight.indirectDiffuse *= dim; reflectedLight.indirectSpecular *= dim; reflectedLight.directSpecular *= .5; vec2 off = abs(cameraPosition.xz + vRay.xz - shadowed.xy); reflectedLight.directDiffuse *= 1. - room * smoothstep(shadowed.z - 6., shadowed.z, max(off.x, off.y));   // (no sun in rooms where no real shadows are drawn)
+        if (id == 6 && lampOn > .01) { vec3 w = inverseTransformDirection(normal, viewMatrix); float k = roomAt(cameraPosition + vRay - w * 1.1 - vec3(0., .6, 0.)); totalEmissiveRadiance += WARM * k * lampOn * .95 * (.7 + .5 * hSum(vWorld * 1.7)); }   // (a lit window seen from far)
         if (id == 6) { vec3 up = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix); reflectedLight.indirectSpecular += mix(airCol, topCol, clamp(up.y * 1.6, 0., 1.)) * (up.y < 0. ? .35 : 1.) * (.09 + .91 * pow(1. - saturate(dot(normal, geometryViewDir)), 5.)) * lightHere.y; } }`);
   };
-  return lit(m, { fine: true, tag: `masonry ${far}` });
+  return lit(m, { fine: true, ao: 'houseAo', tag: `masonry ${far}` });
 }
 
 let one = null, kit = null;
@@ -150,7 +152,7 @@ function shape(o) {
 const Y = new THREE.Vector3(0, 1, 0), RISER = 0.17647058823529413, ONE = new THREE.Vector3();
 // the nodes that draw block b of house h, each with its place in the house's frame (table.json; after the workbench's house-table.ts)
 export function nodesOf(h, b, name = KINDS[b.k]) {
-  if (h.m === CONCRETE) return [{ node: grey(name, b.f), at: new THREE.Matrix4().makeRotationAxis(Y, b.s * Math.PI / 2).setPosition(...spot(h, b)) }];
+  if (army(h.m)) return [{ node: grey(name, b.f), at: new THREE.Matrix4().makeRotationAxis(Y, b.s * Math.PI / 2).setPosition(...spot(h, b)) }];
   const { table } = kit, east = b.i + (b.s < 2 ? 1 : 0), south = b.j + (b.s === 0 || b.s === 3 ? 1 : 0), ew = east === 0 || east === h.w, ns = south === 0 || south === h.d, side = ns ? (south ? 0 : 2) : east ? 1 : 3;
   const is = { end: ew && ns, along: ew !== ns, inside: !ew && !ns, deep: b.h > 1.5, left: b.s === 0 ? b.i === 0 : b.i === h.w - 1, right: b.s === 0 ? b.i === h.w - 1 : b.i === 0 }, own = new THREE.Matrix4().makeRotationAxis(Y, b.s * Math.PI / 2).setPosition(...spot(h, b));
   const list = table.blocks[name].filter((e) => (!e.when || is[e.when]) && (!e.looks || e.looks.includes(table.looks.names[h.m]))); if (stackOn(h, b)) list.push({ node: 'chimney', ...table.extras.chimney });
@@ -161,13 +163,13 @@ export function nodesOf(h, b, name = KINDS[b.k]) {
 }
 const ROOF = KINDS.indexOf('roof'), stackOn = (h, b) => b.k === ROOF && h.m !== 2 && b.s === 0 && b.h === h.d - 1 && b.i === (Math.round(h.x + h.z) & 1 ? 0 : h.w - 1);   // (the chimney goes with the roof it stands on)
 
-// (Of a fuel tank only its foot: the tank is in depots.js.) Blocks of concrete have no models of their own yet: they are drawn as their solid parts, and look the same near and far
+// (Of a fuel tank only its foot: the tank is in depots.js.) Blocks of concrete have no models of their own yet: they are drawn as their solid parts, and look the same near and far. (What stands about in a base is in base.js)
 function grey(name, f) {
-  const slab = /^floor/.test(name), key = `grey_${name}${slab && f ? '_up' : ''}`; if (kit.nodes[`${key}_whole`]) return key; const o = { p: [], n: [], t: [], c: [], s: [], i: [], glass: [] };
-  for (const q of name === 'fuel' ? KIT[name].parts.map((p) => ({ ...p, t0: 0.18, t1: 0.18 })) : KIT[name].parts) for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
-    if (y < 0 && !(slab && f) && q.b0 < 0.1) continue; if (slab && !y) continue;   // (never seen: what lies on the ground, and the edges between slabs)
-    const at = (u, v) => [x ? (x > 0 ? q.x1 : q.x0) : u ? q.x1 : q.x0, y ? (y > 0 ? q.t0 : q.b0) : v ? q.t0 : q.b0, z ? (z > 0 ? q.z1 : q.z0) : x ? (u ? q.z1 : q.z0) : v ? q.z1 : q.z0], base = o.s.length, room = (y < 0 && slab) || (z < 0 && /^(wall|door|window|gate)$/.test(name)) ? 255 : 0;
-    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const a = at(u, v); o.p.push(...a); o.n.push(x, y, z); o.t.push((x ? a[2] : a[0]) / 3 + 0.5, (y ? a[2] : a[1]) / 3); o.c.push(255, room, 40, 255); o.s.push(name === 'helipad' ? S.sill : S.outer); }
+  const slab = /^(floor|pave)/.test(name), key = `grey_${name}${slab && f ? '_up' : ''}`; if (kit.nodes[`${key}_whole`]) return key; const o = { p: [], n: [], t: [], c: [], s: [], i: [], glass: [] };
+  if (!KIT[name].prop) for (const q of name === 'fuel' ? KIT[name].parts.map((p) => ({ ...p, t0: 0.18, t1: 0.18 })) : KIT[name].parts.filter((p) => !p.solid)) for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+    if (y < 0 && !(slab && f) && Math.max(q.b0, q.b1 ?? q.b0) < 0.1) continue; if (slab && !y) continue;   // (never seen: what lies on the ground, and the edges between slabs)
+    const at = (u, v) => { const X = x ? (x > 0 ? q.x1 : q.x0) : u ? q.x1 : q.x0, Z = z ? (z > 0 ? q.z1 : q.z0) : x ? (u ? q.z1 : q.z0) : v ? q.z1 : q.z0, far = !!q.axis && (q.axis === 'z' ? Z === q.z1 : X === q.x1); return [X, (y ? y > 0 : v) ? (far ? q.t1 : q.t0) : far ? q.b1 : q.b0, Z]; }, tilt = !q.axis || !y ? 0 : ((y > 0 ? q.t1 - q.t0 : q.b1 - q.b0) / (q.axis === 'z' ? q.z1 - q.z0 : q.x1 - q.x0)), len = Math.hypot(1, tilt), way = tilt ? (q.axis === 'z' ? [0, y / len, -tilt * y / len] : [-tilt * y / len, y / len, 0]) : [x, y, z], base = o.s.length, room = (y < 0 && (slab || /^(vault|hut)/.test(name))) || (z < 0 && /^(wall|door|window|gate)$/.test(name)) ? 255 : 0;
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const a = at(u, v); o.p.push(...a); o.n.push(...way); o.t.push((x ? a[2] : a[0]) / 3 + 0.5, (y ? a[2] : a[1]) / 3); o.c.push(255, room, 40, 255); o.s.push(name === 'helipad' ? S.sill : /^(vault|hut_roof)/.test(name) && y ? S.roof : S.outer); }
     const P = (k) => o.p.slice((base + k) * 3, (base + k) * 3 + 3), [a, b, c] = [P(0), P(1), P(2)], u = b.map((v, k) => v - a[k]), v = c.map((w, k) => w - a[k]), out = (u[1] * v[2] - u[2] * v[1]) * x + (u[2] * v[0] - u[0] * v[2]) * y + (u[0] * v[1] - u[1] * v[0]) * z > 0;
     o.i.push(...(out ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((k) => base + k));
   }
@@ -209,6 +211,6 @@ export function loose(name, c) {
 }
 
 // what the crumbs of a block are of: [look, surface]
-export function crumbOf(name, m) { if (m === CONCRETE) return [m, S.core]; return [m || 0, /^(roof|eaves|ridge)/.test(name) ? S.roof : m === 2 && !/^(inner|base|doorstep|gatestep)/.test(name) || /^(band|floor|stairs|rail)/.test(name) ? S.wood : /^(base|doorstep|gatestep)/.test(name) ? S.stone : S.core]; }
+export function crumbOf(name, m) { if (army(m)) return [m, m === CONCRETE ? S.core : S.outer]; return [m || 0, /^(roof|eaves|ridge)/.test(name) ? S.roof : m === 2 && !/^(inner|base|doorstep|gatestep)/.test(name) || /^(band|floor|stairs|rail)/.test(name) ? S.wood : /^(base|doorstep|gatestep)/.test(name) ? S.stone : S.core]; }
 // their one shape
 export function crumb() { let s = 7; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647), L = lumpOf(1, 1, 1, r), n = L.p.length / 3, mark = new Uint8Array(n * 4); for (let k = 0; k < n; k++) mark[k * 4] = S.core; return shapeFrom({ p: L.p, n: Int8Array.from(L.n, (v) => v * 127), t: new Float32Array(L.t), c: Uint8Array.from({ length: n * 4 }, (_, k) => [235, 0, 77, 255][k % 4]), k: mark }); }

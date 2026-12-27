@@ -19,8 +19,10 @@ export const BLASTS = [
   { name: 'tank shell', reach: 7.5, core: 1.8, damage: 150, car: 200, tank: 30, push: 150000, breaks: [165, 3], wide: 1.45, heat: 4, lights: 0.25 },
   { name: 'charge', reach: 6, core: 1.8, damage: 140, car: 130, tank: 55, push: 90000, breaks: [190, 3], wide: 1.4, heat: 4, lights: 0.3 },   // (the Assault's breach pack: beneath a tank it is the end of it)
   { name: 'proximity bomb', reach: 7, core: 3, damage: 130, car: 45, tank: 10, push: 22000, breaks: [34, 1.6], wide: 0.95, heat: 3, lights: 0.15 },
+  { name: 'fuel', reach: 25, core: 8, damage: 300, car: 480, tank: 75, push: 300000, breaks: [320, 9], wide: 4, heat: 9, lights: 0.8 },   // (a whole depot of a military base, fuel.js)
+  { name: 'barrels', reach: 8.5, core: 2.4, damage: 130, car: 80, tank: 14, push: 70000, breaks: [70, 2.6], wide: 1.45, heat: 5, lights: 0.4 },   // (red ones: server/barrels.js)
 ];
-export const BOOM = { rocket: 0, grenade: 1, car: 2, light: 3, heavy: 4, launched: 5, pod: 6, sentry: 7, shell: 8, charge: 9, near: 10 };
+export const BOOM = { rocket: 0, grenade: 1, car: 2, light: 3, heavy: 4, launched: 5, pod: 6, sentry: 7, shell: 8, charge: 9, near: 10, fuel: 11, barrel: 12 };
 export const FUSE = 3.2, THROW = 16.5;
 const R = 0.045, REST = { vx: 0, vy: 0, vz: 0 };
 

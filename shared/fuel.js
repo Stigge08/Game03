@@ -1,5 +1,5 @@
 // Fuel, on maps with military bases: every vehicle there needs it. Each base has two depots (fort.js): one between the helipads,
-// for helicopters that have landed there, and one in the hangar, for cars and tanks. How much there is, is the server's
+// for helicopters that have landed there, and one in the hangar's corner, for cars and tanks. How much there is, is the server's
 // (server/depots.js); an empty one is `dry` for everyone alike. c.fuel: 0 to 100, or nothing where no fuel is needed.
 import { fortsOf, inside } from './fort.js';
 import { GONE, K, M, toWorld } from './houses.js';
@@ -12,7 +12,7 @@ export const FLIERS = 0, WHEELS = 1, usedBy = (c) => (c.kind === 1 || c.kind ===
 // the depots of a map: { base, kind, h: the house, x, z, near: how far off it still fills }
 export function depotsOf(map) {
   if (!map.meta?.forts?.length || !map.houses) return []; const known = map.depots; if (known?.of === map.houses.list) return known;
-  const out = []; fortsOf(map).forEach((f, base) => { for (const h of map.houses.list) if (h.b.length && h.b.every((b) => b.k === K.fuel) && inside(f, h.x, h.z)) { const kind = h.b.length === 4 ? FLIERS : WHEELS; out.push({ base, kind, h, x: h.x, z: h.z, near: kind === FLIERS ? 23 : 13 }); } }); out.of = map.houses.list; return (map.depots = out);
+  const out = []; fortsOf(map).forEach((f, base) => { for (const h of map.houses.list) if (h.b.length && h.b.every((b) => b.k === K.fuel) && inside(f, h.x, h.z)) { const kind = h.b.length === 4 ? FLIERS : WHEELS; out.push({ base, kind, h, x: h.x, z: h.z, near: kind === FLIERS ? 23 : 24 }); } }); out.of = map.houses.list; return (map.depots = out);
 }
 // how much of it stands, 0 to 1. At 0 it is destroyed
 export const stock = (d) => d.h.b.filter((b) => b.st !== GONE).length / d.h.b.length;

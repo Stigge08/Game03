@@ -4,7 +4,7 @@ import { MOVE } from '../shared/sim.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
 import { near, toBreak } from '../shared/trees.js';
 import { CAR } from '../shared/car.js';
-import { CONCRETE, K, M, ceiling, houseHit, spot, toHouse, toWorld } from '../shared/houses.js';
+import { K, M, army, ceiling, houseHit, spot, toHouse, toWorld } from '../shared/houses.js';
 
 export const SQUARE = 4;
 const AROUND = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
@@ -21,7 +21,7 @@ export class Nav {
   // no way through houses (bots walk round them for now): the squares they stand on are closed, and a car would rather not scrape along the walls
   around() {
     const { map } = this; if (this.bare) this.cost.set(this.bare); else this.bare = this.cost.slice(); const more = this.wheels ? 2.5 : 1.2, near = this.wheels ? 2.5 : 0;
-    for (const h of map.houses?.list || []) { if (h.m === CONCRETE) { this.cast(h); continue; } const X = h.w * M.cell / 2 + more, Z = h.d * M.cell / 2 + more, r = Math.hypot(X, Z) + near, a = this.at(h.x - r, h.z - r), b = this.at(h.x + r, h.z + r); if (a < 0 || b < 0) continue;
+    for (const h of map.houses?.list || []) { if (army(h.m)) { this.cast(h); continue; } const X = h.w * M.cell / 2 + more, Z = h.d * M.cell / 2 + more, r = Math.hypot(X, Z) + near, a = this.at(h.x - r, h.z - r), b = this.at(h.x + r, h.z + r); if (a < 0 || b < 0) continue;
       for (let j = Math.floor(a / this.n); j <= Math.floor(b / this.n); j++) for (let i = a % this.n; i <= b % this.n; i++) { const k = j * this.n + i, [u, v] = toHouse(h, ...this.mid(k)); if (Math.abs(u) < X && Math.abs(v) < Z) this.cost[k] = 0; else if (this.cost[k] && Math.abs(u) < X + near && Math.abs(v) < Z + near) this.cost[k] += 2; } }
   }
   // Concrete stands in long walls with gates in them, and halls one drives into: only the squares too near a wall are closed (so near
@@ -70,7 +70,8 @@ export class Nav {
 }
 // Someone has got into a house and has nowhere to go in it: the doorway he sees that is nearest, and then the ground outside
 export function wayOut(map, s) {
-  if (!map.houses || ceiling(map, s.x, s.z, s.y + 1) === Infinity) return null; let best = null, least = Infinity;
+  if (!map.houses || ceiling(map, s.x, s.z, s.y + 1) > s.y + 5) return null;   // (a hangar is as good as outside)
+  let best = null, least = Infinity;
   for (const h of map.houses.list) { const [a, b] = toHouse(h, s.x, s.z); if (Math.abs(a) > h.w * M.cell / 2 || Math.abs(b) > h.d * M.cell / 2) continue;
     for (const q of h.b) { if (q.f || (q.k !== K.door && q.k !== K.gate && q.k !== K.inner_door)) continue; const [cx, , cz] = spot(h, q), [ux, uz] = [[0, 1], [1, 0], [0, -1], [-1, 0]][q.s], dx = cx + ux * 1.5 - a, dz = cz + uz * 1.5 - b, inner = q.k === K.inner_door, side = inner && dx * ux + dz * uz < 0 ? -1 : 1, d = Math.hypot(dx, dz) + (inner ? 30 : 0), to = toWorld(h, a + dx, b + dz); if (d >= least || houseHit(map, s.x, s.y + 1, s.z, to[0] - s.x, 0, to[1] - s.z)) continue;
       least = d; best = toWorld(h, a + dx + ux * side * 1.6, b + dz + uz * side * 1.6); if (Math.abs(dx * uz - dz * ux) > 0.3 && Math.hypot(dx, dz) > 0.7) best = toWorld(h, a + dx - ux * side * 0.6, b + dz - uz * side * 0.6); } }

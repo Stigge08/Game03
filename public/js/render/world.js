@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CELL, DRY, heightAt, waterAt } from '/shared/terrain.js';
 import { topAt as floorAt } from '/shared/houses.js';
 import { Houses, clearing } from './houses.js';
+import { beyond, fortsOf } from '/shared/fort.js';
 import { Ruins } from './ruins.js';
 import { DRAWN, LABELS } from '/shared/course.js';
 import { offRoad } from '/shared/trees.js';
@@ -85,7 +86,7 @@ function landMaterial(cover, soft = null) {   // cover: 1 where grass stands on 
       { float k = 1. - smoothstep(12., 60., length(vViewPosition)); if (k > .01) { vec2 lean = texture(atFeet, vW.xz * (3.1 / 128.)).ba * 2. - 1.; normal = normalize(normal - k * .5 * mix(1., .35, smoothstep(.05, .15, sinks.x)) * mat3(viewMatrix) * vec3(lean.x, 0., lean.y)); }
         float away = distance(vW.xz, cameraPosition.xz); if (away < 30. && sinks.x + sinks.y > .002) { float e2 = max(.035, away * .004), near2 = 1. - smoothstep(18., 30., away); vec2 x1 = pressed(vW.xz + vec2(e2, 0.)), x0 = pressed(vW.xz - vec2(e2, 0.)), z1 = pressed(vW.xz + vec2(0., e2)), z0 = pressed(vW.xz - vec2(0., e2)); vec2 r2 = vec2((x1.y - x0.y) * .5 - (x1.x - x0.x), (z1.y - z0.y) * .5 - (z1.x - z0.x)) * (sinks.x + sinks.y * 1.4) / (2. * e2); normal = normalize(normal - mat3(viewMatrix) * vec3(r2.x, 0., r2.y) * near2); } }`);
   };
-  return lit(m, { fine: true, own: true, tag: soft ? 'soft' : 'land' });
+  m.defines = { ...m.defines, LAMPS_OVER: '' }; return lit(m, { fine: true, own: true, tag: soft ? 'soft' : 'land' });
 }
 // how deep the ground gives way: x snow, y mud (metres); snowAt: how white it is
 const SOFT = `
@@ -116,6 +117,8 @@ export class Land {
     }
     // a road is trodden ground: bare and sandy like a shore, without a line in the shader
     const roads = this.map.meta.roads; if (roads) for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) { const k = j * n + i, off = Math.max(0, offRoad(roads, i * CELL - this.map.half, j * CELL - this.map.half)); if (off < 2.5 && this.wet[k] > ROAD) this.wet[k] = ROAD + (this.wet[k] - ROAD) * Math.min(1, off / 2.5) ** 2; }
+    // and so is the yard of a military base, with a little grass left here and there
+    for (const f of fortsOf(this.map)) for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) { const x = i * CELL - this.map.half, z = j * CELL - this.map.half, off = beyond(f, x, z), k = j * n + i; if (off > 2.5) continue; const bare = ROAD + 0.35 * Math.max(0, Math.sin(x * 0.31 + z * 0.17) * Math.sin(z * 0.27 - x * 0.11)); if (this.wet[k] > bare) this.wet[k] = bare + (this.wet[k] - bare) * Math.max(0, off / 2.5) ** 2; }
   }
   // other houses stand on it than before
   built() { const e = this.exact.value, E = e.image.data; for (let k = 0; k < this.wet.length; k++) E[k * 4 + 3] = this.wet[k]; clearing(this.map, this.wet, E); e.needsUpdate = true; }
@@ -304,7 +307,7 @@ export class World {
     const { map } = this, w = this.air.update(clock, time); if (this.air.jump) { this.air.jump = false; this.jumped = true; } this.land.shadows.update(w.hour, SHADE.lamp.value.y, this.land.compact ? 1 : 2); this.scene.fog.density = this.thick * this.air.haze; SHADE.murk.value = Math.max(0, this.thick * this.air.haze * 120 - 0.09) * 0.8;
     const off = Q.off; if (!off.water) this.spray.update(time, bodies, camera.position);
     if (!off.grass) this.grass?.update(camera, time, bodies);
-    if (!off.weather) this.rain.update(time, this.map.half); this.land.tread(camera, focus, bodies); this.sparks.begin(); if (this.front) { if (!off.weather) this.front.update(clock, camera.position, w, this.scene.fog.density); if (!off.life) this.life.update(time, 0, camera.position, bodies, w); } this.fight?.draw(this.sparks); for (const v of this.cars || []) v.c && !v.secret && v.glare(this.sparks, camera.position); this.sparks.end(this.scene.fog.density);
+    if (!off.weather) this.rain.update(time, this.map.half); this.land.tread(camera, focus, bodies); this.sparks.begin(); if (this.front) { if (!off.weather) this.front.update(clock, camera.position, w, this.scene.fog.density); if (!off.life) this.life.update(time, 0, camera.position, bodies, w); } this.fight?.draw(this.sparks); for (const v of this.cars || []) v.c && !v.secret && v.glare(this.sparks, camera.position); this.lamplight?.glares(this.sparks, camera.position); this.sparks.end(this.scene.fog.density);
     this.land.update(camera.position); this.water.mat.uniforms.thick.value = this.far.thick.value = this.scene.fog.density; this.water.mat.uniforms.time.value = time;
     this.sun.color.setRGB(...this.air.lampPower); this.open.color.setRGB(...this.air.amb); this.open.groundColor.setRGB(...this.air.land);
     const s = this.reach * 2 / this.sun.shadow.mapSize.x * 4, x = Math.round(focus.x / s) * s, z = Math.round(focus.z / s) * s, y = Math.round(focus.y / s) * s;   // (moved in whole steps: still shadows don't crawl)

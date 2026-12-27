@@ -4,22 +4,22 @@
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CELL, decodeMap, encodeMap, heightAt, quantize, waterAt } from '../shared/terrain.js';
-import { FORT, build, yard } from '../shared/fort.js';
-import { TURNS, raise, setHouses, snap } from '../shared/houses.js';
+import { FORT, beyond, build, yard } from '../shared/fort.js';
+import { raise, setHouses, snap } from '../shared/houses.js';
 import { plant } from '../shared/trees.js';
 import { MapStore } from '../server/maps.js';
 
 // Where: 600 m apart, equally far from the flags on foot and by car, and as little earth to move as there is on this map
-export const FORTS = [{ x: 160, z: 240, t: 0 }, { x: -80, z: -310, t: 8 }];
+export const FORTS = [{ x: 160, z: 240, t: 0 }, { x: -80, z: -326, t: 8 }];
 // The river before the southern one has no crossing: where the roads from its gates meet it, it is made shallow, so wide (m, to either side) and so deep
 const FORD = { wide: 17, soft: 20, deep: 0.3, bank: 10 };
 const smooth = (k) => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
-// the land level under one: the height in the middle between its highest and lowest place
+// the land level under one: the height in the middle between its highest and lowest place, but over the water beside it
 export function level(map, f) {
-  const [c, s] = TURNS[f.t], off = (x, z) => { const a = x - f.x, b = z - f.z; return Math.max(Math.abs(a * c - b * s), Math.abs(a * s + b * c)) - FORT.flat; }, all = []; let wet = 0;
-  for (let j = 0; j < map.n; j++) for (let i = 0; i < map.n; i++) { const x = i * CELL - map.half, z = j * CELL - map.half; if (off(x, z) <= 0) all.push(map.h[j * map.n + i]); } let lo = Infinity, hi = -Infinity; for (const v of all) { lo = Math.min(lo, v); hi = Math.max(hi, v); } const y = Math.round((lo + hi) * 2) / 4;
-  for (let j = 0; j < map.n; j++) for (let i = 0; i < map.n; i++) { const x = i * CELL - map.half, z = j * CELL - map.half, d = off(x, z), k = j * map.n + i; if (d >= FORT.blend) continue; const w = waterAt(map, x, z); if (w !== null && w > map.h[k] - 0.2) { wet++; continue; } map.h[k] += (y - map.h[k]) * (1 - smooth(d / FORT.blend)); }
-  return { y, dug: Math.round((hi - lo) * 50) / 100, wet };
+  const off = (x, z) => beyond(f, x, z) - FORT.flat, all = []; let wet = 0, top = -Infinity;
+  for (let j = 0; j < map.n; j++) for (let i = 0; i < map.n; i++) { const x = i * CELL - map.half, z = j * CELL - map.half; if (off(x, z) > 0) continue; const h = map.h[j * map.n + i], w = waterAt(map, x, z); all.push(h); if (w !== null && w > h - 0.2) top = Math.max(top, w); } let lo = Infinity, hi = -Infinity; for (const v of all) { lo = Math.min(lo, v); hi = Math.max(hi, v); } const y = Math.max(Math.round((lo + hi) * 2) / 4, Math.ceil((top + 0.4) * 4) / 4);
+  for (let j = 0; j < map.n; j++) for (let i = 0; i < map.n; i++) { const x = i * CELL - map.half, z = j * CELL - map.half, d = off(x, z), k = j * map.n + i; if (d >= FORT.blend) continue; const w = waterAt(map, x, z); if (d > 0 && w !== null && w > map.h[k] - 0.2) { wet++; continue; } map.h[k] += (y - map.h[k]) * (1 - smooth(d / FORT.blend)); }
+  return { y, dug: Math.round(Math.max(hi - y, y - lo) * 100) / 100, wet };
 }
 // along a road [x, z, x, z, ...] : the river's bed raised until one can drive through, and its banks made gentle
 export function ford(map, p) {

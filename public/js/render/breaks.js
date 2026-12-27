@@ -3,7 +3,7 @@
 // piece by piece as it is hit. They wear the same surfaces as the whole ones (masonry.js), laid on from the same
 // start, so every stone and board stays where it was.
 import * as THREE from 'three';
-import { CONCRETE, KINDS, M, PLASTER, STONE, WOOD, bit, gridOf, quarter, spot, yawOf } from '/shared/houses.js';
+import { KINDS, M, PLASTER, STONE, WOOD, army, bit, gridOf, quarter, spot, yawOf } from '/shared/houses.js';
 import { S, empty } from './masonry.js';
 
 const C = M.cell / 2, TILT = M.roof.rise / M.roof.row, ROW = M.roof.row;
@@ -28,7 +28,7 @@ const quad = (a, b, c, d, way, ca, cb = ca) => { tri(a, b, c, way, ca, ca, cb); 
 // Block n of house h, in the house's frame: { p, n, t, c, k } as arrays (masonry.js, shapeFrom). out: which pieces to leave out (as a rule those that are gone);
 // centre: then it is made for a part that flies off, in the block's own frame, round that point
 export function build(h, n, out = null, centre = null) {
-  P.length = N.length = K.length = T.length = W.length = 0; const b = h.b[n], g = gridOf(b, h.m), name = KINDS[b.k], { w, xs, ys } = g, rows = g.h, F = FACES[g.face](g), deep = F.deep, gone = ((out ?? b.m) | g.none) >>> 0, seed = Math.round(h.x * 32) * 7919 + Math.round(h.z * 32) * 104729 + n * 1299709, inner = /^inner/.test(name), cast = h.m === CONCRETE, mat = cast ? STONE : g.face === 'roof' || g.face === 'floor' ? (g.face === 'floor' ? WOOD : STONE) : inner ? PLASTER : h.m;
+  P.length = N.length = K.length = T.length = W.length = 0; const b = h.b[n], g = gridOf(b, h.m), name = KINDS[b.k], { w, xs, ys } = g, rows = g.h, F = FACES[g.face](g), deep = F.deep, gone = ((out ?? b.m) | g.none) >>> 0, seed = Math.round(h.x * 32) * 7919 + Math.round(h.z * 32) * 104729 + n * 1299709, inner = /^inner/.test(name), cast = army(h.m), mat = cast ? STONE : g.face === 'roof' || g.face === 'floor' ? (g.face === 'floor' ? WOOD : STONE) : inner ? PLASTER : h.m;
   const wood = !cast && (g.wood || g.face === 'floor'), plaster = mat === PLASTER && g.face === 'wall', here = (i, j) => i >= 0 && j >= 0 && i < w && j < rows && !bit(gone, j * w + i), opening = (i, j) => i < 0 || j < 0 || i >= w || j >= rows || !!bit(g.none, j * w + i), r = (k) => noise(seed + k * 6151);
   const wall = g.face === 'wall', beam = !cast && name === 'band', room = inner || g.face === 'floor' ? 1 : 0, front = cast ? skin(S.outer, wall ? LAID.out : LAID.floor, 1, 0, 0.16) : beam ? skin(S.wood, LAID.beam, 1, 0) : wall ? (inner ? skin(S.inner, LAID.out, 1, 1) : skin(S.outer, LAID.out, 1, 0)) : g.face === 'floor' ? skin(S.floor, LAID.floor, 1, 1, 0.5) : skin(S.roof, LAID.roof, 1, 0, 0.5);
   const back = cast ? skin(S.outer, wall ? LAID.in : LAID.under, 1, g.out === 0 ? 0 : 1, 0.16) : beam ? skin(S.wood, LAID.beam, 1, 1) : wall ? skin(S.inner, LAID.in, 1, 1) : skin(S.wood, LAID.under, 0.8, 1), timber = !cast && (beam || wood || g.face === 'roof'), core = timber ? skin(S.wood, LAID.rough, 0.95, room) : skin(S.core, LAID.rough, 0.8, room), under = inner ? core : skin(S.stone, LAID.out, 0.85, 0, 0), edge = times({ ...front, laid: beam ? LAID.beam : LAID.rough }, 0.9);

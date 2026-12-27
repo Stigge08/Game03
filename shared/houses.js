@@ -24,7 +24,7 @@ const D = M.door.w / 2, N = M.window.w / 2, I = M.inner / 2, line = (z) => (z - 
 const treads = Array.from({ length: S.n }, (_, i) => box(SX0, SX1, S0 + (i + 0.5) * S.going, S0 + (i + (i === S.n - 1 ? 1 : 1.5)) * S.going, Math.max(0, line(S0 + i * S.going) - S.under), (i + 1) * RISE, { show: true }));
 const foot = S0 + S.under / RISE * S.going;   // (from here on the underside leaves the floor)
 // name: { parts, at, high }. at: where it goes besides its cell (spot, below). high: drawn and felt h metres high
-const SLOT = [1.05, 2.3];
+const SLOT = [1.05, 2.3], BROAD = [0.85, 2.35], HUT_UP = 2.6, vault = () => Array.from({ length: 10 }, (_, i) => { const at = (k) => 4.2 * (1 - (k / 5 - 1) * (k / 5 - 1)), x = (k) => (k / 5 - 1) * 22.8; return slope('x', x(i), x(i + 1), -C, C, at(i), at(i) + 0.2, at(i + 1), at(i + 1) + 0.2, F); });
 export const KIT = {
   wall: { parts: [wall(-IN, IN, 0, TOP)] },
   window: { parts: [wall(-IN, IN, 0, M.window.y0), wall(-IN, IN, M.window.y1, TOP), wall(-IN, -N, M.window.y0, M.window.y1), wall(N, IN, M.window.y0, M.window.y1)] },
@@ -50,17 +50,32 @@ export const KIT = {
   doorstep: { high: true, parts: [slope('z', -M.step.w / 2, M.step.w / 2, C + W, C + W + M.step.d, -1.3, 0, -1.3, -1)] },
   gatestep: { high: true, parts: [slope('z', -IN, IN, C + W, C + W + M.step.d * 1.5, -1.3, 0, -1.3, -1)] },
   // of a military base (fort.js), only in concrete: the wall round it, a fuel tank, the marking of a helipad
-  rampart: { parts: [box(-C, C, C - R.thick, C, R.foot, R.high)] },
+  rampart: { parts: [box(-C, C, C - R.thick, C, R.foot, R.high), ...[-C, C - 0.2].map((x) => box(x, x + 0.2, C - R.thick - 0.14, C + 0.14, R.foot, R.high + 0.1, { show: true })), box(-C + 0.2, C - 0.2, C - R.thick - 0.08, C + 0.08, R.high - 0.02, R.high + 0.14, { show: true }), box(-0.03, 0.03, C - 0.28, C - 0.22, R.high + 0.14, R.high + 0.75, { show: true }), ...[0.32, 0.52, 0.72].map((y) => box(-C, C, C - 0.262, C - 0.238, R.high + y, R.high + y + 0.022, { show: true }))] },   // (its posts, coping and wire are only seen, and go with the first piece that breaks)
   slit_l: { parts: [wall(-IN, C, 0, SLOT[0]), wall(-IN, C, SLOT[1], TOP)] }, slit_r: { parts: [wall(-C, IN, 0, SLOT[0]), wall(-C, IN, SLOT[1], TOP)] },   // (two side by side make one slot, for a gun)
   fuel: { parts: [box(-1.2, 1.2, -1.2, 1.2, 0, 2.3)] },
   helipad: { parts: [box(-1.05, -0.65, -1.4, 1.4, 0, 0.012, { show: true }), box(0.65, 1.05, -1.4, 1.4, 0, 0.012, { show: true }), box(-0.65, 0.65, -0.2, 0.2, 0, 0.012, { show: true })] },
+  // large pieces of its buildings, each over several cells: paving, a bay of the hangar's arched roof (45 m wide; at the ends with a wall under
+  // it), a bay of the barracks' roof (12 m wide, seen from the cell right of the ridge) and what closes its ends
+  pave: { parts: [box(-3 * C, 3 * C, -3 * C, 3 * C, -M.slab, 0, F)] },
+  vault: { parts: vault() }, vault_end: { parts: [...vault(), ...vault().map((p) => slope('x', p.x0, p.x1, C - W, C + W, 0, p.b0, 0, p.b1))] },
+  hut_roof: { parts: [slope('x', -C - 6.6, -C, -C, C, -0.12, 0.08, HUT_UP, HUT_UP + 0.2, F), slope('x', -C, 6.6 - C, -C, C, HUT_UP, HUT_UP + 0.2, -0.12, 0.08, F)] },
+  hut_gable: { parts: [slope('x', -C - 6, -C, C - W, C + W, 0, 0.1, 0, HUT_UP), slope('x', -C, 6 - C, C - W, C + W, 0, HUT_UP, 0, 0.1)] },
+  // what stands about there: solid here, drawn by render/base.js. Each lies anywhere in its cell (`loose`: h says where)
+  ...Object.fromEntries(Object.entries({
+    dome: [[-3.7, 3.7, -1.55, 1.55, 0, 1.9], [-1.55, 1.55, -3.7, 3.7, 0, 1.9], [-2.7, 2.7, -2.7, 2.7, 0, 1.9], [-3.1, 3.1, -1.6, 1.6, 1.9, 3.6], [-1.6, 1.6, -3.1, 3.1, 1.9, 3.6], [-2.4, 2.4, -2.4, 2.4, 1.9, 3.9], [-1.5, 1.5, -1.5, 1.5, 3.9, 5.2]],
+    crate: [[-0.6, 0.6, -0.5, 0.5, 0, 1]], barrier: [[-1.6, 1.6, -0.3, 0.3, 0, 0.95]], bunk: [[-1.05, 1.05, -0.48, 0.48, 0, 1.75]], locker: [[-0.3, 0.3, -0.35, 0.35, 0, 1.85]], table: [[-1.4, 1.4, -0.8, 0.8, 0, 0.76]], desk: [[-1.2, 1.2, -0.4, 0.4, 0, 0.76]],
+    container: [[-3, 3, -1.2, 1.2, 0, 2.6]], bags: [[-2.2, 2.2, -0.35, 0.35, 0, 1.05]], guard: [[-1.5, 1.5, -1.5, 1.5, 0, 2.9]], light: [[-0.16, 0.16, -0.16, 0.16, 0, 10]], barrels: [[-1.1, 1.1, -0.7, 0.7, 0, 1]],
+    water: [...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => [a * 1.6 - 0.15, a * 1.6 + 0.15, b * 1.6 - 0.15, b * 1.6 + 0.15, 0, 7]), [-1.9, 1.9, -1.9, 1.9, 7, 10]],
+  }).map(([k, l]) => [k, { at: 'loose', prop: true, parts: l.map((p) => box(...p)) }])),
+  wide: { parts: [wall(-IN, IN, 0, BROAD[0]), wall(-IN, IN, BROAD[1], TOP)] },   // a window from post to post, all round the command building's upper floor
 };
 // ---- what breaks ----
 // Whatever is flat breaks piece by piece where it is hit. Its face is a grid of at most 32 pieces, and a block remembers
 // which of them are gone as the bits of one number (`m`, counted along x, then up). The lines of the grid follow the openings,
 // and the lowest row of a wall is low enough to step over. Boards are tall and narrow; stone and plaster come out in lumps.
 // What a house is built of (`m` of the house) changes only that, how much it stands (server/ruins.js) and how it looks.
-export const PLASTER = 0, STONE = 1, WOOD = 2, CONCRETE = 3, MATERIALS = ['plaster', 'stone', 'wood', 'concrete'];
+export const PLASTER = 0, STONE = 1, WOOD = 2, CONCRETE = 3, SHEET = 4, MATERIALS = ['plaster', 'stone', 'wood', 'concrete', 'sheet'];   // (sheet: the green huts and the hangar of a military base)
+export const army = (m) => m >= CONCRETE;   // is it of a military base (fort.js)? Its blocks have no models of their own yet
 const mirror = (l) => [...l.map((v) => -v), 0, ...[...l].reverse()], even = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n), ROWS = [0, 0.35, 1, 1.6, 2.25, TOP];
 function gridFor(name, mat) {
   const door = name === 'door' || name === 'inner_door', inner = /^inner/.test(name), half = inner ? I : W, wood = mat === WOOD && !inner, a = door ? D : name === 'window' ? N : wood ? 0.6 : 0.45, xs = wood ? mirror([IN, (IN + a) / 2, a, a / 2]) : mirror([IN, (IN + a) / 2, a]);
@@ -69,6 +84,7 @@ function gridFor(name, mat) {
     return { face: 'wall', wood, half, xs, ys, open: open && ((x, y) => x > -a && x < a && y > open[0] && y < open[1]), part: (x0, x1, y0, y1) => wall(x0, x1, y0, y1, half) };
   }
   if (name === 'slit_l' || name === 'slit_r') { const x0 = name === 'slit_l' ? -IN : -C, x1 = name === 'slit_l' ? C : IN; return { face: 'wall', half: W, xs: even(x0, x1, 4), ys: [0, 0.35, SLOT[0], SLOT[1], TOP], open: (x, y) => y > SLOT[0] && y < SLOT[1], part: (a, b, y0, y1) => wall(a, b, y0, y1) }; }
+  if (name === 'wide') return { face: 'wall', half: W, xs: even(-IN, IN, 5), ys: [0, 0.35, BROAD[0], BROAD[1], TOP], open: (x, y) => y > BROAD[0] && y < BROAD[1], part: (a, b, y0, y1) => wall(a, b, y0, y1) };
   if (name === 'rampart') return { face: 'wall', out: 0, deep: R.thick, xs: even(-C, C, 4), ys: [R.foot, 0.35, 1.1, 1.9, 2.8, R.high], part: (x0, x1, y0, y1) => box(x0, x1, C - R.thick, C, y0, y1) };
   if (name === 'corner') return { face: 'wall', half: W, xs: [IN, C + W], ys: [0, 0.35, 1, 1.7, 2.4, H], part: (x0, x1, y0, y1) => box(x0, x1, IN, C + W, y0, y1) };
   if (name === 'band') return { face: 'wall', half: W, xs: even(-IN, IN, 6), ys: [-M.slab, 0], part: (x0, x1, y0, y1) => wall(x0, x1, y0, y1) };
@@ -79,7 +95,7 @@ function gridFor(name, mat) {
 }
 const GRIDS = {};
 export function gridOf(b, mat = 0) {
-  const key = b.k * 4 + mat; if (key in GRIDS) return GRIDS[key]; const g = gridFor(KINDS[b.k], mat); GRIDS[key] = g; if (!g) return null; const w = (g.w = g.xs.length - 1), h = (g.h = g.ys.length - 1); g.n = w * h; g.none = 0; g.cells = [];
+  const key = b.k * 8 + mat; if (key in GRIDS) return GRIDS[key]; const g = gridFor(KINDS[b.k], mat); GRIDS[key] = g; if (!g) return null; const w = (g.w = g.xs.length - 1), h = (g.h = g.ys.length - 1); g.n = w * h; g.none = 0; g.cells = [];
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const n = j * w + i; if (g.open?.((g.xs[i] + g.xs[i + 1]) / 2, (g.ys[j] + g.ys[j + 1]) / 2)) { g.none |= 1 << n; g.cells.push(null); } else g.cells.push(g.part(g.xs[i], g.xs[i + 1], g.ys[j], g.ys[j + 1])); }
   g.all = g.n === 32 ? 0xffffffff : 2 ** g.n - 1; g.none >>>= 0; g.solid = g.cells.filter(Boolean).length; g.low = g.face === 'wall' && !/^(gable|band)/.test(KINDS[b.k]) ? (g.all & ~((1 << w) - 1)) >>> 0 : g.all;   // low: what is out of one that counts as gone (all but the lowest row of a wall)
   return g;
@@ -103,6 +119,7 @@ export function partsOf(b, mat = 0) {
 // the pieces that are out of a block in that state (with the openings, which never were there)
 export const outOf = (g, st, m) => (m | g.none | (st === GONE ? g.low : 0)) >>> 0;
 export const KINDS = Object.keys(KIT), K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
+export const PROPS = new Set(KINDS.filter((k) => KIT[k].prop).map((k) => K[k])), sixteenth = (v) => Math.min(15, Math.max(0, Math.round((v + 1.4) / 0.1875))), looseAt = (x, z) => (sixteenth(x) | sixteenth(z) << 4) / 32;   // looseAt: so far from the middle of its cell, as `h` of a block
 export const WHOLE = 0, DAMAGED = 1, GONE = 2, MOST_BLOCKS = 255, MOST_HOUSES = 120;
 
 // sixteen ways to turn a house, written out so that everyone has the same numbers: [cos, sin]
@@ -117,7 +134,7 @@ export const cellAt = (h, b) => [(b.i + 0.5) * M.cell - h.w * C, (b.j + 0.5) * M
 // Where a block goes, in the house's frame. In the roof `h` says where: for a row of the roof how many rows up from the eaves,
 // in a gable the column from the left + the row / 8 (both 1.5 m wide and 1.05 m high)
 export function spot(h, b) {
-  const [x, z] = cellAt(h, b), y = b.f * H, at = KIT[KINDS[b.k]].at; if (!at) return [x, y, z];
+  const [x, z] = cellAt(h, b), y = b.f * H, at = KIT[KINDS[b.k]].at; if (!at) return [x, y, z]; if (at === 'loose') { const n = Math.round(b.h * 32); return [x + (n & 15) * 0.1875 - 1.4, y, z + (n >> 4) * 0.1875 - 1.4]; }
   if (at === 'crest') return [x, y + h.d * UP, 0]; if (at === 'row') { const [a, c] = quarter(b.s, 0, -b.h * ROW); return [x + a, y + b.h * UP, z + c]; }
   const col = Math.floor(b.h), [a, c] = quarter(b.s, (col + 0.5) * ROW - h.d * C, 0); return [x + a, y + (b.h - col) * 8 * UP, c];
 }
@@ -152,7 +169,7 @@ export function work(h) {
 
 // Corners and the middles of sides as whole numbers, to ask what stands on what. s of a corner says which corner of its cell
 const vertex = (b) => (b.i + (b.s < 2 ? 1 : 0)) + (b.j + (b.s === 0 || b.s === 3 ? 1 : 0)) * 32, ends = (b) => { const { i, j } = b, v = (x, z) => x + z * 32; return b.s === 0 ? [v(i, j + 1), v(i + 1, j + 1)] : b.s === 2 ? [v(i, j), v(i + 1, j)] : b.s === 1 ? [v(i + 1, j), v(i + 1, j + 1)] : [v(i, j), v(i, j + 1)]; };
-const WALLS = new Set([K.wall, K.window, K.door, K.gate, K.slit_l, K.slit_r]), INNER = new Set([K.inner_wall, K.inner_door]), GABLE = new Set([K.gable_l, K.gable_r, K.gable_fill]), FLOORS = new Set([K.floor, K.floor_open, K.floor_landing]);
+const WALLS = new Set([K.wall, K.window, K.door, K.gate, K.slit_l, K.slit_r, K.wide]), INNER = new Set([K.inner_wall, K.inner_door]), GABLE = new Set([K.gable_l, K.gable_r, K.gable_fill]), FLOORS = new Set([K.floor, K.floor_open, K.floor_landing]);
 export const kindOf = (b) => (WALLS.has(b.k) ? 'wall' : INNER.has(b.k) ? 'inner' : GABLE.has(b.k) ? 'gable' : FLOORS.has(b.k) ? 'floor' : KINDS[b.k]);
 // For every block the numbers of those it lies on (empty: the ground, or it is held in some other way: server/stands.js)
 function bearers(h) {
@@ -272,7 +289,7 @@ export function packHouses(list) {
 export function unpackHouses(u) {   // throws on anything that isn't sound (a map file may come from an editor)
   const bad = () => { throw new Error('bad houses'); }, dv = new DataView(u.buffer, u.byteOffset, u.byteLength), list = []; let o = 1; if (!u.length || u[0] > MOST_HOUSES) bad();
   for (let n = u[0]; n > 0; n--) {
-    if (o + 11 > u.length) bad(); const h = { x: dv.getInt16(o, true) / Q, z: dv.getInt16(o + 2, true) / Q, y: dv.getInt16(o + 4, true) / Q, t: u[o + 6], w: u[o + 7], d: u[o + 8], n: u[o + 9] & 15, m: u[o + 9] >> 4, b: [] }, m = u[o + 10]; o += 11; if (h.t > 15 || h.w < 1 || h.w > 15 || h.d < 1 || h.d > 15 || h.n < 1 || h.n > 6 || h.m > CONCRETE || o + m * 4 > u.length) bad();
+    if (o + 11 > u.length) bad(); const h = { x: dv.getInt16(o, true) / Q, z: dv.getInt16(o + 2, true) / Q, y: dv.getInt16(o + 4, true) / Q, t: u[o + 6], w: u[o + 7], d: u[o + 8], n: u[o + 9] & 15, m: u[o + 9] >> 4, b: [] }, m = u[o + 10]; o += 11; if (h.t > 15 || h.w < 1 || h.w > 15 || h.d < 1 || h.d > 15 || h.n < 1 || h.n > 6 || h.m > SHEET || o + m * 4 > u.length) bad();
     for (let k = 0; k < m; k++, o += 4) { if (o + 4 > u.length) bad(); const b = { k: u[o], i: u[o + 1] & 15, j: u[o + 1] >> 4, f: u[o + 2] & 7, s: u[o + 2] >> 3 & 3, st: u[o + 2] >> 5 & 3, h: u[o + 3] / Q, m: 0 }; if (b.k >= KINDS.length || b.i >= h.w || b.j >= h.d || b.st > GONE) bad(); if (u[o + 2] & 128) { if (o + 8 > u.length) bad(); b.m = dv.getUint32(o + 4, true); o += 4; } h.b.push(b); } list.push(h);
   }
   if (o !== u.length) bad(); return list;

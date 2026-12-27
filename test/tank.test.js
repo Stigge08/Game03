@@ -11,7 +11,7 @@ import { BTN, CMD, newSoldier, spawnSoldier, step } from '../shared/sim.js';
 import { BOOM } from '../shared/blast.js';
 import { fly } from '../shared/bullets.js';
 import { near as treesNear, plant } from '../shared/trees.js';
-import { WOOD } from '../shared/houses.js';
+import { WOOD, army } from '../shared/houses.js';
 import { trespass } from '../shared/battle.js';
 import { readCars, readSelf, writeCars, writeSelf } from '../shared/protocol.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
@@ -87,7 +87,7 @@ test('it levels a wooden house, slowly', () => {
   assert.notEqual(JSON.stringify(H.b.map((b) => b.m)), before); assert.ok(far > back * 2, `stuck after ${far} m of ${back * 2}`); assert.ok(least < 3, `through at ${least} m/s`); assert.ok(c.hp > 70, `${c.hp} left`); assert.ok(fell, 'the house comes down');
 });
 test('stone and plaster stop it, whole or turning; the wall takes some damage, far from all, and the tank none', () => {
-  const m = valley(), g = match(m); let tried = 0; for (const H of m.houses.list.filter((h) => h.m !== WOOD)) {
+  const m = valley(), g = match(m); let tried = 0; for (const H of m.houses.list.filter((h) => h.m !== WOOD && !army(h.m))) {
     const yaw = Math.atan2(H.s, H.c), back = H.d * 1.5 + 14, c = newTank(m, H.x - Math.sin(yaw) * back, H.z - Math.cos(yaw) * back, yaw), left = () => H.b.filter((b) => b.st !== 2).length, was = left(), before = JSON.stringify(H.b.map((b) => [b.st, b.m])); if (treeNear(m, c.x, c.z) || m.houses.list.some((h) => h !== H && Math.hypot(h.x - c.x, h.z - c.z) < h.r + 4)) continue;   // (a tree there, or a neighbour)
     m.cars = [c]; c.seats[0] = 1; c.vx = Math.sin(yaw) * 11; c.vz = Math.cos(yaw) * 11; let far = -99;
     for (let t = 0; t < 400; t++) { c.idle = 0; drive(m, c, { mx: t > 250 ? 1 : 0, mz: t < 250 ? 1 : 0 }); g.tick++; g.garage.tank(c, m); g.ruins.update(); far = Math.max(far, c.x * Math.sin(yaw) + c.z * Math.cos(yaw) - (H.x * Math.sin(yaw) + H.z * Math.cos(yaw))); }

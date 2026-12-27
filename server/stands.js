@@ -2,10 +2,10 @@
 // each knows what it touches: what is under it, what is over it and what is beside it, also in the blocks next to its own.
 // From the ground up it is then asked of each: does anything carry it? Whatever nothing carries falls, so nothing can be
 // left in the air, whichever way the house was hit. Worked out once for each house, the first time it is hit.
-import { CONCRETE, GONE, K, bit, gridOf, kindOf, outOf, partsOf, placed } from '../shared/houses.js';
+import { GONE, K, army, bit, gridOf, kindOf, outOf, partsOf, placed } from '../shared/houses.js';
 
 // metres. span: how wide a gap it bridges, held on both sides. out: how far it reaches past what holds it on one side only
-const HOLDS = { wall: [1.9, 0.5], boards: [2.9, 0.7], inner: [1.9, 0.5], gable: [1.6, 0.4], corner: [0, 0], band: [3.2, 0.3], floor: [9.5, 0.6], roof: [3.2, 0.6], eaves: [0, 0], ridge: [0, 0], stairs: [0, 0], rail: [0, 0], rail_end: [0, 0], rampart: [2.3, 0.8] };
+const HOLDS = { wall: [1.9, 0.5], boards: [2.9, 0.7], inner: [1.9, 0.5], gable: [1.6, 0.4], corner: [0, 0], band: [3.2, 0.3], floor: [9.5, 0.6], roof: [3.2, 0.6], eaves: [0, 0], ridge: [0, 0], stairs: [0, 0], rail: [0, 0], rail_end: [0, 0], rampart: [2.3, 0.8], vault: [0, 0], vault_end: [0, 0], hut_roof: [0, 0], hut_gable: [0, 0] };
 const CAST = { floor: [13, 0.9], band: [9.5, 0.5] };   // the same in concrete, with iron in it
 const EPS = 0.04, LEAST = 0.1, EDGE = 0.05, ASIDE = new Set(['stairs', 'rail', 'rail_end']), SQ = 1, OTHER = [1, 0, 3, 2];   // LEAST: two that share less than this along an edge only touch at a corner. ASIDE: what holds nothing beside it
 const over = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
@@ -15,7 +15,7 @@ export function skeleton(h) {
   const all = [], cells = new Map();
   h.b.forEach((b, n) => {
     const k = kindOf(b), g = gridOf(b, h.m); if (!(k in HOLDS) || (b.f === 0 && k === 'floor')) return;
-    const add = (c, parts) => { if (!parts.length) return; const o = { n, c, k: k === 'wall' && h.m === 2 && b.k !== K.gate ? 'boards' : k, x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9, under: [], on: [], side: [[], [], [], []], ground: false, i: all.length }; o.hold = (h.m === CONCRETE && CAST[o.k]) || HOLDS[o.k];
+    const add = (c, parts) => { if (!parts.length) return; const o = { n, c, k: k === 'wall' && h.m === 2 && b.k !== K.gate ? 'boards' : k, x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9, under: [], on: [], side: [[], [], [], []], ground: false, i: all.length }; o.hold = (army(h.m) && CAST[o.k]) || HOLDS[o.k];
       for (const p of parts) { o.x0 = Math.min(o.x0, p.x0); o.x1 = Math.max(o.x1, p.x1); o.z0 = Math.min(o.z0, p.z0); o.z1 = Math.max(o.z1, p.z1); o.y0 = Math.min(o.y0, p.b0, p.b1); o.y1 = Math.max(o.y1, p.t0, p.t1); } if (c < 0 && k === 'floor') o.boxes = parts.map((p) => ({ x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: p.b0, y1: p.t0 })); if (b.k === K.gate) o.y0 = o.y1 - 0.3; o.ground = b.f === 0 && o.y0 < 0.1; all.push(o); };
     if (g) g.cells.forEach((p, c) => p && add(c, [placed(h, b, p)])); else add(-1, partsOf({ ...b, st: 0, m: 0 }, h.m).map((p) => placed(h, b, p)));
   });

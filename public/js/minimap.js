@@ -1,11 +1,12 @@
 // The small map in the corner: the land round him with its roads and houses, turned so that up is where he looks. On it are
 // the flags, the cars, his own side, and those of the enemy who are spotted. Who is spotted the server says (server/spotting.js).
 // The land is painted once; each picture copies the part of it that shows and draws the marks on top.
-import { M, toWorld } from '/shared/houses.js';
+import { K, M, PROPS, toWorld } from '/shared/houses.js';
 import { heading } from '/shared/car.js';
 import { letter } from '/shared/battle.js';
 import { paint } from './mapview.js';
 import { SIZES, apart, held, keepSize, mapSize, onMap, traces } from './mapsize.js';
+const FLAT = (k) => PROPS.has(k) || k === K.pave || k === K.helipad;   // (paving and what stands about a base are no houses)
 
 const FINE = 2048, DARK = '#161b18', US = '#6fbcff', THEM = '#ff5a45', MATE = '#9be36f';   // (FINE: pixels along the whole map)
 const TURN = Math.PI * 2, MARGIN = 9;
@@ -29,7 +30,7 @@ export class Minimap {
     // roads are [half width, x, z, x, z, …] (map.meta.roads): a dark edge under a light middle, never so thin that it can't be seen
     for (const [style, more] of [['rgba(52,46,34,.7)', 1.2], ['#c9b98f', 0]]) { c.strokeStyle = style; for (const q of map.meta?.roads || []) { c.lineWidth = (Math.max(2.4, q[0] * 2) + more) * k; c.beginPath(); for (let i = 1; i + 1 < q.length; i += 2) c.lineTo(U(q[i]), U(q[i + 1])); c.stroke(); } }
     if (T) for (const [style, half] of [['rgba(34,54,34,.6)', true], ['rgba(50,74,42,.6)', false]]) { c.fillStyle = style; c.beginPath(); for (let i = 0; i < T.n; i++) if (T.turn[i] < 0.5 === half) { const r = 2 * T.scale[i] * k, x = U(T.x[i]), y = U(T.z[i]); c.moveTo(x + r, y); c.arc(x, y, r, 0, TURN); } c.fill(); }
-    c.fillStyle = '#e4ded0'; c.strokeStyle = '#2a2723'; c.lineWidth = 0.7 * k; for (const h of map.houses?.list || []) { const a = h.w * M.cell / 2, b = h.d * M.cell / 2; c.beginPath(); for (const [i, j] of [[-a, -b], [a, -b], [a, b], [-a, b]]) { const [x, z] = toWorld(h, i, j); c.lineTo(U(x), U(z)); } c.closePath(); c.fill(); c.stroke(); }
+    c.fillStyle = '#e4ded0'; c.strokeStyle = '#2a2723'; c.lineWidth = 0.7 * k; for (const h of map.houses?.list || []) { if (h.b.every((b) => FLAT(b.k))) continue; const a = h.w * M.cell / 2, b = h.d * M.cell / 2; c.beginPath(); for (const [i, j] of [[-a, -b], [a, -b], [a, b], [-a, b]]) { const [x, z] = toWorld(h, i, j); c.lineTo(U(x), U(z)); } c.closePath(); c.fill(); c.stroke(); }
   }
   // s: he; yaw: where he looks; others: everyone else as drawn; b: the battle; team: ours; squad: ours, as told; cars: as drawn
   update({ s, yaw, others, b, team, squad, cars, sentries = [], charges = [], shown, dt }) {

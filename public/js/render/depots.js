@@ -1,13 +1,15 @@
 // The fuel depots of the military bases (shared/fuel.js), until the workbench has models of them: a round steel tank on each
 // concrete foot (the foot is the house's own, masonry.js), with its ladder, valve, pump and posts; and what is left of one that
-// has blown up. All on the map are three draw calls. What is solid is the block they stand in, which they fill.
+// has blown up. All on the map are three draw calls, and one more for the ground under whatever fills up. What is solid is the block they stand in, which they fill.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lit } from './light.js';
-import { box, rod, tube } from './sentry.js';
+import { box, rod, tint, tube } from './sentry.js';
 import { depotsOf, FLIERS, tankAt } from '/shared/fuel.js';
 import { GONE } from '/shared/houses.js';
 import { fortsOf } from '/shared/fort.js';
+import { heading } from '/shared/car.js';
+import { groundAt } from '/shared/sim.js';
 
 const MOST = 16, DARK = 0x23251f, STEEL = 0x6a6d66, YELLOW = 0xc79a1c, RED = 0x8f2418, SOOT = 0x191715, FOOT = 0.18, R = 0.94, BACK = -0.16;
 const BODY = [{ skin: 0xb9b7a6, seam: 0x98978a, band: 0x2f5a86 }, { skin: 0x596043, seam: 0x474d36, band: 0xb98a1e }];   // (for helicopters: pale, a blue band; for cars and tanks: olive, a yellow one)
@@ -29,12 +31,28 @@ function stump() {
   l.push(tube(0.6, 0.05, 0, 0, 0, SOOT, 'y', 18, 0.5).rotateX(0.22).rotateZ(0.12).translate(0.25, 0.2, 0.1), rod([-0.7, 0.05, 0.8], [-0.2, 0.42, 0.9], 0.03, SOOT)); for (const [x, z] of [[-1.1, 1.1], [1.1, -1.1]]) l.push(rod([x, 0, z], [x * 1.12, 0.55, z * 0.9], 0.055, SOOT)); return mergeGeometries(l);
 }
 let made = null; const make = () => (made ??= { shapes: [...BODY.map(tankOf), stump()], material: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.3 }), { rim: true }) });
-const m1 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), p1 = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
+const m1 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), p1 = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), s1 = new THREE.Vector3(), C1 = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
+// under each vehicle that fills up the ground pulses, from red over yellow to green as it gets full, like what is being repaired. All are one draw call
+const MARKS = 16, SIZES = [[2.1, 3.3], [4.3, 4.3], [2.9, 4.9], [5.2, 5.2]], NONE = new THREE.Matrix4().makeScale(0, 0, 0);   // (half as wide and long, for each kind of vehicle; a helicopter's is round)
+function marks() {
+  const g = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2); g.setAttribute('of', new THREE.InstancedBufferAttribute(new Float32Array(MARKS * 4), 4)); g.setAttribute('size', new THREE.InstancedBufferAttribute(new Float32Array(MARKS * 3), 3));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, vertexShader: 'attribute vec4 of; attribute vec3 size; varying vec4 vOf; varying vec3 vSize; varying vec2 vAt; void main(){ vOf = of; vSize = size; vAt = position.xz * size.xy; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }',
+    fragmentShader: 'varying vec4 vOf; varying vec3 vSize; varying vec2 vAt; void main(){ float r = vSize.z; vec2 q = abs(vAt) - vSize.xy + r; float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; if (d > 0.) discard; float rim = smoothstep(-.32, -.24, d) * smoothstep(0., -.06, d), a = (.16 + .2 * smoothstep(-2.2, 0., d) + .6 * rim) * vOf.a; gl_FragColor = vec4(vOf.rgb * (1. + .7 * rim), a); \n#include <colorspace_fragment>\n }' });
+  const o = new THREE.InstancedMesh(g, m, MARKS); o.frustumCulled = false; o.renderOrder = 2; for (let i = 0; i < MARKS; i++) o.setMatrixAt(i, NONE); return o;
+}
 export class DepotView {
-  constructor(scene) { const { shapes, material } = make(); this.mesh = shapes.map((g) => { const o = new THREE.InstancedMesh(g, material, MOST); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.count = 0; o.visible = false; scene.add(o); return o; }); this.key = null; this.burnt = []; }
+  constructor(scene) { this.marks = marks(); this.lit = 0; scene.add(this.marks); const { shapes, material } = make(); this.mesh = shapes.map((g) => { const o = new THREE.InstancedMesh(g, material, MOST); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.count = 0; o.visible = false; scene.add(o); return o; }); this.key = null; this.burnt = []; }
   update(map, dt, eye, fight) {
     const all = depotsOf(map), key = all.map((d) => `${d.x},${d.z}:${d.h.b.map((b) => b.st).join('')}`).join(' '); if (key !== this.key) { this.key = key; this.place(map, all); }
+    this.fills(map, eye);
     for (const q of this.burnt) { if ((q.t -= dt) > 0 || Math.hypot(q.x - eye.x, q.z - eye.z) > 160) continue; q.t = 0.3; const s = 0.07 + Math.random() * 0.07, w = fight.wind(); fight.bit({ x: q.x + Math.random() - 0.5, y: q.y + 0.2, z: q.z + Math.random() - 0.5, vx: w[0] * 0.5, vy: 1.4, vz: w[1] * 0.5, wind: w, life: 3.4, size: 0.4, grow: 1.9, c: [s, s, s], a: 0.42, drag: 1, lift: 0.4 }); }
+  }
+  fills(map, eye) {
+    let n = 0; const o = this.marks, { of, size } = o.geometry.attributes, beat = 0.62 + 0.38 * Math.sin(performance.now() / 1000 * 4.4); for (const c of map.cars || []) {
+      if (!c.fills || c.hp <= 0 || n >= MARKS || Math.hypot(c.x - eye.x, c.z - eye.z) > 150) continue; const [a, b] = SIZES[c.kind || 0], yaw = heading(c); tint(C1, c.fuel / 100); of.setXYZW(n, C1.r, C1.g, C1.b, beat); size.setXYZ(n, a, b, c.kind & 1 ? a : 0.7);
+      o.setMatrixAt(n++, m1.compose(p1.set(c.x, groundAt(map, c.x, c.z, c.y) + 0.035, c.z), q1.setFromAxisAngle(UP, yaw), s1.set(a, 1, b)));
+    }
+    if (!n && !this.lit) return; for (let i = n; i < this.lit; i++) o.setMatrixAt(i, NONE); this.lit = n; o.instanceMatrix.needsUpdate = of.needsUpdate = size.needsUpdate = true;
   }
   place(map, all) {
     const n = [0, 0, 0]; this.burnt = []; for (const d of all) {

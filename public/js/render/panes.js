@@ -27,8 +27,8 @@ void main(){
   // dirt: in the corners, in runs, and a thin film all over that catches the light
   float spot = texture(tNoise, vec3(vAt * .55, seed)).r, run = texture(tNoise, vec3(vAt.x * 2.6 + seed, vAt.y * .12, .3)).r, dirt = .06 + .34 * exp(-edge * 26.) * (.4 + spot) + .13 * smoothstep(.5, .75, spot) + .10 * smoothstep(.55, .8, run);
   vec3 film = vec3(.55, .54, .48) * (airCol * .62 + lampCol * abs(dot(vOut, lamp)) * .16) + ember(vPos) * .3 + beam(vPos) * .2 + flash * .3;
-  float dark = within ? .05 : .10 + .78 * smoothstep(10., 58., d);   // from outside a room is darker the further off
-  mirror = max(mirror, rim * .5); float all = mirror + dirt + dark; vec3 c = (far * mirror + film * dirt + vec3(.010, .014, .013) * dark + rim * airCol * .35) / all; gl_FragColor = vec4(c, min(all, 1.));
+  float room = lampOn > .01 ? roomAt(vPos - vOut * 1.1 - vec3(0., .6, 0.)) * lampOn : 0., dark = within ? .05 : .10 + .78 * smoothstep(10., 58., d);   // from outside a room is darker the further off
+  mirror = max(mirror, rim * .5); float all = mirror + dirt + dark; vec3 c = (far * mirror + film * dirt + (vec3(.010, .014, .013) + WARM * room * .9) * dark + WARM * room * dirt * .3 + rim * airCol * .35) / all; gl_FragColor = vec4(c, min(all, 1.));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;

@@ -11,6 +11,7 @@ import { grenadeOf } from './blast.js';
 import { bulletOf, kneels, meet } from './bullets.js';
 import { around, treeAt } from './trees.js';
 import { ceiling, flightsBy, houseHit, overhead, pushOut, topAt as floorAt } from './houses.js';
+import { switchAt } from './lights.js';
 import { AIR, sky } from './sky.js';
 import { eyeOf, lying, roomToLie } from './prone.js';
 import { CALLS, LOWERED, RAISED, RECON, flareOf, spotted } from './strike.js';
@@ -207,7 +208,7 @@ function board(map, s) {
 }
 function command(map, s, cmd, shot) {
   if (cmd === CMD.USE) {   // (shot down: only someone else can help)
-    if (isDown(s)) { if (s.hp > 0) revive(map, s, s.hp); return; } if (s.grounded && toHelp(map, s)) return; const gun = !s.next && !busy(s) && gunBy(map, s); if (gun) { Object.assign(s, { man: gun, act: 0, actT: 0, up: 0, heat: 0, cool: Math.max(s.cool, 12), crouch: false, prone: false, aim: false, grab: 0, vx: 0, vz: 0 }); map.guns[gun - 1].who = s.id; return; } if (!board(map, s) && map.cars?.length) s.grab = GRAB; return;
+    if (isDown(s)) { if (s.hp > 0) revive(map, s, s.hp); return; } if (s.grounded && toHelp(map, s)) return; const gun = !s.next && !busy(s) && gunBy(map, s); if (gun) { Object.assign(s, { man: gun, act: 0, actT: 0, up: 0, heat: 0, cool: Math.max(s.cool, 12), crouch: false, prone: false, aim: false, grab: 0, vx: 0, vz: 0 }); map.guns[gun - 1].who = s.id; return; } if (board(map, s)) return; const at = s.grounded && !busy(s) && switchAt(map, s); if (at) { map.flick?.(at.h, s); return; } if (map.cars?.length) s.grab = GRAB; return;   // (flick: only the server has it)
   }
   if (cmd >= 1 && cmd <= CLIPS.length) { s.prone = false; return play(map, s, cmd); }
   if (isDown(s)) return;

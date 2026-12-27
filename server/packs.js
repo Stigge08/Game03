@@ -1,23 +1,32 @@
-// The packs that lie about (shared/packs.js): who gets what from them, and when they are gone.
+// The packs that lie about (shared/packs.js): who gets what from them, and when they are gone. Those a military base has of its own
+// (fort.js) lie there for good: one that is used up is back a while later.
 import { MEDPACK, PACKS, inReach } from '../shared/packs.js';
 import { TICK_RATE, groundAt } from '../shared/sim.js';
 import { MAG, SPARE, gunIn } from '../shared/weapons.js';
 import { classOf, gadgetOf } from '../shared/classes.js';
 import { POINTS, WHY, friends } from '../shared/battle.js';
+import { fortAt, fortsOf, yard } from '../shared/fort.js';
+import { heightAt } from '../shared/terrain.js';
 
+const BACK = 60, OWN = 240;   // seconds until one of a base's own is there again; their numbers begin here
 const FULLER = 3, WORTH = { hp: 40, fills: 3 };   // every so many handfuls a round for the launcher, a grenade, and a breach pack or a proximity bomb; how much given to others earns points once
 export class Packs {
-  constructor(game) { this.game = game; this.list = []; this.next = 1; }
-  clear() { this.list = []; }
+  constructor(game) { this.game = game; this.list = []; this.own = []; this.next = 1; }
+  clear() { this.list = []; this.own = []; }
+  // those of the bases, whole
+  open() {
+    const { map } = this.game.current, bases = this.game.battle?.bases; if (!bases) return;
+    this.own = fortsOf(map).flatMap((f) => { const team = bases.findIndex((b) => fortAt({ meta: { forts: [[f.x, f.z, 0]] } }, b)) + 1, y = heightAt(map, f.x, f.z) + 1; return yard(f).packs.map((q) => ({ kind: q.kind, x: q.x, y: groundAt(map, q.x, q.z, y), z: q.z, by: { id: 0, bot: true, team }, team, till: Infinity, given: 0, left: PACKS[q.kind].holds, own: true, back: 0 })); }); this.own.forEach((q, i) => { q.id = OWN + i; }); this.list.push(...this.own);
+  }
   // each has one lying at a time: the last
   drop(p, b) {
-    const now = this.game.tick; this.list = this.list.filter((q) => q.by !== p); const id = this.next; this.next = this.next % 255 + 1;
+    const now = this.game.tick; this.list = this.list.filter((q) => q.by !== p); const id = this.next; this.next = this.next % (OWN - 1) + 1;
     this.list.push({ id, kind: b.pack, x: b.x, y: b.y, z: b.z, by: p, team: p.team || 0, left: PACKS[b.pack].holds, till: now + PACKS[b.pack].lasts * TICK_RATE, given: 0 });
   }
   // may p have of it: his own, or one of his side's
   for(q, p) { return p === q.by || friends(p, q); }
   update() {
-    const { game } = this, now = game.tick, { map } = game.current; if (!this.list.length) return;
+    const { game } = this, now = game.tick, { map } = game.current; for (const q of this.own) if (q.left <= 0) { if (!q.back) q.back = now + BACK * TICK_RATE; else if (now >= q.back) { q.back = 0; q.left = PACKS[q.kind].holds; if (!this.list.includes(q)) this.list.push(q); } } if (!this.list.length) return;
     this.list = this.list.filter((q) => now < q.till && q.left > 0 && (q.by.bot || game.players.get(q.by.id) === q.by));
     for (const q of this.list) {
       const P = PACKS[q.kind]; if (now % 30 === 0) q.y = groundAt(map, q.x, q.z, q.y);   // (the floor under it may have been shot away)

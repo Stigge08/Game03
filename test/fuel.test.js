@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Game } from '../server/game.js';
 import { decodeMap } from '../shared/terrain.js';
-import { FILLS, FLIERS, LASTS, RESERVE, WHEELS, depotsOf, dry, reserve, sideOf, stock } from '../shared/fuel.js';
+import { FILLS, FLIERS, LASTS, RESERVE, WHEELS, depotsOf, dry, reserve, sideOf, stock, tankAt } from '../shared/fuel.js';
 import { BOOM } from '../shared/blast.js';
 import { drive, newCar, speedOf } from '../shared/car.js';
 import { aloft, clear, newHeli } from '../shared/heli.js';
@@ -28,7 +28,7 @@ test('it lasts as long as it says, and an empty car, tank or helicopter stops, o
 });
 test('filled up only at the right depot, standing still, by its own side', () => {
   const g = begun(), { map } = g.current, side = sideOf(map), f = fortsOf(map)[0], y = yard(f), us = side(0), p = man(g, us), foe = man(g, 3 - us), run = (c, n, who) => { map.cars.length = 0; map.cars.push(c); c.fuel = 10; for (let t = 0; t < n; t++) { c.seats[0] = who?.id || 0; g.depots.update(); g.tick++; } return c.fuel; };
-  const pad = () => newHeli(map, y.pads[0].x, y.pads[0].z, 0, 1), tank = () => newTank(map, y.tank.x, y.tank.z, y.tank.yaw); assert.ok(run(pad(), 300, p) > 40); assert.equal(run(pad(), FILLS * 60 + 60, p), 100); assert.ok(run(tank(), 300, null) > 40); assert.ok(run(pad(), 300, foe) <= 10, 'not the enemy’s'); const up = pad(); up.down = 0; assert.ok(run(up, 300, p) < 10, 'only when it has landed'); const moves = tank(); moves.vx = 5; assert.ok(run(moves, 300, p) < 10); assert.ok(run(newTank(map, y.pads[0].x, y.pads[0].z, 0), 300, null) <= 10, 'a tank not at the helicopters’');
+  const pad = () => newHeli(map, y.pads[0].x, y.pads[0].z, 0, 1), tank = () => newTank(map, y.tank.x, y.tank.z, y.tank.yaw); assert.ok(run(pad(), 300, p) > 40); assert.ok(run(pad(), FILLS * 60 + 60, p) >= 97); { const c = pad(); let turns = 0, was = false; run(c, FILLS * 60, p); for (let t = 0; t < 600; t++) { g.depots.update(); if (c.fills !== was) turns++; was = c.fills; } assert.ok(turns < 12, `the mark under it does not flicker: ${turns}`); } assert.ok(run(tank(), 300, null) > 40); assert.ok(run(pad(), 300, foe) <= 10, 'not the enemy’s'); const up = pad(); up.down = 0; assert.ok(run(up, 300, p) < 10, 'only when it has landed'); const moves = tank(); moves.vx = 5; assert.ok(run(moves, 300, p) < 10); assert.ok(run(newTank(map, y.pads[0].x, y.pads[0].z, 0), 300, null) <= 10, 'a tank not at the helicopters’');
 });
 test('a depot destroyed: no fuel there, new ones get the reserve, the other goes on; it pays; an Engineer builds it up again', () => {
   const g = begun(), { map } = g.current, side = sideOf(map), us = side(0), d = of(g, 0, FLIERS), w = of(g, 0, WHEELS), foe = man(g, 3 - us), was = foe.score; for (let k = 0; k < 12 && stock(d); k++) { g.combat.blast(BOOM.charge, d.x, d.h.y + 0.5, d.z, foe); for (let t = 0; t < 40; t++) { g.tick++; g.ruins.update(); g.depots.update(); } }
@@ -37,4 +37,10 @@ test('a depot destroyed: no fuel there, new ones get the reserve, the other goes
 });
 test('on the wire: how full, whether it fills, and no fuel at all', () => {
   const m = load(), a = newCar(m, 0, 0, 0), b = newCar(m, 9, 0, 0), c = newCar(m, 18, 0, 0); a.fuel = 41.2; b.fuel = 0; b.fills = true; const w = new Writer(512); writeCars(w, [a, b, c]); const [x, y, z] = readCars(new Reader(w.bytes())); assert.equal(x.fuel, 42); assert.ok(!x.fills && y.fills && dry(y)); assert.equal(z.fuel, undefined); assert.ok(speedOf(z) === 0);
+});
+test('one rocket or one breach pack sends a whole depot up in one gigantic explosion; a tank shell or the helicopter’s rocket does not', () => {
+  for (const [boom, ends] of [[BOOM.rocket, true], [BOOM.charge, true], [BOOM.shell, false], [BOOM.pod, false]]) for (const kind of [FLIERS, WHEELS]) {
+    const g = begun(), d = of(g, 0, kind), foe = man(g, 3 - sideOf(g.current.map)(0)), [x, y, z] = tankAt(d.h, 0), all = [], blast = g.combat.blast.bind(g.combat); g.combat.blast = (k, ...a) => { all.push(k); return blast(k, ...a); }; g.combat.blast(boom, x + 1.25, y, z, foe); for (let k = 0; k < 40; k++) g.update();
+    assert.equal(stock(d) === 0, ends, `${boom} on ${kind}`); assert.equal(all.filter((k) => k === BOOM.fuel).length, ends ? 1 : 0);
+  }
 });

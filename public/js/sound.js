@@ -5,6 +5,8 @@
 import { AudioCore } from '/fieldkit/audio/core.js';
 import { Voices, ENGINE, Recorded } from './recorded.js';
 import { VOLUMES, gain as loud, keep, volume } from './volumes.js';
+import { toWorld } from '/shared/houses.js';
+import { wiring } from '/shared/lights.js';
 import { GUNS } from '/shared/weapons.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), clamp01 = (v) => Math.min(1, Math.max(0, v)), FAR = 9000, blend = (d, a, b) => { const t = clamp01((d - a) / (b - a)); return t * t * (3 - 2 * t); };   // (0 at a, 1 at b)
@@ -18,7 +20,7 @@ const RADIO = { order: [660, 880, 880], idea: [700, 700], yes: [620, 830], no: [
 const OF = {
   weapons: ['shot', 'crack', 'impact', 'boom', 'ring', 'launch', 'cannon', 'breech', 'rocket', 'pin', 'clink', 'flare', 'whistle', 'casing', 'draw', 'struck', 'helmetOff', 'helmetLands', 'click', 'crumble', 'breaks', 'glass', 'slam', 'creak', 'sentry', 'mend', 'placed', 'stick', 'beep', 'glance', 'smoke'],
   vehicles: ['motors', 'motor', 'clatter', 'rotor', 'clang', 'crash', 'door', 'aloft', 'buzzer', 'jet'],
-  around: ['happen', 'step', 'fall', 'landed', 'canopy', 'rustle', 'snap', 'thud', 'song', 'owl', 'blaze', 'burn', 'weather', 'update'],
+  around: ['flick', 'happen', 'step', 'fall', 'landed', 'canopy', 'rustle', 'snap', 'thud', 'song', 'owl', 'blaze', 'burn', 'weather', 'update'],
   radio: ['speak', 'radio', 'flag'], screen: ['marked', 'pick'],
 };
 export class Sound extends AudioCore {
@@ -339,6 +341,8 @@ export class Sound extends AudioCore {
   // a small click: a weapon's, or made in code for what is chosen on the screen ("pick": an order, a squad)
   click(what) { if (what === 'pick') this.pick(); else this.clack(what); }
   pick() { this.clack('pick'); }
+  // a light switch in house h, heard at the one nearest to s
+  flick(h, s) { const w = wiring(h)?.switches.map((q) => { const [x, z] = toWorld(h, q.x, q.z); return { x, y: h.y + q.y, z, d: Math.hypot(x - s.x, z - s.z) }; }).sort((a, b) => a.d - b.d)[0]; if (!w || w.d > 20) return; const c = this._chain([w.x, w.y, w.z], 0.8, 20, 0.1); if (!c) return; this._noise(c.out, c.when, 0.012, { freq: 2600, q: 1.8, gain: 0.9 }); this._noise(c.out, c.when + 0.022, 0.02, { freq: 1500, q: 2, gain: 0.7 }); }
   clack(what) { const c = this._chain(null, 0.3, 0); if (!c) return; if (what === 'dry' ? this._rec(c, 'dry_fire') : what === 'out' ? this._rec(c, 'reload_out') : what === 'in' ? this._rec(c, 'reload_in') && this._rec(c, 'bolt', 1, 0.34) : false) return; const t = c.when, N = (at, freq, gain, dur = 0.03) => this._noise(c.out, t + at, dur, { freq, q: 2.5, gain }); if (what === 'dry') N(0, 3000, 0.7, 0.015); else if (what === 'zoom') { N(0, 2500, 0.3, 0.012); N(0.045, 3400, 0.25, 0.012); } else if (what === 'out') { N(0, 1900, 0.8); N(0.04, 900, 0.5, 0.05); } else { N(0, 1300, 1, 0.05); N(0.05, 2700, 0.7); N(0.34, 2100, 0.8); N(0.42, 3100, 0.7); } }
   song() {   // a bird somewhere round you
     const a = rnd(0, 6.28), d = rnd(14, 60), c = this._chain([this.listener.x + Math.sin(a) * d, this.listener.y + rnd(0, 7), this.listener.z + Math.cos(a) * d], rnd(0.5, 1.1), 90, 0, true, 2); if (!c) return; let t = c.when; const kind = Math.floor(Math.random() * 4), f = rnd(2300, 4300);

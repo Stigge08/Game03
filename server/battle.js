@@ -26,7 +26,7 @@ export class Battle {
   }
   // houses were put up or taken away: the squares under them, and every way worked out anew
   rebuilt() { if (!this.nav) return; this.nav.around(); this.ways = this.places.map((f) => this.nav.field(f.x, f.z)); this.nav.rescue(this.ways[0]); this.bots.motor.open(); }
-  fresh() { this.flags = this.places.map((f) => ({ ...f, owner: 0, hold: 0 })); this.tickets = [0, TICKETS, TICKETS]; this.winner = 0; this.left = 0; this.bled = 0; this.kept.clear(); this.bots.fresh(); this.squads.fresh(); for (const p of this.game.players.values()) this.clean(p); }
+  fresh() { this.awake = new WeakSet(); this.flags = this.places.map((f) => ({ ...f, owner: 0, hold: 0 })); this.tickets = [0, TICKETS, TICKETS]; this.winner = 0; this.left = 0; this.bled = 0; this.kept.clear(); this.bots.fresh(); this.squads.fresh(); for (const p of this.game.players.values()) this.clean(p); }
   clean(p) { p.kills = p.falls = p.score = 0; }
   count(team, bots) { let n = 0; for (const p of this.game.players.values()) if (p.team === team && (bots === undefined || !!p.bot === bots)) n++; return n; }
   people() { let n = 0; for (const p of this.game.players.values()) if (!p.bot) n++; return n; }
@@ -42,13 +42,13 @@ export class Battle {
   where(p, place) {
     const { map } = this.game.current, mate = place?.mate && this.game.players.get(place.mate); if (place?.mate) { if (this.squads.mates(p, mate)) { const state = this.squads.wait(p) ? -1 : this.squads.state(mate), at = state === MATE.SEAT ? this.squads.beside(mate) : state === MATE.READY && this.squads.behind(mate); if (at) return at; place = { x: mate.s.x, z: mate.s.z }; } else place = null; }   // (not safe by him any more: the nearest place that is ours)
     const to = place ? nearest(drops(this, p.team), place) : this.bases[p.team - 1]; let best = null, most = -1;
-    const fort = (!place || to.base) && fortAt(map, to); if (fort) return this.bunk(fort);
+    const fort = (!place || to.base) && fortAt(map, to); if (fort) return this.bunk(fort, p);
     for (let k = 0; k < 6; k++) { const a = this.luck() * Math.PI * 2, r = 8 + this.luck() * 14, q = landing(map, to.x + Math.sin(a) * r, to.z + Math.cos(a) * r); if (!this.nav.open(q.x, q.z)) continue; let d = 60; for (const e of this.game.players.values()) if (e.alive && !e.s.dead && e.team !== p.team) d = Math.min(d, Math.hypot(e.s.x - q.x, e.s.z - q.z)); for (const e of this.game.players.values()) if (e.alive && e !== p && !e.s.dead && Math.hypot(e.s.x - q.x, e.s.z - q.z) < 1.5) d -= 40; if (d > most) { most = d; best = q; } }
     return best || landing(map, to.x, to.z);
   }
-  // in the barracks of a base: the place where most room is
-  bunk(fort) {
-    const { map } = this.game.current, y = heightAt(map, fort.x, fort.z) + 1; let best = null, most = -1; for (const q of yard(fort).drops) { let d = 3 + this.luck(); for (const e of this.game.players.values()) if (e.alive && !e.s.dead && Math.abs(e.s.y - y) < 3) d = Math.min(d, Math.hypot(e.s.x - q.x, e.s.z - q.z)); if (d > most) { most = d; best = q; } }
+  // in a base: by the beds of the barracks the first time in a battle, after that in the hangar; there the place where most room is
+  bunk(fort, p) {
+    const { map } = this.game.current, y = heightAt(map, fort.x, fort.z) + 1; let best = null, most = -1; const places = yard(fort)[p && !this.awake.has(p) ? 'wakes' : 'drops']; if (p) this.awake.add(p); for (const q of places) { let d = 3 + this.luck(); for (const e of this.game.players.values()) if (e.alive && !e.s.dead && Math.abs(e.s.y - y) < 3) d = Math.min(d, Math.hypot(e.s.x - q.x, e.s.z - q.z)); if (d > most) { most = d; best = q; } }
     return { x: best.x, z: best.z, y, indoors: true };
   }
   // just landed on his feet: he looks at the mate he asked for, or where there is something to do. The view is turned in the browser, by the same rule (main.js)
@@ -87,8 +87,8 @@ export class Battle {
     }), this.bases);
   }
   // the sides change ends: one base is always a little better than the other
-  again() { this.bases = [this.bases[1], this.bases[0]]; this.begin(); this.game.guns?.open(); }
-  begin() { this.fresh(); const { game } = this; game.combat.bullets = []; game.combat.nades = []; game.strikes.clear(); game.packs.clear(); game.ruins.mendAll(); game.garage.open(); this.park(); game.fire.open(); for (const p of game.players.values()) { p.s.ride = 0; if (p.alive && !p.target) game.spawn(p, null); } }
+  again() { this.bases = [this.bases[1], this.bases[0]]; this.begin(); this.game.guns?.open(); for (const h of this.game.current.map.houses?.list || []) h.dark = false; }
+  begin() { this.fresh(); const { game } = this; game.combat.bullets = []; game.combat.nades = []; game.strikes.clear(); game.ruins.mendAll(); game.packs.clear(); game.packs.open(); game.garage.open(); this.park(); game.fire.open(); for (const p of game.players.values()) { p.s.ride = 0; if (p.alive && !p.target) game.spawn(p, null); } }
   // as many bots as there are empty places, evenly
   fill() {
     if (!this.game.commander.bots) {

@@ -68,6 +68,7 @@ export async function testing(client, input, G, radio) {
     if (a.indoors) a.said = G.indoors();
     if (a.sights) { G.sights.all = !G.sights.all; a.said = G.sights.all ? 'Every class’s gun: through its sight' : 'Only the long rifle through its sight'; }
     if (a.rain) { raining = !raining; G.weather?.(raining ? 'rain' : null); a.said = raining ? 'Rain (only you see it)' : 'The weather of the match again'; }
+    if (a.hour) { const night = a.hour > 0 || !G.night; G.hour(night ? 23 : null); G.night = night; if (a.hour < 0) a.said = night ? 'Night (only you see it)' : 'The hour of the match again'; }
     if (a.sounds) ['weapons', 'vehicles', 'around', 'radio', 'screen'].forEach((id, i) => setTimeout(() => { if (id === 'radio') radio.hear('yes', { who: 1 }); else G.sound.example(id); }, i * 1700));
     if (a.radio) { const n = radio.demo(([id, k], left) => tell(`${id}, wording ${k + 1} (${left} left)`)); if (!n) a.said = 'No voices: they are turned down, or not here yet'; }
     tell(a.said || a.error || ''); try { aims(a.marks); await lay(a.models); } catch (e) { console.error(e); tell('That model could not be shown'); } return a;

@@ -27,7 +27,7 @@ export class Ruins {
       sound?.creak(h.x, h.y + 3, h.z, far); if (far < FAR && F) for (let i = 0; i < 10; i++) { const [x, z] = toWorld(h, rnd(-0.5, 0.5) * h.w * M.cell, rnd(-0.5, 0.5) * h.d * M.cell); this.puff(F, eye, x, h.y + rnd(1.5, h.n * M.storey), z, 0.35, 0.9, rnd(1, 2), 0.4, i * 0.06); } return; }
     // what was there and is there no more: [number, block, its pieces that went, or null for all of it, was it whole?]
     const lost = [], marks = []; list.forEach(([n, st, m], k) => {
-      const b = h.b[n], [old, before] = was[k] || [], g = b && gridOf(b, h.m); if (!b || (b.f === 0 && kindOf(b) === 'floor')) return; if (!g) { if (st === GONE && old !== GONE) { lost.push([n, b, null, true]); for (const p of piecesOf(h, b, 0)) marks.push([b, p, []]); } return; }
+      const b = h.b[n], [old, before] = was[k] || [], g = b && gridOf(b, h.m); if (!b || (b.f === 0 && kindOf(b) === 'floor') || b.k === K.barrels) return; if (!g) { if (st === GONE && old !== GONE) { lost.push([n, b, null, true]); for (const p of piecesOf(h, b, 0)) marks.push([b, p, []]); } return; }
       const now = outOf(g, st, m), then = outOf(g, old, before), cells = solid(g, (now & ~then) >>> 0); if (!cells.length) return; for (const c of cells) marks.push([b, placed(h, b, g.cells[c]), []]); lost.push([n, b, cells, then === g.none && cells.length === g.solid]);
     });
     if (!lost.length) return; this.unmark(h, marks); S.wake(h); for (const q of this.list) if (Math.abs(q.x - h.x) < h.r && Math.abs(q.z - h.z) < h.r) q.still = false; if (far > FAR) return;   // (what lay on it falls with it)

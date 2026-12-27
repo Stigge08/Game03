@@ -8,7 +8,7 @@ import { heightAt, waterAt } from './terrain.js';
 import { groundAt } from './sim.js';
 import { against, boxOf } from './car.js';
 import { yields } from './car.js';
-import { CONCRETE, M, housesAt, partTop, partsBy, toHouse, toWorld as inWorld } from './houses.js';
+import { M, army, housesAt, partTop, partsBy, toHouse, toWorld as inWorld } from './houses.js';
 
 export const KIND = 2;
 const DT = 1 / 60, G = 9.81, RAD = Math.PI / 180;
@@ -90,7 +90,7 @@ export function* crushes(map, c, yaw, v, more = 0.25) {
   }
 }
 function mired(map, c, yaw, v) {
-  let slow = 99; for (const h of housesAt(map, c.x, c.z)) { if (h.m === CONCRETE) continue; const [u, w] = toHouse(h, c.x, c.z); if (Math.abs(u) < h.w * M.cell / 2 + 1 && Math.abs(w) < h.d * M.cell / 2 + 1 && c.y - TANK.cog < h.y + 2.5) slow = TANK.rubble; }
+  let slow = 99; for (const h of housesAt(map, c.x, c.z)) { if (army(h.m)) continue; const [u, w] = toHouse(h, c.x, c.z); if (Math.abs(u) < h.w * M.cell / 2 + 1 && Math.abs(w) < h.d * M.cell / 2 + 1 && c.y - TANK.cog < h.y + 2.5) slow = TANK.rubble; }
   for (const o of crushes(map, c, yaw, v)) return o && TANK.mire; return slow;
 }
 

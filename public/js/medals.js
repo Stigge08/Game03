@@ -1,3 +1,4 @@
+import { ribbons } from '../../shared/awards.js';
 // Artwork from sittzon/gridline f28df3a, public/js/medals.js.
 // The medals' looks (MEDALS in shared/constants.js is what earns them): each a striped service ribbon (the scoreboard's
 // ribbon bar) and a medal hung from it (the toast and the round-end card): a ribbon drape, a medallion in its tier's
@@ -106,4 +107,21 @@ export function medalSvg(id, size = 56, instance = id) {
     + `<g clip-path="url(#${ids.clip})"><rect class="sheen" x="-40" y="0" width="28" height="64" fill="url(#${ids.sh})" transform="skewX(-20)"/></g></g></svg>`;
   cache.set(key, svg);
   return svg;
+}
+
+// Keep Gridline's named stripes where the two games share a ribbon.
+// Game03-specific awards use the same SVG renderer with distinct stripe patterns.
+const looks = ['headhunter','rampage','unstoppable','triple','marksman','buster','lifesaver','medic',
+  'mechanic','supplier','runner','spotter',null,null,'teamplayer',null,null,null,'demolition'];
+const colours = ['#903b37','#285c78','#426a50','#584978','#92612a','#276867'];
+for (const r of ribbons) {
+  if (r.key === 'mvp') looks[r.id] = 'mvp';
+  if (looks[r.id]) continue;
+  const id = 'service'+r.id;
+  looks[r.id] = id;
+  MEDAL_LOOK[id] = { tier:'silver', stripes:[colours[r.id%6],'#e7d79e',colours[Math.floor(r.id/6)],'#15252b'] };
+}
+
+export function serviceRibbon(id, width, height) {
+  return ribbonBar(looks[id],width,height);
 }

@@ -1,13 +1,18 @@
 import { ribbons } from '/shared/awards.js';
 
-// Original service bars. Six grounds and five centre stripes.
-const grounds = ['#903b37','#285c78','#426a50','#584978','#92612a','#276867'];
-const stripes = ['#ffc15a','#b9efff','#ec9880','#a2e3b2','#fff6cb','#e784ad'];
+import { achievements } from '/shared/career.js';
+import { medalSvg, serviceRibbon } from './medals.js';
+
+// Shared artwork, encoded once per ribbon to avoid duplicate SVG gradient IDs on the board.
+const images = [];
+function ribbonImage(id) {
+  const svg = serviceRibbon(id,112,30).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" ');
+  return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+}
 export function ribbonBar(id, n) {
   const bar = document.createElement('span'), rule = ribbons[id];
   bar.className = 'serviceBar';
-  bar.style.setProperty('--ground', grounds[id % 6]);
-  bar.style.setProperty('--stripe', stripes[Math.floor(id / 6)]);
+  bar.style.backgroundImage = images[id] ||= ribbonImage(id);
   bar.setAttribute('role', 'img');
   bar.setAttribute('aria-label', rule.name + ' ×' + n + ' · ' + rule.desc);
   bar.onpointerenter = () => explain(bar, rule, n);
@@ -40,26 +45,48 @@ export class AwardFeed {
     this.node.hidden = true;
     document.body.append(this.node);
   }
-  tick(now, player, sound) {
-    if (!player) return;
-    if (player !== this.player) {
-      const old = this.player?.earned;
+  tick(now, player, sound, finished = false) {
+    if (!player || finished) {
       this.player = player;
-      if (old && Object.keys(old).some((k) => !(k in player.earned))) {
-        this.queue = [];
-        this.until = 0;
-      }
-      if (old) for (const [id,n] of Object.entries(player.earned)) {
-        if (n > (old[id] || 0)) this.queue.push([id,n]);
+      this.node.hidden = true;
+      this.queue.length = 0;
+      this.until = 0;
+      return;
+    }
+    if (player !== this.player) {
+      const previous = this.player;
+      this.player = player;
+      if (previous) {
+        const old = previous.earned;
+        const prior = previous.unlocks || [];
+        if (Object.keys(old).some(k => !(k in player.earned)) || prior.some(i => !player.unlocks?.includes(i))) {
+          this.queue.length = 0;
+          this.until = 0;
+        }
+        for (const i of player.unlocks || []) {
+          if (!prior.includes(i) && achievements[i]) this.queue.push({ goal:achievements[i] });
+        }
+        for (const [id,n] of Object.entries(player.earned)) {
+          if (n > (old[id] || 0)) this.queue.push({ id,n });
+        }
       }
     }
     if (now < this.until) return;
     this.node.hidden = !this.queue.length;
     if (this.node.hidden) return;
-    const [id,n] = this.queue.shift(), rule = ribbons[id];
+    const { id,n,goal } = this.queue.shift();
     const title = document.createElement('strong');
-    title.textContent = rule.name + (n > 1 ? ' ×' + n : '');
-    this.node.replaceChildren(ribbonBar(id,1), title, rule.desc);
+    if (goal) {
+      const medal = document.createElement('span');
+      medal.className = 'liveMedal';
+      medal.innerHTML = medalSvg(goal.art,36,goal.id);
+      title.textContent = goal.name;
+      this.node.replaceChildren(medal, title, 'Milestone reached · XP on match completion');
+    } else {
+      const rule = ribbons[id];
+      title.textContent = rule.name + (n > 1 ? ' ×' + n : '');
+      this.node.replaceChildren(ribbonBar(id,1), title, rule.desc);
+    }
     this.until = now + 3000;
     sound.pick();
   }

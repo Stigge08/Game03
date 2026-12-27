@@ -2,7 +2,7 @@ import { deployed } from './service.js';
 import { randomUUID } from 'node:crypto';
 import { recordBattle } from './profiles.js';
 import { award, finish } from './awards.js';
-import { count, down, points, report } from './statistics.js';
+import { count, down, points, report, prepareCareer } from './statistics.js';
 // The battle of the match (shared/battle.js): who is on which side, who holds the flags, the tickets, the score, and the
 // bots that fill the places people leave empty.
 import { OVER, POINTS, SIDES, TICKETS, WHY, drops, facing, friends, inZone, nearest, other, toFace } from '../shared/battle.js';
@@ -32,7 +32,7 @@ export class Battle {
   // houses were put up or taken away: the squares under them, and every way worked out anew
   rebuilt() { if (!this.nav) return; this.nav.around(); this.ways = this.places.map((f) => this.nav.field(f.x, f.z)); this.nav.rescue(this.ways[0]); this.bots.motor.open(); }
   fresh() { this.roundId = randomUUID(); this.practiceResult = false; this.awake = new WeakSet(); this.flags = this.places.map((f) => ({ ...f, owner: 0, hold: 0 })); this.tickets = [0, TICKETS, TICKETS]; this.winner = 0; this.left = 0; this.bled = 0; this.kept.clear(); this.bots.fresh(); this.squads.fresh(); for (const p of this.game.players.values()) this.clean(p); }
-  clean(p) { p.service = p.key && !p.bot ? {} : null; p.played = false; p.awards = p.lifeWork = null; p.stats = {}; p.st = null; p.contributors = p.spotter = null; p.mended = 0; p.kills = p.falls = p.score = 0; }
+  clean(p) { prepareCareer(this, p); p.service = p.key && !p.bot ? {} : null; p.played = false; p.awards = p.lifeWork = null; p.stats = {}; p.st = null; p.contributors = p.spotter = null; p.mended = 0; p.kills = p.falls = p.score = 0; }
   count(team, bots) { let n = 0; for (const p of this.game.players.values()) if (p.team === team && (bots === undefined || !!p.bot === bots)) n++; return n; }
   people() { let n = 0; for (const p of this.game.players.values()) if (!p.bot) n++; return n; }
   // The first person here starts a match: a new battle, against bots as good as he asked for. It stays so until all have left

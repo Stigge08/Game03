@@ -30,8 +30,13 @@ test('each mate keeps a voice, every order has a line, and all of them can be pl
   for (const s of Object.values(SAYS)) if (s.voice) { assert.ok(LINES[s.voice]); assert.ok(all.includes(idOf(voiceOf(1), s.voice, s.turn === 'reply' ? -1 : 0)), s.voice); }
   const [r, said] = make(undefined, 1); assert.equal(r.demo(), all.length); for (let t = 0; t < 200; t += 0.1) r.update(t); assert.deepEqual(said, all); assert.equal(make(() => 2)[0].demo(), all.length * 2, 'every wording'); r.hear('taken', { flag: 0 }, 200); r.update(200); assert.equal(said.length, all.length + 1);
 });
+test('the home base: under attack, half, low, gone, and its fuel; each once, and only what is new', () => {
+  const [r, said] = make(undefined, 0.1), guns = (n, hurt = 0) => Array.from({ length: 8 }, (_, i) => ({ kind: i % 2, hp: i < n ? 130 - (i ? 0 : hurt) : 0 })), at = (t, g, fuel = [1, 1]) => { const out = r.home(g, fuel, t); r.update(t); return out; };
+  assert.deepEqual(at(0, guns(8)), []); at(6, guns(8)); assert.equal(at(7, guns(8, 40))[0][0], 'Our home base is under attack'); at(20, guns(7)); at(30, guns(6)); at(70, guns(5)); assert.deepEqual(said, ['command_base_attack'], 'one long fight');
+  assert.match(at(80, guns(4))[0][0], /at 50 %: 2 anti-air and 2 anti-tank guns left/); assert.match(at(95, guns(2))[0][0], /critically low: 1 anti-air and 1 anti-tank gun left/); at(110, guns(0)); at(200, guns(0)); assert.deepEqual(said.slice(1), ['command_base_half', 'command_base_low', 'command_base_lost']);
+  at(210, guns(0), [0, 1]); at(230, guns(0), [0.25, 0]); r.update(231); assert.deepEqual(said.slice(4), ['command_heli_fuel_lost', 'command_vehicle_fuel_lost', 'command_heli_fuel_back']); r.fresh(); assert.deepEqual(at(300, guns(8)), []); at(301, guns(3)); at(320, guns(3)); assert.equal(said.length, 7, 'nothing about it to one who joins late');
+});
 const pack = new URL('../assets/sounds/radio/manifest.json', import.meta.url);
-const WAITING = ['command_base_attack', 'command_base_half', 'command_base_lost', 'command_base_low', 'command_heli_fuel_back', 'command_heli_fuel_lost', 'command_vehicle_fuel_back', 'command_vehicle_fuel_lost'];   // (about the home base: recorded, not said yet)
 test('the pack has every line, in every format', { skip: !existsSync(pack) && 'the pack is not here yet' }, () => {
-  const m = JSON.parse(readFileSync(pack, 'utf8')); assert.deepEqual(Object.keys(m.sounds).sort(), [...everyLine(), ...WAITING].sort()); for (const s of Object.values(m.sounds)) for (const f of s.files) for (const x of m.formats) assert.ok(existsSync(new URL(`${f}.${x}`, pack)), `${f}.${x}`);
+  const m = JSON.parse(readFileSync(pack, 'utf8')); assert.deepEqual(Object.keys(m.sounds).sort(), everyLine().sort()); for (const s of Object.values(m.sounds)) for (const f of s.files) for (const x of m.formats) assert.ok(existsSync(new URL(`${f}.${x}`, pack)), `${f}.${x}`);
 });

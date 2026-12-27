@@ -4,7 +4,7 @@
 //    side 1 (and nobody's)  side 2           the gun in slot 1
 const TABLE = [
   ['rugged_operator', 'rebel_vest', 'rifle_generic'],      // Assault
-  ['rugged_operator', 'rebel_jacket', 'smg_generic'],      // Medic
+  ['iron_medic', 'rebel_jacket', 'smg_generic'],           // Medic
   ['rugged_operator', 'rebel_vest', 'lmg_generic'],        // Support
   ['rugged_operator', 'rebel_recon', 'marksman_generic'],  // Recon
   ['rugged_operator', 'rebel_jacket', 'smg_generic'],      // Engineer

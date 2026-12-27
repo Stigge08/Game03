@@ -32,7 +32,7 @@ export class BattleHud {
     let k = 0; const mates = new Set(squad?.mates.map((m) => m.id)), look = camera.getWorldDirection(new THREE.Vector3()), ours = others.filter((o) => o.team === team && !o.dead).map((o) => { const x = o.x - camera.position.x, y = o.y + 1.4 - camera.position.y, z = o.z - camera.position.z, d = Math.hypot(x, y, z); return { o, d, c: (x * look.x + y * look.y + z * look.z) / d, mate: mates.has(o.id) }; }).filter((q) => (q.mate ? !(s.ride && q.o.ride === s.ride) : q.d < 150) && q.c > 0.4).sort((a, c) => c.mate - a.mate || a.d - c.d);
     for (const { o, d, c, mate } of ours.slice(0, MARKS)) { const e = this.tags[k++], down = o.act && o.down, here = o.id === this.pointed && performance.now() < this.pointedTill, name = mate ? (d > 25 && !here ? `${o.name} ${Math.round(d)} m` : o.name) : d < 14 || (c > 0.9985 && d < 120) ? o.name : ''; if (!this.place(e, o.x, o.y + (down ? 0.9 : o.prone ? 0.9 : o.crouch ? 1.45 : 1.96) + Math.min(d, 400) * 0.004, o.z, camera)) continue; const cls = `tag${mate ? ' mate' : ''}${down ? ' down' : ''}${here ? ' here' : ''}`; if (e.className !== cls) e.className = cls; if (e.lastChild.textContent !== name) e.lastChild.textContent = name; e.style.opacity = name || down ? 1 : Math.max(0.35, 1 - d / 170).toFixed(2); }
     for (; k < MARKS; k++) if (!this.tags[k].hidden) this.tags[k].hidden = true;
-    if (this.newsFor > 0 && (this.newsFor -= dt) <= 0) this.news.hidden = true; if (b.winner) this.say(b.winner === team ? `${SIDES[team]} won: your side. The next battle starts in ${b.left} s` : `${SIDES[b.winner]} won. Your side lost. The next battle starts in ${b.left} s`, b.winner === team ? 'us' : 'them', 1.5);
+    if (this.newsFor > 0 && (this.newsFor -= dt) <= 0) { this.news.hidden = true; const q = this.waiting?.shift(); if (q) this.say(...q, 4); } if (b.winner) this.say(b.winner === team ? `${SIDES[team]} won: your side. The next battle starts in ${b.left} s` : `${SIDES[b.winner]} won. Your side lost. The next battle starts in ${b.left} s`, b.winner === team ? 'us' : 'them', 1.5);
   }
   say(text, cls, secs = 3) { this.news.hidden = false; this.newsFor = secs; if (this.news.textContent !== text) this.news.textContent = text; if (this.news.className !== `news ${cls}`) this.news.className = `news ${cls}`; }
   // what we earned, under the tickets. who: a name, or the flag's letter. Someone shot down whose end comes later: his line changes
@@ -41,6 +41,8 @@ export class BattleHud {
     if (!e) { e = el('gain'); e.append(el('t'), el('p', n ? `+${n}` : '')); this.gains.prepend(e); while (this.gains.children.length > 3) this.gains.lastChild.remove(); } e.firstChild.replaceChildren(text, Object.assign(document.createElement('b'), { textContent: who })); if (why === WHY.DOWN) e.dataset.down = id; else delete e.dataset.down;
     e.classList.toggle('final', why === WHY.KILLED); clearTimeout(e.t); e.t = setTimeout(() => e.remove(), 4500);
   }
+  // news that must not push each other off the screen: one after another
+  tell(text, cls) { if (this.newsFor > 0) (this.waiting ??= []).push([text, cls]); else this.say(text, cls, 4); }
   flag(e, team) { const l = letter(e.flag); if (e.team) this.say(e.team === team ? `We took ${l}` : `They took ${l}`, whose(team, e.team)); else this.say(e.by === team ? `${l} is no longer theirs` : `We are losing ${l}`, whose(team, e.by), 2); }
   // everyone, by side and score. people: from the last snapshot
   score(people, team, me, squad) {

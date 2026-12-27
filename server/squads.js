@@ -1,3 +1,4 @@
+import { track } from './service.js';
 // Who is in which squad (shared/squad.js), who leads it and which flag it goes for. People fill one squad after another,
 // in turn on either side, in the places of its bots; only they themselves can change that (change). The one who has been in it longest leads.
 import { MATE, SAY, SAYS, SETTLE, SQUAD } from '../shared/squad.js';
@@ -112,7 +113,12 @@ export class Squads {
   update(now) {
     if (this.later.length) { const due = this.later.filter((o) => o.at <= now); if (due.length) { this.later = this.later.filter((o) => o.at > now); for (const o of due) if (this.game.players.get(o.by.id) === o.by && this.talks(o.by) && (this.ordered(o.by) >= 0 || this.ideasOf(o.by).length)) this.say(o.by, SAY.YES); } }
     for (const q of this.homes.values()) if (q.sum) { const { value, done } = q.sum.next(); if (done) { q.field = value; q.sum = null; } break; }
-    if (now % 30) return; this.think(now); for (const [k, o] of this.orders) { const team = k >> 3, f = this.battle.flags[o.flag], people = [...this.game.players.values()].some((q) => !q.bot && q.team === team && q.squad === k % MOST); if (!people) { this.orders.delete(k); continue; } this.goes(o, this.lead({ team, squad: k % MOST }), now); if (o.held) continue; const ours = f.owner === team && Math.abs(f.hold) === 100 && !f.here?.[other(team)]; if (!ours) o.done = 0; else if ((o.done += 30) > 8 * TICK_RATE) { this.recall(k); this.battle.bots.squads.delete(k); } }
+    if (now % 30) return; this.think(now); for (const [k, o] of this.orders) { const team = k >> 3, f = this.battle.flags[o.flag], people = [...this.game.players.values()].some((q) => !q.bot && q.team === team && q.squad === k % MOST); if (!people) { this.orders.delete(k); continue; } this.goes(o, this.lead({ team, squad: k % MOST }), now); if (o.held) continue; const ours = f.owner === team && Math.abs(f.hold) === 100 && !f.here?.[other(team)]; if (!ours) o.done = 0; else if ((o.done += 30) > 8 * TICK_RATE) {
+      for (const q of this.game.players.values()) {
+        if (q.service && q.team === team && this.key(q) === k && q.alive && !q.s.dead && inZone(this.battle.places[o.flag], q.s))
+          track(q, 'classes', q.s.kit, 'orders');
+      }
+      this.recall(k); this.battle.bots.squads.delete(k); } }
   }
   // Bots on the leader's order go without him: { flag, first: the one in front, whom the others walk with }. null: p keeps by the
   // leader, since nothing is ordered, they haven't said yes yet, or he goes the same way and p is with him

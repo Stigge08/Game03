@@ -1,3 +1,4 @@
+import { track } from './service.js';
 import { activity, award } from './awards.js';
 import { Writer } from '../fieldkit/wire/codec.js';
 import { S } from '../shared/protocol.js';
@@ -59,6 +60,11 @@ export function assists(game, victim, attacker, vehicle = false) {
 export function down(battle, victim, by, source = {}) {
   const { game } = battle, kit = source.kit ?? by.s.kit;
   count(by, 'kills', 1, kit);
+  if (source.service && source.service.round === by.service) {
+    track(by, 'weapons', source.service.gun, 'kills');
+    track(by, 'vehicles', source.service.vehicle, 'kills');
+    if (source.head) track(by, 'weapons', source.service.gun, 'heads');
+  }
   const flag = battle.places?.find((f) => inZone(f, victim.s));
   if (flag) count(by, battle.flags[battle.places.indexOf(flag)].owner === by.team ? 'defences' : 'attacks', 1, kit);
   if (source.distance >= 150) count(by, 'long', 1, kit);

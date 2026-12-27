@@ -44,13 +44,20 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
     const path = requestPath(req); if (path === null) { res.writeHead(400); return res.end(); }
     try {
       if (path === '/healthz') return sendJson(res, 200, { ok: true });
+      if (path === '/api/leaderboard' && req.method === 'GET') {
+        res.setHeader('Cache-Control', 'no-store');
+        const key = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+        return sendJson(res, 200, game.profiles ? await game.profiles.leaderboard(key) : []);
+      }
       if (path === '/api/profile' && req.method === 'GET') {
         res.setHeader('Cache-Control', 'no-store');
         const key = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
         if (!profileKey(key)) return sendJson(res, 401, { error: 'Player key required' });
         if (!game.profiles) return sendJson(res, 503, { error: 'Profiles unavailable' });
         await game.profiles.pending;
-        return sendJson(res, 200, await game.profiles.read(key));
+        const profile = await game.profiles.read(key);
+        const latest = profile.history[0];
+        return sendJson(res, 200, { ...profile, currentResult: !!latest && latest.id === game.battle?.roundId });
       }
       if (path === '/api/version') return sendJson(res, 200, { version: VERSION_LABEL, ...(dev && fromLoopback(req) ? { testing: true } : {}) });
       if (path === '/api/stats') return sendJson(res, 200, { tick: game.tick, players: game.players.size, capacity: game.commander.capacity, bots: game.commander.bots, ...(game.battle ? { people: game.battle.people(), level: game.battle.level, tickets: game.battle.tickets.slice(1) } : {}), map: current.map.meta.name, battle: !!game.battle, loop: loop.live() });

@@ -231,4 +231,4 @@ These are scripted loads. The server's connected-player test remains part of `np
 
 [AGENTS.md](AGENTS.md): structure, rules, and updating the engine and assets. [docs/PLAN.md](docs/PLAN.md): what comes next.
 
-Career profiles are saved under `.profiles/` by default. Set `PROFILES_DIR` to a persistent server directory when deploying. A browser keeps the private key for its career in local storage.
+Career profiles are saved under `.profiles/` by default. Set `PROFILES_DIR` to a persistent server directory when deploying. A browser keeps the private key for its career in local storage. Use the same browser, hostname and port to keep playing as the same soldier. Under Achievements, the leaderboard shows public names and aggregate statistics from regular matches on this server. Ending a solo round from Testing saves history only. Newly tracked statistics and ribbon dates start with the first eligible match after the update.

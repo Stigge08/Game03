@@ -1,3 +1,4 @@
+import { explosiveUse } from './service.js';
 // The breach packs and proximity bombs that lie about (shared/charges.js): what wakes and sets them off, and what they
 // do when what they hang on goes away. What the blast then does is combat.js's, as for any other.
 import { BLASTS, fades } from '../shared/blast.js';
@@ -17,6 +18,7 @@ export class Charges {
   put(p, b) {
     const C = CHARGES[b.charge], own = this.list.filter((q) => q.by === p && q.kind === b.charge); if (own.length >= C.most) this.drop(own[0]); if (this.list.length >= MOST) this.drop(this.list[0]); do { this.next = this.next % 255 + 1; } while (this.list.some((q) => q.id === this.next));
     const now = this.game.tick, q = { id: this.next, kind: b.charge, by: p, owner: p.id, team: p.team || 0, x: b.x, y: b.y, z: b.z, nx: b.nx, ny: b.ny, nz: b.nz, yaw: b.yaw, on: b.on, from: now, till: now + C.lasts * TICK_RATE, armed: false, lit: 0 };
+    q.service = explosiveUse(this.game, p, "charge" + b.charge);
     if (b.on) { [q.lx, q.ly, q.lz] = inOf(b.on, b.x - b.on.x, b.y - b.on.y, b.z - b.on.z); [q.lnx, q.lny, q.lnz] = inOf(b.on, b.nx, b.ny, b.nz); } this.list.push(q); this.tell(); return q;
   }
   drop(q) { this.list = this.list.filter((o) => o !== q); this.tell(); }
@@ -24,7 +26,7 @@ export class Charges {
   setOff(p) { const all = this.list.filter((q) => q.by === p && q.kind === BREACH && q.armed); this.list = this.list.filter((q) => !all.includes(q)); this.tell(); for (const q of all) this.game.part('a blast', () => this.boom(q)); }
   // (out of the list before it goes off: blast() below meets the others)
   go(q) { if (!this.list.includes(q)) return; this.drop(q); this.boom(q); }
-  boom(q) { const d = CHARGES[q.kind].thick + 0.03; this.game.combat.blast(CHARGES[q.kind].boom, q.x + q.nx * d, q.y + q.ny * d, q.z + q.nz * d, q.by, !!q.on); }
+  boom(q) { const d = CHARGES[q.kind].thick + 0.03; this.game.combat.blast(CHARGES[q.kind].boom, q.x + q.nx * d, q.y + q.ny * d, q.z + q.nz * d, q.by, !!q.on, { service:q.service }); }
   update() {
     const { game } = this, now = game.tick, { map } = game.current; if (!this.list.length) return; const off = [];
     for (const q of [...this.list]) {

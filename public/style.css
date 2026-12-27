@@ -489,3 +489,7 @@ body.archive { background:radial-gradient(ellipse at top,#344348,#081317); color
 
 #board .roundActions { display:flex; gap:8px; flex-wrap:wrap }
 #board .roundActions:not(:has(button:not([hidden]))) { display:none }
+
+.roundProgress:not(:empty), .roundMedal { display:flex; flex-wrap:wrap; align-items:center; gap:10px }
+.roundProgress:not(:empty) { padding:10px 14px; background:#141e20; color:#ffd482; font-weight:700 }
+.roundMedal svg { width:32px; height:46px; stroke:none }

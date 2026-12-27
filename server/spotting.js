@@ -1,3 +1,4 @@
+import { contribute } from './statistics.js';
 // Who has been spotted: whom the other side sees on its small map (public/js/minimap.js). One is spotted when a bot of theirs
 // has him in sight, when one of their people keeps his crosshair on him with a clear view, and when he fires near one of
 // them. A few seconds later he is forgotten. The whole side shares it, and one bit of the snapshot tells it (writePlayer).
@@ -20,7 +21,7 @@ export class Spotting {
     for (const p of this.players.values()) {
       if (there(p) && p.loud === now - 1) this.hear(p);
       if (there(p) && (now + p.id) % EVERY === 0) { const q = p.bot ? (this.battle.bots.still(p) ? null : p.bot.foe) : this.sees(p);   // (one who stands still for testing keeps his last foe, and tells nobody)
-        if (!p.bot) { p.eyed = q && q === p.eyes ? p.eyed + 1 : 1; p.eyes = q; } if (q && there(q) && (p.bot || p.eyed >= LOOKS)) this.tell(q, SEEN); }
+        if (!p.bot) { p.eyed = q && q === p.eyes ? p.eyed + 1 : 1; p.eyes = q; } if (q && there(q) && (p.bot || p.eyed >= LOOKS)) { this.tell(q, SEEN); contribute(this.battle.game, q, p, 0, now + SEEN); } }
       p.spotted = there(p) && now < (p.spottedTill || 0);
     }
   }

@@ -1,3 +1,4 @@
+import { count } from './statistics.js';
 // The Engineer at work (shared/repair.js). A vehicle gets a little of its health back with every stroke. In a house one piece after
 // another goes back in, each only where something already carries it, so a wall is built up from what still stands. A house that
 // has come down stays down.
@@ -45,12 +46,12 @@ export class Repairs {
       if (to.what === AT.CAR) this.mend(p, to.car); else if (to.what === AT.PIECE && ++to.done >= (to.c < 0 ? LARGE : PIECE)) { this.piece(p, to); to.done = 0; }
     }
   }
-  mend(p, c) { c.hp = Math.min(100, c.hp + 1); c.dent = 0; this.earned(p, 1 / WORTH.car); }
+  mend(p, c) { c.hp = Math.min(100, c.hp + 1); c.dent = 0; this.earned(p, 1 / WORTH.car, 'repaired'); }
   piece(p, { h, n, c }) {
     const { ruins } = this.game, v = ruins.of(h, n), sound = ruins.sound(h, n); if (c < 0 || !v?.length) ruins.hurt.get(h)[n] = sound; else for (let i = 0; i < v.length; i++) v[i] = i === c ? sound : Math.min(sound, Math.max(v[i], 0) + sound * 0.15);   // (what is beside it holds better too)
-    ruins.tell(h, [this.with(h, n, c)], 6); this.earned(p, 1 / WORTH.pieces);
+    ruins.tell(h, [this.with(h, n, c)], 6); this.earned(p, 1 / WORTH.pieces, 'pieces');
   }
-  earned(p, k) { if (!this.game.battle || (p.mended = (p.mended || 0) + k) < 1 - 1e-6) return; p.mended = 0; this.game.battle.gain(p, POINTS.repair, WHY.REPAIRED, p.id); }
+  earned(p, k, key) { if (!this.game.battle || this.game.battle.winner) return; count(p, key); if ((p.mended = (p.mended || 0) + k) < 1 - 1e-6) return; p.mended = 0; this.game.battle.gain(p, POINTS.repair, WHY.REPAIRED, p.id); }
   // for his own part of the snapshot: how far, of 100, and which piece; h: the house, or the vehicle's number
   told(p) { const f = p.fix; if (!f) return null; return { what: f.what, done: f.what === AT.CAR ? f.car.hp : f.what === AT.PIECE ? Math.round(f.done / (f.c < 0 ? LARGE : PIECE) * 100) : 0, h: f.what === AT.PIECE ? this.game.current.map.houses.list.indexOf(f.h) : f.what === AT.CAR ? this.game.current.map.cars.indexOf(f.car) : 0, n: f.n || 0, c: f.c ?? 0 }; }
 }

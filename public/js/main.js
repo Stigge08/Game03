@@ -544,7 +544,7 @@ function hud(s) {
 // the score: while Tab is held, from the menu, and between two battles
 let boardAt = 0; function board(now) {
   const e = $('#board'), asSheet = document.body.dataset.sheet === 'board', held = joined && client.team && !asSheet && !sheet() && (input.down('score') || !!client.battle?.winner); e.classList.toggle('held', !!held); if (!asSheet) e.hidden = !held;
-  if ((asSheet || held) && now > boardAt && client.last && client.team) { boardAt = now + 400; hudBattle.score(client.last.players, client.team, client.id, client.squad); }
+  if ((asSheet || held) && now > boardAt && client.last && client.team) { boardAt = now + 400; hudBattle.score(client.last.players, client.team, client.id, client.squad, client.statistics, client.battle); }
 }
 
 // ---- the frame ----

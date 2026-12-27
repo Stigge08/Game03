@@ -51,3 +51,25 @@ test('bots who land in a mountain stream or on a river bank find the way back', 
   for (let t = 0; t < 2400; t++) { g.update(); who.forEach((p, i) => { const [x, z] = spots[i % 4]; if (Math.hypot(p.s.x - x, p.s.z - z) > 25 && ways[0][nav.at(p.s.x, p.s.z)] < Infinity) p.out = true; }); }
   who.forEach((p, i) => assert.ok(p.out, `one is still near ${spots[i % 4]}: ${p.s.x.toFixed(0)} ${p.s.z.toFixed(0)}`));
 });
+
+test('live contributions survive a class change and a return but end with the battle', () => {
+  const { g, b, add } = match(4);
+  const a = add(1, 0, 0), helper = add(1, 2, 0), victim = add(2, 9, 0);
+  helper.key = 'returning';
+  helper.s.kit = 3;
+  g.combat.harm(victim, helper, 30, 0);
+  helper.s.kit = 1;
+  g.combat.harm(victim, a, 80, 0);
+  g.combat.harm(victim, a, 200, 0);
+  assert.equal(helper.stats[3].assists, 1);
+  assert.equal(a.stats[0].kills, 1);
+  assert.equal(victim.stats[0].deaths, 1);
+  b.remember(helper);
+  g.players.delete(helper.id);
+  const returning = g.add('returned', null);
+  returning.key = helper.key;
+  b.enlist(returning);
+  assert.equal(returning.stats[3].assists, 1);
+  b.fresh();
+  assert.deepEqual(returning.stats, {});
+});

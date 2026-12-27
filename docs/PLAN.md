@@ -106,7 +106,16 @@ The ground now skips grass cells with four dry corners in the cleared texture. I
 
 `npm run bench:village` replays 12 simultaneous collapses. During the 360 frames from impact, the last pair of runs had 1 / 0 frames over 20 ms and worst frame gaps of 33.3 / 16.8 ms. Peak CPU time for decoding, collision changes and debris fell from 16.6 to 13.9 ms. Server collapse work was about 5 ms in both runs. The renderer skips empty grids, compacts damaged house indices, shares identical falling geometry and culls slabs separately. The original two rubble batches performed better than grouping by house or using one BatchedMesh in the trials.
 
+## Match statistics and service record
+
+- Stages 1–2. The server counts work by class, carries it through reconnects in the same battle and sends changed reports twice per second at most during play. The Score menu lets players switch between teams and a combined list, cycle the sort and select a player or class leader for details. Holding Score shows a quick view.
+- K counts downs, D counts final deaths. A counts distinct helpers per down. Gridline’s damage thresholds apply (20 HP within a rolling 10 seconds, 15% for vehicle assists within 20 seconds). The last active visual spot can earn an assist. Hearing a shot alone earns none. Vehicle assists are listed separately. OBJ is capture points and SUP is revive, pack and repair points. These counters and class awards do not change match points.
+- Best in Class requires at least half a unit of role work in shared/statistics.js. A qualifying human takes precedence over bots, then class score and lower player ID decide. Score uses weighted role, objective and combat contributions. An empty category stays unclaimed.
+- Next reuse Gridline’s ribbon and medal SVG artwork and award logic for repeatable ribbons. Then add the podium and match report, persistent profiles, achievements and ranks, and a leaderboard for this server only. Credit adapted files with their Gridline source revision.
+
 ## Known gaps
+
+- Live scoreboard. Tune the class weights in real matches and verify readability on phones, physical controllers and the M1 Air benchmark. Compared with Battlefield 2042’s scoreboard, the current panel has less room for personal statistics and no objective ownership overview. Ribbon artwork comes in stage 3.
 
 - `npm run bench:bases -- 600 2` averaged 57 fps with 6.07% late frames and 58 fps over the last 15 seconds. The 60 fps target remains open. The village peaked above the 1.7 million triangle budget. Repeat the demolition test under sustained load and with live networking and audio before claiming hitch-free play. Frame times varied between runs.
 

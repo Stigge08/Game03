@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Reader, Writer } from '../fieldkit/wire/codec.js';
+import { Battle } from '../server/battle.js';
+import { assists, contribute, count, damage, leaders, report } from '../server/statistics.js';
+import { readStats, writeStats } from '../shared/statistics.js';
+import { POINTS, WHY } from '../shared/battle.js';
+import { S } from '../shared/protocol.js';
+import { TICK_RATE } from '../shared/sim.js';
+
+function setup() {
+  const game = { tick: 0, players: new Map() };
+  const b = game.battle = new Battle(game, 4);
+  b.tell = () => {};
+  const players = [1,2,3,4].map((id) => {
+    const p = { id, team: id === 4 ? 2 : 1, s: { kit: id - 1 } };
+    b.clean(p);
+    game.players.set(id, p);
+    return p;
+  });
+  return { game, b, players };
+}
+test('Gridline assist threshold, expiry and spot overlap give one assist per down', () => {
+  const { game, b, players: [killer, helper, scout, victim] } = setup();
+  contribute(game, victim, helper, 19);
+  contribute(game, victim, scout, 20);
+  game.tick = TICK_RATE * 10 + 1;
+  contribute(game, victim, helper, 1);
+  b.felled(victim, killer, false);
+  assert.equal(helper.stats[1].assists, undefined);
+  assert.equal(scout.stats[2].assists, undefined);
+  contribute(game, victim, helper, 19);
+  contribute(game, victim, helper, 1);
+  contribute(game, victim, helper, 0, game.tick + 1);
+  contribute(game, victim, scout, 20);
+  scout.s.kit = 3;
+  b.felled(victim, killer, true);
+  assert.equal(helper.stats[1].assists, 1);
+  assert.equal(helper.stats[1].spots, 1);
+  assert.equal(scout.stats[2].assists, 1);
+  assert.equal(killer.st.bestBurst, 2);
+  assert.equal(killer.score, POINTS.down * 2);
+});
+test('vehicle assist threshold and reused player ids', () => {
+  const { game, players: [killer, helper, other] } = setup(), car = {};
+  damage(car, helper, 15, 0, 1, true);
+  damage(car, other, 30, 0, 2, true);
+  game.players.set(other.id, { ...other });
+  assists(game, car, killer, true);
+  assert.equal(helper.stats[1].vehicleAssists, 1);
+  assert.deepEqual(other.stats, {});
+});
+test('five class leaders require role contributions, prefer humans, break ties by id and survive kit changes', () => {
+  const { b, players } = setup();
+  const [a, m, bot] = players;
+  bot.bot = {};
+  count(bot, 'revives', 12, 1);
+  count(a, 'kills', 99);
+  assert.equal(leaders(players)[0], undefined);
+  b.gain(a, POINTS.flag, WHY.FLAG, 0);
+  b.gain(m, POINTS.revive, WHY.HELPED, 1);
+  a.s.kit = 1;
+  b.gain(a, POINTS.revive, WHY.HELPED, 1);
+  count(m, 'supplies', 5, 2);
+  count(m, 'long', 1, 3);
+  count(bot, 'pieces', 4, 4);
+  const winners = leaders([...players].reverse());
+  const data = readStats(new Reader(writeStats(new Writer(), players, winners).bytes()));
+  assert.deepEqual(data.leaders, [1,1,2,2,3]);
+  assert.equal(data.players.get(a.id).total.objective, POINTS.flag);
+  assert.equal(data.players.get(a.id).total.support, POINTS.revive);
+  assert.equal(data.players.get(a.id).stats[0].captures, 1);
+  b.winner = 1;
+  b.gain(a, POINTS.flag, WHY.FLAG, 0);
+  assert.equal(a.score, POINTS.flag + POINTS.revive);
+  b.clean(a);
+  assert.deepEqual(a.stats, {});
+});
+test('unchanged reports only go to new connections', () => {
+  const { b, players: [a] } = setup(), sent = [];
+  const send = (msg) => sent.push(msg);
+  a.conn = { send };
+  report(b); report(b);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0][0], S.STATS);
+  a.conn = { send };
+  report(b);
+  count(a, 'captures');
+  report(b);
+  assert.equal(sent.length, 3);
+});

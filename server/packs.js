@@ -1,3 +1,4 @@
+import { count } from './statistics.js';
 // The packs that lie about (shared/packs.js): who gets what from them, and when they are gone. Those a military base has of its own
 // (fort.js) lie there for good: one that is used up is back a while later.
 import { MEDPACK, PACKS, inReach } from '../shared/packs.js';
@@ -21,7 +22,7 @@ export class Packs {
   // each has one lying at a time: the last
   drop(p, b) {
     const now = this.game.tick; this.list = this.list.filter((q) => q.by !== p); const id = this.next; this.next = this.next % (OWN - 1) + 1;
-    this.list.push({ id, kind: b.pack, x: b.x, y: b.y, z: b.z, by: p, team: p.team || 0, left: PACKS[b.pack].holds, till: now + PACKS[b.pack].lasts * TICK_RATE, given: 0 });
+    this.list.push({ id, kit: p.s.kit, kind: b.pack, x: b.x, y: b.y, z: b.z, by: p, team: p.team || 0, left: PACKS[b.pack].holds, till: now + PACKS[b.pack].lasts * TICK_RATE, given: 0 });
   }
   // may p have of it: his own, or one of his side's
   for(q, p) { return p === q.by || friends(p, q); }
@@ -43,7 +44,9 @@ export class Packs {
     for (const k of [1, 2, 3]) { const g = gunIn(s, k); if (!g) continue; const most = k === 3 ? C.rockets : g.spare, has = s[SPARE[k]]; if (has >= most) continue; some = true; if (k < 3 || n % FULLER === 0) s[SPARE[k]] = Math.min(most, has + g.mag); }
     if (s.nades < C.nades) { some = true; if (n % FULLER === 0) s.nades++; } if (gadgetOf(s) > 1 && s.laid > 0) { some = true; if (n % FULLER === 0) s.laid--; } return some;
   }
-  given(q, p, k, why) { if (p === q.by || !this.game.battle || (q.given += k) < 1) return; q.given = 0; this.game.battle.gain(q.by, POINTS.supply, why, p.id); }
+  given(q, p, k, why) { if (p === q.by || !this.game.battle || this.game.battle.winner || q.own) return;
+    count(q.by, why === WHY.HEALED ? 'healed' : 'supplies', 1, q.kit);
+    if ((q.given += k) < 1) return; q.given = 0; this.game.battle.gain(q.by, POINTS.supply, why, p.id, q.kit); }
   // how badly p needs one of this kind, 0 to 1 (for the bots: bots.js)
   need(p, kind) {
     const { s } = p; if (!p.alive || s.dead || s.hp <= 0 || s.air || s.ride) return 0; if (kind === MEDPACK) return 1 - s.hp / 100;

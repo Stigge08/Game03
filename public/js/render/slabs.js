@@ -23,24 +23,47 @@ export class Slabs {
     this.mesh = new THREE.BatchedMesh(MOST + 1, n + SLOTS * ROOM, 0, mat); this.mesh.perObjectFrustumCulled = false; this.mesh.sortObjects = false; this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.visible = false;
     this.whole = g0.map(({ g, c, e }) => ({ id: this.mesh.addGeometry(g), c, e }));
     const none = empty(); this.slots = Array.from({ length: SLOTS }, () => this.mesh.addGeometry(none, ROOM)); this.free = [...this.slots];
+    // Multiple houses can shed identical cuts at once. Count the falling
+    // pieces as before, but upload each shared shape only once while in use.
+    this.cuts = new Map();
+    this.pieces = 0;
     this.ids = Array.from({ length: MOST }, () => { const id = this.mesh.addInstance(this.whole[0].id); this.mesh.setVisibleAt(id, false); return id; }); const one = this.mesh.addInstance(this.slots[0]); this.mesh.setMatrixAt(one, M.makeTranslation(0, -900, 0)); this.mesh.setColorAt(one, TONE.setRGB(0, 0, 0));   // (always one to draw: so its shader is ready before the first wall breaks, warm.js)
     world.scene.add(this.mesh);
   }
   get triangles() { return this.list.reduce((n, s) => n + s.tris, 0); }
   clear() { for (const s of [...this.list]) this.drop(s); this.todo.length = this.groups.length = this.soon.length = 0; this.mesh.visible = false; }
-  drop(s) { const i = this.list.indexOf(s); if (i < 0) return; this.list.splice(i, 1); this.mesh.setVisibleAt(s.id, false); this.ids.push(s.id); if (s.slot >= 0) this.free.push(s.slot); }
+  drop(s) { const i = this.list.indexOf(s); if (i < 0) return; this.list.splice(i, 1); this.mesh.setVisibleAt(s.id, false); this.ids.push(s.id); if (s.slot >= 0) {
+      this.pieces--;
+      if (s.cut && --this.cuts.get(s.cut).users) return;
+      if (s.cut) this.cuts.delete(s.cut);
+      this.free.push(s.slot);
+    }
+  }
   // room for one more: whatever has lain longest makes way, first what nobody sees
-  room(slot) { while (!this.ids.length || (slot && !this.free.length)) { const L = this.list.filter((s) => !slot || s.slot >= 0), old = L.find((s) => s.still && !this.seen(s)) || L.find((s) => s.still) || L[0]; if (!old) return false; this.drop(old); } return true; }
+  room(slot) { while (!this.ids.length || (slot && this.pieces >= SLOTS)) { const L = this.list.filter((s) => !slot || s.slot >= 0), old = L.find((s) => s.still && !this.seen(s)) || L.find((s) => s.still) || L[0]; if (!old) return false; this.drop(old); } return true; }
   seen(s) { return !this.sight || this.sight.intersectsSphere(this.ball.set(s.p, 2)); }
   // Pieces `cells` of block n come loose as one part (null: all of a block that was whole). v: how it flies, w: how it turns, pivot:
   // round which point. from: the part it broke off; like: one cut the same way before will do (a whole house falls: nobody sees it)
   make(h, n, cells, { v = [0, 0, 0], w = null, pivot = null, from = null, like = false } = {}) {
-    const b = h.b[n], g = gridOf(b, h.m); if (cells && !g) return null; let id, slot = -1, c, e, tris;
+    const b = h.b[n], g = gridOf(b, h.m); if (cells && !g) return null; let id, slot = -1, cut = null, c, e, tris;
     if (!cells) { const o = this.whole[b.k]; if (!this.room(false)) return null; ({ id, c, e } = o); tris = this.mesh.getGeometryRangeAt(id).vertexCount / 3; } else {
       ({ c, e } = bounds(cells.map((q) => g.cells[q]))); let out = g.all; for (const q of cells) out &= ~(1 << q); const m = like ? this.alike(h, n, out >>> 0, c) : build(h, n, out >>> 0, c); if (!m.p.length) return null; if (m.p.length > ROOM * 3) { if (cells.length < 2) return null; const [p, ...q] = lots(g, cells, cells.length / 2); for (const lot of [p, ...q]) this.make(h, n, lot, { v, w, pivot, from }); return null; }
-      if (!this.room(true)) return null; id = slot = this.free.pop(); this.mesh.setGeometryAt(slot, shapeFrom(m)); tris = m.p.length / 9;
+      if (!this.room(true)) return null;
+      cut = like ? m : null;
+      const shared = cut && this.cuts.get(cut);
+      if (shared) {
+        slot = shared.slot;
+        shared.users++;
+      } else {
+        slot = this.free.pop();
+        this.mesh.setGeometryAt(slot, shapeFrom(m));
+        if (cut) this.cuts.set(cut, { slot, users: 1 });
+      }
+      this.pieces++;
+      id = slot;
+      tris = m.p.length / 9;
     }
-    const s = { h, n, cells, id: this.ids.pop(), slot, c, e, tris, p: new THREE.Vector3(), q: new THREE.Quaternion(), v: new THREE.Vector3(...v), w: w ? w.clone() : new THREE.Vector3(), vol: 8 * e[0] * e[1] * e[2], t: 0, calm: 0, quiet: 0.15, still: false, hits: 0, lead: null };
+    const s = { h, n, cells, id: this.ids.pop(), slot, cut, c, e, tris, p: new THREE.Vector3(), q: new THREE.Quaternion(), v: new THREE.Vector3(...v), w: w ? w.clone() : new THREE.Vector3(), vol: 8 * e[0] * e[1] * e[2], t: 0, calm: 0, quiet: 0.15, still: false, hits: 0, lead: null };
     if (from) { s.q.copy(from.q); s.p.set(c[0] - from.c[0], c[1] - from.c[1], c[2] - from.c[2]).applyQuaternion(from.q); s.v.copy(from.v).add(A.crossVectors(from.w, s.p)).add(B.set(...v)); s.w.copy(from.w); if (w) s.w.add(w); s.p.add(from.p); s.quiet = 0.12; }
     else { const [X, Y, Z] = spot(h, b), [x, z] = quarter(b.s, c[0], c[2]), [wx, wz] = toWorld(h, X + x, Z + z); s.p.set(wx, h.y + Y + c[1], wz); s.q.setFromAxisAngle(UP, yawOf(h) + b.s * Math.PI / 2); if (pivot) s.v.add(A.crossVectors(s.w, B.copy(s.p).sub(pivot))); }
     // how unwilling it is to turn, as a box of weight 1
@@ -62,7 +85,9 @@ export class Slabs {
   gone(h) { for (const s of this.list.filter((q) => q.h === h || Math.hypot(q.p.x - h.x, q.p.z - h.z) < h.r + 1)) this.drop(s); this.todo = this.todo.filter((q) => q.h !== h); }
   update(dt, sight) {
     for (const t0 = performance.now(); this.soon.length && performance.now() - t0 < 0.8;) { const [h, n, cells] = this.soon.shift(), g = gridOf(h.b[n], h.m); if (!g) continue; let out = g.all; for (const q of cells) out &= ~(1 << q); this.alike(h, n, out >>> 0, bounds(cells.map((q) => g.cells[q])).c); }
-    if (!this.list.length) { this.mesh.visible = false; return; } this.sight = sight; this.ball ??= new THREE.Sphere(); const { map } = this.world;
+    if (!this.list.length) { this.mesh.visible = false; return; }
+    this.mesh.perObjectFrustumCulled = true;
+    this.sight = sight; this.ball ??= new THREE.Sphere(); const { map } = this.world;
     for (const g of this.groups) { g.t += dt; g.w = g.lean * g.t; g.vy = -g.sink * g.t; g.y = -g.sink * g.t * g.t / 2; g.q.setFromAxisAngle(g.axis, g.lean * g.t * g.t / 2); } this.groups = this.groups.filter((g) => g.t < 4);
     const steps = Math.min(5, Math.max(1, Math.ceil(dt / STEP))), h = Math.min(dt, 0.05) / steps;
     for (const s of this.list) {

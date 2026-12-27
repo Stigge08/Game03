@@ -74,7 +74,7 @@ function grassMaterial(uniforms) {
 const box = new THREE.Box3(), frustum = new THREE.Frustum(), M = new THREE.Matrix4();
 // A level's list of blades is drawn only as far as any blade of it stands at that distance (`many` above; the rest would be
 // worked out just to vanish). So each level is split into rings, which share its blades and draw ever fewer of them.
-const RINGS = LEVELS.flatMap((l, i) => { const next = LEVELS[i + 1], from = i ? LEVELS[i - 1].to : 0; if (!next) return [{ level: i, to: l.to, blades: l.blades }]; const a = i ? from : l.to * 0.4, at = (d) => { const t = Math.min(1, Math.max(0, (d - a) / (l.to - a))); return l.blades + (next.blades - l.blades) * t * t * (3 - 2 * t); }; return [0.4, 0.65, 1].map((k) => a + (l.to - a) * k).map((to, k, all) => ({ level: i, to, blades: Math.min(l.blades, Math.ceil(at(k ? all[k - 1] : from))) })); });
+const RINGS = LEVELS.flatMap((l, i) => { const next = LEVELS[i + 1], from = i ? LEVELS[i - 1].to : 0; if (!next) return [{ level: i, to: l.to, blades: l.blades }]; const a = i ? from : l.to * 0.4, at = (d) => { const t = Math.min(1, Math.max(0, (d - a) / (l.to - a))); return l.blades + (next.blades - l.blades) * t * t * (3 - 2 * t); }; return [0.25, 0.4, 0.52, 0.65, 0.77, 0.88, 1].map((k) => a + (l.to - a) * k).map((to, k, all) => ({ level: i, to, blades: Math.min(l.blades, Math.ceil(at(k ? all[k - 1] : from))) })); });
 export class Grass {
   constructor(compact = false) {
     // At half density double blade width and space IDs to keep the shader fade in sync.
@@ -96,9 +96,14 @@ export class Grass {
     const { n, h, half } = this.map, e = camera.position, G = this.grows, L = this.levels, near1 = (this.uniforms.nearer.value = Q.grass), R = END / near1; this.uniforms.time.value = time;   // (nearer: every distance counts as so much longer)
     const near = bodies.flatMap((p) => (p.prone ? [-0.6, 0, 0.6].map((k) => ({ x: p.x + Math.sin(p.yaw) * k, y: p.y, z: p.z + Math.cos(p.yaw) * k })) : [p])).map((p) => ({ p, d: (p.x - e.x) ** 2 + (p.z - e.z) ** 2 })).sort((a, b) => a.d - b.d); this.uniforms.bent.value.forEach((v, i) => { const p = near[i]?.p; if (p) v.set(p.x, p.y, p.z); else v.set(0, -1e4, 0); });
     camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const l of L) l.count = 0;
+    // Use the live texture so adding or removing a house takes effect immediately.
+    // Four dry corners give zero growth even at the largest noise offset (+.45).
+    const land = this.uniforms.land.value.image.data;
     const lo = (v) => Math.max(0, Math.floor((v - R + half) / CELL)), hi = (v) => Math.min(n - 2, Math.floor((v + R + half) / CELL));
     for (let j = lo(e.z), j1 = hi(e.z); j <= j1; j++) for (let i = lo(e.x), i1 = hi(e.x); i <= i1; i++) {
       const k = j * n + i; if (!(G[k] | G[k + 1] | G[k + n] | G[k + n + 1])) continue;
+      const w = k * 4 + 3, next = w + n * 4;
+      if (!land[w] && !land[w + 4] && !land[next] && !land[next + 4]) continue;
       const x = i * CELL - half, z = j * CELL - half, dx = Math.max(x - e.x, 0, e.x - x - CELL), dz = Math.max(z - e.z, 0, e.z - z - CELL), d = Math.sqrt(dx * dx + dz * dz) * near1; if (d >= END) continue;
       const a = h[k], b = h[k + 1], c = h[k + n], f = h[k + n + 1]; box.min.set(x - 0.4, Math.min(a, b, c, f), z - 0.4); box.max.set(x + CELL + 0.4, Math.max(a, b, c, f) + 0.6, z + CELL + 0.4); if (!frustum.intersectsBox(box)) continue;
       let q = 0; while (d >= L[q].to) q++; const l = L[q]; if (l.count < l.size) { l.cell.array[l.count * 2] = i; l.cell.array[l.count++ * 2 + 1] = j; }

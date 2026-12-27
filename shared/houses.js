@@ -143,7 +143,7 @@ export function spot(h, b) {
 export function placed(h, b, p) {
   const [cx, y, cz] = spot(h, b), k = KIT[KINDS[b.k]].high ? b.h : 1, [ax, az] = quarter(b.s, p.x0, p.z0), [bx, bz] = quarter(b.s, p.x1, p.z1), swap = b.s & 1, axis = p.axis && (swap ? (p.axis === 'x' ? 'z' : 'x') : p.axis);
   const back = p.axis === 'x' ? b.s === 1 || b.s === 2 : b.s === 2 || b.s === 3, u = [y + p.b0 * k, y + p.t0 * k], v = [y + p.b1 * k, y + p.t1 * k], [lo, hi] = back ? [v, u] : [u, v];
-  return { x0: cx + Math.min(ax, bx), x1: cx + Math.max(ax, bx), z0: cz + Math.min(az, bz), z1: cz + Math.max(az, bz), b0: lo[0], t0: lo[1], b1: hi[0], t1: hi[1], axis, flat: !!p.flat, block: b };
+  return { x0: cx + Math.min(ax, bx), x1: cx + Math.max(ax, bx), z0: cz + Math.min(az, bz), z1: cz + Math.max(az, bz), b0: lo[0], t0: lo[1], b1: hi[0], t1: hi[1], axis, flat: !!p.flat, block: b, off: false };
 }
 // the parts block b is made of when it is in state st, in the house's frame (what flies about when it breaks)
 export const piecesOf = (h, b, st, m = 0) => partsOf({ ...b, st, m }, h.m).filter((p) => !p.show).map((p) => placed(h, b, p));
@@ -157,13 +157,27 @@ export function work(h) {
   const { nw } = h; h.solids = []; h.cols = []; h.flights = []; h.again++;
   for (const [n, b] of h.b.entries()) {
     // (what is left of a wall lies on something: when that goes too, nothing is left)
-    const st = b.st === GONE && b.f > 0 && h.on[n].length && h.on[n].every((q) => h.b[q].st === GONE) ? 3 : b.st; let m = h.made[n]; const key = st + (b.m || 0) * 4; if (m?.key !== key) { for (const p of m?.parts || []) p.off = true; m = h.made[n] = { key, st, parts: st === 3 ? [] : partsOf(b, h.m).filter((p) => !p.show).map((p) => placed(h, b, p)) }; } h.solids.push(...m.parts);
+    const st = b.st === GONE && b.f > 0 && h.on[n].length && h.on[n].every((q) => h.b[q].st === GONE) ? 3 : b.st;
+    let m = h.made[n];
+    const key = st + (b.m || 0) * 4;
+    if (m?.key !== key) {
+      if (m) for (const p of m.parts) p.off = true;
+      const parts = [];
+      if (st !== 3) for (const p of partsOf(b, h.m)) if (!p.show) parts.push(placed(h, b, p));
+      m = h.made[n] = { key, st, parts };
+    }
+    for (const p of m.parts) h.solids.push(p);
     if (b.st !== GONE && b.k === K.stairs) { const [cx, cz] = cellAt(h, b), [ux, uz] = quarter(b.s, 0, 1), [rx, rz] = quarter(b.s, 1, 0); h.flights.push({ cx, cz, ux, uz, rx, rz, y: b.f * H }); }
   }
-  h.top = Math.max(0, ...h.solids.map((p) => Math.max(p.t0, p.t1))); h.low = Math.min(0, ...h.solids.map((p) => Math.min(p.b0, p.b1)));
+  h.top = h.low = 0;
   for (let k = 0; k < nw * h.nd; k++) h.cols.push([]);
   const at = (v, n) => Math.min(n + 1, Math.max(0, Math.floor(v / M.cell + n / 2) + 1));
-  for (const p of h.solids) for (let j = at(p.z0, h.d); j <= at(p.z1, h.d); j++) for (let i = at(p.x0, h.w); i <= at(p.x1, h.w); i++) h.cols[j * nw + i].push(p);
+  for (const p of h.solids) {
+    h.top = Math.max(h.top, p.t0, p.t1);
+    h.low = Math.min(h.low, p.b0, p.b1);
+    const x0 = at(p.x0, h.w), x1 = at(p.x1, h.w), z1 = at(p.z1, h.d);
+    for (let j = at(p.z0, h.d); j <= z1; j++) for (let i = x0; i <= x1; i++) h.cols[j * nw + i].push(p);
+  }
   return h;
 }
 

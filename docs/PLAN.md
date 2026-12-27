@@ -92,7 +92,23 @@ Limits to build within, for 60 fps on the M1 Air. They were a first estimate; wh
 
 The finished houses, measured on the M1 Air at 1440 × 813 against the grey ones: 1.0 to 1.4 ms more of the graphics chip with a wall filling the screen, in a room and in front of a house, nothing where none is in view. Each house is one draw call, so the village costs about 20 fewer than before. Four houses falling at once: longest picture 39 ms (47 with the grey ones), the slowest 1% 22 ms (25).
 
+### December 27 performance checks
+
+Apple M1, headless Chrome 159 with Metal, 2018×1139, 32 scripted soldiers at full resolution. The baseline uses main at `5eea849` with the same test scenes. Each short run lasted 30 seconds.
+
+| Scene | Median GPU ms before / after | Peak triangles before / after |
+| --- | --- | --- |
+| Base 1, snow | 12.17 / 11.03 | 1,623,739 / 1,396,519 |
+| Base 2, night storm | 14.05 / 12.49 | 1,758,503 / 1,516,700 |
+| Village, whole run | 14.80 / 14.11 | 2,335,272 / 2,143,099 |
+
+The ground now skips grass cells with four dry corners in the cleared texture. In static comparisons, 0 to 555 out of 2,298,502 pixels differed per view. At the bases the cleared ground is bare. Grass density and distances are unchanged.
+
+`npm run bench:village` replays 12 simultaneous collapses. During the 360 frames from impact, the last pair of runs had 1 / 0 frames over 20 ms and worst frame gaps of 33.3 / 16.8 ms. Peak CPU time for decoding, collision changes and debris fell from 16.6 to 13.9 ms. Server collapse work was about 5 ms in both runs. The renderer skips empty grids, compacts damaged house indices, shares identical falling geometry and culls slabs separately. The original two rubble batches performed better than grouping by house or using one BatchedMesh in the trials.
+
 ## Known gaps
+
+- `npm run bench:bases -- 600 2` averaged 57 fps with 6.07% late frames and 58 fps over the last 15 seconds. The 60 fps target remains open. The village peaked above the 1.7 million triangle budget. Repeat the demolition test under sustained load and with live networking and audio before claiming hitch-free play. Frame times varied between runs.
 
 - The military bases are simple shapes made in code (`render/base.js`, `render/depots.js`): no finished models, the sheet metal wears the village's boards, the command building's windows have no glass, the hangar's doors don't close, and beds, crates and containers can't be destroyed. Whoever takes an anti-air gun stands outside its dome for everyone else. Bots don't drive home to refuel: they leave an empty car. The guns are simple grey shapes with borrowed sounds, some of them look out on a slope, and bots neither man them nor go in to destroy them. Bots don't know of holes blown in a wall and go round by the gates; the small map draws a broken wall whole.
 - Breach pack, detonator and proximity bomb are stand-ins made in code, and there are no clips for sticking them on: he holds them as he carries things. One on a tank's turret stays with the hull when the turret turns. Bots don't use breach packs. After his last pack only he himself sees his hands empty: others see one in them until he takes something else.

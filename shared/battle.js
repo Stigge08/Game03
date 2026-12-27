@@ -1,5 +1,5 @@
 // The battle: two sides, flags to take, tickets to lose. The server decides (server/battle.js); this is what both ends know.
-export const SIDES = ['', 'Iron Division', 'Rebels'], ZONE = 14, TICKETS = 250, OVER = 15;   // SIDES: their names (on the screen ours is blue and theirs red, whichever we are); ZONE: how near a flag counts (m); OVER: seconds between two battles
+export const SIDES = ['', 'Iron Division', 'Rebels'], ZONE = 14, TICKETS = 250, OVER = 30;   // SIDES: their names (on the screen ours is blue and theirs red, whichever we are); ZONE: how near a flag counts (m); OVER: seconds between two battles
 export const other = (team) => 3 - team, letter = (i) => 'ABCDEFGH'[i];
 // on one side? Without a battle nobody is (team 0), and everyone can hurt everyone
 // What is worth how much, and what the one who earned it is told (EV.POINTS)

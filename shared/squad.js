@@ -1,6 +1,12 @@
 // Squads: four soldiers who go together. Who is in which, who leads and where it is going is the server's
 // (server/squads.js); each player is told of their own squad only, in their own part of the snapshot.
 export const SQUAD = 4;
+const CALLSIGNS = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel'];
+export function squadName(team, index) {
+  const faction = team === 1 ? 'Iron' : team === 2 ? 'Rebel' : '';
+  return [faction, CALLSIGNS[index]].filter(Boolean).join(' ') || 'Squad';
+}
+
 // how a mate is doing, and so whether one can drop in on them: at READY beside them, at SEAT into the car they ride in
 export const MATE = { READY: 0, DEAD: 1, DOWN: 2, AIR: 3, RIDING: 4, FIRE: 5, NEAR: 6, SEAT: 7, WRECK: 8 };   // RIDING: no seat is free; FIRE: hurt or shot at just now, or the car; NEAR: an enemy close by; WRECK: the car burns or lies on its side
 export const canJoin = (state) => state === MATE.READY || state === MATE.SEAT;

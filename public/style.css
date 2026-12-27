@@ -384,3 +384,105 @@ body.rolling:not([data-mode=touch]) #use { bottom: calc(116px + env(safe-area-in
 #board .row:not(.me):is(:hover,:focus-visible) { background:#ffffff24 }
 #board:not(.held) { max-height:calc(100dvh - 82px) }
 @media(max-width:650px) { #board h1 { gap:8px } #board h1 div { font-size:11px } }
+
+.collection { display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap; font-size:11px; vertical-align:middle }
+.row .collection { float:right; flex-wrap:nowrap }
+.serviceBar { display:inline-block; width:32px; height:12px; text-align:center; font:bold 10px/12px system-ui; color:white; text-shadow:0 1px 3px black,0 0 2px black; box-shadow:inset 0 1px #fff6,inset 0 -2px #0005;
+ background:repeating-linear-gradient(90deg,transparent 0 2px,#0002 2px 3px),linear-gradient(90deg,var(--ground) 12%,#eee0ba 12% 18%,var(--ground) 18% 36%,var(--stripe) 36% 64%,var(--ground) 64% 82%,#eee0ba 82% 88%,var(--ground) 88%) }
+#awardFeed:not([hidden]) { position:fixed; z-index:12; left:50%; top:15%; transform:translateX(-50%); display:grid; grid-template-columns:auto 1fr; gap:3px 14px; align-items:center; background:#0b141be8; color:white; padding:10px 18px; border-bottom:2px solid #e8bb6e; pointer-events:none; font-size:12px; min-width:min(310px,88vw) }
+#awardFeed strong { color:#f4cd8a; text-transform:uppercase; letter-spacing:.1em; font-size:15px }
+#awardFeed .serviceBar { grid-row:1/3; width:64px; height:24px }
+#breakdown .collection:not(:empty) { margin:6px 0 }
+@media(max-width:1100px) { .row .collection .serviceBar { width:17px } }
+#results { margin:10px 0 16px }
+#results .podium { display:flex; gap:8px; align-items:flex-end; justify-content:center }
+#results .place { position:relative; isolation:isolate; overflow:hidden; width:32%; min-height:170px; padding:16px; background:radial-gradient(ellipse at 74% 40%,#51646a,#16272d 75%); border-top:2px solid #9db8c8; font-size:12px }
+#results .place:first-child { width:36%; min-height:188px; border-color:#ffcd75; background:radial-gradient(ellipse at 74% 40%,#877555,#262728 75%) }
+#results .place:nth-child(2) { order:-1 }
+#results .place:nth-child(3) { border-color:#c0835e }
+#results .place canvas { position:absolute; z-index:-1; right:-8%; bottom:0; height:100%; mask-image:linear-gradient(to right,transparent,#000 38%) }
+#results .placing, #results .points, #results .recap { color:#ffd388; font-weight:700; letter-spacing:.06em }
+#results .handle { font-size:20px; font-weight:700; margin:9px 0 3px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+#results .points { margin:10px 0 2px; font-size:16px }
+#results .place div { text-shadow:0 1px 4px #000 }
+#results .numbers { color:#d5dfe2; font-size:12px; font-weight:400; margin:5px 0 }
+#results .recap { border-left:3px solid #efbc69; padding:6px 12px; margin-top:10px; font-size:13px; background:#ffffff06 }
+#board .leader:has(canvas) { position:relative; padding-right:34% }
+#board .leader canvas { position:absolute; right:0; bottom:0; width:36%; max-height:100%; object-fit:cover }
+#board .close { z-index:3 }
+@media(max-width:850px) {
+  #results .place, #results .place:first-child { min-height:0; padding:8px; font-size:11px }
+  #results .handle { font-size:14px }
+  #results .place canvas { position:static; width:100%; height:auto; mask-image:none }
+  #board .leader:has(canvas) { padding-right:5px }
+  #board .leader canvas { display:none }
+}
+body:has(#results) #awardFeed:not([hidden]) { display:none }
+
+#board .boardTop { position:sticky; top:-14px; z-index:2; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; background:#0d171a }
+#board .boardTop h1 { margin:0 }
+#board:has(#results) .close { display:none }
+#board #nextRound { color:#ffda90; font-size:15px; font-weight:700; font-variant-numeric:tabular-nums }
+#board #enterRound { background:#ffd388; color:#142025; font-size:15px; font-weight:800; padding:8px 24px }
+#results .place { flex:0 1 32%; min-height:231px; border-top-width:4px; --metal:#d3e2ec }
+#results .place:first-child { flex-basis:39%; min-height:274px; --metal:#ffcf74 }
+#results .place:nth-child(3) { flex-basis:29%; min-height:182px; --metal:#eda97b }
+#results .placing { color:var(--metal); font-size:22px; font-weight:900; text-transform:uppercase }
+#results .place:first-child .placing { font-size:28px }
+#results .place:first-child .handle { font-size:24px }
+#results .place canvas { right:-9%; mask-image:linear-gradient(to right,transparent 5%,#000 46%) }
+@media(max-width:850px) {
+  #results .place, #results .place:first-child, #results .place:nth-child(3) { min-height:0; padding:6px }
+  #results .placing, #results .place:first-child .placing { font-size:14px }
+  #results .place:first-child .handle { font-size:16px }
+  #results .place { min-width:0 }
+  #results .place:first-child { padding-bottom:18px }
+  #results .place:nth-child(2) { padding-bottom:12px }
+  #board .boardTop { top:-9px }
+}
+#board .scoreSort { display:flex; align-items:center; gap:8px; color:#c3d2d3 }
+#board.held .scoreSort { display:none }
+#sortScore { color-scheme:dark; color:#eef4f3; background:#202c2f; border:1px solid #ffffff38; border-radius:4px; padding:6px 9px; font:inherit; min-height:32px }
+#board .serviceBar { cursor:help }
+#board .serviceBar:hover { outline:2px solid #ffda90; outline-offset:1px }
+#ribbonTip { position:fixed; z-index:9999; pointer-events:none; padding:10px 14px; border-left:3px solid #ffcd75; background:#0b141b; color:#eef4f3; font:13px/1.5 system-ui; max-width:calc(100vw - 24px); box-shadow:0 6px 20px #0008 }
+#ribbonTip strong { display:block; font-size:14px; color:#ffda90 }
+
+/* Post-match honours and personal comparisons */
+body.archive { background:radial-gradient(ellipse at top,#344348,#081317); color:#eef4f3; overflow:hidden }
+#board .row.me > :first-child, #board .leader.mate .winner { color:var(--mate) }
+#board:has(#results) #breakdown { display:none }
+#board:has(#results) .row.gone { opacity:1 }
+#results .place { cursor:pointer }
+#results .place:is(:focus-visible,:hover) { outline:2px solid var(--metal); outline-offset:-2px }
+#board .personal .recap { padding:10px 12px; margin:5px 0; border-left:3px solid #ffcc78; background:#ffffff08; font-size:13px; font-weight:700; color:#f6ce88 }
+#board .personal .recap + .recap { border-color:#93b5cd; color:#bdd9ee }
+#board .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(100px,1fr)); gap:8px; margin-top:7px; color:#c2d0d5; font-size:11px; font-weight:400 }
+#board .metricValue { font-size:15px; font-weight:700; font-variant-numeric:tabular-nums }
+#board .better .metricValue { color:#91e88e }
+#board .worse .metricValue { color:#ff9489 }
+#board .personal .collection:not(:empty) { color:#eef4f3; margin-top:7px }
+#board .honours { display:grid; grid-template-columns:2fr 3fr; gap:8px; margin:10px 0 14px }
+#board .honour { padding:10px 12px; background:linear-gradient(115deg,#27393f,#172327); color:#ffda90; font-size:12px; font-weight:700 }
+#board .honourNames { display:flex; flex-wrap:wrap; gap:0 12px }
+#board .honourNames button { min-height:28px; background:none; border:none; padding:2px 0; font-size:15px; color:white }
+#board .honourNames button:hover { text-decoration:underline }
+#board .honour .reason { color:#bfd1d6; font-weight:400 }
+#board.revealing .halves { visibility:hidden; opacity:0 }
+#board:has(#results) .halves { transition:opacity .55s ease-out }
+@keyframes showReport { from { opacity:0; transform:translateY(6px) } to { opacity:1; transform:none } }
+@keyframes ribbonFall { 0% { opacity:0; transform:translateY(-5vh) rotate(0) } 12% { opacity:.9 } 80% { opacity:.55 } 100% { opacity:0; transform:translateY(104vh) rotate(var(--tilt)) } }
+.awardRain { position:fixed; inset:0; z-index:40; pointer-events:none; overflow:hidden }
+.awardRain .serviceBar { position:absolute; top:0; animation:ribbonFall 2.45s ease-in both }
+@media(prefers-reduced-motion:no-preference) {
+  #board.revealing .boardTop { animation:showReport .35s ease-out both }
+  #board.revealing .podium { animation:showReport .45s .35s ease-out both }
+  #board.revealing :is(.boardTools,#leaders) { animation:showReport .45s .85s ease-out both }
+  #board.revealing .personal { animation:showReport .45s 1.35s ease-out both }
+  #board.revealing .honours { animation:showReport .45s 1.85s ease-out both }
+}
+@media(max-width:620px) { #board .honours { grid-template-columns:1fr } #board .metrics { grid-template-columns:repeat(3,minmax(0,1fr)) } }
+#results .place.mate .handle, #board .honourNames button.mate { color:var(--mate) }
+#board .halves { scroll-margin-top:68px }
+#board .jumpBoard { color:#ffda90 }
+#board.held .jumpBoard { display:none }

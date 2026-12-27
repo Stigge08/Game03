@@ -1,3 +1,4 @@
+import { activity, award } from './awards.js';
 import { Writer } from '../fieldkit/wire/codec.js';
 import { S } from '../shared/protocol.js';
 import { WHY, inZone } from '../shared/battle.js';
@@ -8,6 +9,7 @@ export function count(p, key, amount = 1, kit = p.s.kit) {
   if (!p.stats || p.target) return;
   const row = p.stats[kit] ||= {};
   row[key] = (row[key] || 0) + amount;
+  activity(p, key, amount);
 }
 
 export function points(p, why, amount, kit) {
@@ -69,6 +71,17 @@ export function down(battle, victim, by, source = {}) {
   const now = game.tick / TICK_RATE;
   st.bestLife = Math.max(st.bestLife, ++st.life);
   st.burst = st.burst.filter((t) => now - t <= 4); st.burst.push(now); st.bestBurst = Math.max(st.bestBurst, st.burst.length);
+  if (st.life % 5 === 0) award(by, 'rampage');
+  if (st.life % 10 === 0) award(by, 'unstoppable');
+  st.triple = (st.triple || []).filter((t) => now - t <= 4);
+  st.triple.push(now);
+  if (st.triple.length >= 3) { award(by, 'triple'); st.triple = []; }
+  if (source.distance >= 250) award(by, 'longshot');
+  const vehicle = by.s.ride && game.current.map.cars?.[by.s.ride - 1];
+  if (vehicle && !source.sentry && !source.strike) {
+    if (vehicle.kind === 2) award(by, 'tank');
+    if (vehicle.kind === 1 || vehicle.kind === 3) award(by, 'heli');
+  }
   st.longest = Math.max(st.longest, Math.round(source.distance || 0));
 }
 

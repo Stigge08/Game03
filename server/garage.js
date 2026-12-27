@@ -1,3 +1,4 @@
+import { award } from './awards.js';
 import { count, damage, assists } from './statistics.js';
 // The cars of the match: those nobody drives roll on and come to rest, whoever stands in the way is run over, and one
 // left far off, on its roof or in deep water goes back to a base. A base is never long without one.
@@ -131,6 +132,7 @@ export class Garage {
     const source = { kit: c.credit?.kit };
     if (by && c.credit?.by === by && c.credit.enemy && !this.game.battle?.winner && (c.doom || this.game.tick - c.shotAt <= 10 * TICK_RATE)) {
       count(by, 'vehicles', 1, c.credit.kit);
+      if (flies(c)) award(by, 'air');
       assists(this.game, c, by, true);
     }
     c.credit = c.contributors = null;

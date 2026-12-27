@@ -32,15 +32,16 @@ class View {   // one house
   constructor(group, h) {
     const kit = theKit(); this.group = group; this.h = h; this.ball = new THREE.Sphere(new THREE.Vector3(h.x, h.y + h.top / 2, h.z), Math.sqrt((h.w * M.cell / 2 + 1) ** 2 + (h.d * M.cell / 2 + 1) ** 2 + (h.top / 2 + 1) ** 2)); this.is = h.b.map(() => 2); this.isNear = false; this.glazed = false; this.open = 0;
     const order = h.b.map((_, n) => n).sort((a, b) => INNER.test(KINDS[h.b[a].k]) - INNER.test(KINDS[h.b[b].k]) || a - b), parts = h.b.map((b) => nodesOf(h, b));   // (what is inside comes last, so it can be left out from far)
+    this.order = order;
     this.levels = ['_whole', '_far'].map((end, level) => {
       const pile = new Pile(), at = h.b.map(() => [0, 0, 0]), panes = h.b.map(() => [0, 0]), bases = new Map(); let shell = -1;
       for (const n of order) if (!(level && LEFT_OUT.test(KINDS[h.b[n].k]))) bases.set(n, parts[n].map(({ node, at: m }) => { const N = kit.nodes[node + end]; return [N, pile.add(N, m, h.m)]; }));
       if (level) for (const [n, put] of bases) { const from = pile.i.length; for (const [N, base] of put) pile.order(N.glass, base); panes[n] = [from, pile.i.length]; } const glass = pile.i.length;   // (the panes come first: they are left out near by, and light falls in through them)
       for (const n of order) { const name = KINDS[h.b[n].k]; if (shell < 0 && INNER.test(name)) shell = pile.i.length; const from = pile.i.length; if (level && LEFT_OUT.test(name)) { at[n] = [from, from, from]; continue; }
         const put = bases.get(n); for (const [N, base] of put) pile.order(N.i, base, 0, N.fit); const fit = pile.i.length; for (const [N, base] of put) pile.order(N.i, base, N.fit); at[n] = [from, fit, pile.i.length]; }
-      const g = pile.geometry(), mesh = new THREE.Mesh(g, level ? kit.far : kit.near); mesh.position.set(h.x, h.y, h.z); mesh.rotation.y = yawOf(h); mesh.updateMatrixWorld(); mesh.matrixAutoUpdate = mesh.frustumCulled = mesh.visible = false; mesh.receiveShadow = true; group.add(mesh); return { mesh, all: g.index.array.slice(), at, panes, glass, shell: shell < 0 ? pile.i.length : shell };
+      const g = pile.geometry(), mesh = new THREE.Mesh(g, level ? kit.far : kit.near); mesh.position.set(h.x, h.y, h.z); mesh.rotation.y = yawOf(h); mesh.updateMatrixWorld(); mesh.matrixAutoUpdate = mesh.frustumCulled = mesh.visible = false; mesh.receiveShadow = true; group.add(mesh); return { mesh, all: g.index.array.slice(), at, panes, glass, count: pile.i.length, outer: shell < 0 ? pile.i.length : shell, shell: shell < 0 ? pile.i.length : shell };
     });
-    const [{ mesh: near }, { mesh, all, glass }] = this.levels, range = mesh.geometry.drawRange; let was = [0, 0]; mesh.onBeforeShadow = () => { was = [range.start, range.count]; range.start = glass; range.count = all.length - glass; }; mesh.onAfterShadow = () => { [range.start, range.count] = was; };
+    const [{ mesh: near }, { mesh, all, glass }] = this.levels, range = mesh.geometry.drawRange; let was = [0, 0]; mesh.onBeforeShadow = () => { was = [range.start, range.count]; range.start = glass; range.count = this.levels[1].count - glass; }; mesh.onAfterShadow = () => { [range.start, range.count] = was; };
     this.windows = h.b.flatMap((_, n) => parts[n].filter(({ node }) => kit.nodes[`${node}_whole`].glass.length).map(({ at }) => windowOf(n, at.clone().premultiply(near.matrixWorld))));
   }
   dispose() { for (const { mesh } of this.levels) { this.group.remove(mesh); mesh.geometry.dispose(); } }
@@ -50,6 +51,31 @@ class View {   // one house
     this.h = h; const low = [1e9, 1e9], high = [0, 0]; h.b.forEach((b, n) => {
       const is = cut.has(b) ? 0 : shown(h, n); if (is === this.is[n]) return; this.is[n] = is; for (const [l, { mesh, all, at }] of this.levels.entries()) { const [from, fit, to] = at[n], ix = mesh.geometry.index; if (from === to) continue; if (is === 2) ix.array.set(all.subarray(from, to), from); else { ix.array.fill(all[from], from, to); if (is) ix.array.set(all.subarray(fit, to), fit); } low[l] = Math.min(low[l], from); high[l] = Math.max(high[l], to); }
     });
+    // After a collapse most triangles are degenerate. Repack from the original
+    // ranges, leaving the glass prefix in place for wipe() and the shadow pass.
+    if (high[0] || high[1]) {
+      this.compact ||= this.is.filter((state) => !state).length > h.b.length / 3;
+      if (this.compact) {
+        for (const level of this.levels) {
+          const { mesh, all, at, glass, outer } = level, ix = mesh.geometry.index;
+          let end = glass;
+          level.shell = glass;
+          for (const n of this.order) {
+            if (!this.is[n]) continue;
+            const [from, fit, to] = at[n], start = this.is[n] === 2 ? from : fit;
+            ix.array.set(all.subarray(start, to), end);
+            end += to - start;
+            if (to <= outer) level.shell = end;
+          }
+          ix.array.fill(0, end);   // shelter also reads beyond the draw range
+          ix.addUpdateRange(glass, all.length - glass);
+          ix.needsUpdate = true;
+          level.count = end;
+          mesh.geometry.setDrawRange(0, end);
+        }
+        return;
+      }
+    }
     this.levels.forEach(({ mesh }, l) => { const ix = mesh.geometry.index; if (high[l]) { ix.addUpdateRange(low[l], high[l] - low[l]); ix.needsUpdate = true; } });
   }
   // pane k of a window breaks. on: told where, for the shards and the sound
@@ -60,7 +86,7 @@ class View {   // one house
   // eye: the camera; dark: whether its shadow may be seen
   update(eye, seen, dark) {
     const { h } = this, [x, z] = toHouse(h, eye.x, eye.z), d = Math.hypot(Math.max(0, Math.abs(x) - h.w * M.cell / 2), Math.max(0, Math.abs(z) - h.d * M.cell / 2), Math.max(0, eye.y - h.y - h.top)), [near, far] = this.levels; this.isNear = d < NEAR + (this.isNear ? BACK : 0); this.seen = seen;
-    near.mesh.visible = seen && this.isNear; const on = seen && !this.isNear; far.mesh.visible = on || dark; far.mesh.castShadow = dark; const range = far.mesh.geometry.drawRange, dim = d > SHELL; range.start = dim ? 0 : far.glass; range.count = on ? (dim && !this.open ? far.shell : far.all.length - range.start) : 0; this.glazed = !dim; return (near.mesh.visible ? near.all.length : on ? range.count : 0) / 3;
+    near.mesh.visible = seen && this.isNear; const on = seen && !this.isNear; far.mesh.visible = on || dark; far.mesh.castShadow = dark; const range = far.mesh.geometry.drawRange, dim = d > SHELL; range.start = dim ? 0 : far.glass; range.count = on ? (dim && !this.open ? far.shell : far.count - range.start) : 0; this.glazed = !dim; return (near.mesh.visible ? near.count : on ? range.count : 0) / 3;
   }
 }
 export class Houses {

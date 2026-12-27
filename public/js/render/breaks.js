@@ -82,8 +82,18 @@ export class Breaks {
   clear() { for (const o of this.of.values()) { this.group.remove(o.mesh); o.mesh.geometry.dispose(); } this.of.clear(); this.todo = []; }
   // house h is not as it was: which of its blocks have to be made anew
   change(h) {
-    let o = this.of.get(h); const list = h.b.flatMap((b, n) => (h.made[n].st <= 2 && b.st && gridOf(b, h.m) && !(b.f === 0 && b.k === FLOOR) ? [n] : [])); if (!o) { if (!list.length) return; const mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.kit.near); mesh.position.set(h.x, h.y, h.z); mesh.rotation.y = yawOf(h); mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false; mesh.updateMatrixWorld(); mesh.matrixAutoUpdate = false; this.group.add(mesh); this.of.set(h, (o = { h, mesh, made: new Map(), room: 0, n: 0 })); }
-    const now = new Set(list); let any = false; for (const n of o.made.keys()) if (!now.has(n)) { o.made.delete(n); any = true; } for (const n of list) { const key = h.b[n].m, was = o.made.get(n); if (was?.key === key) continue; if (list.length > 1 && was) was.key = -1; if (!this.todo.some((q) => q.o === o && q.n === n)) this.todo.push({ o, n }); } o.dirty ||= any;
+    let o = this.of.get(h); const list = [];
+    // A completely empty grid produces no vertices. Do not queue a mesh for it.
+    h.b.forEach((b, n) => {
+      if (!b.st || h.made[n].st > 2 || (b.f === 0 && b.k === FLOOR)) return;
+      const g = gridOf(b, h.m);
+      if (g && ((b.m | g.none) >>> 0) !== g.all) list.push(n);
+    });
+    if (!o) { if (!list.length) return; const mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.kit.near); mesh.position.set(h.x, h.y, h.z); mesh.rotation.y = yawOf(h); mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false; mesh.updateMatrixWorld(); mesh.matrixAutoUpdate = false; this.group.add(mesh); this.of.set(h, (o = { h, mesh, made: new Map(), room: 0, n: 0 })); }
+    const now = new Set(list);
+    this.todo = this.todo.filter((q) => q.o !== o || now.has(q.n));
+    const pending = new Set(this.todo.filter((q) => q.o === o).map((q) => q.n));
+    let any = false; for (const n of o.made.keys()) if (!now.has(n)) { o.made.delete(n); any = true; } for (const n of list) { const key = h.b[n].m, was = o.made.get(n); if (was?.key === key) continue; if (list.length > 1 && was) was.key = -1; if (!pending.has(n)) this.todo.push({ o, n }); } o.dirty ||= any;
   }
   // once a picture (Houses.update), however many houses were hit: what there is no time for waits for the next
   update() {

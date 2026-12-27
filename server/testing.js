@@ -18,7 +18,7 @@ import { gunIn } from '../shared/weapons.js';
 import { plotOf } from '../shared/fire.js';
 import { bulletOf, meet } from '../shared/bullets.js';
 import { treeAt } from '../shared/trees.js';
-import { GONE, K, M, MOST_HOUSES, STONE, WOOD, houseHit, spot, toHouse, toWorld } from '../shared/houses.js';
+import { GONE, K, M, MOST_HOUSES, STONE, WOOD, army, houseHit, spot, toHouse, toWorld } from '../shared/houses.js';
 import { OFTEN, place, village } from '../shared/build.js';
 import { SAY } from '../shared/squad.js';
 import { letter, other } from '../shared/battle.js';
@@ -176,6 +176,14 @@ const THINGS = {
   dusk: { group: 'Village', name: 'Night, or the hour of the match again', does: () => ({ ...YES('Hour'), hour: -1 }) },
   square: { group: 'Village', name: 'To the village square', does: (t, p) => (t.map.houses ? t.go(p, t.map.meta.spawn) : NO('No village on this map')) },
   onwards: { group: 'Village', name: 'To the next flag', does: (t, p) => { const all = t.game.battle?.places; if (!all?.length) return NO('No battle here'); t.flag = ((t.flag ?? -1) + 1) % all.length; const a = t.go(p, all[t.flag]); return a.ok ? YES(`Flag ${letter(t.flag)}`) : a; } },
+  levelVillage: { group: 'Village', name: 'Collapse the whole village', does: (t) => {
+    const { map } = t, { spawn } = map.meta;
+    let count = 0;
+    for (const h of map.houses?.list || []) {
+      if (!army(h.m) && Math.hypot(h.x - spawn.x, h.z - spawn.z) < 70 && t.game.ruins.give(h)) count++;
+    }
+    return count ? YES(`${count} houses giving way`) : NO('No houses left near spawn. Repair every house to repeat.');
+  } },
   repairs: { group: 'Village', name: 'Repair every house', does: (t) => { if (!t.map.houses) return NO('No houses here'); t.game.ruins.mendAll(); return YES('All as they were built'); } },
   away: { group: 'Match', name: 'All bots away', air: true, does: (t) => t.rest('away', 'No bots, and the match stands still') },
   freeze: { group: 'Match', name: 'All bots freeze, or go on', air: true, does: (t) => (t.game.battle?.rest === 'still' ? t.rest('', 'They go on') : t.rest('still', 'They stand still, and so does the match')) },

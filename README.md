@@ -219,6 +219,14 @@ A day takes 26 minutes and a night 11, and the weather changes every few minutes
 
 It can't measure frame rates. For those, run `npm run dev` and open http://localhost:8080/bench.html on the computer you care about; the longer runs show, minute by minute, whether it slows down when hot.
 
+For GPU stress tests, use Node 22 and Chrome on the target machine with other graphics work closed. The tests use Valley, full resolution, 32 scripted soldiers and the real GPU. Run one command at a time.
+
+- `npm run bench:bases` runs each fort for 30 seconds. Base 1 has morning snow and Base 2 has a night storm. Each fight includes the base props, emplacements, depots and lamp system. Smoke and a recon flare start at ticks 120 and 870, and the second tank becomes a wreck at tick 240. Use `npm run bench:bases -- 600 2` for ten minutes at Base 2. In a visible browser use `/bench.html?base=2&hour=23&weather=storm&war=1`.
+- `npm run bench:village` makes the server collapse the civilian buildings within 70 m of spawn together. Chrome replays the recorded messages once during a 30-second fight. The village figures cover 360 frames from the collapse. A late frame took more than 20 ms. The server timing covers destruction and message encoding alone. The client timing includes decoding, collision updates and debris simulation. Rendering contributes to the overall frame times.
+
+These are scripted loads. The server's connected-player test remains part of `npm run bench`.
+
+
 ## More
 
 [AGENTS.md](AGENTS.md): structure, rules, and updating the engine and assets. [docs/PLAN.md](docs/PLAN.md): what comes next.

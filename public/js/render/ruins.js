@@ -26,11 +26,11 @@ export class Ruins {
     if (why === 3) { const soon = []; h.b.forEach((b, n) => { const g = b.st !== GONE && gridOf(b, h.m); if (!g || (b.f === 0 && kindOf(b) === 'floor')) return; const now = outOf(g, b.st, b.m), cells = solid(g, (b.f ? g.all : outOf(g, GONE, b.m)) & ~now); if (cells.length && !(now === g.none && cells.length === g.solid)) soon.push([n, cells]); }); if (far < 110) S.ready(h, soon);
       sound?.creak(h.x, h.y + 3, h.z, far); if (far < FAR && F) for (let i = 0; i < 10; i++) { const [x, z] = toWorld(h, rnd(-0.5, 0.5) * h.w * M.cell, rnd(-0.5, 0.5) * h.d * M.cell); this.puff(F, eye, x, h.y + rnd(1.5, h.n * M.storey), z, 0.35, 0.9, rnd(1, 2), 0.4, i * 0.06); } return; }
     // what was there and is there no more: [number, block, its pieces that went, or null for all of it, was it whole?]
-    const lost = [], marks = []; list.forEach(([n, st, m], k) => {
-      const b = h.b[n], [old, before] = was[k] || [], g = b && gridOf(b, h.m); if (!b || (b.f === 0 && kindOf(b) === 'floor') || b.k === K.barrels) return; if (!g) { if (st === GONE && old !== GONE) { lost.push([n, b, null, true]); for (const p of piecesOf(h, b, 0)) marks.push([b, p, []]); } return; }
-      const now = outOf(g, st, m), then = outOf(g, old, before), cells = solid(g, (now & ~then) >>> 0); if (!cells.length) return; for (const c of cells) marks.push([b, placed(h, b, g.cells[c]), []]); lost.push([n, b, cells, then === g.none && cells.length === g.solid]);
+    const lost = []; list.forEach(([n, st, m], k) => {
+      const b = h.b[n], [old, before] = was[k] || [], g = b && gridOf(b, h.m); if (!b || (b.f === 0 && kindOf(b) === 'floor') || b.k === K.barrels) return; if (!g) { if (st === GONE && old !== GONE) { lost.push([n, b, null, true]); } return; }
+      const now = outOf(g, st, m), then = outOf(g, old, before), cells = solid(g, (now & ~then) >>> 0); if (!cells.length) return; lost.push([n, b, cells, then === g.none && cells.length === g.solid, !old]);
     });
-    if (!lost.length) return; this.unmark(h, marks); S.wake(h); for (const q of this.list) if (Math.abs(q.x - h.x) < h.r && Math.abs(q.z - h.z) < h.r) q.still = false; if (far > FAR) return;   // (what lay on it falls with it)
+    if (!lost.length) return; this.unmark(h, lost); S.wake(h); for (const q of this.list) if (Math.abs(q.x - h.x) < h.r && Math.abs(q.z - h.z) < h.r) q.still = false; if (far > FAR) return;   // (what lay on it falls with it)
     const n = lost.reduce((a, [, , c]) => a + (c ? c.length : 6), 0), near = far < 110 && Q.effects > 0.3;
     if (why === 2) this.fall(o, lost, eye, near); else if (why === 1) this.part(h, lost, n, near); else this.hole(o, lost, n, near, why === 5);
     if (why === 0) sound?.breaks(o.x, o.y, o.z, Math.min(1.6, n / 16), here); else if (why === 5) sound?.crumble(o.x, o.y, o.z, 0.35, here); else if (why === 2) sound?.crumble(h.x, h.y + 2, h.z, 3, far);
@@ -60,12 +60,12 @@ export class Ruins {
   // The whole house: the ground storey gives way, and what is over it leans to the weaker side and sinks into itself, still in one
   // piece, until it breaks up part by part
   fall(o, lost, eye, near) {
-    const { h } = o, was0 = (n) => { const k = o.list.findIndex((q) => q[0] === n); return !o.was[k]?.[0]; }, F = this.world.fight, S = this.slabs, dx = o.x - h.x, dz = o.z - h.z, l = Math.hypot(dx, dz), a = Math.random() * 6.28, way = l > 0.2 ? [dx / l, dz / l] : [Math.cos(a), Math.sin(a)], g = S.topple(h, way, Math.min(h.w, h.d) * M.cell / 2 * 0.8), room = near ? 205 : 60; let k = 0;
-    const big = lost.filter(([, b]) => !SMALL.has(KINDS[b.k])), keep = Math.min(1, room / big.length); for (const [n, b, cells, whole] of lost) {
+    const { h } = o, F = this.world.fight, S = this.slabs, dx = o.x - h.x, dz = o.z - h.z, l = Math.hypot(dx, dz), a = Math.random() * 6.28, way = l > 0.2 ? [dx / l, dz / l] : [Math.cos(a), Math.sin(a)], g = S.topple(h, way, Math.min(h.w, h.d) * M.cell / 2 * 0.8), room = near ? 205 : 60; let k = 0;
+    const big = lost.filter(([, b]) => !SMALL.has(KINDS[b.k])), keep = Math.min(1, room / big.length); for (const [n, b, cells, whole, wasWhole] of lost) {
       const small = SMALL.has(KINDS[b.k]) || ((b.k === K.corner || b.k === K.band) && Math.random() > keep * 0.8), P = () => (cells ? cells.map((c) => placed(h, b, gridOf(b, h.m).cells[c])) : piecesOf(h, b, 0));
       if (small || k >= room) { this.lumps(h, b, P(), 0.8, () => [way[0] * rnd(0, 1.5), rnd(-2, 0), way[1] * rnd(0, 1.5)], b.f ? 1 : 2); continue; }
       // (what falls of a ground storey's wall is all but its lowest row, near enough: walls of one kind are cut once, and beforehand)
-      const g0 = b.f === 0 && cells && !whole && was0(n) && gridOf(b, h.m), plain = g0 && solid(g0, (g0.low & ~g0.none) >>> 0), some = plain && cells.length > plain.length * 0.55 ? plain : cells;
+      const g0 = b.f === 0 && cells && !whole && wasWhole && gridOf(b, h.m), plain = g0 && solid(g0, (g0.low & ~g0.none) >>> 0), some = plain && cells.length > plain.length * 0.55 ? plain : cells;
       const s = S.make(h, n, whole ? null : some, b.f === 0 ? { like: true, w: v1.set(way[1], 0, -way[0]).multiplyScalar(rnd(0.6, 1.6)).clone(), v: [way[0] * rnd(0, 1.2), 0, way[1] * rnd(0, 1.2)] } : { like: true }); if (!s) continue; k++;
       if (b.f > 0) { const lean = (s.p.x - h.x) * way[0] + (s.p.z - h.z) * way[1]; S.follow(s, g, Math.max(0.12, 0.5 + rnd(-0.15, 0.55) - lean * 0.03 + (s.p.y - h.y) * 0.05)); }
     }
@@ -101,13 +101,28 @@ export class Ruins {
   puff(F, eye, x, y, z, size, grow, life, a, wait = 0, v = [0, 0, 0]) { const d = Math.hypot(x - eye.x, y - eye.y, z - eye.z); if (d < 2.5) return; const g = rnd(0.85, 1.1); F.bit({ x, y, z, vx: v[0], vy: v[1], vz: v[2], wait, wind: F.wind(), life, size, grow, c: DUST.map((q) => q * g), a: a * Math.min(1, 0.35 + d / 14), thick: 1, drag: 2.2 }); }
   // the marks of bullets go with the wall they were in (lost: what is gone; null: all of the house's)
   unmark(h, lost) {
-    const F = this.world.fight, H = F?.holes; if (!H?.count) return; let any = false;
-    for (let i = 0; i < H.count; i++) { H.getMatrixAt(i, m1); const e = m1.elements; if (!e[0] && !e[5] && !e[10] && !e[1]) continue; const [x, z] = toHouse(h, e[12], e[14]), y = e[13] - h.y; if (Math.abs(x) > h.hx || Math.abs(z) > h.hz) continue; if (lost && !lost.some(([, p, left]) => x > p.x0 - 0.05 && x < p.x1 + 0.05 && z > p.z0 - 0.05 && z < p.z1 + 0.05 && y > Math.min(p.b0, p.b1) - 0.05 && y < Math.max(p.t0, p.t1) + 0.05 && !left.some((q) => x > q.x0 - 0.05 && x < q.x1 + 0.05 && z > q.z0 - 0.05 && z < q.z1 + 0.05 && y > q.b0 - 0.05 && y < q.t0 + 0.05))) continue; H.setMatrixAt(i, m1.makeScale(0, 0, 0)); any = true; }
+    const H = this.world.fight?.holes;
+    if (!H?.count) return;
+    let any = false, parts;
+    for (let i = 0; i < H.count; i++) {
+      H.getMatrixAt(i, m1);
+      const e = m1.elements;
+      if (!e[0] && !e[5] && !e[10] && !e[1]) continue;
+      const [x, z] = toHouse(h, e[12], e[14]), y = e[13] - h.y;
+      if (Math.abs(x) > h.hx || Math.abs(z) > h.hz) continue;
+      // Only expand the lost cells if a bullet mark lies inside this house.
+      if (lost) {
+        parts ??= lost.flatMap(([, b, cells]) => cells ? cells.map((c) => placed(h, b, gridOf(b, h.m).cells[c])) : piecesOf(h, b, 0));
+        if (!parts.some((p) => x > p.x0 - 0.05 && x < p.x1 + 0.05 && z > p.z0 - 0.05 && z < p.z1 + 0.05 && y > Math.min(p.b0, p.b1) - 0.05 && y < Math.max(p.t0, p.t1) + 0.05)) continue;
+      }
+      H.setMatrixAt(i, m1.makeScale(0, 0, 0));
+      any = true;
+    }
     if (any) H.instanceMatrix.needsUpdate = true;
   }
   update(dt, camera) {
     // what the server told since the last picture; a house that falls has a picture of its own
-    for (let n = 0; this.waits.length && (!n || this.waits[0].why !== 2) && n < 6; n++) { const o = this.waits.shift(), big = o.why === 2; this.world.houses.change(o.h); this.broke(o, camera.position, this.world.sound); if (big) break; }
+    for (let n = 0; this.waits.length && (!n || this.waits[0].why !== 2) && n < 6; n++) { const o = this.waits.shift(), big = o.why === 2; if (o.list.length) this.world.houses.change(o.h); this.broke(o, camera.position, this.world.sound); if (big) break; }
     this.eye.copy(camera.position); this.sight.setFromProjectionMatrix(this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); this.slabs.update(dt, this.sight);
     if (!this.list.length) { if (this.mesh.visible) { this.mesh.count = 0; this.mesh.visible = false; } return; } const { map } = this.world; let n = 0; dt = Math.min(dt, 0.05);
     // (what has lain there goes when nobody looks, or far off, never before one's eyes)

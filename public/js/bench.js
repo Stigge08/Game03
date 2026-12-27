@@ -2,6 +2,7 @@
 // Every frame is one tick of the fight whatever the frame rate, so each run does the same work and runs compare.
 //   buttons        a real run: frame rates on this computer
 //   ?grass=0       without grass, to see what it costs
+//   ?base=1       fight at fort 1 or 2, with smoke, flares and a destroyed tank
 //   ?at=15,96      the fight somewhere else: there, in the woods
 //   ?new=0         without helicopters, sentry guns, breach packs and proximity bombs
 //   ?trees=0       without trees
@@ -11,12 +12,15 @@
 //   ?tour          for tools/bench/map.js: waits for window.tour(places), which draws the fight at each and looks all round
 //   ?frames=40     the workload only, for CI (no graphics card there): 40 frames spread over the fight, then window.BENCH
 import * as THREE from 'three';
+import { warm } from './render/warm.js';
 import { makeRenderer, World } from './render/world.js';
 import { loadSoldierAssets, SoldierView } from './render/soldier.js';
 import { loadTrees } from './render/trees.js';
 import { loadHouses } from './render/masonry.js';
 import { loadRock } from './render/rock.js';
 import { loadFilms } from './render/films.js';
+import { Client } from './net.js';
+import { Reader } from '/fieldkit/wire/codec.js';
 import { decodeMap, heightAt } from '/shared/terrain.js';
 import { newSoldier, spawnSoldier, step } from '/shared/sim.js';
 import { Fight } from './render/fight.js';
@@ -24,6 +28,11 @@ import { Physics, loadPhysics } from '/shared/physics.js';
 import { HeliView, loadHeli } from './render/heli.js';
 import { TransportView, loadTransport } from './render/transport.js';
 import { SentryView } from './render/sentry.js';
+import { BaseView } from './render/base.js';
+import { Lamps } from './render/lamps.js';
+import { DepotView } from './render/depots.js';
+import { EmplacementView } from './render/emplacement.js';
+import { gunsOf } from '/shared/emplacement.js';
 import { loadGuns } from './render/guns.js';
 import { ChargeView } from './render/charges.js';
 import { aloft, newHeli } from '/shared/heli.js';
@@ -38,6 +47,23 @@ import { GUNS } from '/shared/weapons.js';
 
 const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000), query = new URLSearchParams(location.search), only = Number(query.get('frames')) || (query.has('tour') ? 1 : 0);
 let map, world, team, tick, fight, A, cars = [], facing = 0.5, guards = null, laid = null, sentries = [], charges = []; const MUTE = { sentry() {}, stick() {}, beep() {} }, GROUND = CARS.length + TANKS.length;
+// ?base=1 or 2 stages the same fight inside an official fort.
+const base = Number(query.get('base'));
+let camp, lamps, depots, posts;
+function stress() {
+  const { x, z } = map.meta.spawn, y = heightAt(map, x, z);
+  if (tick === 120 || tick === 870) {
+    fight.smoke({ x, y, z: z + 10, yaw: facing });
+    const tx = x + 7, tz = z + 13;
+    fight.strikes.flare({ call: 2, x, y: y + 1.5, z, tx, ty: heightAt(map, tx, tz), tz }, 1);
+  }
+  if (tick === 240) {
+    const tank = map.cars[CARS.length + 1];
+    tank.hp = 0;
+    tank.seats[0] = 0;
+    fight.boom(BOOM.heavy, tank.x, tank.y, tank.z, 250, camera.position);
+  }
+}
 function size() { const p = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt(2.3e6 / (innerWidth * innerHeight * p * p))); renderer.setPixelRatio(p * k); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }   // (as the game, at its full resolution)
 addEventListener('resize', size); size();
 function reset() { tick = 0; map.trees.down.clear(); const at = map.meta.spawn; map.cars = cars.map((_, i) => { if (i >= GROUND) { const f = flies(i - GROUND, 0); return newHeli(map, at.x + f.x, at.z + f.z, f.yaw, f.kind); } if (i >= CARS.length) { const [x, z, yaw] = TANKS[i - CARS.length]; return newTank(map, at.x + x, at.z + z, yaw); } const c = newCar(map, at.x + CARS[i][0], at.z + CARS[i][1], CARS[i][2]); c.travel = travels(c); return c; }); team.forEach((p, i) => { spawnSoldier(p.s, map, place(i)); p.v.lastY = null; }); outfitted(); }
@@ -48,10 +74,19 @@ function outfitted() {
 }
 // the tank's shell, off to where nobody stands
 function shell(c, v) { const s = { weapon: CANNON, aimYaw: Math.atan2(c.x - map.meta.spawn.x, c.z - map.meta.spawn.z), aimPitch: 0.03 }, [x, y, z, yaw, p] = muzzle(c, s), k = Math.cos(p) * GUNS[14].speed; kick(c); fight.shot({ x, y, z, vx: Math.sin(yaw) * k, vy: Math.sin(p) * GUNS[14].speed, vz: Math.cos(yaw) * k, t: 0, gone: 0, gun: 14, met: null }, { crew: v, group: v.group, muzzle: (q) => v.muzzle(CANNON, q), recoil: () => v.fired(CANNON) }, false, 200); }
-function advance() { map.cars.forEach((c, i) => { if (i >= GROUND) { const f = flies(i - GROUND, tick), x = map.meta.spawn.x + f.x, z = map.meta.spawn.z + f.z; aloft(map, c, x, heightAt(map, map.meta.spawn.x, map.meta.spawn.z) + f.up, z, f.yaw); c.seats[0] = 1; if (f.kind === 3) c.ramp = c.open = 1; return; } if (c.kind) { const n = i - CARS.length; c.seats[0] = 1; drive(map, c, rolls(n, tick)); c.gy = Math.sin(tick / 90 + n) * 1.4; if (fires(n, tick)) { c.gy = Math.atan2(c.x - map.meta.spawn.x, c.z - map.meta.spawn.z) - TANKS[n][2]; shell(c, cars[i]); } return; } const o = drives(i, tick); c.seats[0] = o ? 1 : 0; drive(map, c, o); c.travel = travels(c); }); for (let i = 0; i < SOLDIERS; i++) step(map, team[i].s, { seq: 0, ...orders(i, tick) }, (b) => { if (b.sentry || b.charge || b.setOff || b.mend || b.pack || b.flare) return; if (b.nade) fight.nade(b, false, i); else fight.shot(b, team[i].v, false, i); });
+function advance() {
+  if (camp) stress();
+  map.cars.forEach((c, i) => { if (c.hp === 0) return; if (i >= GROUND) { const f = flies(i - GROUND, tick), x = map.meta.spawn.x + f.x, z = map.meta.spawn.z + f.z; aloft(map, c, x, heightAt(map, map.meta.spawn.x, map.meta.spawn.z) + f.up, z, f.yaw); c.seats[0] = 1; if (f.kind === 3) c.ramp = c.open = 1; return; } if (c.kind) { const n = i - CARS.length; c.seats[0] = 1; drive(map, c, rolls(n, tick)); c.gy = Math.sin(tick / 90 + n) * 1.4; if (fires(n, tick)) { c.gy = Math.atan2(c.x - map.meta.spawn.x, c.z - map.meta.spawn.z) - TANKS[n][2]; shell(c, cars[i]); } return; } const o = drives(i, tick); c.seats[0] = o ? 1 : 0; drive(map, c, o); c.travel = travels(c); }); for (let i = 0; i < SOLDIERS; i++) step(map, team[i].s, { seq: 0, ...orders(i, tick) }, (b) => { if (b.sentry || b.charge || b.setOff || b.mend || b.pack || b.flare) return; if (b.nade) fight.nade(b, false, i); else fight.shot(b, team[i].v, false, i); });
   sentries.forEach((q, n) => { q.up = sees(n, tick); q.yaw = n + Math.sin(tick / 60 + n) * 0.9; if (q.up && tick % GUNS[13].every === 0) q.shots = (q.shots + 1) & 255; }); charges.forEach((q, n) => { q.lit = beeps(n, tick); }); if (guards && bursts(tick)) for (const q of LAID.slice(8, 12)) { const x = map.meta.spawn.x + q.x, z = map.meta.spawn.z + q.z; fight.boom(BOOM.charge, x, heightAt(map, x, z) + 0.12, z, 250, camera.position); } tick++; }
 const sight = new THREE.Frustum(), PV = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 3), v0 = (p) => p === team[0];
 function pose() { A.physics.step(1 / 60); camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const p of team) { ball.center.set(p.s.x, p.s.y + 1, p.s.z); const t = v0(p) ? 1 / 60 : p.v.due(p.s, 1 / 60, camera.position, sight.intersectsSphere(ball), 1, false); if (t) p.v.update(p.s, t, map, camera.position); }   // (as main.js does it)
+  if (camp) {
+    const eye = camera.position;
+    depots.update(map, 1 / 60, eye, fight);
+    camp.update(map, 1 / 60, eye);
+    lamps.update(1 / 60, eye);
+    posts.update(map.guns, 1 / 60, eye, { team: 1, fight, hidden: () => false });
+  }
   world.timber(map.trees.down, 1 / 60, camera.position); world.park(cars, map.cars, -1, null, 1 / 60, camera.position); guards?.update(sentries, 1 / 60, camera.position, { ours: (q) => q.team === 1, fight, sound: MUTE, hidden: () => false }); laid?.update(charges, map.cars, 1 / 60, camera.position, { own: 0, ours: (q) => q.team === 1, sound: MUTE, hidden: () => false }); fight.update(1 / 60, map, team.map((p, i) => Object.assign(p.s, { id: i })), camera.position); }
 function look() {   // from behind the middle of it, turning slowly: the crowd comes and goes
   const c = map.meta.spawn, a = facing + Math.sin(tick / LOOP * Math.PI * 2) * 0.9, x = c.x - Math.sin(a) * 6, z = c.z - Math.cos(a) * 6, y = heightAt(map, x, z) + 2.1; camera.position.set(x, y, z); camera.lookAt(x + Math.sin(a) * 10, y - 0.6, z + Math.cos(a) * 10);
@@ -94,22 +129,95 @@ async function visit(o, ms) {
 async function battle(o, frames) { map.meta.spawn = { x: o.x, z: o.z }; facing = o.way * Math.PI / 180; const r = await workload(frames); return { tris: r.trianglesMax, draws: r.drawsMax, anim: r.animMs }; }
 if (query.has('tour')) window.tour = { visit, battle, parts, pixels: () => `${canvas.width}x${canvas.height}`, gpu };
 const next = () => new Promise(requestAnimationFrame);
+// Feed recorded server messages through the same decoder and collision updates as a match.
+function replay(events) {
+  const client = new Client({ onBroke: (o) => world.broke(o) });
+  client.map = map;
+  return (frame) => {
+    for (const { tick, bytes } of events) if (tick === frame) {
+      const r = new Reader(bytes);
+      client.net.message(r.u8(), r);
+    }
+  };
+}
 async function run(seconds) {
+  const events = query.has('village') && window.demolition, demolish = events && replay(events), debris = [], lead = 90;
+
   for (const b of document.querySelectorAll('button')) b.disabled = true; reset(); for (let i = 0; i < 90; i++) { advance(); draw(fresh()); await next(); }   // warm up
   const m = fresh(); let last = await next(), start = last, hidden = false; const first = [], end = [], minutes = []; let from = 0, gpuFrom = 0;
   const minute = () => { const g = m.gaps.slice(from), u = m.gpu.slice(gpuFrom); minutes.push(`${minutes.length + 1}: ${Math.round(1000 / stats(g).avg)} fps, slowest 1% ${Math.round(1000 / stats(g).p99)}${u.length ? `, gpu ${r2(stats(u).p50)} ms` : ''}`); from = m.gaps.length; gpuFrom = m.gpu.length; };   // (does it slow down as it gets hot?)
-  while (last - start < seconds * 1000) { if (tick % LOOP === 0) reset(); advance(); draw(m); const now = await next(), gap = now - last; last = now; hidden ||= document.hidden; m.gaps.push(gap); if (now - start >= (minutes.length + 1) * 60000) minute(); if (now - start < 15000) first.push(gap); if (now - start > (seconds - 15) * 1000) end.push(gap); if (m.gaps.length % 30 === 0) $('#msg').textContent = `Running: ${Math.round(seconds - (now - start) / 1000)} s left. Keep this tab in view.`; }
+  while (last - start < seconds * 1000) { if (tick % LOOP === 0) reset();
+    if (events) {
+      const t = performance.now();
+      demolish(m.gaps.length - lead);
+      world.ruins.update(1 / 60, camera);
+      debris.push(performance.now() - t);
+    }
+    advance(); draw(m); const now = await next(), gap = now - last; last = now; hidden ||= document.hidden; m.gaps.push(gap); if (now - start >= (minutes.length + 1) * 60000) minute(); if (now - start < 15000) first.push(gap); if (now - start > (seconds - 15) * 1000) end.push(gap); if (m.gaps.length % 30 === 0) $('#msg').textContent = `Running: ${Math.round(seconds - (now - start) / 1000)} s left. Keep this tab in view.`; }
   const g = stats(m.gaps), fps = (v) => Math.round(1000 / stats(v).avg);
   const res = { seconds, fps: Math.round(1000 / g.avg), fpsFirst15s: fps(first), fpsLast15s: fps(end), slowest1pctFps: Math.round(1000 / g.p99), lateFramesPct: r2(m.gaps.filter((v) => v > 20).length / m.gaps.length * 100), submitMs: r2(stats(m.submit).p50), gpuMs: m.gpu.length ? r2(stats(m.gpu).p50) : null, gpuP99Ms: m.gpu.length ? r2(stats(m.gpu).p99) : null, ...work(m), ...(minutes.length ? { minutes } : {}), pixels: `${canvas.width}x${canvas.height}`, gpu: gpu(), browser: navigator.userAgent.match(/(Edg|Chrome|Firefox|Version)\/[\d.]+/)?.[0] };
+  if (base) res.base = base;
+  if (hidden) res.hidden = true;
+  if (events) {
+    const fall = lead + events.at(-1).tick;
+    const during = (values) => values.slice(fall, fall + 360), gaps = during(m.gaps);
+    res.village = {
+      frames: gaps.length, late: gaps.filter((v) => v > 20).length,
+      gapP99Ms: r2(stats(gaps).p99), worstMs: r2(stats(gaps).max),
+      debrisP99Ms: r2(stats(during(debris)).p99), debrisMaxMs: r2(stats(during(debris)).max),
+      gpuP99Ms: m.gpu.length ? r2(stats(during(m.gpu)).p99) : null,
+      trianglesMax: stats(during(m.tris)).max, pending: world.ruins.waits.length,
+    };
+  }
   $('#msg').textContent = hidden ? 'The tab was hidden for part of the run, so this result is not reliable. Run it again.' : `${res.fps} fps on average, ${res.fpsLast15s} at the end. The goal is 60.`; $('#out').textContent = JSON.stringify(res, null, 1); window.RESULT = res; $('#copy').hidden = false; for (const b of document.querySelectorAll('button')) b.disabled = false;
 }
 for (const b of document.querySelectorAll('[data-s]')) b.onclick = () => run(Number(b.dataset.s));
 $('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#out').textContent); $('#copy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('#out')); $('#msg').textContent = 'Press Ctrl or Cmd + C to copy the selected result.'; } };
 try {
-  const r = await fetch('/map/current'); if (!r.ok) throw new Error('no map'); map = decodeMap(await r.arrayBuffer()); const at = query.get('at')?.split(',').map(Number); if (at) map.meta.spawn = { x: at[0], z: at[1] }; A = await loadSoldierAssets(renderer); await loadRock(renderer); if (query.get('films') !== '0') await loadFilms(renderer); await loadPhysics(); A.physics = new Physics(map);
-  await loadHouses(renderer); world = new World(map, { grass: query.get('grass') !== '0' }); if (query.get('trees') !== '0') world.addTrees(await loadTrees(renderer)); if (query.get('cars') !== '0') { const kit = await loadCar(renderer, A.lod0); cars = CARS.map(() => new CarView(kit, world)); if (query.get('tanks') !== '0') { const heavy = await loadTank(renderer, A.lod0); cars.push(...TANKS.map(() => new TankView(heavy, world, () => A.physics))); if (query.get('new') !== '0') { const heli = await loadHeli(renderer, A.lod0), lift = loadTransport(A.lod0); for (let n = 0; n < FLIERS; n++) cars.push(flies(n, 0).kind === 3 ? new TransportView(lift, world) : new HeliView(heli, world, () => A.physics)); guards = new SentryView(world.scene, await loadGuns(renderer)); laid = new ChargeView(world.scene); } } } window.FIGHT = fight = new Fight(world); fight.model = A.weapons[4].scene; fight.alone = true; A.step = (...a) => world.step(...a); team = Array.from({ length: SOLDIERS }, (_, i) => { const p = { s: newSoldier(kitOf(i)), v: new SoldierView(A, world.scene) }; p.v.wear(sideOf(i), kitOf(i)); return p; });
+  const r = await fetch('/map/current'); if (!r.ok) throw new Error('no map'); map = decodeMap(await r.arrayBuffer()); const at = query.get('at')?.split(',').map(Number); if (at) map.meta.spawn = { x: at[0], z: at[1] };
+  if (base) {
+    const fort = map.meta.forts?.[base - 1];
+    if (!fort || ['cars', 'tanks', 'new'].some((k) => query.get(k) === '0')) throw new Error('Base fight needs a fort and all vehicles enabled');
+    map.meta.spawn = { x: fort[0], z: fort[1] };
+    map.guns = gunsOf(map);
+    for (const g of map.guns) g.team = g.base + 1;
+  }
+  A = await loadSoldierAssets(renderer); await loadRock(renderer); if (query.get('films') !== '0') await loadFilms(renderer); await loadPhysics(); A.physics = new Physics(map);
+  await loadHouses(renderer);
+  world = new World(map, { grass: query.get('grass') !== '0' });
+  if (query.get('trees') !== '0') world.addTrees(await loadTrees(renderer));
+  if (query.get('cars') !== '0') {
+    const kit = await loadCar(renderer, A.lod0);
+    cars = CARS.map(() => new CarView(kit, world));
+    if (query.get('tanks') !== '0') {
+      const heavy = await loadTank(renderer, A.lod0);
+      cars.push(...TANKS.map(() => new TankView(heavy, world, () => A.physics)));
+      if (query.get('new') !== '0') {
+        const heli = await loadHeli(renderer, A.lod0), lift = loadTransport(A.lod0);
+        for (let n = 0; n < FLIERS; n++) cars.push(flies(n, 0).kind === 3 ? new TransportView(lift, world) : new HeliView(heli, world, () => A.physics));
+        const guns = await loadGuns(renderer);
+        if (base) {
+          camp = new BaseView(world.scene);
+          camp.open(map);
+          world.lamplight = lamps = new Lamps(world.scene);
+          lamps.set(map);
+          depots = new DepotView(world.scene);
+          posts = new EmplacementView(world.scene, guns);
+        }
+        guards = new SentryView(world.scene, guns);
+        laid = new ChargeView(world.scene);
+      }
+    }
+  }
+  window.FIGHT = fight = new Fight(world); fight.model = A.weapons[4].scene; fight.alone = true; A.step = (...a) => world.step(...a); team = Array.from({ length: SOLDIERS }, (_, i) => { const p = { s: newSoldier(kitOf(i)), v: new SoldierView(A, world.scene) }; p.v.wear(sideOf(i), kitOf(i)); return p; });
   if (query.get('war')) world.front.level = Number(query.get('war'));
   if (query.get('hour') || query.get('weather')) world.air.set({ hour: query.get('hour') ? Number(query.get('hour')) : null, kind: query.get('weather') });
   window.WORLD = world;   // (to switch parts off by hand and see what they cost)
+  // Match main.js: compile the debris and shadow programs before measuring the first fall.
+  if (query.has('village')) {
+    reset();
+    draw(fresh());
+    warm(renderer, world.scene, camera, () => world.render(renderer, camera));
+  }
   if (query.has('tour')) { reset(); draw(fresh()); window.BENCH = { ready: true }; } else if (only) window.BENCH = await workload(only); else { reset(); draw(fresh()); $('#msg').textContent = 'Draws 32 fighting soldiers at full resolution. Plug the computer in, close other tabs and keep this one in view.'; for (const b of document.querySelectorAll('button')) b.disabled = false; }
 } catch (e) { console.error(e); window.BENCH = { error: String(e.stack || e) }; $('#msg').textContent = 'The benchmark could not start. Reload the page to try again.'; }

@@ -24,7 +24,8 @@ import { SAY } from '../shared/squad.js';
 import { letter, other } from '../shared/battle.js';
 import { fortsOf, fromFort, inside, yard } from '../shared/fort.js';
 import { FLIERS, WHEELS, depotsOf, sideOf } from '../shared/fuel.js';
-import { AIR, ARMOUR, KINDS } from '../shared/emplacement.js';
+import { AIR, ARMOUR, KINDS, NOBODY } from '../shared/emplacement.js';
+import { writeFlare } from '../shared/protocol.js';
 
 const ENGINEER = CLASSES.findIndex((c) => c.name === 'Engineer');
 export const MOST_CARS = 15;   // (what a rider sits in is told in four bits: 15 at most)
@@ -135,6 +136,7 @@ const THINGS = {
   t_hole: { group: 'Engineer', name: 'A hole in the nearest wall', does: (t, p) => t.hole(p) },
   t_lobs: { group: 'Class tools', name: 'An enemy fires a grenade launcher at me', does: (t, p, l) => t.lobbed(p, l) },
   t_glint: { group: 'Class tools', name: 'An enemy Recon far off aims at me', does: (t, p, l) => t.glint(p, l) },
+  flares: { group: 'Effects', name: 'Flares of all four colours, 20 to 300 m ahead', does: (t, p, l) => t.flares(p, l) },
   sounds: { group: 'Effects', name: 'One sound of each kind, for the volumes', air: true, does: () => ({ ok: true, said: 'A shot, a car door, steps, the radio, a hit. The volumes are in the menu, under Sound', sounds: true }) },
   radio: { group: 'Effects', name: 'Every line on the radio', air: true, does: () => ({ ok: true, said: 'All the voices, one after another', radio: true }) },
   mini_size: { group: 'Small map', name: 'The next size', air: true, does: () => ({ ok: true, said: 'Small map', minimap: true }) },
@@ -242,6 +244,11 @@ export class Testing {
       if (crew) this.bring(p, true, crew); for (const q of [...this.game.players.values()].filter((o) => o !== p && this.fit(o) && !o.s.ride && o.team === p.team).slice(0, crew)) { const k = [1, 2, 3, 4, 5, 6, 7].find((n) => !c.seats[n]); Object.assign(q.s, { next: 0, act: 0, actT: 0, crouch: false, prone: false }); q.bot.free = true; sit(map, q.s, { car: map.cars.length, seat: k }); }
       if (kind === LIFT) return YES(seat < 0 ? 'Transport helicopter' : seat >= CREW ? 'You are in the hold: walk down the ramp' : seat ? 'You are at the gun' : 'You have it'); return YES(seat < 0 ? 'Helicopter' : seat ? 'You are the gunner' : 'You have it'); }
     return NO('No level place in front of you');
+  }
+  // flares and nothing after them: one of each colour, each further off
+  flares(p, { yaw }) {
+    const { map } = this, { s } = p; let n = 0; [[1, 20, 0.12], [2, 70, -0.1], [3, 160, 0.08], [4, 300, -0.05]].forEach(([call, d, a]) => { const tx = s.x + Math.sin(yaw + a) * d, tz = s.z + Math.cos(yaw + a) * d; if (Math.max(Math.abs(tx), Math.abs(tz)) > map.half - 5) return; n++; writeFlare(this.game.events.push(), NOBODY, { call, x: s.x, y: s.y + 1.95, z: s.z, tx, ty: Math.max(heightAt(map, tx, tz), waterAt(map, tx, tz) ?? -1e9), tz }); });
+    return n ? YES('Look ahead') : NO('The edge of the map is there: look another way');
   }
   // something to shoot at with the main gun: a helicopter and a car standing 60 m ahead or further, then the tank round him
   prey(p, l) {

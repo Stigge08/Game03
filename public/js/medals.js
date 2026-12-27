@@ -79,8 +79,8 @@ function shapePath(shape) {
 }
 // a whole medal, `size` px wide: the ribbon drape folded to a point, a ring, the medallion with a rim, the emblem
 // struck into it, and a sheen
-export function medalSvg(id, size = 56) {
-  const key = `m:${id}:${size}`;
+export function medalSvg(id, size = 56, instance = id) {
+  const key = `m:${instance}:${size}`;
   if (cache.has(key)) return cache.get(key);
   const L = MEDAL_LOOK[id]; if (!L) return '';
   const k = uid++, T = TIER[L.tier], I = ICON[L.icon];

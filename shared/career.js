@@ -19,13 +19,25 @@ const goals = [
   ['triple', 'Front Line', 'Earn 100 kills', 'kills', 100]
 ];
 
+const groups = {
+  matches:'Special', wins:'Special', captures:'Objectives Assault', assists:'Teamwork',
+  revives:'Medic Teamwork', healed:'Medic Teamwork', repaired:'Engineer Vehicles', supplies:'Support Teamwork',
+  spots:'Recon Teamwork', vehicles:'Vehicles Engineer', heads:'Combat', long:'Combat Recon',
+  helmets:'Combat', pieces:'Engineer Objectives', kills:'Combat Assault'
+};
+export const tiers = ['I','II','III','IV','V'];
 export function career(profile) {
   const { matches = 0, wins = 0, totals = {} } = profile;
   const counters = { ...totals, matches, wins };
-  const goalsNow = goals.map(([id, name, description, stat, target]) => {
-    const value = Math.min(target, counters[stat] || 0);
-    return { id, name, description, target, value, earned: value === target };
-  });
+  const goalsNow = goals.flatMap(([art, title, requirement, stat, base]) =>
+    [1,2,5,10,20].map((factor, i) => {
+      const target = base * factor, value = Math.min(target, counters[stat] || 0);
+      const id = i ? art + '-' + i : art;
+      const description = stat === 'matches' ? 'Finish ' + target + (target === 1 ? ' match' : ' matches')
+        : requirement.replace(/[0-9,]+/, target.toLocaleString('en-US'));
+      return { id, art, name:title + ' ' + tiers[i], description, target, value,
+        groups:groups[stat].split(' '), earned:value === target, date:profile.dates?.[id] };
+    }));
   const earned = goalsNow.filter(g => g.earned).map(g => g.id);
   return { goals: goalsNow, earned, ...standing({ score: totals.score, wins, medals: earned.length }) };
 }

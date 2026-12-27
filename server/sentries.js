@@ -1,3 +1,4 @@
+import { fired } from './service.js';
 // The sentry guns that stand about (shared/sentry.js): whom each sees, how it turns and fires, what it can take. To the bots of
 // the other side one is somebody like any other (`all`, asked for in bots.js): they see it, shoot at it and take cover from it.
 import { wrapAngle, clamp } from '../fieldkit/core/math.js';
@@ -44,7 +45,7 @@ export class Sentries {
     }
     if (this.list.some((q) => !q.alive)) this.list = this.list.filter((q) => q.alive); this.tell();
   }
-  fire(q) { q.cool = GUNS[SENTRY.gun].every; q.left--; q.shots = (q.shots + 1) & 255; q.fired = this.game.tick; const b = sentryBullet(q, q.shots); b.by = q.by; b.from = q.s; b.back = 0; this.game.combat.bullets.push(b); }
+  fire(q) { q.cool = GUNS[SENTRY.gun].every; q.left--; q.shots = (q.shots + 1) & 255; q.fired = this.game.tick; const b = sentryBullet(q, q.shots); b.by = q.by; b.from = q.s; b.back = 0; fired(this.game, q.by, b, false); this.game.combat.bullets.push(b); }
   hurt(q, n, by) {
     if (!q.alive || (by && (by === q.by || friends(by, q)))) return false; q.hp -= n; if (q.hp > 0) return true; q.hp = 0; this.gone(q);
     if (by && this.game.battle && by !== q.by) this.game.battle.gain(by, POINTS.sentry, WHY.SENTRY, q.by.id); this.game.combat.blast(BOOM.sentry, q.x, q.y + 0.6, q.z, by || q.by); return true;

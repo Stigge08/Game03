@@ -50,7 +50,7 @@ export function results(client, renderer, assets, map, saved = null) {
     for (const goal of career({}).goals) {
       if (!result.unlocked?.includes(goal.id)) continue;
       const badge = node('roundMedal', 'Unlocked · ' + goal.name);
-      badge.insertAdjacentHTML('afterbegin', medalSvg(goal.id, 32));
+      badge.insertAdjacentHTML('afterbegin', medalSvg(goal.art, 32, goal.id));
       progress.append(badge);
     }
   }

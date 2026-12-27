@@ -44,6 +44,11 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
     const path = requestPath(req); if (path === null) { res.writeHead(400); return res.end(); }
     try {
       if (path === '/healthz') return sendJson(res, 200, { ok: true });
+      if (path === '/api/leaderboard' && req.method === 'GET') {
+        res.setHeader('Cache-Control', 'no-store');
+        const key = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+        return sendJson(res, 200, game.profiles ? await game.profiles.leaderboard(key) : []);
+      }
       if (path === '/api/profile' && req.method === 'GET') {
         res.setHeader('Cache-Control', 'no-store');
         const key = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];

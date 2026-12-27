@@ -1,3 +1,4 @@
+import { track } from './service.js';
 import { count } from './statistics.js';
 // The Engineer at work (shared/repair.js). A vehicle gets a little of its health back with every stroke. In a house one piece after
 // another goes back in, each only where something already carries it, so a wall is built up from what still stands. A house that
@@ -46,7 +47,12 @@ export class Repairs {
       if (to.what === AT.CAR) this.mend(p, to.car); else if (to.what === AT.PIECE && ++to.done >= (to.c < 0 ? LARGE : PIECE)) { this.piece(p, to); to.done = 0; }
     }
   }
-  mend(p, c) { c.hp = Math.min(100, c.hp + 1); c.dent = 0; this.earned(p, 1 / WORTH.car, 'repaired'); }
+  mend(p, c) {
+    if (p.service && !(p.service.mended ||= new WeakSet()).has(c)) {
+      p.service.mended.add(c);
+      track(p, 'classes', p.s.kit, 'repairs');
+    }
+    c.hp = Math.min(100, c.hp + 1); c.dent = 0; this.earned(p, 1 / WORTH.car, 'repaired'); }
   piece(p, { h, n, c }) {
     const { ruins } = this.game, v = ruins.of(h, n), sound = ruins.sound(h, n); if (c < 0 || !v?.length) ruins.hurt.get(h)[n] = sound; else for (let i = 0; i < v.length; i++) v[i] = i === c ? sound : Math.min(sound, Math.max(v[i], 0) + sound * 0.15);   // (what is beside it holds better too)
     ruins.tell(h, [this.with(h, n, c)], 6); this.earned(p, 1 / WORTH.pieces, 'pieces');

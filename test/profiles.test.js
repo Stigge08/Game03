@@ -43,7 +43,7 @@ test('existing totals earn medals and Gridline XP without a migration', () => {
   const fresh = career({});
   assert.equal(fresh.level, 1);
   assert.equal(fresh.earned.length, 0);
-  for (const goal of fresh.goals) assert.ok(MEDAL_LOOK[goal.id]);
+  for (const goal of fresh.goals) assert.ok(MEDAL_LOOK[goal.art]);
   const veteran = career({ matches: 1, wins: 1, totals: { score: 100, heads: 60 } });
   assert.equal(veteran.xp, 500);
   assert.equal(veteran.level, 2);
@@ -61,6 +61,69 @@ test('only the first eligible match grants an unlock and bonus', async t => {
   assert.deepEqual(first.unlocked, ['unstoppable','lifesaver']);
   assert.equal(first.xp, 500);
   assert.equal(first.promoted, true);
-  assert.deepEqual(last.unlocked, []);
-  assert.equal(last.xp, 300);
+  assert.deepEqual(last.unlocked, ['unstoppable-1', 'lifesaver-1']);
+  assert.equal(last.xp, 500);
+});
+
+import { deployed, fired, hitEnemy } from '../server/service.js';
+import { TICK_RATE } from '../shared/sim.js';
+import { writeFile } from 'node:fs/promises';
+
+test('new tracking preserves legacy totals and records only verified dates and timed score', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'g03-upgrade-'));
+  t.after(() => rm(dir, { recursive:true, force:true }));
+  const db = new Profiles(dir, assert.fail), key = 'c'.repeat(32);
+  const old = await db.read(key);
+  old.matches = 1;
+  old.totals.score = 950;
+  old.ribbons[6] = 15;
+  await writeFile(db.file(key), JSON.stringify(old));
+  const p = { key, name:'Medic', id:1, team:1, conn:{}, played:true, alive:true, s:{kit:1,ride:1},
+    service:{}, stats:{1:{revives:25,support:100}}, kills:0, falls:0, score:50, awards:{earned:{6:5}} };
+  const game = { profiles:db, current:{map:{meta:{name:'Valley'},cars:[{kind:2}]}}, players:new Map([[1,p]]) };
+  for (let i=0;i<TICK_RATE;i++) deployed(game);
+  p.s.dead = true;
+  deployed(game);
+  p.s.dead = false;
+  const shot = { gun:15, kit:1 };
+  fired(game,p,shot,false);
+  hitEnemy(p,shot);
+  const sentry = { gun:13, from:{} };
+  fired(game,p,sentry,false);
+  hitEnemy(p,sentry);
+  const battle = { game, kept:new Map(), roundId:'one', winner:1, tickets:[0,2,0] };
+  recordBattle(battle);
+  await db.pending;
+  const saved = await db.read(key);
+  assert.equal(saved.totals.score,1000);
+  assert.equal(saved.totals.timedScore,50);
+  assert.equal(saved.totals.seconds,1);
+  assert.equal(saved.totals.bestClass,1);
+  assert.equal(saved.totals.shots,1);
+  assert.equal(saved.maps.Valley.wins,1);
+  assert.equal(saved.vehicles[2].hits,1);
+  assert.equal(saved.weapons[13].hits,1);
+  assert.equal(saved.weapons[15].shots,1);
+  assert.equal(saved.records.support.value,100);
+  assert.equal(saved.dates.unstoppable,undefined);
+  assert.equal(saved.dates.lifesaver,saved.history[0].at);
+  assert.equal(saved.ribbons[6],20);
+  assert.equal(saved.ribbonInfo[6].best,5);
+});
+
+test('server board isolates private data, ignores test rounds and refreshes after writes', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'g03-leaders-'));
+  t.after(() => rm(dir, { recursive:true, force:true }));
+  const db = new Profiles(dir, assert.fail), a = 'a'.repeat(32), b = 'b'.repeat(32);
+  const match = { id:1, name:'A', at:'2026-01-01', team:1, winner:1, totals:{score:10}, ribbons:{0:3}, classes:{}, records:{} };
+  await db.record(a, match);
+  await db.record(b, {...match,name:'B',test:true});
+  assert.equal((await db.leaderboard(b)).length,1);
+  await db.record(b,{...match,name:'B',id:2,totals:{score:80}});
+  const board = await db.leaderboard(a);
+  assert.deepEqual(board.map(r=>[r.name,r.me]),[['B',false],['A',true]]);
+  assert.ok(!JSON.stringify(board).includes(a));
+  for (const r of board) for (const k of ['file','key','history','classes','dates']) assert.ok(!(k in r));
+  await db.record(a,{...match,id:3,at:'2026-01-02',ribbons:{0:1}});
+  assert.deepEqual((await db.read(a)).ribbonInfo[0],{first:'2026-01-01',last:'2026-01-02',best:3});
 });

@@ -35,7 +35,7 @@ const NO = (said) => ({ ok: false, said }), YES = (said) => ({ ok: true, said })
 const THINGS = {
   car: { group: 'Vehicles', name: 'Patrol car', does: (t, p, l) => t.car(p, l) },
   repair: { group: 'Vehicles', name: 'Repair the car I look at', does: (t, p, l) => t.with(p, l, (c) => { c.hp = 100; c.by = null; c.doom = c.dent = 0; if (!upright(c) || (c.kind && !c.hp)) stand(t.map, c, c.x, c.z, heading(c)); return YES('Repaired'); }) },
-  wreck: { group: 'Vehicles', name: 'Blow up the car I look at', does: (t, p, l) => t.with(p, l, (c) => { if (c.hp <= 0) return NO('It is a wreck already'); t.game.garage.hurt(c, 100, p); return YES('Blown up'); }) },
+  wreck: { group: 'Vehicles', name: 'Blow up the vehicle I look at', does: (t, p, l) => t.with(p, l, (c) => { if (c.hp <= 0) return NO('It is a wreck already'); t.game.garage.hurt(c, 100, p); return YES('Blown up'); }) },
   ferry: { group: 'Vehicles', name: 'Squad mate in a car', does: (t, p, l) => t.ferry(p, l) },
   h_put: { group: 'Helicopter', name: 'One in front of me', does: (t, p, l) => t.heli(p, l) },
   h_fly: { group: 'Helicopter', name: 'I fly one, 40 m up', does: (t, p, l) => t.heli(p, l, { up: 40, seat: 0 }) },
@@ -44,6 +44,7 @@ const THINGS = {
   h_hurt: { group: 'Helicopter', name: 'Damage it: 28 left, it burns', does: (t, p, l) => t.with(p, l, (c) => { if (!c.kind || c.hp <= 0) return NO('Not a helicopter'); c.hp = 28; return YES('28 left'); }) },
   h_down: { group: 'Helicopter', name: 'Shoot it down', does: (t, p, l) => t.with(p, l, (c) => { if (!c.kind || c.hp <= 0) return NO('Not a helicopter'); t.game.garage.hurt(c, 200, p); return YES('Shot down'); }) },
   h_burnt: look('Helicopter', 'Its wreck, to look at', 14, { kind: 'wreck', dir: '/assets/vehicles/attack_heli_generic_wreck/' }),
+  tank_burnt: look('Vehicles', 'Burnt-out tank', 12, { kind: 'wreck', dir: '/assets/vehicles/tank_generic_wreck/' }),
   burnt: look('Vehicles', 'Burnt-out patrol truck', 7, { kind: 'wreck', dir: '/assets/vehicles/patrol_generic_wreck/' }),
   l_put: { group: 'Transport helicopter', name: 'One in front of me, its ramp down', does: (t, p, l) => t.heli(p, l, { kind: LIFT, d: 15 }) },
   l_fly: { group: 'Transport helicopter', name: 'I fly one, 40 m up', does: (t, p, l) => t.heli(p, l, { up: 40, seat: 0, kind: LIFT }) },

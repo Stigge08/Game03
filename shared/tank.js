@@ -131,6 +131,8 @@ export const seatAt = (c, seat) => (seat ? swing(SEATS[seat].at, c.gy) : SEATS[0
 
 // ---- as soldiers and bullets meet it ----  from its root: x left, y up, z ahead; [least, most]
 export const HULL = [[-1.84, 0.55, -3.5, 1.84, 1.58, 3.5], [-1.75, 0.05, -2.9, 1.75, 0.55, 2.9]], TURRET = [[-1.35, 1.58, -2.2, 1.35, 2.42, 1.4], [-0.12, 1.88, 1.4, 0.12, 2.12, 5.8]], RADAR = [[0.24, 2.52, -2.25, 0.69, 3.48, -1.9]];
+// Burnt out (the workbench's wreck): its turret lies across the hull, turned by OFF, and its gun slants down beside it
+export const OFF = -62 * Math.PI / 180, FALLEN = [[-1.35, 1.58, -3, 1.35, 2.5, 0.7], [-0.15, 1.66, 0.7, 0.15, 2.05, 2], [-0.12, 1.36, 2, 0.12, 1.66, 3], [-0.1, 1.04, 3, 0.1, 1.38, 4], [-0.1, 0.78, 4, 0.1, 1.1, 5.05]];
 export const ALONG = [[0, 1.1, 2.7], [0, 1.1, 0.9], [0, 1.1, -0.9], [0, 1.1, -2.7], [0, 2.1, 0]];   // (what a blast is measured to)
 // How much worse a blast is for it by where it strikes: the front is thickest, the back thinnest, and nothing saves it from what
 // goes off beneath it

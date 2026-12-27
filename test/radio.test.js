@@ -31,6 +31,7 @@ test('each mate keeps a voice, every order has a line, and all of them can be pl
   const [r, said] = make(undefined, 1); assert.equal(r.demo(), all.length); for (let t = 0; t < 200; t += 0.1) r.update(t); assert.deepEqual(said, all); assert.equal(make(() => 2)[0].demo(), all.length * 2, 'every wording'); r.hear('taken', { flag: 0 }, 200); r.update(200); assert.equal(said.length, all.length + 1);
 });
 const pack = new URL('../assets/sounds/radio/manifest.json', import.meta.url);
+const WAITING = ['command_base_attack', 'command_base_half', 'command_base_lost', 'command_base_low', 'command_heli_fuel_back', 'command_heli_fuel_lost', 'command_vehicle_fuel_back', 'command_vehicle_fuel_lost'];   // (about the home base: recorded, not said yet)
 test('the pack has every line, in every format', { skip: !existsSync(pack) && 'the pack is not here yet' }, () => {
-  const m = JSON.parse(readFileSync(pack, 'utf8')); assert.deepEqual(Object.keys(m.sounds).sort(), everyLine().sort()); for (const s of Object.values(m.sounds)) for (const f of s.files) for (const x of m.formats) assert.ok(existsSync(new URL(`${f}.${x}`, pack)), `${f}.${x}`);
+  const m = JSON.parse(readFileSync(pack, 'utf8')); assert.deepEqual(Object.keys(m.sounds).sort(), [...everyLine(), ...WAITING].sort()); for (const s of Object.values(m.sounds)) for (const f of s.files) for (const x of m.formats) assert.ok(existsSync(new URL(`${f}.${x}`, pack)), `${f}.${x}`);
 });

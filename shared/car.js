@@ -10,7 +10,7 @@ import { CLIPS, ID } from './clips.js';
 import { groundAt } from './sim.js';
 import { ALONG as LIFT_ALONG, CHUTE, CREW, GLASS as LIFT_GLASS, HOLD, KIND as LIFT, LIFTER, RIMS as LIFT_RIMS, SEATS as LIFT_SEATS, SHUT, STEP, climbs, freePlace, isHold, platesOf as liftPlates, slotAt as doorSlot, standing } from './transport.js';
 import { ALONG, EXACT as HELI_EXACT, LIFT_EXACT, GLASS, HELI, PLATES as HELI_PLATES, RIMS, SEATS as HELI_SEATS, clear, fly, land, slotAt } from './heli.js';
-import { ALONG as TANK_ALONG, BODY as TANK_BODY, EXACT as TANK_EXACT, HULL as TANK_HULL, RADAR, SEATS as TANK_SEATS, TANK, TURRET, park, roll, seatAt, slotAt as tankSlot, jolt } from './tank.js';
+import { ALONG as TANK_ALONG, BODY as TANK_BODY, EXACT as TANK_EXACT, FALLEN, HULL as TANK_HULL, OFF, RADAR, SEATS as TANK_SEATS, TANK, TURRET, park, roll, seatAt, slotAt as tankSlot, jolt } from './tank.js';
 import { K as KINDS_OF, M, WOOD, partTop, partsBy, pushOut, toHouse, toWorld as inWorld } from './houses.js';
 import { fell, lying, near, over, toBreak, treeAt } from './trees.js';
 
@@ -184,7 +184,7 @@ function hit(c, rx, rz, nx, nz, depth, bounce, other, B, O) {
 
 // ---- as soldiers and bullets meet it ----
 // Taken from what everyone is told of the car (protocol.js), so the server and the browsers have the same box.
-export function boxOf(c) { const o = { kind: c.kind || 0, gy: c.gy || 0, radar: !!c.radar, ramp: c.ramp ?? 0, x: c.x, y: c.y, z: c.z, r: axes(c, new Float64Array(9)), sin: 0, cos: 1 }, l = Math.hypot(o.r[6], o.r[8]) || 1; o.sin = o.r[6] / l; o.cos = o.r[8] / l; return o; }
+export function boxOf(c) { const o = { kind: c.kind || 0, burnt: c.hp <= 0, gy: c.gy || 0, radar: !!c.radar, ramp: c.ramp ?? 0, x: c.x, y: c.y, z: c.z, r: axes(c, new Float64Array(9)), sin: 0, cos: 1 }, l = Math.hypot(o.r[6], o.r[8]) || 1; o.sin = o.r[6] / l; o.cos = o.r[8] / l; return o; }
 export function besides(map, s, x, z, tall, R0) {   // a standing circle moved out of the cars
   for (const c of map.cars || []) {
     if (flies(c)) { [x, z] = aside(c.box, s, x, z, tall, R0); continue; }
@@ -204,7 +204,7 @@ function aside(b, s, x, z, tall, R0) {   // out of a helicopter's body, tail and
 // Bullets stop in the lower body, the pillars' line of the roof and the engine; through the windows they go in.
 const PLATES = [[-1.08, 0.45, -2.65, 1.08, 1.22, 2.6], [-0.95, 1.88, -1.5, 0.95, 1.97, 0.45]];
 // what of it is solid, in groups that turn together: [how far round, plates]
-const platesOf = (b) => (b.kind === 2 ? [[0, TANK_HULL], [b.gy, TURRET], ...(b.radar ? [[b.gy, RADAR]] : [])] : [[0, b.kind === LIFT ? liftPlates(b) : b.kind ? HELI_PLATES : PLATES]]);
+const platesOf = (b) => (b.kind === 2 && b.burnt ? [[0, TANK_HULL], [OFF, FALLEN]] : b.kind === 2 ? [[0, TANK_HULL], [b.gy, TURRET], ...(b.radar ? [[b.gy, RADAR]] : [])] : [[0, b.kind === LIFT ? liftPlates(b) : b.kind ? HELI_PLATES : PLATES]]);
 const turn = (v, g) => { if (!g) return v; const s = Math.sin(g), k = Math.cos(g); return [v[0] * k + v[2] * s, v[1], v[2] * k - v[0] * s]; }, world = (r, v) => [0, 1, 2].map((i) => r[i] * v[0] + r[i + 3] * v[1] + r[i + 6] * v[2]);
 export function carHit(map, ax, ay, az, dx, dy, dz) {
   let best = null; for (const c of map.cars || []) {
@@ -398,7 +398,7 @@ export function parked(map) {
 
 // ---- as it is told to everyone (protocol.js) ----
 const near64 = (v) => Math.round(v * 64) / 64, nearQ = (v) => Math.round(v * 32767) / 32767;
-export const asTold = (c) => boxOf({ kind: c.kind, gy: c.gy, radar: c.radar, ramp: c.ramp === undefined ? 0 : Math.round(c.ramp * 255) / 255, x: near64(c.x), y: near64(c.y), z: near64(c.z), qx: nearQ(c.qx), qy: nearQ(c.qy), qz: nearQ(c.qz), qw: nearQ(c.qw) });
+export const asTold = (c) => boxOf({ kind: c.kind, hp: c.hp, gy: c.gy, radar: c.radar, ramp: c.ramp === undefined ? 0 : Math.round(c.ramp * 255) / 255, x: near64(c.x), y: near64(c.y), z: near64(c.z), qx: nearQ(c.qx), qy: nearQ(c.qy), qz: nearQ(c.qz), qw: nearQ(c.qw) });
 const restOf = (c, i, m) => c.y + m[1] * CAR.wheels[i][0] + m[4] * (CAR.wheels[i][1] - CAR.cog) + m[7] * CAR.wheels[i][2];
 export function travels(c) { if (c.kind) return [0, 0, 0, 0]; axes(c, T); return CAR.wheels.map((_, i) => clamp((c[`h${i}`] - restOf(c, i, T)) / Math.max(0.3, T[4]), -CAR.droop, CAR.bump)); }
 // What was told, made ready for drive(): good enough to begin with, until the server's exact numbers come

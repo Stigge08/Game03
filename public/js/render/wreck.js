@@ -1,4 +1,4 @@
-// A vehicle burnt out, the patrol car or the helicopter: a model of its own (the workbench's docs/asset-contract.md, section 10) that takes the car's
+// A vehicle burnt out, the patrol car, the helicopter or the tank: a model of its own (the workbench's docs/asset-contract.md, section 10) that takes the car's
 // place in the frame it blows up. Its bonnet, doors and two wheels fly off, and what is left sinks onto its rims and burns.
 // For show: where a door lands differs from player to player, and nothing in the match reads it. The car's place, and what
 // one bumps into, stay the server's (shared/car.js).
@@ -26,7 +26,7 @@ export class Wreck {
     const add = (from, material) => { const o = new THREE.SkinnedMesh(from.geometry, material || from.material); o.position.copy(from.position); o.quaternion.copy(from.quaternion); o.scale.copy(from.scale); home.add(o); o.bind(new THREE.Skeleton(from.skeleton.bones.map((b) => bones[b.name]), from.skeleton.boneInverses), from.bindMatrix); return o; };
     for (const l of [1, 2]) A.lods[l].traverse((o) => { if (o.isSkinnedMesh) this.levels[l].push(add(o)); }); this.shade = this.levels[2].map((o) => { const s = add(o, SHADOW_ONLY); s.castShadow = true; return s; });
     g.updateMatrixWorld(true); this.meshes = [...this.levels.flat(), ...this.shade]; for (const o of this.meshes) { o.receiveShadow = !this.shade.includes(o); o.userData.back = o.matrixWorld.clone().invert(); o.boundingSphere = new THREE.Sphere(); } this.reach(A.of.reach);
-    this.rest = this.def.loose.map((d) => { const b = bones[d.bone]; return { d, b, pos: b.position.clone(), quat: b.quaternion.clone() }; }); this.poses = Object.fromEntries(Object.entries(this.def.settle).map(([k, s]) => [k, { p: new THREE.Vector3(...s.position), q: new THREE.Quaternion(...s.quaternion) }]));
+    this.rest = this.def.loose.filter((d) => !A.of.stays?.includes(d.bone)).map((d) => { const b = bones[d.bone]; return { d, b, pos: b.position.clone(), quat: b.quaternion.clone() }; }); this.poses = Object.fromEntries(Object.entries(this.def.settle).map(([k, s]) => [k, { p: new THREE.Vector3(...s.position), q: new THREE.Quaternion(...s.quaternion) }]));
     this.parts = []; this.on = false; this.t = 0; this.lod = -1; this.fires = Object.entries(A.of.fires).map(([name, size]) => ({ at: this.def.effects.find((e) => e.name === name).at, full: size, size: 0, t: 0 }));
   }
   reach(r) { for (const o of this.meshes) o.boundingSphere.set(P.set(...this.size.mid), r).applyMatrix4(o.userData.back); this.wide = r; }
@@ -40,8 +40,8 @@ export class Wreck {
     const W = this.physics(), g = this.group; g.updateMatrixWorld(true); W.trunks(g.position.x, g.position.z, 14);
     for (const { d, b } of this.rest) {
       b.matrixWorld.decompose(P, Q, S); const { centre: c, size, yawDeg } = d.box, wheel = d.bone.startsWith('wheel'), hood = d.bone === 'hood', out = V.set(...c).applyQuaternion(g.quaternion).add(P).sub(g.position); out.y = 0; out.normalize();
-      const heavy = d.massKg > 200, blade = d.bone.startsWith('blade'), k = heavy ? rnd(1, 2.4) : blade ? rnd(9, 15) : hood ? rnd(0.5, 2.5) : wheel ? rnd(5, 8.5) : rnd(4, 7.5), up = heavy ? rnd(1.5, 3) : blade ? rnd(5, 9) : hood ? rnd(10, 13) : wheel ? rnd(3, 5.5) : rnd(4.5, 8), spin = heavy ? 0.7 : wheel ? 3 : 7;
-      const flat = size.indexOf(Math.min(...size)), thin = wheel ? size : size.map((v, i) => (i === flat ? v * 0.45 : v));   // (a bent panel's box is thick enough to stand on its edge)
+      const plate = d.bone.startsWith('plate'), heavy = d.massKg > 200 && !plate, blade = d.bone.startsWith('blade'), k = heavy ? rnd(1, 2.4) : plate ? rnd(2.5, 5) : blade ? rnd(9, 15) : hood ? rnd(0.5, 2.5) : wheel ? rnd(5, 8.5) : rnd(4, 7.5), up = heavy ? rnd(1.5, 3) : plate ? rnd(3, 5.5) : blade ? rnd(5, 9) : hood ? rnd(10, 13) : wheel ? rnd(3, 5.5) : rnd(4.5, 8), spin = heavy ? 0.7 : wheel || plate ? 3 : 7;
+      const flat = size.indexOf(Math.min(...size)), thin = wheel ? size : size.map((v, i) => (i === flat ? Math.max(v * 0.45, Math.min(v, 0.07)) : v));   // (a bent panel's box is thick enough to stand on its edge)
       const m = W.loose(P, Q, { x: out.x * k + rnd(-1, 1), y: up, z: out.z * k + rnd(-1, 1) }, { x: rnd(-spin, spin), y: rnd(-spin, spin), z: rnd(-spin, spin) }, { centre: c, size: thin, yaw: yawDeg * Math.PI / 180, mass: d.massKg, round: wheel });
       this.parts.push({ b, m, W, face: new THREE.Vector3(flat === 0 ? 1 : 0, flat === 1 ? 1 : 0, 0), c: new THREE.Vector3(...c), p: P.clone(), q: Q.clone(), t: 0, vy: up, hits: 0, trail: 0, smoke: rnd(0.7, 1.9) });
     }

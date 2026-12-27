@@ -1,3 +1,4 @@
+import { showProfile } from './profile.js';
 // The launch page: who you are, your settings, the match that runs on this server and starting one. Play opens the game
 // itself (play.html, main.js), which reads the name, the settings and the difficulty from what is kept here.
 import { LEVELS } from '/shared/squad.js';
@@ -147,6 +148,15 @@ function quit() {
 }
 try { $('[data-action=report]').hidden = !localStorage.getItem('game03.lastReport'); } catch { /* no storage */ }
 function act(action) {
+  if (action === 'achievements-tab' || action === 'play-tab') {
+    const active = action === 'achievements-tab';
+    $('#playTab').setAttribute('aria-selected', String(!active));
+    $('#achievementsTab').setAttribute('aria-selected', String(active));
+    $('#playPanel').hidden = active;
+    $('#career').hidden = !active;
+    if (active) showProfile($('#career'));
+    return;
+  }
   if (action==='report') {
     const record = localStorage.getItem('game03.lastReport');
     if (record?.startsWith('{')) return location.assign('/play.html?report');

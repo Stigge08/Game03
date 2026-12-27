@@ -449,7 +449,13 @@ function pads(dt) {   // the gamepad: menus and maps while one is up, the soldie
   else { onList = false; nav.keep(root, firstIn(root)); } for (const k of keys) { nav.go(root, k, firstIn(root)); if (sheet() !== root && root !== tests?.root) return; }
 }
 // ---- the menu ----
-$('#toStart').onclick = () => location.assign('/'); $('#leaveMatch').onclick = () => { openFrom(() => show('#leave', true)); $('#stay').focus({ preventScroll: true }); }; $('#stay').onclick = () => back($('#leave')); $('#goOut').onclick = () => { joined = false; $('#goOut').disabled = true; client.leave(() => location.assign('/')); };   // (the server gives the place to a bot at once: LEFT in server/game.js)
+$('#toStart').onclick = () => location.assign('/'); $('#leaveMatch').onclick = () => { openFrom(() => show('#leave', true)); $('#stay').focus({ preventScroll: true }); }; $('#stay').onclick = () => back($('#leave')); $('#goOut').onclick = leaveForMenu;
+function leaveForMenu() {
+  if (!joined) return;
+  joined = false;
+  $('#goOut').disabled = true;
+  client.leave(() => location.assign('/'));
+}   // (the server gives the place to a bot at once: LEFT in server/game.js)
 function controls() { if (keymap) keymap.draw(input.mode, input.padStyle); else keymap = controlsScreen($('#keymap'), { map: input.map, input, mode: input.mode, style: input.padStyle, test: !!tests, ctrl: ctrlHelp, onHints: plain }); };
 $('#resume').onclick = () => menu(false); $('#toMap').onclick = () => openFrom(() => dropMap(true)); $('#toBoard').onclick = () => openFrom(() => show('#board', true)); $('#toClips').onclick = () => openFrom(() => panel(true)); for (const b of document.querySelectorAll('.close')) b.onclick = () => back(b.closest('.panel'));
 $('#fill').hidden = !canFill(); $('#fill').onclick = fill; installButton($('#install'), $('#installNote'));
@@ -550,11 +556,12 @@ function hud(s) {
 // the score: while Tab is held, from the menu, and between two battles
 const awards = new AwardFeed();
 let finalReport = null, boardAt = 0;
-const nextRound = $('#nextRound'), enterRound = $('#enterRound');
+const nextRound = $('#nextRound'), enterRound = $('#enterRound'), roundMenu = $('#roundMenu');
+roundMenu.onclick = leaveForMenu;
 function clearReport() {
   finalReport.close();
   finalReport = null;
-  nextRound.hidden = enterRound.hidden = true;
+  nextRound.hidden = enterRound.hidden = roundMenu.hidden = true;
   hudBattle.boardKey = null;
   boardAt = 0;
 }
@@ -581,6 +588,7 @@ function board(now) {
     hudBattle.boardKey = null;
   }
   if (finalReport) {
+    roundMenu.hidden = false;
     nextRound.hidden = !b.winner;
     if (b.winner) {
       const label = 'Next round starts in ' + b.left + 's';

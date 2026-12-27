@@ -1,0 +1,119 @@
+import { CLASSES } from '/shared/classes.js';
+import { SIDES } from '/shared/battle.js';
+import { collection } from './awards.js';
+import { portrait } from './render/podium.js';
+
+import { node, compare, distinctions, rain } from './report.js';
+
+export function results(client, renderer, assets, map, saved = null) {
+  const board = document.querySelector('#board'), section = document.createElement('section');
+  section.id = 'results';
+  board.querySelector('.boardTop').after(section);
+  const people = new Map([...client.last.players].filter(([,p]) => p.team).map(([id,p]) => [id,{...p}]));
+  const report = client.statistics, team = client.team, me = client.id;
+  const ranked = [...people.values()].sort((a,b) => b.score-a.score || a.id-b.id);
+  const top = ranked.slice(0,3), cards = node('podium',''), cache = new Map();
+  section.append(cards);
+  const pictures = saved?.pictures || {};
+  const data = { version:1, people:[...people], players:[...report.players], leaders:report.leaders, team, me, battle:client.battle, squad:client.squad, pictures };
+  function save() {
+    try { localStorage.setItem('game03.lastReport',JSON.stringify(data)); }
+    catch {
+      try { localStorage.setItem('game03.lastReport',JSON.stringify({...data,pictures:{}})); } catch { /* storage disabled */ }
+    }
+  }
+  const personal = node('personal');
+  const mine = report.players.get(me);
+  const squadIds = new Set([me, ...(client.squad?.mates || []).map((p) => p.id)]);
+  const jump = document.createElement('button');
+  jump.textContent = 'Full scoreboard ↓';
+  jump.className = 'jumpBoard';
+  jump.hidden = !saved;
+  jump.onclick = () => board.querySelector('.halves').scrollIntoView({block:'start'});
+  board.querySelector('.boardTools').append(jump);
+  const choose = (id) => {
+    compare(personal,ranked,report,me,id);
+    personal.scrollIntoView({block:'center'});
+  };
+  board.comparePlayer = choose;
+  compare(personal,ranked,report,me,me);
+  const honours = distinctions(ranked,report,choose,squadIds);
+  board.querySelector('#leaders').after(personal,honours);
+  const layer = !saved && rain(mine?.earned);
+  if (!saved) {
+    save();
+    board.classList.add('revealing');
+    board.querySelector('.halves').inert = true;
+  }
+  const reveal = () => {
+    jump.hidden = false;
+    board.classList.remove('revealing');
+    board.querySelector('.halves').inert = false;
+  };
+  const timer = saved ? null : setTimeout(reveal,4000);
+  const picture = (card, p, kit) => {
+    const key = p.team + '-' + kit;
+    if (card.querySelector('canvas')) return;
+    if (saved) {
+      if (pictures[key]) {
+        const image = new Image();
+        image.onload = () => canvas.getContext('2d').drawImage(image,0,0);
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 320;
+        card.prepend(canvas);
+        image.src = pictures[key];
+      }
+      return;
+    }
+    if (!cache.has(key)) cache.set(key, portrait(renderer, assets, map, p.team, kit));
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 320;
+    canvas.getContext('2d').drawImage(cache.get(key),0,0);
+    card.prepend(canvas);
+    pictures[key] ||= canvas.toDataURL('image/webp',.8);
+  };
+  const jobs = [];
+  for (const [i,p] of top.entries()) {
+    const entry = report.players.get(p.id);
+    const best = Object.entries(entry?.stats || {}).sort(([,a],[,b]) => (b.score||0)-(a.score||0))[0];
+    const kit = best ? Number(best[0]) : p.kit;
+    const card = node(squadIds.has(p.id) ? 'place mate' : 'place');
+    card.append(node('placing', ['1st' + (p.score ? ' · MVP' : ''), '2nd', '3rd'][i]), node('handle',p.name),
+      node('role',CLASSES[kit].name + ' · ' + SIDES[p.team]), node('points',p.score + ' pts'),
+      node('numbers',p.kills + ' K   ' + p.falls + ' D   ' + (entry?.total.assists || 0) + ' A'), collection(entry?.earned,4));
+    card.setAttribute('role','button');
+    card.tabIndex = 0;
+    card.onclick = () => choose(p.id);
+    card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(p.id); } };
+    cards.append(card);
+    jobs.push(() => picture(card,p,kit));
+  }
+  board.scrollTop = 0;
+  let queued = false, stored = false;
+  return { people, report, team, me, squad: client.squad, battle: client.battle, update() {
+    if (!queued) {
+      queued = true;
+      board.querySelectorAll('.leader').forEach((card,kit) => {
+        const p = people.get(report.leaders[kit]);
+        if (p) jobs.push(() => picture(card,p,kit));
+      });
+    }
+    if (saved) while (jobs.length) jobs.shift()();
+    else jobs.shift()?.();
+    if (!jobs.length && !saved && !stored) { save(); stored = true; }
+    if (!jobs.length) board.querySelectorAll('.leader:not(:disabled):not(:has(canvas))').forEach((card) => {
+      const kit = Number(card.dataset.player.slice(6)), p = people.get(report.leaders[kit]);
+      if (p) picture(card,p,kit);
+    });
+  }, close() {
+    clearTimeout(timer);
+    reveal();
+    board.comparePlayer = null;
+    if (layer) layer.remove();
+    personal.remove();
+    honours.remove();
+    jump.remove();
+    section.remove();
+    board.querySelectorAll('.leader canvas').forEach((c) => c.remove());
+  }};
+}

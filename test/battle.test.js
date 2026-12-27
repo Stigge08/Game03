@@ -5,7 +5,7 @@ import { blankMap, decodeMap } from '../shared/terrain.js';
 import { TICKETS, drops, friends, readBattle, writeBattle } from '../shared/battle.js';
 import { knock, spawnSoldier } from '../shared/sim.js';
 import { asTold, newCar, seatFor } from '../shared/car.js';
-import { EV, readEvent, writeFlag } from '../shared/protocol.js';
+import { C, EV, readEvent, writeFlag, writePlace } from '../shared/protocol.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { Game } from '../server/game.js';
 import { Nav } from '../server/nav.js';
@@ -30,7 +30,7 @@ test('a flag: taken by standing at it, lost to the other side, not taken while b
   const c = add(2, f.x + 200, f.z); c.s.x = f.x; run(3); assert.equal(f.owner, 1, 'both there'); a.s.x += 200; run(24); assert.equal(f.owner, 2);
   const p = b.where(c, { x: f.x, z: f.z }), q = b.where(a, { x: f.x, z: f.z }); assert.ok(Math.hypot(p.x - f.x, p.z - f.z) < 30); assert.ok(Math.hypot(q.x - b.bases[0].x, q.z - b.bases[0].z) < 30, 'only where one’s own side is');
 });
-test('the side without tickets loses, and a new battle begins', () => { const { b, add, run } = match(); add(1, 0, 0); const [north, south] = b.bases; b.tickets[2] = 0; run(0.1); assert.equal(b.winner, 1); run(17); assert.equal(b.winner, 0); assert.equal(b.tickets[2], TICKETS); assert.deepEqual(b.bases, [south, north], 'the sides change ends'); });
+test('the side without tickets loses, and a new battle begins', () => { const { b, add, run } = match(); add(1, 0, 0); const [north, south] = b.bases; b.tickets[2] = 0; run(0.1); assert.equal(b.winner, 1); run(31); assert.equal(b.winner, 0); assert.equal(b.tickets[2], TICKETS); assert.deepEqual(b.bases, [south, north], 'the sides change ends'); });
 test('bots fill the empty places, make room for people, and fight a battle', () => {
   const g = new Game({ hash: 'x', map: flat() }, { cars: false, battle: 16, luck: dice(5) }), b = g.battle; for (let i = 0; i < 61; i++) g.update(); assert.deepEqual([b.count(1), b.count(2)], [8, 8]); const p = g.add('Ada', null); b.enlist(p); for (let i = 0; i < 121; i++) g.update(); assert.equal(b.count(p.team), 8); assert.equal(b.count(p.team, true), 7);
   for (let i = 0; i < 60 * 150; i++) g.update(); assert.ok(b.flags.filter((f) => f.owner).length >= 3, 'flags taken'); assert.ok(b.tickets[1] + b.tickets[2] < TICKETS * 2 - 5, 'someone died');
@@ -72,4 +72,39 @@ test('live contributions survive a class change and a return but end with the ba
   assert.equal(returning.stats[3].assists, 1);
   b.fresh();
   assert.deepEqual(returning.stats, {});
+});
+
+test('reviewing the podium holds only the reader out of combat until READY', () => {
+  const { g, b, add } = match();
+  const reader = add(1,0,0), other = add(2,10,0);
+  const review = new Writer().u8(C.REVIEW).bytes();
+  g.message(other,review);
+  assert.ok(!other.review, 'cannot use review in a live round');
+  b.winner = 1;
+  g.message(reader,review);
+  b.again();
+  assert.equal(reader.alive,false);
+  assert.equal(other.alive,true);
+  assert.equal(b.winner,0);
+  g.message(reader,writePlace(new Writer().u8(C.READY).str(g.current.hash).u8(1),null).bytes());
+  assert.equal(reader.alive,true);
+  assert.equal(reader.s.kit,1);
+  b.again();
+  assert.equal(reader.alive,true,'review applies once');
+});
+
+test('enemy helmet and headshot earn separate ribbons, friendly helmet earns neither', () => {
+  const { g,add } = match(4);
+  const a = add(1,0,0), friend = add(1,1,1), enemy = add(2,8,0);
+  const hit = (p) => g.combat.wound(p,a,{},8,{part:'head',arm:0},{vx:1,vz:0});
+  friend.s.helmet = enemy.s.helmet = true;
+  hit(friend);
+  assert.deepEqual(a.stats,{});
+  hit(enemy);
+  assert.equal(a.stats[0].helmets,1);
+  assert.equal(a.kills,0);
+  hit(enemy);
+  assert.equal(a.stats[0].heads,1);
+  assert.equal(a.kills,1);
+  assert.equal(Object.keys(a.awards.earned).length,2);
 });

@@ -1,3 +1,5 @@
+import { results } from './results.js';
+import { AwardFeed } from './awards.js';
 // The game page: the third-person camera, the HUD, the menu and the panels round the match (net.js), the scene (render/)
 // and the controls (controls.js, touch.js).
 import * as THREE from 'three';
@@ -368,6 +370,10 @@ let keymap = null;   // the controls screen, once it has been opened
 let from = null;   // { id: the sheet it was opened from, e: what had the focus }
 const openFrom = (open) => { const was = sheet(), e = document.activeElement; open(); from = was && { id: was.id, e }; };
 function back(root) {
+  if (finalReport && root.id === 'board') {
+    if (!enterRound.hidden) enterRound.click();
+    return;
+  }
   if (keymap?.busy || (client.waits && root === $('#drop'))) return; const f = from; from = null; if (f?.id === 'menu' && root.id !== 'menu') { openTab(tabNow); nav.set(f.e, $('#menu')); }
   else if (f?.id === 'drop' && root.id === 'menu') { dropMap(true); if (input.mode === 'pad') onList = true; nav.set(f.e, $('#drop')); } else show('#' + root.id, false);
 }
@@ -385,7 +391,7 @@ function quick(id, at) { if ($('#menu').hidden || tabNow !== id) { if (joined) o
 for (const b of [...$('#menu .tabs').children, testTab]) b.onclick = () => openTab(b.dataset.tab);
 // the arrow keys in the menu and what it opens: up and down through what is there, left and right along the tabs
 addEventListener('keydown', (e) => {
-  const root = sheet(), key = { ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right' }[e.key]; if (!key || !root || input.locked || keymap?.busy || (root === $('#drop') && !nav.now(root)) || (document.activeElement?.type === 'text' && key.length > 4)) return;
+  const root = sheet(), key = { ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right' }[e.key]; if (e.target?.id === 'sortScore' || !key || !root || input.locked || keymap?.busy || (root === $('#drop') && !nav.now(root)) || (document.activeElement?.type === 'text' && key.length > 4)) return;
   e.stopImmediatePropagation(); e.preventDefault(); nav.go(root, key, firstIn(root));
 }, true);
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && joined && !input.locked && performance.now() - input.unlockedAt > 200) { if (sheet()) { if (client.waits && sheet() === $('#drop')) openFrom(() => menu(true)); else back(sheet()); } else menu(true); } });
@@ -432,7 +438,7 @@ function pads(dt) {   // the gamepad: menus and maps while one is up, the soldie
     input.connectPad(Array.from(navigator.getGamepads?.() || []).find((g) => g?.connected));
   }
   commander.tick();
-  const root = over() ? $('#loading') : sheet() || (tests?.open() ? tests.root : null); input.blockGame = !!root; input.still = !joined || client.waits || (root === $('#menu') && tabNow !== 'graphics') || root === $('#drop') || root === $('#leave') || root === tests?.root || (!!root && input.mode !== 'kbm');
+  const root = over() ? $('#loading') : sheet() || (tests?.open() ? tests.root : null); input.blockGame = !!root; input.still = !!finalReport || !joined || client.waits || (root === $('#menu') && tabNow !== 'graphics') || root === $('#drop') || root === $('#leave') || root === tests?.root || (!!root && input.mode !== 'kbm');
   input.pollGamepad(dt, { menuKey: 'PadMenu' }); if (keymap?.busy) { input.pressed.clear(); return; } if (input.consume('PadMenu') && joined) { if (root && root === tests?.root) tests.close(); else if (root && !(client.waits && root === $('#drop'))) back(root); else if (root) openFrom(() => menu(true)); else menu(true); return; }
   foot(root); if (input.device !== 'pad') { onList = false; return; } const keys = Object.keys(KEYS).filter((k) => input.consume(k)).map((k) => KEYS[k]); if (!root) return;
   if (root === $('#drop') && !(onList && root.contains(document.activeElement))) {   // the stick is for the map; the cross goes to the squads and buttons beside it, the stick or B back
@@ -542,9 +548,52 @@ function hud(s) {
 }
 
 // the score: while Tab is held, from the menu, and between two battles
-let boardAt = 0; function board(now) {
+const awards = new AwardFeed();
+let finalReport = null, boardAt = 0;
+const nextRound = $('#nextRound'), enterRound = $('#enterRound');
+function clearReport() {
+  finalReport.close();
+  finalReport = null;
+  nextRound.hidden = enterRound.hidden = true;
+  hudBattle.boardKey = null;
+  boardAt = 0;
+}
+enterRound.onclick = () => {
+  if (!finalReport || !client.battle || client.battle.winner) return;
+  clearReport();
+  from = null;
+  if (!client.alive) client.land(null);
+  fresh = true;
+  input.orders.reset();
+  show('#board', false);
+};
+function board(now) {
+  const b = client.battle;
+  if (finalReport && (!joined || !b || finalReport.me !== client.id)) clearReport();
+  if (joined && client.team && b?.winner && client.statistics && client.last && !finalReport) {
+    finalReport = results(client,renderer,assets,world.map);
+    client.review();
+    wish = null;
+    diedAt = -1;
+    from = null;
+    if (document.body.dataset.sheet !== 'board') { $('#board').hidden = true; show('#board', true); }
+    boardAt = 0;
+    hudBattle.boardKey = null;
+  }
+  if (finalReport) {
+    nextRound.hidden = !b.winner;
+    if (b.winner) {
+      const label = 'Next round starts in ' + b.left + 's';
+      if (nextRound.textContent !== label) nextRound.textContent = label;
+      enterRound.hidden = true;
+    } else if (enterRound.hidden) {
+      enterRound.hidden = false;
+      if (input.mode === 'pad' && !document.activeElement?.dataset.player) nav.set(enterRound, $('#board'));
+    }
+  }
   const e = $('#board'), asSheet = document.body.dataset.sheet === 'board', held = joined && client.team && !asSheet && !sheet() && (input.down('score') || !!client.battle?.winner); e.classList.toggle('held', !!held); if (!asSheet) e.hidden = !held;
-  if ((asSheet || held) && now > boardAt && client.last && client.team) { boardAt = now + 400; hudBattle.score(client.last.players, client.team, client.id, client.squad, client.statistics, client.battle); }
+  if ((asSheet || held) && now > boardAt && client.last && client.team) { boardAt = now + 400; hudBattle.score(finalReport?.people || client.last.players, finalReport?.team || client.team, client.id, finalReport?.squad || client.squad, finalReport?.report || client.statistics, finalReport?.battle || client.battle); }
+  if (!e.hidden && finalReport) finalReport.update();
 }
 
 // ---- the frame ----
@@ -693,7 +742,7 @@ function turn(now) {
   assets.physics?.step(dt);
   const stepped = timing ? performance.now() : 0;
   const s = client.s; const respawned = was.dead && !s.dead;
-  if (respawned) { fresh = true; wish = null; if (sheet() === $('#drop')) dropMap(false); } if (s.dead && !was.dead) diedAt = now; if (s.dead && now - diedAt > (deathcam.on && deathcam.killed ? DEATHCAM.first * 1000 : 1600) && diedAt > 0) { diedAt = -1; dropMap(true); } if (wish && wish === selection && spawnReason()) wish = null; if (wish && s.dead && now - wishAt > 250) { wishAt = now; client.drop(wish); } was.dead = s.dead;
+  if (respawned) { fresh = true; wish = null; if (sheet() === $('#drop')) dropMap(false); } if (s.dead && !was.dead) diedAt = now; if (!finalReport && s.dead && now - diedAt > (deathcam.on && deathcam.killed ? DEATHCAM.first * 1000 : 1600) && diedAt > 0) { diedAt = -1; dropMap(true); } if (wish && wish === selection && spawnReason()) wish = null; if (wish && s.dead && now - wishAt > 250) { wishAt = now; client.drop(wish); } was.dead = s.dead;
   const landed = client.alive && !s.dead && (respawned || !was.alive || (fresh && now<deployment.pending && Math.hypot(s.x-was.x,s.z-was.z)>3));
   if (landed) { if (deployment.mate && !s.air && !s.ride) hudBattle.point(deployment.mate); } if (client.alive && !s.dead && (respawned || (fresh && now<deployment.pending && (!was.alive || Math.hypot(s.x-was.x,s.z-was.z)>3)))) {
     deployment.pending = 0;
@@ -731,11 +780,12 @@ function turn(now) {
   world.burn(world.map.fire, client.net.serverTick() / TICK_RATE, dt, camera.position); glints(bodies.filter((b) => b !== s)); packs.update(client.packs, dt, camera.position, useful); const zoom = 0.6 / Math.tan(camera.fov * Math.PI / 360); sentries.update(client.sentries, dt, camera.position, { zoom, ours: ourSentry, fight, sound, hidden: (q) => !!fight.secret?.(q.by) }); depots.update(world.map, dt, camera.position, fight); camp.update(world.map, dt, camera.position); lamps.update(dt, camera.position); posts.update(world.map.guns, dt, camera.position, { zoom, own: client.alive && s.man ? { man: s.man, yaw: input.yaw, pitch: input.pitch } : null, team: client.team, fight, hidden: (g) => !!fight.secret && g.team !== client.team }); charges.aim(client.alive && !s.dead && s.hp > 0 && !s.man && !s.ride && !s.air && s.weapon === CHARGE && !s.next && CLASSES[s.kit].gadget > 1 && carried(s, CLASSES[s.kit].gadget) > 0 ? chargeOf(world.map, s, CLASSES[s.kit].gadget) : null, cars, world.map.cars); charges.update(client.charges, cars, dt, camera.position, { own: client.id, ours: ourSentry, sound, hidden: (q) => !!fight.secret?.(q.owner) }); mender.update(client.alive && s.weapon === TOOL ? client.mends : null, world.map, rides, dt); refill(s, client.offset); fight.update(dt, world.map, bodies.filter((b) => b.air !== 1), camera.position);
   for (const [id, v] of others) if (!here.has(id)) { v.dispose(); others.delete(id); }
   mine.wear(swapped ? 3 - (client.team || 1) : client.team, s.kit); bareheaded(mine, s, client.alive); helmets.update(dt); world.raise(client.battle, client.team, dt);
-  if (!$('#drop').hidden) { again.battle(client.battle, client.team); again.people(client.waits ? null : s, bodies.filter((b) => b !== s && (!client.team || b.team === client.team)), client.team, client.squad); again.plane(P); once('fly', P.green ? 'Jump from the plane now' : `Jump from the plane, in ${Math.max(1, Math.ceil(P.wait))} s`, (t) => { $('#jump').textContent = t; }); $('#jump').disabled = s.air > 0 && !s.dead; squadList.update(client.battle && client.team ? client.squad : null, client.id, nameOf, kitOf, selection?.mate, selectMate);
+  if (!$('#drop').hidden) { again.battle(client.battle, client.team); again.people(client.waits ? null : s, bodies.filter((b) => b !== s && (!client.team || b.team === client.team)), client.team, client.squad); again.plane(P); once('fly', P.green ? 'Jump from the plane now' : `Jump from the plane, in ${Math.max(1, Math.ceil(P.wait))} s`, (t) => { $('#jump').textContent = t; }); $('#jump').disabled = s.air > 0 && !s.dead; squadList.update(client.battle && client.team ? client.squad : null, client.id, nameOf, kitOf, selection?.mate, selectMate, client.team);
     updateSpawn(); kitPicker.update(client.kit, client.waits || s.dead ? -1 : s.kit, CLASSES.map((c, k) => client.squad?.mates.filter((m) => kitOf(m.id) === k).length || 0));
     once('dropSide', client.battle && client.team ? `You fight for the ${SIDES[client.team]}. ` : '', (t) => { $('#dropSide').textContent = t; });
     once('dropText', client.battle ? 'Select a base, held flag or squadmate, then confirm your spawn. ' : 'Choose where you want to land. ', (t) => { $('#dropText').textContent = t; });
     once('dropping', wish ? 'Dropping in…' : client.waits || s.dead ? 'Choose where to drop in' : s.hp === 0 ? 'You are down' : 'Drop in somewhere else', (t) => { $('#dropTitle').textContent = t; }); once('home', client.waits, (w) => { spawnButton.hidden = false; $('#drop .close').hidden = w; $('#drop .nokeys').hidden = w; }); }
+  awards.tick(now, client.statistics?.players.get(client.id), sound);
   board(now);
   const actors = timing ? performance.now() : 0;
   const tactical = !$('#drop').hidden;
@@ -760,7 +810,7 @@ function turn(now) {
     const side = sideOf(world.map), ours = depotsOf(world.map).filter((d) => side(d.base) === client.team).sort((a, b) => a.kind - b.kind); for (const [text, good, spoken] of radio.home(world.map.guns.filter((g) => g.team === client.team), ours.map(stock))) { hudBattle.tell(text, good ? 'us' : 'them'); if (!spoken) sound.radio(good ? 'yes' : 'no'); }
   }
   radio.update();
-  hudBattle.update(client.battle, client.team, s, bodies.filter((b) => b !== s), camera, (x, z) => heightAt(world.map, x, z), dt, client.squad); hudSquad.answers(client.alive && client.squad ? input.talk.pick : -1); hudSquad.update(client.battle && client.team ? client.squad : null, client.id, nameOf, input.cap('talk', 'the flag button'), kitOf); sound.under = room.in; if (!Q.off.sound) sound.update(world, camera, deathcam.at && foe ? deathcam.at.yaw : input.yaw, time, dt); sound.motors(rides, s.ride - 1, dt); sound.blaze(world.wild.near, dt); sound.aloft(plane, client.alive && s.air === 1 ? 1 + clamp(-s.oz / 6, 0, 1.4) : 0, client.alive && s.air > 1 ? clamp((s.air === 2 ? mine.down : mine.down * 1.6) / 72 || 0, 0, 1) : 0, client.alive && s.air === 3, dt);
+  hudBattle.update(client.battle, client.team, s, bodies.filter((b) => b !== s), camera, (x, z) => heightAt(world.map, x, z), dt, client.squad); hudSquad.answers(client.alive && client.squad ? input.talk.pick : -1); hudSquad.update(client.battle && client.team ? client.squad : null, client.id, nameOf, input.cap('talk', 'the flag button'), kitOf, client.team); sound.under = room.in; if (!Q.off.sound) sound.update(world, camera, deathcam.at && foe ? deathcam.at.yaw : input.yaw, time, dt); sound.motors(rides, s.ride - 1, dt); sound.blaze(world.wild.near, dt); sound.aloft(plane, client.alive && s.air === 1 ? 1 + clamp(-s.oz / 6, 0, 1.4) : 0, client.alive && s.air > 1 ? clamp((s.air === 2 ? mine.down : mine.down * 1.6) / 72 || 0, 0, 1) : 0, client.alive && s.air === 3, dt);
   if (tabNow === 'graphics' && !$('#menu').hidden) { const h = world.air.w.hour; $('#time').textContent = clock(h); if ($('#hour').disabled || fixed.hour === null) $('#hour').value = h; }
   for (const [id, b] of buttons) b.classList.toggle('now', id === s.act);
   input.adsAmount = aim; input.opt.adsLook = crewed(s) ? slowing(s.weapon === HATCH ? 38 : inTank(s) ? 15 : 17) : scoped ? { mouse: 0.86, pad: 0.86, touch: 0.86 } : slowing(sighted ? sights.fov : scopeOf(s).zoom[0], scopeOf(s).look); hud(s); const spot = scoped ? spotted(world.map, s) : null; hudAir.update(s, { P, up: s.air > 1 ? above(world.map, s) : 0, down: s.air ? -s.vy : 0, scoped, seen: spot && Math.hypot(spot.x - s.x, spot.y - s.y, spot.z - s.z), danger: fight.strikes.danger(s.x, s.z), mode: input.mode, keys: { jump: input.cap('jump', 'The up arrow'), fire: input.cap('fire', 'Fire'), aim: input.cap('aim', 'Aim'), next: input.mode === 'pad' ? '↑ ↓' : input.cap('reload', 'The round arrow'), calls: SLOTS.map((q) => (input.mode === 'kbm' ? input.cap(q.act) : '')) } }); hudHeli.update(s, client.alive && !s.dead && inCar?.kind === 1 ? inCar.c : null, world.map, onScreen, flown(s), input.cap('use'), dt); { const c = client.alive && !s.dead && inCar?.kind & 1 ? inCar.c : null; hudHigh.update(c ? Math.max(0, clear(world.map, c)) : null, c?.vy || 0, dt, { top: c?.kind === LIFTS ? LIFTER.high : HELI.high, jump: CHUTE, light: SAFE }); } hudLift.update(s, client.alive && !s.dead && inCar?.kind === LIFTS ? inCar.c : null, flown(s), { use: input.cap('use'), ramp: input.cap('gadget') }); hudTank.update(s, client.alive && !s.dead && inCar?.kind === TANKS ? inCar.c : null, { map: world.map, to: onScreen, bases: client.battle?.bases, team: client.team, sighted: !!inCar?.shut, range: gunner.range, dt, key: input.cap('grenade'), loaded: () => sound.breech() }); const gun = s.ride ? null : gunOf(s); hudFight.update(s, { night: world.nightNow, gun, sighted, scope: scopeOf(s).reticle && aim > 0.6 && s.aim ? scopeOf(s) : null, fov: scopeOf(s).zoom[sights.step] ?? 46, trail: sights, breath: sway.left, holds: sway.held, tips: scopeOf(s).breath && sighted ? (input.mode === 'touch' ? 'Tap the rifle: closer' : `${input.cap('sprint')} holds your breath · ${input.cap('next')} zoom`) : '', gap: gun ? Math.tan(spreadOf(gun, s, !!(s.aim && s.buttons & BTN.AIM))) * innerHeight / 2 / Math.tan(camera.fov * Math.PI / 360) + 5 : 0, yaw: input.yaw, blood: client.blood, helped: client.helped, helping: s.hp > 0, dead: s.dead, hold: input.cap('use', 'the button'), dt });

@@ -1,4 +1,4 @@
-import { contribute } from './statistics.js';
+import { contribute, count } from './statistics.js';
 // The fight, decided here: bullets in the air, what they hit, damage, going down, being helped up, dying.
 // A hit is looked for where the others stood on the shooter's screen: every soldier's last half second is kept, and a
 // bullet flies among them as they were that much earlier (at most MAX_BACK ticks).
@@ -61,6 +61,9 @@ export class Combat {
   wound(p, by, gun, dist, hit, b) {
     const now = this.game.tick; if (now < p.safeTill || p.s.dead) return; const head = hit.part === 'head', off = head && p.s.helmet && !this.harmless, n = off ? 0 : head ? 100 : Math.round(damageAt(gun, dist) * (hit.part === 'legs' ? gun.legs : 1)), flags = (head ? 1 : 0) | (off ? 128 : 0); if (off) p.s.helmet = false;   // (whatever the gun: the first in the head takes the helmet, and without one it is the end)
     if (friends(by, p)) { if (off) { flinch(p.s, hit.part, hit.arm); writeHit(by.events.push(), p.id, flags); } return; }   // (a mate's, shot off by a person: for fun, so it is no attack: nobody counts it or takes cover)
+    if (off && !p.target && by !== p && by.team && p.team && !this.game.battle?.winner) {
+      count(by, 'helmets', 1, b.from ? 4 : b.kit);
+    }
     const v = Math.hypot(b.vx, b.vz) || 1, way = Math.atan2(b.vx / v * 2.5 + p.s.vx, b.vz / v * 2.5 + p.s.vz);   // he falls the way the shot and his own speed carry him
     flinch(p.s, hit.part, hit.arm); this.harm(p, by, n, way, flags, b.from, { distance: dist, head, sentry: !!b.from, kit: b.from ? 4 : b.kit });
   }

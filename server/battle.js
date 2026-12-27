@@ -1,3 +1,4 @@
+import { award, finish } from './awards.js';
 import { count, down, points, report } from './statistics.js';
 // The battle of the match (shared/battle.js): who is on which side, who holds the flags, the tickets, the score, and the
 // bots that fill the places people leave empty.
@@ -28,7 +29,7 @@ export class Battle {
   // houses were put up or taken away: the squares under them, and every way worked out anew
   rebuilt() { if (!this.nav) return; this.nav.around(); this.ways = this.places.map((f) => this.nav.field(f.x, f.z)); this.nav.rescue(this.ways[0]); this.bots.motor.open(); }
   fresh() { this.awake = new WeakSet(); this.flags = this.places.map((f) => ({ ...f, owner: 0, hold: 0 })); this.tickets = [0, TICKETS, TICKETS]; this.winner = 0; this.left = 0; this.bled = 0; this.kept.clear(); this.bots.fresh(); this.squads.fresh(); for (const p of this.game.players.values()) this.clean(p); }
-  clean(p) { p.stats = {}; p.st = null; p.contributors = p.spotter = null; p.mended = 0; p.kills = p.falls = p.score = 0; }
+  clean(p) { p.awards = p.lifeWork = null; p.stats = {}; p.st = null; p.contributors = p.spotter = null; p.mended = 0; p.kills = p.falls = p.score = 0; }
   count(team, bots) { let n = 0; for (const p of this.game.players.values()) if (p.team === team && (bots === undefined || !!p.bot === bots)) n++; return n; }
   people() { let n = 0; for (const p of this.game.players.values()) if (!p.bot) n++; return n; }
   // The first person here starts a match: a new battle, against bots as good as he asked for. It stays so until all have left
@@ -36,9 +37,9 @@ export class Battle {
   // how good the bots of a side are, as an index of LEVELS: the choice is for the enemy's; with people on both sides all bots are alike
   levelOf(team) { return this.count(other(team), false) ? this.level : 1; }
   // someone new: which squad, and so which side. Whoever was in this battle before (p.key, game.js) has his side and his score back
-  enlist(p) { const was = p.key ? this.kept.get(p.key) : null; this.squads.enlist(p, was); p.s.team = p.team; this.clean(p); if (was) { this.kept.delete(p.key); p.kills = was.kills; p.falls = was.falls; p.score = was.score; p.stats = was.stats; p.st = was.st; } }
+  enlist(p) { const was = p.key ? this.kept.get(p.key) : null; this.squads.enlist(p, was); p.s.team = p.team; this.clean(p); if (was) { this.kept.delete(p.key); p.kills = was.kills; p.falls = was.falls; p.score = was.score; p.stats = was.stats; p.st = was.st; p.awards = was.awards; } }
   // someone has left for good: what he had, until this battle is over
-  remember({ key, team, squad, kills, falls, score, stats, st }) { if (!key || !team) return; this.kept.set(key, { team, squad, kills, falls, score, stats, st }); if (this.kept.size > 256) this.kept.delete(this.kept.keys().next().value); }
+  remember({ key, team, squad, kills, falls, score, stats, st, awards }) { if (!key || !team) return; this.kept.set(key, { team, squad, kills, falls, score, stats, st, awards }); if (this.kept.size > 256) this.kept.delete(this.kept.keys().next().value); }
   // where p lands: near the place of his side's that is nearest to the one he asked for
   where(p, place) {
     const { map } = this.game.current, mate = place?.mate && this.game.players.get(place.mate); if (place?.mate) { if (this.squads.mates(p, mate)) { const state = this.squads.wait(p) ? -1 : this.squads.state(mate), at = state === MATE.SEAT ? this.squads.beside(mate) : state === MATE.READY && this.squads.behind(mate); if (at) return at; place = { x: mate.s.x, z: mate.s.z }; } else place = null; }   // (not safe by him any more: the nearest place that is ours)
@@ -55,9 +56,9 @@ export class Battle {
   // just landed on his feet: he looks at the mate he asked for, or where there is something to do. The view is turned in the browser, by the same rule (main.js)
   face(p, mate) { const at = toFace(this, p.team, p.s, mate && this.squads.mates(p, mate) && !mate.s.ride ? mate.s : null); if (at) p.s.yaw = p.s.aimYaw = Math.fround(wrapAngle(facing(p.s, at))); }
   // told by combat.js: someone went down for good; someone was brought down
-  died(p) { const by = p.felledBy; p.felledBy = null; if (by && this.game.players.get(by.id) === by) this.tell(by, WHY.KILLED, p.id); if (this.winner || this.rest) return; if (p.st) p.st.life = 0; count(p, 'deaths'); p.falls = Math.min(255, p.falls + 1); this.tickets[p.team] = Math.max(0, this.tickets[p.team] - 1); }
+  died(p) { const by = p.felledBy; p.felledBy = null; if (by && this.game.players.get(by.id) === by) this.tell(by, WHY.KILLED, p.id); if (this.winner || this.rest) return; p.lifeWork = null; if (p.st) p.st.life = 0; count(p, 'deaths'); p.falls = Math.min(255, p.falls + 1); this.tickets[p.team] = Math.max(0, this.tickets[p.team] - 1); }
   felled(p, by, final, source) { p.felledBy = null; if (by && by !== p && !friends(by, p) && !this.winner) { down(this, p, by, source); by.kills = Math.min(255, by.kills + 1); this.gain(by, POINTS.down, final ? WHY.KILLED : WHY.DOWN, p.id, source?.kit); if (!final) p.felledBy = by; } }
-  helped(p, q) { q.felledBy = null; q.contributors = q.spotter = null; const mate = this.squads.mates(p, q); this.gain(p, mate ? POINTS.mate : POINTS.revive, WHY.HELPED, q.id); }
+  helped(p, q) { q.felledBy = null; q.contributors = q.spotter = null; const mate = this.squads.mates(p, q); if (mate && !this.winner) award(p, 'mates'); this.gain(p, mate ? POINTS.mate : POINTS.revive, WHY.HELPED, q.id); }
   gain(p, n, why, who, kit) { if (this.winner || p.target) return; points(p, why, Math.min(n, 65535 - p.score), kit); p.score = Math.min(65535, p.score + n); this.tell(p, why, who, n); }
   tell(p, why, who, n = 0) { if (!p.bot) writePoints(p.events.push(), why, who, n); }
   update() {
@@ -65,7 +66,7 @@ export class Battle {
     if (now % LOOK === 0 && !this.rest) this.look(now); if (now % TICK_RATE === 0) this.fill(); this.squads.update(now); this.bots.update(); this.spotting.update(); if (this.rest) return;
     const held = [0, 0, 0]; for (const f of this.flags) held[f.owner]++; const most = held[1] > held[2] ? 1 : held[2] > held[1] ? 2 : 0;   // (the side with fewer flags bleeds, faster the fewer it has)
     if (most && (this.bled += (held[most] - held[other(most)]) / TICK_RATE / 12) >= 1) { this.bled--; this.tickets[other(most)] = Math.max(0, this.tickets[other(most)] - 1); }
-    for (const t of [1, 2]) if (!this.tickets[t] && !this.winner) { this.winner = other(t); this.left = OVER; report(this); game.log(`[game] ${SIDES[this.winner]} won`); }
+    for (const t of [1, 2]) if (!this.tickets[t] && !this.winner) { this.winner = other(t); this.left = OVER; finish(game.players.values()); report(this); game.log(`[game] ${SIDES[this.winner]} won`); }
   }
   look(now) {
     this.flags.forEach((f, i) => {
@@ -88,7 +89,14 @@ export class Battle {
     }), this.bases);
   }
   // the sides change ends: one base is always a little better than the other
-  again() { this.bases = [this.bases[1], this.bases[0]]; this.begin(); this.game.guns?.open(); for (const h of this.game.current.map.houses?.list || []) h.dark = false; }
+  again() {
+    // Readers remain in the roster without spawning a vulnerable soldier.
+    // Enter game uses the same server-validated READY as the first deployment.
+    for (const p of this.game.players.values()) if (p.review) {
+      p.alive = false;
+      p.review = false;
+    }
+    this.bases = [this.bases[1], this.bases[0]]; this.begin(); this.game.guns?.open(); for (const h of this.game.current.map.houses?.list || []) h.dark = false; }
   begin() { this.fresh(); const { game } = this; game.combat.bullets = []; game.combat.nades = []; game.strikes.clear(); game.ruins.mendAll(); game.packs.clear(); game.packs.open(); game.garage.open(); this.park(); game.fire.open(); for (const p of game.players.values()) { p.s.ride = 0; if (p.alive && !p.target) game.spawn(p, null); } }
   // as many bots as there are empty places, evenly
   fill() {

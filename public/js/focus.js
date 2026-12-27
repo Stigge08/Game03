@@ -55,7 +55,10 @@ export class Focus {
   change(e, by, round = false) {
     const say = (t) => e.dispatchEvent(new Event(t, { bubbles: true }));
     if (e.type === 'range') { const lo = Number(e.min || 0), hi = Number(e.max || 100), step = Number(e.step) || 1, to = Math.min(hi, Math.max(lo, Number(e.value) + by * Math.max(step, Math.round((hi - lo) / 20 / step) * step))); e.value = to; say('input'); clearTimeout(this.late); this.late = setTimeout(() => say('change'), 300); return true; }
-    if (!e.matches('select')) return false; const o = [...e.options]; for (let i = e.selectedIndex + by, n = 0; n < o.length; i += by, n++) { if (round) i = (i + o.length) % o.length; if (!o[i]) break; if (!o[i].disabled) { e.selectedIndex = i; say('input'); say('change'); break; } } return true;
+    if (!e.matches('select')) return false;
+    // A neighbouring button must remain reachable from the first option.
+    if (!round && by < 0 && e.selectedIndex === 0 && e.hasAttribute('data-exit-left')) return false;
+    const o = [...e.options]; for (let i = e.selectedIndex + by, n = 0; n < o.length; i += by, n++) { if (round) i = (i + o.length) % o.length; if (!o[i]) break; if (!o[i].disabled) { e.selectedIndex = i; say('input'); say('change'); break; } } return true;
   }
 }
 // ---- the row of hints at the foot of a menu: only what works there just now ----

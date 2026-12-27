@@ -186,6 +186,13 @@ const THINGS = {
   } },
   repairs: { group: 'Village', name: 'Repair every house', does: (t) => { if (!t.map.houses) return NO('No houses here'); t.game.ruins.mendAll(); return YES('All as they were built'); } },
   away: { group: 'Match', name: 'All bots away', air: true, does: (t) => t.rest('away', 'No bots, and the match stands still') },
+  finishRound: { group: 'Match', name: 'End solo test round and show results', air: true, does: (t,p) => {
+    const b = t.game.battle;
+    if (!b || b.winner || !p.team || b.people() !== 1) return NO('Only during a solo test battle');
+    t.rest('', 'Resume');
+    b.tickets[3 - p.team] = 0;
+    return YES('Test battle finished');
+  } },
   freeze: { group: 'Match', name: 'All bots freeze, or go on', air: true, does: (t) => (t.game.battle?.rest === 'still' ? t.rest('', 'They go on') : t.rest('still', 'They stand still, and so does the match')) },
   back: { group: 'Match', name: 'Bots back', air: true, does: (t) => t.rest('', 'The match goes on, with 32') },
   undo: { group: 'Remove', name: 'Remove the last one', does: (t) => t.undo(1) },

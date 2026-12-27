@@ -92,6 +92,7 @@ export class Game {
       for (let n = r.u8(); n > 0; n--) { const i = readInput(r); if (i.seq <= p.lastSeq || p.budget < 1) continue; p.budget--; p.lastSeq = i.seq; i.at = this.tick - ticksBack(this.tick, i.see); p.steppedAt = this.tick; if (i.cmd === CMD.GRENADE && p.s.ride) this.screens.asked(p); if (p.alive) step(this.current.map, p.s, i, (b) => this.combat.shoot(p, b, ticksBack(this.tick, i.see))); }
     } else if (type === C.ACK) p.session.ack(r.u32());
     else if (type === C.PING) p.conn.send(new Writer(17).u8(S.PONG).f64(r.f64()).f64(this.tick).bytes());
+    else if (type === C.REVIEW && this.battle?.winner) p.review = true;
     else if (type === C.READY && r.str() === this.current.hash && !p.alive) { p.kit = kitFrom(r.u8()); this.spawn(p, readPlace(r)); }
     else if (type === C.ORDER) this.battle?.squads.say(p, r.u8(), r.u8());
     else if (type === C.COMMAND) this.commander.message(p, r);

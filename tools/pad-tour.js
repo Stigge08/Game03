@@ -48,6 +48,52 @@ await withChrome({ real: true }, async ({ go, run: ev, call }) => {
   await ev('__pad.axes=[0,0.8,0,0];1'); await wait(250); await ev('__pad.axes=[0,0,0,0];1'); await tap(A); await wait(200); for (let i = 0; i < 12 && !(await ev('G3.client.alive')); i++) { await tap(A); await wait(500); } if (!(await ev('G3.client.alive'))) console.log('   ', await text('#home'), '|', await at(), '|', await text('#foot'), '|', people()[0].alive); await shot('landing'); check('dropped in', await ev('G3.client.alive') && people()[0].alive); await wait(1500); check('no menu over the game', await sheet() === '');
   const from = { ...people()[0].s }; await ev('__pad.axes=[0,-1,0,0];1'); await wait(900); await ev('__pad.axes=[0,0,0,0];1'); await wait(200); check('the stick walks', Math.hypot(people()[0].s.x - from.x, people()[0].s.z - from.z) > 1 || !!from.ride || !!from.air);
 
+  if (process.argv.includes('--results')) {
+    const roster = [...game.players.values()], human = people()[0];
+    await ev("window.failures=[];window.addEventListener('error',e=>failures.push(e.message));1");
+    count(human,'revives',10,1);
+    count(human,'support',1000,1);
+    human.score = 1250;
+    count(human,'score',1250,1);
+    ['captures','revives','supplies','spots','repaired'].forEach((key, kit) => {
+      const bot = roster[kit];
+      bot.score = 1000-kit*100;
+      count(bot,'score',bot.score,kit);
+      count(bot,key,kit===4 ? 80 : 6,kit);
+    });
+    await wait(1200);
+    check('ribbon notification', (await text('#awardFeed')).includes('Lifesaver'));
+    await shot('ribbon');
+    game.battle.tickets[3-human.team] = 0;
+    await within('early results',4000,()=>ev("!!document.querySelector('#results')"));
+    check('ribbon rain and delayed full board', await ev("!!document.querySelector('.awardRain .serviceBar') && document.querySelector('#board .halves').inert"));
+    await wait(4800);
+    await shot('results');
+    console.log(await ev('failures.slice(0,3)'));
+    check('three visible portraits', await ev("document.querySelectorAll('#results canvas').length===3 && [...document.querySelectorAll('#results canvas')].every(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(x=>x))"));
+    check('full report saved', await ev("JSON.parse(localStorage['game03.lastReport']).players.length === 32"));
+    check('honours, self colour and full board', await ev("document.querySelectorAll('.honourNames button').length>=2 && !!document.querySelector('#board .row.me.mate') && !document.querySelector('#board .halves').inert"));
+    await ev("document.querySelector('#board .row:not(.me)[data-player]').click();1");
+    check('red and green comparison', await ev("document.querySelectorAll('.personal .recap').length===2 && !!document.querySelector('.better') && !!document.querySelector('.worse')"));
+    await shot('compare');
+    check('countdown and podium order', await ev("document.querySelector('#nextRound').textContent.startsWith('Next round starts in') && (([a,b,c])=>a>b && b>c)(Array.from(document.querySelectorAll('#results .place'),e=>e.offsetHeight))"));
+    game.battle.left = 1;
+    await wait(1800);
+    check('finished round remains on screen without a live soldier', !human.alive && await ev("!!document.querySelector('#results') && !document.querySelector('#enterRound').hidden && document.querySelector('#board h1').textContent.includes('Victory')"));
+    await shot('linger');
+    await seek('enter game', "document.querySelector('#enterRound')");
+    await tap(A);
+    await within('enter the next battle', 4000, () => human.alive && ev("G3.client.alive && !document.querySelector('#results')"));
+    check('entered the new round', await sheet() === '');
+    await go('http://127.0.0.1:' + sv.port + '/');
+    await within('saved report action',5000,()=>ev("!!document.querySelector('[data-action=report]:not([hidden])')").catch(()=>false));
+    await ev("document.querySelector('[data-action=report]').click();1").catch(()=>{});
+    await within('saved match',8000,()=>ev("document.body.classList.contains('archive') && document.querySelectorAll('#board button.row').length===32").catch(()=>false));
+    await wait(500);
+    await shot('archive');
+    check('archived podium and honours', await ev("document.querySelectorAll('.place canvas').length===3 && document.querySelectorAll('.honour').length===2"));
+    return;
+  }
   // ---- the menu in the game ----
   await tap(MENU); check('Menu opens it', await sheet() === 'menu' && await at() === 'resume', await at()); check('hints at its foot', /Tabs/.test(await text('#foot')), await text('#foot')); await shot('menu');
   // Seed the five kinds of work on the server to exercise the report over the real connection.
@@ -56,11 +102,19 @@ await withChrome({ real: true }, async ({ go, run: ev, call }) => {
   await to(DOWN, /^toBoard$/, 5); await tap(A); check('the score', await sheet() === 'board'); await wait(600);
   check('five live class cards and 32 player rows', await ev("document.querySelectorAll('#leaders button').length===5 && document.querySelectorAll('#board button.row').length===32"));
   await within('class leaders', 4000, () => ev("document.querySelectorAll('#leaders .reason').length===5"));
+  const point = await ev("(()=>{const r=document.querySelector('#board .row .serviceBar').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+  await call('Input.dispatchMouseEvent', {type:'mouseMoved', ...point});
+  await within('ribbon requirement', 3000, () => ev("!!document.querySelector('#ribbonTip:not([hidden]) strong')"));
   await shot('score');
+  await call('Input.dispatchMouseEvent', {type:'mouseMoved', x:2, y:2});
+  check('ribbon explanation closes', await ev("document.querySelector('#ribbonTip').hidden"));
   await seek('group score', "document.querySelector('#groupScore')"); await tap(A);
   check('combine teams', await ev("!!document.querySelector('#board .combined')"));
-  await tap(A); await tap(RIGHT); await tap(A);
-  check('sort by kills', await text('#sortScore') === 'Sort by kills');
+  await tap(A);
+  await seek('sort dropdown', "document.querySelector('#sortScore')");
+  await tap(A,140);
+  const selectedSort = await ev("document.querySelector('#sortScore').value");
+  check('sort by kills', selectedSort === 'kills', selectedSort);
   await tap(B); check('back in the menu, on Score', await sheet() === 'menu' && await at() === 'toBoard', await at());
   await tap(RB); check('RB: Commander', await text('#menu .tabs .on') === 'Commander'); await to(DOWN, /^matchWeather$/); await tap(RIGHT); await tap(RIGHT); await to(DOWN, /^applyMatch$/); await tap(A); await wait(400); check('the commander sets the weather', game.commander.weather > 0, String(game.commander.weather)); await shot('commander');
   await tap(RB); await seek('look speed', "document.querySelector('.cs input[type=range]')"); await tap(RIGHT); check('look speed by left and right', Number(await ev("localStorage['game03.sens']")) > 1, await ev("localStorage['game03.sens']"));

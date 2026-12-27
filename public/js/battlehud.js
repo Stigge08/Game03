@@ -1,3 +1,4 @@
+import { collection } from './awards.js';
 import { CLASSES } from '/shared/classes.js';
 import { classScore, duties, labels } from '/shared/statistics.js';
 // The battle on the screen: tickets and flags at the top, the letters over the flags and the marks over one's own side
@@ -51,16 +52,19 @@ export class BattleHud {
   score(people, team, me, squad, report, battle) {
     const board = this.board, root = board.parentElement;
     const mates = new Set(squad?.mates.map((m) => m.id));
+    mates.add(me);
     const all = [...people.values()].filter((p) => p.team).map((p) => {
       const entry = report?.players.get(p.id);
-      return { ...p, bot: entry?.bot, stats: entry?.stats, ...pickTotals(entry?.total) };
+      return { ...p, earned: entry?.earned, bot: entry?.bot, stats: entry?.stats, ...pickTotals(entry?.total) };
     });
     if (battle) {
       const match = root.querySelector('h1');
       match.textContent = battle.winner ? (battle.winner === team ? 'Victory' : 'Defeat') : 'Score';
       for (const t of [team, other(team)]) match.append(el(whose(team, t), SIDES[t] + '  ' + battle.tickets[t]));
+
     }
-    const signature = JSON.stringify([team, me, this.combined, this.sort ?? 0, [...mates],
+    const sort = root.querySelector('#sortScore'), key = sort.value;
+    const signature = JSON.stringify([team, me, this.combined, key, [...mates],
       all.map((p) => [p.id, p.name, p.team, p.kit, p.alive, p.dead, p.score, p.kills, p.falls])]);
     if (signature === this.boardKey && report === this.report) return;
     this.boardKey = signature;
@@ -69,20 +73,17 @@ export class BattleHud {
     const most = Math.max(1, ...[1, 2].map((t) => all.filter((p) => p.team === t).length));
     root.style.setProperty('--rows', most);
     root.querySelector('#population').textContent = report ? `${all.length} players · ${humans} human · ${bots} bots` : '';
-    const columns = ['score', 'kills', 'falls', 'assists', 'objective', 'support'];
-    const names = ['score', 'kills', 'deaths', 'assists', 'objective', 'support'];
-    const group = root.querySelector('#groupScore'), sort = root.querySelector('#sortScore');
+    const group = root.querySelector('#groupScore');
     const refresh = () => this.score(people, team, me, squad, report, battle);
-    this.sort ??= 0;
     group.textContent = this.combined ? 'Split teams' : 'Combine teams';
     group.onclick = () => { this.combined = !this.combined; refresh(); };
-    sort.textContent = 'Sort by ' + names[this.sort];
-    sort.onclick = () => { this.sort = (this.sort + 1) % columns.length; refresh(); };
+    sort.onchange = refresh;
     const inspect = (id) => {
       this.selected = id;
       const player = all.find((p) => p.id === id);
       const details = root.querySelector('#breakdown');
       details.replaceChildren(el('subject', player ? player.name + ' · ' + SIDES[player.team] : ''));
+      details.append(collection(player?.earned));
       for (const [k, row] of Object.entries(player?.stats || {})) {
         const numbers = Object.entries(row).map(([key, n]) => n + ' ' + labels[key].toLowerCase());
         details.append(el('', CLASSES[k].name + ' · ' + classScore(k, row) + ' class points · ' + numbers.join(' · ')));
@@ -91,25 +92,24 @@ export class BattleHud {
     };
     const choose = (node, p, key) => {
       node.dataset.player = key;
-      node.onclick = () => { inspect(p.id); root.querySelector('#breakdown').scrollIntoView({ block: 'nearest' }); };
+      node.onclick = () => { if (root.comparePlayer) return root.comparePlayer(p.id); inspect(p.id); root.querySelector('#breakdown').scrollIntoView({ block: 'nearest' }); };
     };
     const focus = document.activeElement?.dataset.player;
     const leaders = CLASSES.map(({ name }, kit) => {
       const p = all.find((q) => q.id === report?.leaders[kit]), row = p?.stats?.[kit];
       const card = document.createElement('button');
-      card.className = 'leader ' + (p ? whose(team, p.team) : '');
+      card.className = 'leader ' + (p ? whose(team, p.team) : '') + (mates.has(p?.id) ? ' mate' : '');
       const title = el('', name);
       title.prepend(kitIcon(kit));
       card.append(title, el('winner', p ? p.name + (p.bot ? ' · BOT' : '') : 'Unclaimed'));
       if (row) {
         const key = Object.keys(duties[kit]).sort((a,b) => (row[b] || 0) * duties[kit][b] - (row[a] || 0) * duties[kit][a])[0];
-        card.append(el('reason', labels[key] + ' · ' + row[key]));
+        card.append(el('reason', row[key] + ' · ' + (key === 'repaired' ? 'Repair HP' : labels[key])));
         choose(card, p, 'leader' + kit);
       } else card.disabled = true;
       return card;
     });
     root.querySelector('#leaders').replaceChildren(...leaders);
-    const key = columns[this.sort];
     all.sort((a,b) => b[key] - a[key] || b.score - a.score || a.id - b.id);
     board.classList.toggle('combined', !!this.combined);
     const cols = (this.combined ? [0] : [team, other(team)]).map((t) => {
@@ -125,6 +125,7 @@ export class BattleHud {
         who.prepend(kitIcon(p.kit));
         row.setAttribute('aria-label', [p.name, SIDES[p.team], CLASSES[p.kit]?.name, p.kills + ' kills', p.falls + ' deaths', p.assists + ' assists', p.score + ' points'].join(', '));
         if (!t) who.title = SIDES[p.team];
+        if (Object.keys(p.earned || {}).length) who.append(collection(p.earned, 2));
         row.append(who, ...[p.kills,p.falls,p.assists,p.objective,p.support,p.score].map((v) => el('',v)));
         choose(row, p, 'row' + p.id);
         box.append(row);
@@ -133,6 +134,7 @@ export class BattleHud {
     });
     board.replaceChildren(...cols);
     inspect(all.some((p) => p.id === this.selected) ? this.selected : me);
+    root.redrawPortraits?.();
     if (focus) root.querySelector('[data-player="' + focus + '"]')?.focus({ preventScroll: true });
   }
 }

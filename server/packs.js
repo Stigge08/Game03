@@ -1,3 +1,4 @@
+import { supply } from './awards.js';
 import { count } from './statistics.js';
 // The packs that lie about (shared/packs.js): who gets what from them, and when they are gone. Those a military base has of its own
 // (fort.js) lie there for good: one that is used up is back a while later.
@@ -46,6 +47,7 @@ export class Packs {
   }
   given(q, p, k, why) { if (p === q.by || !this.game.battle || this.game.battle.winner || q.own) return;
     count(q.by, why === WHY.HEALED ? 'healed' : 'supplies', 1, q.kit);
+    if (why === WHY.SUPPLIED) supply(q.by, p);
     if ((q.given += k) < 1) return; q.given = 0; this.game.battle.gain(q.by, POINTS.supply, why, p.id, q.kit); }
   // how badly p needs one of this kind, 0 to 1 (for the bots: bots.js)
   need(p, kind) {

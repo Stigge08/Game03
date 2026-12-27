@@ -145,7 +145,15 @@ function quit() {
     $('#gone button').focus();
   }, 250);
 }
+try { $('[data-action=report]').hidden = !localStorage.getItem('game03.lastReport'); } catch { /* no storage */ }
 function act(action) {
+  if (action==='report') {
+    const record = localStorage.getItem('game03.lastReport');
+    if (record?.startsWith('{')) return location.assign('/play.html?report');
+    modal('Last match report','<p style="white-space:pre-line" id="lastReport"></p>');
+    $('#lastReport').textContent = record;
+    return;
+  }
   if (action==='editor') return location.assign('/editor.html');
   if (action==='back') return close();
   if (action==='play') return play();

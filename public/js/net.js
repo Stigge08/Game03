@@ -69,6 +69,7 @@ export class Client {
   // for good: his place is free at once, instead of kept a while for him to come back. then(): the server knows, or it takes too long
   leave(then) { const { ws } = this.net; let gone = false; const go = () => { if (!gone) { gone = true; then(); } }; if (!ws || ws.readyState !== 1) return go(); ws.onclose = go; setTimeout(go, 600); ws.close(LEFT, 'left'); }
   ready(hash, map) { this.hash = hash; this.map = map; if (this.built) { setHouses(map, this.built); this.onHouses?.(); } if (this.waits) return; this.net.send(writePlace(new Writer(32).u8(C.READY).str(hash).u8(this.kit), this.place).bytes()); this.place = null; }
+  review() { this.net.send(new Writer(1).u8(C.REVIEW).bytes()); }
   // the first time: he has chosen
   land(place) { this.waits = false; this.place = place; if (this.map) this.ready(this.hash, this.map); }
   drop(place) { if (this.alive) this.net.send(writePlace(new Writer(8).u8(C.DROP).u8(this.kit), place).bytes()); }

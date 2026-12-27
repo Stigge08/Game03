@@ -85,7 +85,12 @@ await withChrome({ real: true }, async ({ go, run: ev, call }) => {
     await tap(A);
     await within('enter the next battle', 4000, () => human.alive && ev("G3.client.alive && !document.querySelector('#results')"));
     check('entered the new round', await sheet() === '');
-    await go('http://127.0.0.1:' + sv.port + '/');
+    game.battle.tickets[3-human.team] = 0;
+    await within('main menu on results',4000,()=>ev("!document.querySelector('#roundMenu').hidden"));
+    await seek('main menu', "document.querySelector('#roundMenu')");
+    await tap(A);
+    await within('return to main menu',8000,()=>ev("location.pathname==='/'").catch(()=>false));
+    check('main menu frees the player slot', people().length === 0);
     await within('saved report action',5000,()=>ev("!!document.querySelector('[data-action=report]:not([hidden])')").catch(()=>false));
     await ev("document.querySelector('[data-action=report]').click();1").catch(()=>{});
     await within('saved match',8000,()=>ev("document.body.classList.contains('archive') && document.querySelectorAll('#board button.row').length===32").catch(()=>false));

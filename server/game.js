@@ -63,6 +63,7 @@ export class Game {
   // His class (p.kit, what he last asked for) becomes the soldier's here and nowhere else.
   // place: where the player asked to drop in; null: at the map's spawn, a little apart from the others
   spawn(p, place) {
+    if (!this.battle?.winner && !p.bot && !p.target) p.played = true;
     p.dropAt = this.tick; p.s.kit = p.kit; this.combat.fresh(p); if (place?.plane) { const c = p.s.ride && this.current.map.cars?.[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; board(this.current.map, p.s, this.tick); p.alive = true; return; } const asked = place?.mate && this.players.get(place.mate); if (this.battle) place = this.battle.where(p, place); else if (place?.mate) place = null; if (place) { spawnSoldier(p.s, this.current.map, [0, 0], place.seat || place.indoors ? place : landing(this.current.map, place.x, place.z)); if (place.seat) sit(this.current.map, p.s, place.seat); else this.battle?.face(p, asked); p.alive = true; return; }   // (straight into a mate's car: squads.js)
     const a = p.id * 2.4, r = p.id === 1 ? 0 : 1.2 + (p.id % 5) * 0.35; spawnSoldier(p.s, this.current.map, [Math.sin(a) * r, Math.cos(a) * r * 0.6]); p.alive = true;
   }

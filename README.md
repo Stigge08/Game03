@@ -230,3 +230,5 @@ These are scripted loads. The server's connected-player test remains part of `np
 ## More
 
 [AGENTS.md](AGENTS.md): structure, rules, and updating the engine and assets. [docs/PLAN.md](docs/PLAN.md): what comes next.
+
+Career profiles are saved under `.profiles/` by default. Set `PROFILES_DIR` to a persistent server directory when deploying. A browser keeps the private key for its career in local storage.

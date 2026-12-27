@@ -13,6 +13,7 @@ import { startLoop } from '../fieldkit/server/loop.js';
 import { sendJson, requestPath, fromLoopback, lanAddresses } from '../fieldkit/server/http.js';
 import { CAPACITIES, LIMIT } from '../shared/commander.js';
 import { TICK_RATE } from '../shared/sim.js';
+import { Profiles, profileKey } from './profiles.js';
 import { Game } from './game.js';
 import { MapStore, prepare } from './maps.js';
 import { Strain } from './strain.js';
@@ -23,9 +24,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION_LABEL = versionOf(ROOT);
 const MAX_MAP = 1.5 * 1024 * 1024;
 
-export async function createServer({ port = 8080, host, dev = false, map = 'valley', mapsDir = join(ROOT, 'maps'), trustProxy = false, maxPerIp = 8, practice = 0, harmless = false, battle = 0, log = () => {} } = {}) {
+export async function createServer({ port = 8080, host, dev = false, map = 'valley', mapsDir = join(ROOT, 'maps'), trustProxy = false, maxPerIp = 8, profilesDir, practice = 0, harmless = false, battle = 0, log = () => {} } = {}) {
   const store = new MapStore(mapsDir); let current = prepare(store.read(map));
   const game = new Game(current, { log, practice, harmless, battle, guarded: true });
+  if (profilesDir) game.profiles = new Profiles(profilesDir, log);
   const testing = dev ? new Testing(game) : null, strain = dev ? new Strain() : null;
   const dirs = (list, base) => list.map((d) => [`/${base ? base + '/' : ''}${d}/`, join(ROOT, base || '', d)]);
   const statics = createStaticHost({
@@ -42,6 +44,14 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
     const path = requestPath(req); if (path === null) { res.writeHead(400); return res.end(); }
     try {
       if (path === '/healthz') return sendJson(res, 200, { ok: true });
+      if (path === '/api/profile' && req.method === 'GET') {
+        res.setHeader('Cache-Control', 'no-store');
+        const key = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+        if (!profileKey(key)) return sendJson(res, 401, { error: 'Player key required' });
+        if (!game.profiles) return sendJson(res, 503, { error: 'Profiles unavailable' });
+        await game.profiles.pending;
+        return sendJson(res, 200, await game.profiles.read(key));
+      }
       if (path === '/api/version') return sendJson(res, 200, { version: VERSION_LABEL, ...(dev && fromLoopback(req) ? { testing: true } : {}) });
       if (path === '/api/stats') return sendJson(res, 200, { tick: game.tick, players: game.players.size, capacity: game.commander.capacity, bots: game.commander.bots, ...(game.battle ? { people: game.battle.people(), level: game.battle.level, tickets: game.battle.tickets.slice(1) } : {}), map: current.map.meta.name, battle: !!game.battle, loop: loop.live() });
       if (path === '/map/current') { res.writeHead(302, { Location: `/map/${current.hash}`, 'Cache-Control': 'no-store' }); return res.end(); }   // (the benchmark page)
@@ -74,7 +84,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const dev = process.argv.includes('--dev'), E = process.env;
-  const srv = await createServer({ port: Number(E.PORT) || 8080, host: E.HOST || (dev ? '127.0.0.1' : undefined), dev, map: E.MAP || 'valley', trustProxy: E.TRUST_PROXY === '1', maxPerIp: Number(E.MAX_CONN_PER_IP) || 8, battle: Number(E.BOTS ?? LIMIT) ? CAPACITIES.find((n) => n >= Number(E.BOTS ?? LIMIT)) ?? LIMIT : 0, practice: Number(E.PRACTICE ?? (Number(E.BOTS ?? 32) ? 0 : 8)), log: console.log });
+  const srv = await createServer({ port: Number(E.PORT) || 8080, host: E.HOST || (dev ? '127.0.0.1' : undefined), dev, profilesDir: E.PROFILES_DIR || join(ROOT, '.profiles'), map: E.MAP || 'valley', trustProxy: E.TRUST_PROXY === '1', maxPerIp: Number(E.MAX_CONN_PER_IP) || 8, battle: Number(E.BOTS ?? LIMIT) ? CAPACITIES.find((n) => n >= Number(E.BOTS ?? LIMIT)) ?? LIMIT : 0, practice: Number(E.PRACTICE ?? (Number(E.BOTS ?? 32) ? 0 : 8)), log: console.log });
   console.log(`Game03: http://localhost:${srv.port}${dev ? `\nMap editor: http://localhost:${srv.port}/editor.html\nFrame rate test: http://localhost:${srv.port}/bench.html` : ''}`);
   if (!dev) for (const a of lanAddresses(srv.port)) console.log(`On your network: ${a.url}`);
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => srv.close().then(() => process.exit(0)));

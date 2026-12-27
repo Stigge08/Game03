@@ -190,6 +190,7 @@ const THINGS = {
     const b = t.game.battle;
     if (!b || b.winner || !p.team || b.people() !== 1) return NO('Only during a solo test battle');
     t.rest('', 'Resume');
+    b.practiceResult = true;
     b.tickets[3 - p.team] = 0;
     return YES('Test battle finished');
   } },

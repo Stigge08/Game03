@@ -14,8 +14,11 @@ import { SHADE, lit } from './light.js';
 import { Q } from './quality.js';
 import { seated } from './seats.js';
 import { SHADOW_ONLY } from './world.js';
+import { Wreck, loadWreck } from './wreck.js';
 
 const DIR = '/assets/vehicles/tank_generic/', NEXT = [13.5, 36, 95], SHADOW = 2, FARTHEST = 140, rad = Math.PI / 180, TAU = Math.PI * 2, NONE = 1e-4;
+// where the wreck burns and how large. Its turret stays, lying across the hull: it is solid (FALLEN in shared/tank.js), so it must lie alike for everyone
+const WRECK = { dir: '/assets/vehicles/tank_generic_wreck/', next: [13.5, 36], reach: 6.2, mid: [-0.6, 1.5, -0.7], stays: ['turret'], fires: { engine: 1.35, turret_ring: 0.9, ammunition: 0.7, driver_hatch: 0.5, hit: 0.35 } };
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), E = new THREE.Euler(), M = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1);
 const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (t) => t * t * (3 - 2 * t);
 // Standing in the hatch, both hands on the machine gun (seats.js; ahead, up, left)
@@ -23,22 +26,22 @@ const COMMANDER = { at: [-0.4, 2.05, -0.5], pelvis: -2, spine: [3, 5, 6, 0, -4],
 const RING = [-0.5, -0.32], HATCHES = [['hatch_driver', Y, -105], ['hatch_loader', X, -100], ['hatch_commander', X, -92]];
 
 export async function loadTank(renderer, soldier) {
-  const m = await json(DIR + 'manifest.json'), L = models(renderer), lods = await Promise.all(m.files.lods.map((l) => L.loadAsync(DIR + l.file))); let burnt = null;
-  for (const l of lods) l.scene.traverse((o) => { if (!o.isMesh) return; const q = o.material; q.side = THREE.FrontSide; if (q.map) q.map.anisotropy = 4; lit(q, { rim: true, tag: 'car' }); if (!burnt) { burnt = q.clone(); burnt.userData = {}; burnt.onBeforeCompile = () => {}; burnt.color.setRGB(0.085, 0.075, 0.068); burnt.roughness = 1; burnt.metalness = 0.1; lit(burnt, { rim: true, tag: 'car' }); } });
-  return { m, burnt, lods: lods.map((l) => l.scene), poses: Array(3).fill(seated(soldier, lods[0].scene, 'commander', COMMANDER)) };   // (driver and gunner are never seen)
+  const m = await json(DIR + 'manifest.json'), L = models(renderer), [wreck, lods] = await Promise.all([loadWreck(renderer, WRECK), Promise.all(m.files.lods.map((l) => L.loadAsync(DIR + l.file)))]);
+  for (const l of lods) l.scene.traverse((o) => { if (!o.isMesh) return; const q = o.material; q.side = THREE.FrontSide; if (q.map) q.map.anisotropy = 4; lit(q, { rim: true, tag: 'car' }); });
+  return { m, wreck, lods: lods.map((l) => l.scene), poses: Array(3).fill(seated(soldier, lods[0].scene, 'commander', COMMANDER)) };   // (driver and gunner are never seen)
 }
 export class TankView {
-  constructor(A, world) {
-    this.kind = 2; this.A = A; this.world = world; const D = (this.def = A.m.vehicle), g = (this.group = clone(A.lods[0])), bones = (this.bones = {}); g.traverse((o) => { bones[o.name] ??= o; }); this.levels = [[], [], [], []]; this.shade = []; this.burnt = false;
+  constructor(A, world, physics) {
+    this.kind = 2; this.A = A; this.world = world; const D = (this.def = A.m.vehicle), g = (this.group = clone(A.lods[0])), bones = (this.bones = {}); g.traverse((o) => { bones[o.name] ??= o; }); this.levels = [[], [], [], []]; this.shade = []; this.burnt = false; this.wreck = new Wreck(A.wreck, world, physics);
     g.traverse((o) => { if (o.isMesh) this.levels[0].push(o); }); const home = this.levels[0][0].parent;
     const add = (from, material) => { const o = new THREE.SkinnedMesh(from.geometry, material || from.material); o.position.copy(from.position); o.quaternion.copy(from.quaternion); o.scale.copy(from.scale); if (from.morphTargetDictionary) { o.morphTargetDictionary = { ...from.morphTargetDictionary }; o.morphTargetInfluences = from.morphTargetInfluences.slice(); } home.add(o); o.bind(new THREE.Skeleton(from.skeleton.bones.map((b) => bones[b.name]), from.skeleton.boneInverses), from.bindMatrix); return o; };
     for (const l of [1, 2, 3]) A.lods[l].traverse((o) => { if (o.isSkinnedMesh) this.levels[l].push(add(o)); }); for (const o of this.levels[SHADOW].slice()) { const s = add(o, SHADOW_ONLY); s.castShadow = true; this.shade.push(s); }
-    g.updateMatrixWorld(true); this.meshes = this.levels.flat(); this.paint = this.meshes.map((o) => o.material); for (const o of [...this.meshes, ...this.shade]) { o.receiveShadow = !this.shade.includes(o); o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.8, 0), 6.7).applyMatrix4(o.matrixWorld.clone().invert()); o.frustumCulled = true; }
+    g.updateMatrixWorld(true); this.meshes = this.levels.flat(); for (const o of [...this.meshes, ...this.shade]) { o.receiveShadow = !this.shade.includes(o); o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.8, 0), 6.7).applyMatrix4(o.matrixWorld.clone().invert()); o.frustumCulled = true; }
     // the shape key that rolls each track by one link, in the two levels that have them
     this.belts = D.tracks.map((t) => ({ t, d: 0, keys: this.levels.slice(0, 2).map((l) => l.filter((o) => o.morphTargetDictionary?.[t.roll] !== undefined).map((o) => [o.morphTargetInfluences, o.morphTargetDictionary[t.roll]])), go: t.wheels.map(() => 0) }));
     this.rest = new Map(); const at = (n) => g.worldToLocal(bones[n].getWorldPosition(new THREE.Vector3())), above = (n) => { let up = false; bones[n].traverseAncestors((a) => { up ||= a.name === 'turret'; }); return up; };
     this.swings = D.secondary.map((s) => ({ d: s, rests: s.bones.map((b) => this.of(b)), pitch: 0, roll: 0, vp: 0, vr: 0, at: at(s.bones[0]), top: above(s.bones[0]) }));
-    this.lamps = [bones.light_head_l, bones.light_head_r]; this.doors = [0, 0, 0]; this.open = [0, 0, 0]; this.seats = null; this.quiet = 0; this.lod = -1; this.speed = 0; this.skid = 0; this.turning = 0; this.back = 0; this.mg = [0, 0]; this.dish = 0; this.laid = 0; this.next = 0; this.puffs = 0; this.shut = false; this.acc = new THREE.Vector3(); this.fires = [['socket_fire_engine', 1.35], ['hatch_commander', 0.75], ['hatch_driver', 0.45]].map(([n, full]) => ({ b: bones[n], full, size: 0, t: 0 })); world.motors.add(g);
+    this.lamps = [bones.light_head_l, bones.light_head_r]; this.doors = [0, 0, 0]; this.open = [0, 0, 0]; this.seats = null; this.quiet = 0; this.lod = -1; this.speed = 0; this.skid = 0; this.turning = 0; this.back = 0; this.mg = [0, 0]; this.dish = 0; this.laid = 0; this.next = 0; this.puffs = 0; this.shut = false; this.acc = new THREE.Vector3(); world.motors.add(g);
   }
   of(n) { let r = this.rest.get(n); if (!r) { const bone = this.bones[n]; this.rest.set(n, (r = { bone, pos: bone.position.clone(), quat: bone.quaternion.clone() })); } return r; }
   turn(n, axis, a) { const r = this.of(n); r.bone.quaternion.copy(r.quat).multiply(q1.setFromAxisAngle(axis, a)); }
@@ -58,8 +61,8 @@ export class TankView {
   }
   update(c, dt, eye, off = null) {
     const g = this.group, [x, y, z] = toWorld(c, [0, 0, 0]); g.position.set(x + (off?.[0] || 0), y + (off?.[1] || 0), z + (off?.[2] || 0)); g.quaternion.set(c.qx, c.qy, c.qz, c.qw).normalize(); this.c = c; this.lands(dt, x, y, z);
-    this.char((c.hp ?? 100) <= 0); const away = g.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away * Q.soldiers > NEXT[l] * (l < this.lod ? 0.93 : 1)) l++; if (l !== this.lod) { this.lod = l; this.levels.forEach((q, i) => { for (const o of q) o.visible = i === l && !this.shut; }); } for (const o of this.shade) o.visible = away < FARTHEST;
-    this.radar(!!c.radar && !this.burnt, dt, eye); const f = v2.set(0, 0, 1).applyQuaternion(g.quaternion), v = (this.speed = f.x * c.vx + f.y * c.vy + f.z * c.vz), h = Math.atan2(f.x, f.z); this.turning += ((this.was === undefined || !dt ? 0 : clamp(wrapAngle(h - this.was) / dt, -1.5, 1.5)) - this.turning) * Math.min(1, dt * 16); this.was = h; if (this.burnt) { this.speed = 0; this.belts.forEach((b) => { b.v = 0; }); return; }
+    this.char((c.hp ?? 100) <= 0, eye); if (this.burnt) { this.speed = 0; this.belts.forEach((b) => { b.v = 0; }); this.wreck.update(g, dt, eye); return; } const away = g.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away * Q.soldiers > NEXT[l] * (l < this.lod ? 0.93 : 1)) l++; if (l !== this.lod) { this.lod = l; this.levels.forEach((q, i) => { for (const o of q) o.visible = i === l && !this.shut; }); } for (const o of this.shade) o.visible = away < FARTHEST;
+    this.radar(!!c.radar, dt, eye); const f = v2.set(0, 0, 1).applyQuaternion(g.quaternion), v = (this.speed = f.x * c.vx + f.y * c.vy + f.z * c.vz), h = Math.atan2(f.x, f.z); this.turning += ((this.was === undefined || !dt ? 0 : clamp(wrapAngle(h - this.was) / dt, -1.5, 1.5)) - this.turning) * Math.min(1, dt * 16); this.was = h;
     if (this.seats) for (const i of [0, 1, 2]) if (!c.seats[i] !== !this.seats[i]) this.doors[i] = i === 2 ? 0 : 1.6; this.seats = [...c.seats]; this.held = Math.max(0, (this.held || 0) - dt); if (!this.held) { const k = Math.exp(-dt * 3); this.mg[0] *= k; this.mg[1] *= k; }
     this.quiet = Math.abs(v) > 0.02 || Math.abs(this.turning) > 0.004 || this.back || c.seats.some(Boolean) || this.doors.some(Boolean) || this.open.some(Boolean) || !c.down ? 0 : this.quiet + dt; for (const b of this.belts) b.v = v - this.turning * 1.42 * b.t.side; if (this.quiet > 5 || (away > 420 && !this.back)) return;   // (standing empty: as it was)
     // the turret, the guns, the shot that throws the barrel back: 0.09 s back, 0.8 s home
@@ -96,14 +99,11 @@ export class TankView {
   // where a shot leaves it, for the flash, and what it does to the gun
   muzzle(slot, v) { return this.burnt ? null : this.bones[slot === CANNON ? 'socket_muzzle' : 'socket_mg_muzzle'].getWorldPosition(v); }
   fired(slot) { if (slot === CANNON) { this.back = 1; this.jolt = 1; } }
-  // Burnt out: itself, blackened, its turret off its ring and the gun hanging (until there is a wreck of its own)
-  char(on) {
-    if (on === this.burnt) return; this.burnt = on; this.quiet = 0; this.meshes.forEach((o, i) => { o.material = on ? this.A.burnt : this.paint[i]; }); const T = this.of('turret'); T.bone.position.copy(T.pos); for (const f of this.fires) f.t = 0; if (!on) return;
-    T.bone.position.x += 0.16; T.bone.position.y += 0.09; T.bone.quaternion.copy(T.quat).multiply(q1.setFromEuler(E.set(-0.035, (this.c.gy || 0) + 0.12, 0.085, 'YXZ'))); this.turn('gun', X, 7.5 * rad); this.turn('mg_pitch', X, -31 * rad); this.of('gun_barrel').bone.position.copy(this.of('gun_barrel').pos); HATCHES.forEach(([n, axis, most]) => this.turn(n, axis, most * rad));
-  }
+  // burnt out: the wreck in its place (and new again)
+  char(on, eye) { const fresh = this.known; this.known = true; if (on === this.burnt) return; this.burnt = on; this.group.visible = !on; this.quiet = 0; if (on) this.wreck.show(this.group, !!fresh, eye); else { this.wreck.hide(); this.lod = -1; } }
   // where it burns or smokes, by how much of it is left; null: nowhere
   fire(dt) {
-    const c = this.c, hp = c.hp ?? 100; this.since = hp <= 0 ? (this.since || 0) + dt : 0; if (hp >= 55) return (this.hot = null); if (this.burnt) { this.group.updateMatrixWorld(); this.fires.forEach((f, i) => { f.b.getWorldPosition(v1); f.x = v1.x; f.y = v1.y - 0.15; f.z = v1.z; f.t += dt; f.size = f.full * Math.max(i ? 0.4 : 0.6, 1 - this.since / 70); }); this.hot = this.fires[0]; return this.fires; }
+    const c = this.c, hp = c.hp ?? 100; this.since = hp <= 0 ? (this.since || 0) + dt : 0; if (hp >= 55) return (this.hot = null); if (this.burnt) { const all = this.wreck.burning(this.since, dt); this.hot = all[0]; return all; }
     const p = this.bones.socket_fire_engine.getWorldPosition(v1), f = (this.hot ??= { t: 0 }); f.x = p.x; f.y = p.y; f.z = p.z; f.t += dt; f.size = hp < 30 ? 0.7 : 0; return f;
   }
   // what the tracks throw up and leave behind, and the exhaust
@@ -121,5 +121,5 @@ export class TankView {
   }
   // the head lamps, at night and with someone at the controls: a glare seen from ahead
   glare(S, eye) { if (this.burnt || this.secret || this.shut || !this.c.seats[0]) return; const night = SHADE.night.value; if (night < 0.15) return; const d = v2.set(0, 0, 1).applyQuaternion(this.group.quaternion); for (const b of this.lamps) { b.getWorldPosition(v1); const ex = eye.x - v1.x, ey = eye.y - v1.y, ez = eye.z - v1.z, l = Math.hypot(ex, ey, ez) || 1, k = Math.max(0, (ex * d.x + ey * d.y + ez * d.z) / l) ** 3 * night; if (k < 0.02) continue; S.puff(v1.x + d.x * 0.06, v1.y, v1.z + d.z * 0.06, 0.1, 6 * k, 5.4 * k, 4.4 * k); S.puff(v1.x + d.x * 0.1, v1.y, v1.z + d.z * 0.1, 0.38 + l * 0.013, 0.7 * k, 0.62 * k, 0.5 * k, 0, 0, 1); } }
-  dispose() { this.world.motors.remove(this.group); }
+  dispose() { this.wreck.hide(); this.world.motors.remove(this.group); }
 }

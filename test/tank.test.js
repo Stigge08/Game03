@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { blankMap, decodeMap, heightAt } from '../shared/terrain.js';
 import { GUNS } from '../shared/weapons.js';
 import { lands, toHit } from '../public/js/tankhud.js';
-import { boxOf, carHit, drive, heading, newCar, seatFor, shellHit, sit, speedOf, toWorld, upright } from '../shared/car.js';
-import { CANNON, EXACT, HATCH, SEATS, TANK, LID, angles, hatchAim, muzzle, newTank, onHull, weak, aimsAt, breech } from '../shared/tank.js';
+import { asTold, boxOf, carHit, drive, heading, newCar, seatFor, shellHit, sit, speedOf, toWorld, upright } from '../shared/car.js';
+import { CANNON, EXACT, HATCH, OFF, SEATS, TANK, LID, angles, hatchAim, muzzle, newTank, onHull, weak, aimsAt, breech } from '../shared/tank.js';
 import { aloft, newHeli } from '../shared/heli.js';
 import { BTN, CMD, newSoldier, spawnSoldier, step } from '../shared/sim.js';
 import { BOOM } from '../shared/blast.js';
@@ -102,5 +102,13 @@ test('aimed at a place, the shell comes down there, also from a tank that drives
     c.vx = vx; c.vz = vz; c.vy = 0; const s = { weapon: CANNON }; for (let i = 0; i < 4; i++) { [s.aimYaw, s.aimPitch] = toHit(c, breech(c), p); [c.gy, c.gp] = aimsAt(c, s.aimYaw, s.aimPitch); } const [x, y, z, yaw, pitch] = muzzle(c, s), v = GUNS[14].speed, k = Math.cos(pitch) * v, b = { x, y, z, vx: Math.sin(yaw) * k + vx, vy: Math.sin(pitch) * v, vz: Math.cos(yaw) * k + vz };
     let least = 99; for (let t = 0; t < 200; t++) { for (let i = 0; i < 8; i++) { b.vy -= 9.81 * GUNS[14].falls / 480; b.x += b.vx / 480; b.y += b.vy / 480; b.z += b.vz / 480; least = Math.min(least, Math.hypot(b.x - p.x, b.y - p.y, b.z - p.z)); } } assert.ok(least < 1.2, `missed by ${least}`);
     const at = lands(m, c, s, Math.hypot(p.x, p.y - 2, p.z)); const way = (q) => { const l = Math.hypot(q.x - x, q.y - y, q.z - z); return [(q.x - x) / l, (q.y - y) / l, (q.z - z) / l]; }, [A, B] = [way(at), way(p)]; assert.ok(Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]) < 0.01, 'the mark, as one sees it');
+  }
+});
+
+test('burnt out its turret lies across the hull with the gun beside it, and bullets and shells meet it there, for the server and the browsers alike', () => {
+  const m = flat(), c = newTank(m, 0, 0, 0); m.cars = [c]; const read = (n) => JSON.parse(readFileSync(new URL(`../assets/vehicles/${n}/manifest.json`, import.meta.url))), w = read('tank_generic_wreck'); assert.equal(w.wreck.of, read('tank_generic').id); for (const n of ['engine', 'turret_ring', 'ammunition', 'driver_hatch', 'hit']) assert.ok(w.wreck.effects.some((e) => e.name === n), n);
+  const foot = c.y - TANK.cog, gun = [Math.sin(OFF) * 3.5, foot + 1.2, Math.cos(OFF) * 3.5], down = (hit, x, z) => hit(m, x, foot + 6, z, 0, -6, 0); for (const hit of [carHit, shellHit]) {
+    c.hp = 100; c.box = boxOf(c); assert.equal(down(hit, gun[0], gun[2]), null); near(down(hit, 0, 5).y, foot + 2.12, 0.02, 'the gun ahead');
+    c.hp = 0; for (const box of [boxOf(c), asTold(c)]) { c.box = box; near(down(hit, gun[0], gun[2]).y, foot + 1.38, 0.03, 'the gun beside it'); assert.equal(down(hit, 0, 5), null); near(down(hit, 0, 0).y, foot + 2.5, 0.03, 'the turret'); near(down(hit, 0, 3).y, foot + 1.58, 0.03, 'the hull'); }
   }
 });

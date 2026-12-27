@@ -35,3 +35,32 @@ test('completed careers survive a restart and reconnects do not double count', a
   assert.equal(result.history[1].map, 'Valley');
   assert.equal(await restarted.read('../invalid'), null);
 });
+
+import { career } from '../shared/career.js';
+import { MEDAL_LOOK } from '../public/js/medals.js';
+
+test('existing totals earn medals and Gridline XP without a migration', () => {
+  const fresh = career({});
+  assert.equal(fresh.level, 1);
+  assert.equal(fresh.earned.length, 0);
+  for (const goal of fresh.goals) assert.ok(MEDAL_LOOK[goal.id]);
+  const veteran = career({ matches: 1, wins: 1, totals: { score: 100, heads: 60 } });
+  assert.equal(veteran.xp, 500);
+  assert.equal(veteran.level, 2);
+  assert.deepEqual(veteran.earned, ['unstoppable', 'headhunter']);
+});
+
+test('only the first eligible match grants an unlock and bonus', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'game03-unlocks-'));
+  t.after(() => rm(dir, { recursive:true, force:true }));
+  const db = new Profiles(dir, assert.fail), key = 'b'.repeat(32);
+  for (const id of [1,2,3]) await db.record(key, { id, test:id === 1, team:1, winner:2,
+    totals:{ score:300, revives:25 }, classes:{}, ribbons:{}, records:{} });
+  const [last, first, practice] = (await db.read(key)).history;
+  assert.equal(practice.xp, undefined);
+  assert.deepEqual(first.unlocked, ['unstoppable','lifesaver']);
+  assert.equal(first.xp, 500);
+  assert.equal(first.promoted, true);
+  assert.deepEqual(last.unlocked, []);
+  assert.equal(last.xp, 300);
+});

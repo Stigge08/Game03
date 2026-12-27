@@ -1,3 +1,4 @@
+import { career } from '../shared/career.js';
 // Per-browser careers. Only the match server writes results.
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
@@ -34,6 +35,7 @@ export class Profiles {
       if (profile.history.some((entry) => entry.id === match.id)) return;
       profile.name = match.name;
       if (!match.test) {
+        const before = career(profile);
         profile.matches++;
         if (match.team === match.winner) profile.wins++;
         add(profile.totals, match.totals);
@@ -42,6 +44,9 @@ export class Profiles {
         for (const [key, value] of Object.entries(match.records)) {
           if (value > (profile.records[key]?.value || 0)) profile.records[key] = { value, map: match.map, at: match.at };
         }
+        const after = career(profile);
+        match = { ...match, unlocked: after.earned.filter(id => !before.earned.includes(id)),
+          xp: after.xp - before.xp, level: after.level, promoted: after.level > before.level };
       }
       profile.history.unshift(match);
       profile.history.length = Math.min(profile.history.length, 20);

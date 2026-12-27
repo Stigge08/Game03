@@ -1,3 +1,5 @@
+import { career } from '/shared/career.js';
+import { medalSvg } from './medals.js';
 import { CLASSES } from '/shared/classes.js';
 import { SIDES } from '/shared/battle.js';
 import { collection } from './awards.js';
@@ -39,6 +41,26 @@ export function results(client, renderer, assets, map, saved = null) {
   compare(personal,ranked,report,me,me);
   const honours = distinctions(ranked,report,choose,squadIds);
   board.querySelector('#leaders').after(personal,honours);
+  const progress = node('roundProgress');
+  progress.setAttribute('role', 'status');
+  personal.after(progress);
+  function showProgress(result) {
+    if (!result) return;
+    progress.append(node('xp', result.text));
+    for (const goal of career({}).goals) {
+      if (!result.unlocked?.includes(goal.id)) continue;
+      const badge = node('roundMedal', 'Unlocked · ' + goal.name);
+      badge.insertAdjacentHTML('afterbegin', medalSvg(goal.id, 32));
+      progress.append(badge);
+    }
+  }
+  if (saved) showProgress(saved.progress);
+  else loadProgress().then(result => {
+    if (!result || !progress.isConnected) return;
+    data.progress = result;
+    showProgress(result);
+    save();
+  }).catch(() => {}); // The scoreboard remains available if career storage is offline.
   const layer = !saved && rain(mine?.earned);
   if (!saved) {
     save();
@@ -110,10 +132,25 @@ export function results(client, renderer, assets, map, saved = null) {
     reveal();
     board.comparePlayer = null;
     if (layer) layer.remove();
+    progress.remove();
     personal.remove();
     honours.remove();
     jump.remove();
     section.remove();
     board.querySelectorAll('.leader canvas').forEach((c) => c.remove());
   }};
+}
+
+async function loadProgress() {
+  const key = localStorage.getItem('game03.player');
+  if (!key) return;
+  const response = await fetch('/api/profile', { headers: { Authorization: 'Bearer ' + key } });
+  if (!response.ok) return;
+  const profile = await response.json();
+  if (!profile.currentResult) return;
+  const match = profile.history[0];
+  if (match.test) return { text: 'Test round · Saved to history only' };
+  const rank = career(profile);
+  const title = match.promoted ? 'Promoted to level ' : 'Level ';
+  return { text: '+' + match.xp + ' XP · ' + title + rank.level + ' · ' + rank.rank, unlocked: match.unlocked };
 }

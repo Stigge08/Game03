@@ -80,11 +80,12 @@ function advance() {
   sentries.forEach((q, n) => { q.up = sees(n, tick); q.yaw = n + Math.sin(tick / 60 + n) * 0.9; if (q.up && tick % GUNS[13].every === 0) q.shots = (q.shots + 1) & 255; }); charges.forEach((q, n) => { q.lit = beeps(n, tick); }); if (guards && bursts(tick)) for (const q of LAID.slice(8, 12)) { const x = map.meta.spawn.x + q.x, z = map.meta.spawn.z + q.z; fight.boom(BOOM.charge, x, heightAt(map, x, z) + 0.12, z, 250, camera.position); } tick++; }
 const sight = new THREE.Frustum(), PV = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 3), v0 = (p) => p === team[0];
 function pose() { A.physics.step(1 / 60); camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const p of team) { ball.center.set(p.s.x, p.s.y + 1, p.s.z); const t = v0(p) ? 1 / 60 : p.v.due(p.s, 1 / 60, camera.position, sight.intersectsSphere(ball), 1, false); if (t) p.v.update(p.s, t, map, camera.position); }   // (as main.js does it)
+  lamps?.update(1 / 60, camera.position);
   if (camp) {
     const eye = camera.position;
     depots.update(map, 1 / 60, eye, fight);
     camp.update(map, 1 / 60, eye);
-    lamps.update(1 / 60, eye);
+
     posts.update(map.guns, 1 / 60, eye, { team: 1, fight, hidden: () => false });
   }
   world.timber(map.trees.down, 1 / 60, camera.position); world.park(cars, map.cars, -1, null, 1 / 60, camera.position); guards?.update(sentries, 1 / 60, camera.position, { ours: (q) => q.team === 1, fight, sound: MUTE, hidden: () => false }); laid?.update(charges, map.cars, 1 / 60, camera.position, { own: 0, ours: (q) => q.team === 1, sound: MUTE, hidden: () => false }); fight.update(1 / 60, map, team.map((p, i) => Object.assign(p.s, { id: i })), camera.position); }
@@ -185,6 +186,10 @@ try {
   A = await loadSoldierAssets(renderer); await loadRock(renderer); if (query.get('films') !== '0') await loadFilms(renderer); await loadPhysics(); A.physics = new Physics(map);
   await loadHouses(renderer);
   world = new World(map, { grass: query.get('grass') !== '0' });
+  if (base || query.has('street')) {
+    world.lamplight = lamps = new Lamps(world.scene);
+    lamps.set(map);
+  }
   if (query.get('trees') !== '0') world.addTrees(await loadTrees(renderer));
   if (query.get('cars') !== '0') {
     const kit = await loadCar(renderer, A.lod0);
@@ -199,8 +204,7 @@ try {
         if (base) {
           camp = new BaseView(world.scene);
           camp.open(map);
-          world.lamplight = lamps = new Lamps(world.scene);
-          lamps.set(map);
+
           depots = new DepotView(world.scene);
           posts = new EmplacementView(world.scene, guns);
         }

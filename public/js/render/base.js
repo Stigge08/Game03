@@ -4,7 +4,7 @@
 // hangs on a building goes with the block of it that it hangs on.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { headOf } from './lamps.js';
+import { headOf } from '/shared/lights.js';
 import { lit } from './light.js';
 import { box, dyed, rod, tube } from './sentry.js';
 import { FORT, PADS_AT, buildings, fortsOf, fromFort, things } from '/shared/fort.js';
@@ -24,7 +24,7 @@ const SHAPES = {
   container: () => [box(6, 2.5, 2.3, 0, 1.33, 0, 0x5b4d34), ...Array.from({ length: 14 }, (_, i) => box(0.2, 2.2, 2.4, -2.7 + i * 0.415, 1.33, 0, 0x655739)), box(6, 0.14, 2.4, 0, 0.1, 0, DARK), box(6, 0.12, 2.4, 0, 2.54, 0, DARK), ...[-0.6, 0.6].map((z) => box(0.04, 2.1, 0.05, 3.02, 1.3, z, PALE))],
   bags: () => { const l = []; for (let r = 0; r < 4; r++) for (let i = 0; i < 6 - (r & 1); i++) l.push(new THREE.SphereGeometry(0.5, 7, 5).scale(0.82, 0.32, 0.62).translate((i - 2.5 + (r & 1) * 0.5) * 0.72, 0.15 + r * 0.25, 0)); return l.map((g, i) => tint(g, [SAND, 0x9a8760, 0xb09c72][i % 3])); },
   guard: () => [box(2.7, 1.05, 2.7, 0, 0.52, 0, OLIVE), box(3.2, 0.14, 3.2, 0, 2.8, 0, DARK), ...[-1, 1].flatMap((a) => [-1, 1].map((b) => box(0.14, 1.8, 0.14, a * 1.28, 1.9, b * 1.28, OLIVE))), box(2.5, 1.5, 2.5, 0, 1.9, 0, 0x1a1f20)],
-  light: () => [tube(0.11, 9.6, 0, 4.8, 0, STEEL, 'y', 8, 0.07), box(0.5, 0.5, 0.5, 0, 0.2, 0, PALE), box(1.9, 0.1, 0.1, 0, 9.6, 0, DARK), ...[-0.6, 0.6].flatMap((x) => [box(0.62, 0.42, 0.2, x, 9.7, 0.08, DARK), box(0.54, 0.34, 0.03, x, 9.7, 0.2, LAMP)])],
+  light: () => [tube(0.11, 9.6, 0, 4.8, 0, STEEL, 'y', 8, 0.07), box(0.5, 0.5, 0.5, 0, 0.2, 0, PALE), box(1.9, 0.1, 0.1, 0, 9.6, 0, DARK), ...[-0.6, 0.6].flatMap((x) => [box(0.62, 0.42, 0.2, x, 9.7, 0.08, DARK)])],
   barrels: () => [-0.75, 0, 0.75].flatMap((x, i) => [tube(0.32, 0.94, x, 0.48, i === 1 ? 0.25 : -0.2, [RED, OLIVE, OLIVE][i], 'y', 14), tube(0.335, 0.03, x, 0.35, i === 1 ? 0.25 : -0.2, DARK, 'y', 14), tube(0.335, 0.03, x, 0.65, i === 1 ? 0.25 : -0.2, DARK, 'y', 14)]),
   water: () => { const l = [tube(1.95, 2.8, 0, 8.5, 0, OLIVE, 'y', 20), tube(2.05, 0.6, 0, 10.2, 0, DARK, 'y', 20, 0.2), tube(2.05, 0.1, 0, 7.05, 0, DARK, 'y', 20), tube(0.12, 7, 0, 3.5, 0, STEEL, 'y', 8)]; const c = [[-1.6, -1.6], [1.6, -1.6], [1.6, 1.6], [-1.6, 1.6]]; c.forEach(([x, z], i) => { const [u, v] = c[(i + 1) % 4]; l.push(rod([x, 0, z], [x, 7.05, z], 0.13, DARK), rod([x, 0.3, z], [u, 3.6, v], 0.045, STEEL), rod([u, 3.6, v], [x, 6.8, z], 0.045, STEEL), rod([x, 3.6, z], [u, 3.6, v], 0.05, DARK)); }); return l; },
 };
@@ -72,13 +72,13 @@ function details(put) {
   const house = Object.fromEntries(buildings().map((b) => [b.name, b])), H = house.hangar, B = house.barracks, C = house['command building'], y2 = M.storey * 2, hx = H.w * M.cell / 2, hz = H.d * M.cell / 2;
   put('out', net(), -34, 0, -34);
   // the hangar: beams with lamps, its doors slid aside, striped posts by them, vents on the roof, pipes along the wall
-  for (const z of [-9, 0, 9]) { const l = [box(hx * 2 - 0.5, 0.18, 0.18, 0, 6.15, 0, DARK), box(hx * 1.5, 0.12, 0.12, 0, 7.5, 0, DARK)]; for (let i = -7; i < 7; i++) l.push(rod([i * 2.4 + 1.2, i & 1 ? 6.15 : 7.5, 0], [(i + 1) * 2.4 + 1.2, i & 1 ? 7.5 : 6.15, 0], 0.04, STEEL)); for (const x of [-15, -5, 5, 15]) l.push(box(1.5, 0.12, 0.3, x, 5.95, 0, DARK), box(1.4, 0.03, 0.24, x, 5.88, 0, LAMP)); put('in', l, H.x, 0, H.z + z, 0, H); }
+  for (const z of [-9, 0, 9]) { const l = [box(hx * 2 - 0.5, 0.18, 0.18, 0, 6.15, 0, DARK), box(hx * 1.5, 0.12, 0.12, 0, 7.5, 0, DARK)]; for (let i = -7; i < 7; i++) l.push(rod([i * 2.4 + 1.2, i & 1 ? 6.15 : 7.5, 0], [(i + 1) * 2.4 + 1.2, i & 1 ? 7.5 : 6.15, 0], 0.04, STEEL)); for (const x of [-15, -5, 5, 15]) l.push(box(1.5, 0.12, 0.3, x, 5.95, 0, DARK)); put('in', l, H.x, 0, H.z + z, 0, H); }
   for (const x of [-hx + 3, -6, -3, 6, 9, hx - 3]) { const l = []; for (let i = 0; i < 6; i++) l.push(tube(0.11, 0.22, 0, 0.11 + i * 0.22, 0, i & 1 ? DARK : YELLOW, 'y', 10)); put('out', l, H.x + x, 0, H.z - hz - 0.45, 0, H); }
   for (const x of [-hx + 1.5, -4.5, 7.5, hx - 1.5]) { const l = [box(2.9, 5.7, 0.12, 0, 2.9, 0, OLIVE)]; for (let i = 0; i < 5; i++) l.push(box(0.08, 5.6, 0.2, -1.2 + i * 0.6, 2.9, 0, 0x3f4530)); l.push(box(1.3, 0.24, 0.24, 0, 5.4, -0.3, DARK), box(1.2, 0.18, 0.04, 0, 5.36, -0.43, LAMP)); put('out', l, H.x + x, 0, H.z - hz - 0.12, 0, H); }
   for (const [x, z] of [[-9, 4], [9, -4], [9, 7]]) { const up = y2 + 4.2 * (1 - (x / 22.8) ** 2); put('out', [tube(0.75, 1.1, 0, 0.5, 0, DARK, 'y', 16), tube(0.95, 0.25, 0, 1.15, 0, OLIVE, 'y', 16, 0.6)], H.x + x, up, H.z + z, 0, H); }
   put('in', [rod([-hx + 0.6, 4.2, hz - 0.5], [hx - 0.6, 4.2, hz - 0.5], 0.08, STEEL), rod([-hx + 0.6, 4.5, hz - 0.5], [hx - 0.6, 4.5, hz - 0.5], 0.05, RED)], H.x, 0, H.z, 0, H);
   // the barracks: lamps, vents; the command building: mast, dish, vents, a map on the wall
-  for (const z of [-13, -6, 1, 8, 14]) put('in', [rod([0, 0, 0], [0, 0.9, 0], 0.015, DARK), box(0.24, 0.07, 1.3, 0, -0.04, 0, DARK), box(0.2, 0.02, 1.2, 0, -0.085, 0, LAMP)], B.x, 4.5, B.z + z, 0, B); for (const z of [-9, 4]) put('out', [tube(0.28, 1, 0, 0.3, 0, DARK, 'y', 12), tube(0.4, 0.14, 0, 0.85, 0, STEEL, 'y', 12)], B.x + 1.5, M.storey + 2.1, B.z + z, 0, B);
+  for (const z of [-13, -6, 1, 8, 14]) put('in', [rod([0, 0, 0], [0, 0.9, 0], 0.015, DARK), box(0.24, 0.07, 1.3, 0, -0.04, 0, DARK)], B.x, 4.5, B.z + z, 0, B); for (const z of [-9, 4]) put('out', [tube(0.28, 1, 0, 0.3, 0, DARK, 'y', 12), tube(0.4, 0.14, 0, 0.85, 0, STEEL, 'y', 12)], B.x + 1.5, M.storey + 2.1, B.z + z, 0, B);
   command(put, C, y2);
   put('in', [box(2.6, 1.5, 0.04, 0, 1.6, 0, 0x8f9a72), box(2.7, 0.06, 0.06, 0, 2.38, 0, WOOD), box(0.5, 0.04, 0.05, 0.4, 1.7, -0.01, RED)], C.x + 2.6, 0, C.z + C.d * 1.5 - 0.5, 0, C);
   // the towers' green roofs, and a rim round the command building's

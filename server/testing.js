@@ -9,7 +9,7 @@ import { CREW, KIND as LIFT } from '../shared/transport.js';
 import { aloft, newHeli } from '../shared/heli.js';
 import { newTank, onHull } from '../shared/tank.js';
 import { clamp } from '../fieldkit/core/math.js';
-import { lights, wiring } from '../shared/lights.js';
+import { fixtures, lights, wiring, setBroken } from '../shared/lights.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
 import { TICK_RATE, groundAt, knock, spawnSoldier, landing, outfit, restock } from '../shared/sim.js';
 import { CLASSES, gadgetOf } from '../shared/classes.js';
@@ -168,7 +168,22 @@ const THINGS = {
   f_boom2: { group: 'Fuel', name: 'Our hangar’s fuel goes up, seen from 45 m', does: (t, p) => t.depot(p, WHEELS) },
   f_foe: { group: 'Fuel', name: 'At the enemy’s helicopter fuel, with breach packs', does: (t, p) => { const d = depotsOf(t.map).find((q) => q.kind === FLIERS && sideOf(t.map)(q.base) === other(p.team)); if (!d) return NO('No military base on this map'); if (p.s.hp <= 0 || p.s.ride) return NO('On your feet, please'); t.stand(p, { x: d.x, z: d.z + 7 }, d.h.y, Math.PI); return { ...t.as(p, 0), said: 'Theirs. One pack is enough. Stand well back', yaw: Math.PI }; } },
   f_mend: { group: 'Fuel', name: 'All depots whole again', air: true, does: (t) => { const all = depotsOf(t.map); if (!all.length) return NO('No military base on this map'); for (const d of all) t.game.ruins.mend(d.h); return YES('All four'); } },
-  lights: { group: 'Village', name: 'Night, beside a light switch in the village', does: (t, p) => { const h = (t.map.houses?.list || []).filter((q) => q.m < 3 && lights({ ...q, dark: false })).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0]; if (!h) return NO('No house with light here'); if (p.s.hp <= 0 || p.s.ride) return NO('On your feet, please'); const w = wiring(h).switches[0], [x, z] = toWorld(h, w.x + w.nx * 1.1, w.z + w.nz * 1.1), [a, b] = toWorld(h, w.x, w.z), yaw = Math.atan2(a - x, b - z); t.stand(p, { x, z }, h.y, yaw); return { ...YES('Night, for you only. Use turns the light off and on'), yaw, hour: 23 }; } },
+  streetcar: { group: 'Lighting', name: 'Streetlights · Run over a post with a car', does: (t,p) => t.streetDrive(p,false) },
+  streettank: { group: 'Lighting', name: 'Streetlights · Run over a post with a tank', does: (t,p) => t.streetDrive(p,true) },
+  streetlights: { group: 'Lighting', name: 'Streetlights · Night shooting test', does: (t,p) => t.streetTest(p,false) },
+  streetdusk: { group: 'Lighting', name: 'Streetlights · Dusk sequence and house lights', does: (t,p) => t.streetTest(p,true) },
+  floodlights: { group: 'Lighting', name: 'Night · Shoot individual floodlights', does: (t, p) => {
+    if (!p.s.hp || p.s.ride || p.s.air) return NO('Stand on foot first');
+    const { floods } = fixtures(t.map);
+    const f = floods.find(o => fortsOf(t.map).some(base => Math.hypot(base.x-o.x, base.z-o.z) < 10));
+    if (!f) return NO('No central floodlight on this map');
+    for (const head of f.heads) setBroken(head, false);
+    const x = f.x + f.dx*12, z = f.z + f.dz*12, y = heightAt(t.map,x,z);
+    const yaw = Math.atan2(-f.dx, -f.dz);
+    t.stand(p,{x,z},y,yaw);
+    return { ...YES('Shoot either floodlight head. Repeat the test to restore both.'), hour: 23, yaw, pitch: Math.atan2(f.y-y-1.6,12) };
+  } },
+  lights: { group: 'Lighting', name: 'Night, beside a light switch in the village', does: (t, p) => { const h = (t.map.houses?.list || []).filter((q) => q.m < 3 && lights({ ...q, dark: false })).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0]; if (!h) return NO('No house with light here'); if (p.s.hp <= 0 || p.s.ride) return NO('On your feet, please'); const w = wiring(h).switches[0], [x, z] = toWorld(h, w.x + w.nx * 1.1, w.z + w.nz * 1.1), [a, b] = toWorld(h, w.x, w.z), yaw = Math.atan2(a - x, b - z); t.stand(p, { x, z }, h.y, yaw); return { ...YES('Night, for you only. Use turns the light off and on'), yaw, hour: 23 }; } },
   dusk: { group: 'Village', name: 'Night, or the hour of the match again', does: () => ({ ...YES('Hour'), hour: -1 }) },
   square: { group: 'Village', name: 'To the village square', does: (t, p) => (t.map.houses ? t.go(p, t.map.meta.spawn) : NO('No village on this map')) },
   onwards: { group: 'Village', name: 'To the next flag', does: (t, p) => { const all = t.game.battle?.places; if (!all?.length) return NO('No battle here'); t.flag = ((t.flag ?? -1) + 1) % all.length; const a = t.go(p, all[t.flag]); return a.ok ? YES(`Flag ${letter(t.flag)}`) : a; } },
@@ -523,6 +538,35 @@ export class Testing {
   // his class, for the class tools, with the pack ready
   as(p, kit) { if (p.s.hp <= 0) return NO('Not while you are down'); p.kit = kit; outfit(p.s, kit); return { ...YES(`${CLASSES[kit].name}: 4, then fire, puts it down`), kit }; }
   // a bot of his side with a pack beside him, who sees for itself that he needs it
+  streetDrive(p,tank) {
+    const map = this.map;
+    if (map.cars.length >= MOST_CARS || this.leaving) return NO('Clear test vehicles first');
+    if (!p.s.hp || p.s.air) return NO('Stand on the ground first');
+    for (const f of fixtures(map).streets) {
+      const x=f.px+f.dx*11, z=f.pz+f.dz*11, yaw=Math.atan2(-f.dx,-f.dz);
+      if (map.cars.some(c=>Math.hypot(c.x-x,c.z-z)<8) || treeAt(map,x,z,4) || (waterAt(map,x,z) ?? -Infinity)>heightAt(map,x,z)) continue;
+      const c=(tank ? newTank : newCar)(map,x,z,yaw);
+      this.game.garage.out(p);
+      setBroken(f,false);
+      c.idle=c.alone=0;
+      c.put=true;
+      map.cars.push(c);
+      this.own++;
+      this.order.push('car');
+      sit(map,p.s,{car:map.cars.length,seat:0});
+      return {...YES('Drive straight ahead into the streetlight'),yaw,pitch:0,hour:23};
+    }
+    return NO('No clear approach to a streetlight');
+  }
+  streetTest(p, dusk) {
+    if (!p.s.hp || p.s.ride || p.s.air) return NO('Stand on foot first');
+    const lights = fixtures(this.map).streets, f = lights[0];
+    if (!f) return NO('No streetlights on this map');
+    for (const lamp of lights) if (dusk || lamp === f) setBroken(lamp,false);
+    const x = f.x+f.dx*10, z = f.z+f.dz*10, yaw = Math.atan2(-f.dx,-f.dz);
+    this.stand(p,{x,z},heightAt(this.map,x,z),yaw);
+    return { ...YES(dusk ? 'Dusk preview · Streets first, then houses' : 'Shoot the lamp above the road. Repeat to restore it.'), yaw, pitch:dusk ? .06 : .36, dusk, hour:23 };
+  }
   helper(p, kit, request) {
     const { map, game } = this, { s } = p; if (s.hp <= 0 || s.ride) return NO('On your feet, please'); this.bring(p, true); const q = [...game.players.values()].filter((o) => o.team === p.team && this.fit(o) && !o.target && o !== p).sort((a, b) => Math.hypot(a.s.x - s.x, a.s.z - s.z) - Math.hypot(b.s.x - s.x, b.s.z - s.z))[0]; if (!q) return NO('No bot of your side is alive');
     if (kit === 1) { s.hp = 30; p.hurtAt = game.tick; } else Object.assign(s, { spare: 0, spare2: 0, spare3: 0, nades: 0 }); game.packs.list = game.packs.list.filter((o) => o.kind !== CLASSES[kit].tool); game.garage.out(q); q.kit = q.s.kit = kit; spawnSoldier(q.s, map, [0, 0], landing(map, s.x + (request ? 12 * Math.sin(request.yaw) : 2.5), s.z + (request ? 12 * Math.cos(request.yaw) : 1))); q.s.wait = 0; q.s.hp = 100; q.hurtAt = q.shotAt = -1e9;

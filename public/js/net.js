@@ -13,7 +13,7 @@ import { standing } from '../../shared/transport.js';
 import { outside, planeAt } from '../../shared/plane.js';
 import { ENV_FIELDS } from '../../shared/commander.js';
 import { alter, change, setHouses, unpackHouses } from '../../shared/houses.js';
-import { readDark, tellDark } from '../../shared/lights.js';
+import { readDark, tellDark, readFixtures, tellFixtures } from '../../shared/lights.js';
 import { LEFT, VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePlace, readSelf, readPlayers, readCars, readDown, readFire, readBattle, readPacks, readEvent } from '../../shared/protocol.js';
 import { readSentries } from '../../shared/sentry.js';
 import { readGuns, tellGuns } from '../../shared/emplacement.js';
@@ -38,10 +38,10 @@ export class Client {
   // map file's own, or the picture would go on showing houses that nothing ever hits
   // onBroke(o): blocks of a house were broken: { house, why, x, y, z, list: [[number, state, pieces gone], …], was: [[state, pieces gone] before, …] }
   // onShot(bullet or grenade, soldier): the own soldier fires (predicted); onEvent(e): protocol.js EV
-  constructor({ url = null, testing = false, onMap, onKick, onStatus, onShot, onEvent, onHouses, onBroke, onSwitch, onCommander } = {}) {
+  constructor({ url = null, testing = false, onMap, onKick, onStatus, onShot, onEvent, onHouses, onBroke, onSwitch, onLamp, onCommander } = {}) {
     this.kit = 0;   // the class he wants from the next drop on
     this.blood = 0; this.helped = 0; this.squad = null; this.packs = []; this.sentries = []; this.charges = []; this.mends = null; this.onShot = onShot;
-    this.onHouses = onHouses; this.onSwitch = onSwitch;   // onSwitch(h): the light in house h was turned on or off
+    this.onHouses = onHouses; this.onSwitch = onSwitch; this.onLamp = onLamp;   // onSwitch(h): the light in house h was turned on or off
     this.s = newSoldier(); this.map = null; this.alive = false; this.id = 0; this.seq = 0; this.offset = [0, 0, 0]; this.pending = new InputQueue(180); this.last = null; this.hash = null; this.place = null; this.waits = false;   // waits: joined, but he hasn't chosen yet where to drop in; place: where to drop in when the map is ready (null: at its spawn)
     this.net = new Net({
       stats: (data) => { this.statistics = data; },
@@ -88,7 +88,7 @@ export class Client {
   joinSquad(k) { this.net.send(new Writer(2).u8(C.SQUAD).u8(k).bytes()); }   // (would rather be in that one, 0 to 7: the server decides)
   seen() { return Math.max(0, this.net.serverTick() - this.net.interpDelay()); }   // the tick the others are drawn at
   snapshot(r) {
-    const tick = r.u32(), me = readSelf(r), players = readPlayers(r), cars = readCars(r), down = readDown(r), fire = readFire(r), battle = readBattle(r); this.packs = readPacks(r); this.sentries = readSentries(r); this.charges = readCharges(r); const guns = readGuns(r), dark = readDark(r); this.depotHealth = readDepotHealth(r); if (this.map) { const was = !this.lit; this.lit = true; for (const h of tellDark(this.map, dark)) if (!was) this.onSwitch?.(h); tellGuns(this.map, guns); this.map.sentries = this.sentries; this.map.charges = this.charges; } this.mends = me.mends; this.last = { tick, players, cars, down, battle }; this.battle = battle; this.team = this.s.team = players.get(this.id)?.team || 0; this.net.pushSnapshot(this.last);
+    const tick = r.u32(), me = readSelf(r), players = readPlayers(r), cars = readCars(r), down = readDown(r), fire = readFire(r), battle = readBattle(r); this.packs = readPacks(r); this.sentries = readSentries(r); this.charges = readCharges(r); const guns = readGuns(r), dark = readDark(r), damage = readFixtures(r); this.depotHealth = readDepotHealth(r); if (this.map) { const was = !this.lit; this.lit = true; for (const h of tellDark(this.map, dark)) if (!was) this.onSwitch?.(h); tellFixtures(this.map, damage, was ? null : this.onLamp); tellGuns(this.map, guns); this.map.sentries = this.sentries; this.map.charges = this.charges; } this.mends = me.mends; this.last = { tick, players, cars, down, battle }; this.battle = battle; this.team = this.s.team = players.get(this.id)?.team || 0; this.net.pushSnapshot(this.last);
     if (!this.map) return;
     const riders = new Set();
     for (const car of cars) car.seats.forEach((id, seat) => { if (car.botSeats & (1 << seat)) riders.add(id); });

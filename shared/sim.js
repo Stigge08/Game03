@@ -11,7 +11,7 @@ import { grenadeOf } from './blast.js';
 import { bulletOf, kneels, meet } from './bullets.js';
 import { around, treeAt } from './trees.js';
 import { ceiling, flightsBy, houseHit, overhead, pushOut, topAt as floorAt } from './houses.js';
-import { switchAt } from './lights.js';
+import { nearbyLights, switchAt } from './lights.js';
 import { AIR, sky } from './sky.js';
 import { eyeOf, lying, roomToLie } from './prone.js';
 import { CALLS, LOWERED, RAISED, RECON, flareOf, spotted } from './strike.js';
@@ -45,7 +45,7 @@ export const ticksOf = (id) => Math.round(CLIPS[id - 1].dur / (CLIPS[id - 1].rat
 // stays up after the last shot; cool: ticks to the next one; shots: counted, so others see each one
 const EYE = { stand: 1.58, crouch: 1.12, down: 0.7, hip: 0.42, aim: 0.66 }, RAISE = 4, READY = 45, COOLING = 2, WARMS = 17;
 export function newSoldier(kit = 0) {   // kit: his class (classes.js)
-  const C = CLASSES[kit]; return { kit, lightOff: false, helmet: C.helmet, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aimYaw: 0, aimPitch: 0, grounded: true, crouch: false, prone: false, aim: false, buttons: 0,
+  const C = CLASSES[kit]; return { kit, lightOff: false, lightBroken: false, helmet: C.helmet, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aimYaw: 0, aimPitch: 0, grounded: true, crouch: false, prone: false, aim: false, buttons: 0,
     weapon: 0, next: 0, launched: false, knockback: 0, act: 0, actT: 0, hit: 0, hitN: 0, ex: 0, ey: 0, ez: 0, ox: 0, oz: 0,
     eye: EYE.stand, side: EYE.hip, hp: 100, dead: false, mag: C.gun.mag, spare: C.gun.spare, mag2: GUNS[2].mag, spare2: GUNS[2].spare, mag3: GUNS[C.launcher]?.mag || 0, spare3: C.rockets, nades: C.nades, pull: 0, cool: 0, heat: 0, up: 0, ready: 0, shots: 0, aid: 0, grab: 0, ride: 0, seat: 0, man: 0,   // man: which gun of a base he is at, counted from 1 (emplacement.js); ride: which car he sits in, counted from 1
     air: 0, leg: 0, call: 1, flare: 0, wait: 0, laid: 0 };   // air: in the plane, falling, under a parachute (sky.js). call: what a flare asks for, flare: ticks since he began to fire one, wait: ticks until the next (strike.js), or until he can put down another pack (packs.js); laid: how many breach packs or proximity bombs he has used (charges.js)
@@ -90,6 +90,14 @@ function slowedByStairs(map, x, z, dx, dz, y) {
   return SOLID.some((f) => f.stairs && lx >= f.x0 && lx <= f.x1 && (dz > 0 ? lz < f.z0 && lz > f.z0 - 0.7 : lz > f.z1 && lz < f.z1 + 0.7)) ? MOVE.stairs : 0;
 }
 export function collide(map, s, x, z, tall) {   // push a standing circle out of the trunks and the fixtures
+  const posts = nearbyLights(map,x,z);
+  if (posts) for (const post of posts) {
+    if (post.down != null) continue;
+    const dx=x-post.px, dz=z-post.pz, radius=MOVE.radius+.13, d2=dx*dx+dz*dz;
+    if (d2 >= radius*radius || s.y > post.y || s.y+tall < post.ground) continue;
+    const k=radius/Math.sqrt(d2 || 1);
+    x=post.px+(d2 ? dx*k : radius); z=post.pz+dz*k;
+  }
   [x, z] = around(map, x, z, MOVE.radius); if (map.cars) [x, z] = besides(map, s, x, z, tall, MOVE.radius); if (map.sentries?.length) [x, z] = besideSentries(map, x, z, s.y, MOVE.radius); if (map.guns) [x, z] = besideGuns(map, x, z, s.y, MOVE.radius); if (map.houses) [x, z] = pushOut(map, x, z, s.y + MOVE.step, s.y + tall, MOVE.radius); const c = map.meta.course; if (!c) return [x, z]; const R = MOVE.radius; let lx = x - c.x, lz = z - c.z;
   if (lx < -12 || lx > 12 || lz < -2 || lz > 20) return [x, z];
   for (const f of SOLID) {

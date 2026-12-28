@@ -25,12 +25,12 @@ export function firstChoice(squad, others, team, places, from) {
 // text ({flag}: its letter); sound: a line in RADIO (public/js/sound.js); mark: a class round the flag's letter, or a sign beside who said it;
 // lasts: s the mark stays; wait: s before the same person may say one of its kind (turn) again; loud: in the middle of the screen; ask: a player may ask for it by its number
 export const SAY = { POINT: 0, ATTACK: 1, DEFEND: 2, TRY_ATTACK: 3, TRY_DEFEND: 4, YES: 5, NO: 6, WAIT: 7,
-  CONTEXT: 8, LIGHT: 9, SPOT: 10, MEDIC: 11, AMMO: 12, RIDE: 13, SPOTTED: 14, MISS: 15, HELP: 16, BUSY: 17, AUTO: 18, OFF: 19 };
+  CONTEXT: 8, LIGHT: 9, SPOT: 10, MEDIC: 11, AMMO: 12, RIDE: 13, SPOTTED: 14, MISS: 15, HELP: 16, BUSY: 17, AUTO: 18, OFF: 19, BROKEN: 20 };
 export const FIELD_MESSAGES = {
   [SAY.MEDIC]: 'I need some healing!', [SAY.AMMO]: 'Get me some ammo!', [SAY.RIDE]: 'I need a ride!',
   [SAY.SPOTTED]: 'Enemy spotted on the minimap', [SAY.MISS]: 'No enemy in sight',
   [SAY.HELP]: 'Aim at a medic, support soldier, friendly car or flag', [SAY.BUSY]: 'Teammate unavailable',
-  [SAY.AUTO]: 'Flashlight automatic · On after sunset', [SAY.OFF]: 'Flashlight off',
+  [SAY.AUTO]: 'Flashlight automatic · On after sunset', [SAY.OFF]: 'Flashlight off', [SAY.BROKEN]: 'Flashlight destroyed · Replaced on respawn',
 };
 export const SAYS = {
   [SAY.ATTACK]: { turn: 'order', text: 'Attack {flag}', sound: 'order', voice: 'attack', mark: 'goal', wait: 0.5, loud: true },

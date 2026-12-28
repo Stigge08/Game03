@@ -119,6 +119,7 @@ export class Squads {
     if (what === SAY.LIGHT) {
       if (now < p.lightUntil) return;
       p.lightUntil = now + 6;
+      if (p.s.lightBroken) return reply(SAY.BROKEN);
       p.s.lightOff = !p.s.lightOff;
       return reply(p.s.lightOff ? SAY.OFF : SAY.AUTO);
     }

@@ -6,7 +6,7 @@ const areas = {
   'Weapons': ['Firing range', 'Ammunition', 'Weapons', 'Scopes', 'Base guns'],
   'Soldiers': ['Soldiers', 'Helmet', 'Classes', 'Class tools', 'Engineer', 'Clothes and guns', 'Death camera'],
   'Vehicles': ['Vehicles', 'Tank', 'Helicopter', 'Transport helicopter', 'Fuel'],
-  'Environment': ['Weather', 'Destruction', 'Trees and plants', 'Rocks', 'Houses', 'Village', 'Military base'],
+  'Environment': ['Weather', 'Lighting', 'Destruction', 'Trees and plants', 'Rocks', 'Houses', 'Village', 'Military base'],
   'Effects & audio': ['Blasts & fire', 'Effects', 'Breaking and effects'],
   'Match & tools': ['Match', 'Small map', 'Remove'],
 };

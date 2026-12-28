@@ -512,3 +512,5 @@ body.archive { background:radial-gradient(ellipse at top,#344348,#081317); color
 #awardFeed .liveMedal svg { width:36px; height:52px; stroke:none }
 #results .podiumMedal { display:flex; align-items:center; gap:5px; width:fit-content; max-width:100%; margin-top:4px; padding:2px 6px; background:#0b141bd9; color:#ffda90; font-weight:700; overflow-wrap:anywhere }
 #results .podiumMedal svg { width:20px; height:29px; flex:none; stroke:none }
+
+#field-message { position:fixed; z-index:12; left:50%; top:26%; transform:translateX(-50%); pointer-events:none; padding:.48em .9em; border-left:3px solid #9eddbe; background:#0b141bdd; color:#f6faf8; font:600 clamp(13px,1vw,17px)/1.35 system-ui; text-align:center; }

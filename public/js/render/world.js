@@ -1,3 +1,4 @@
+import { isDown } from '/shared/sim.js';
 // The scene round the map: sky, sun, land, water and the test course. Shared by the game and the editor.
 import * as THREE from 'three';
 import { CELL, DRY, heightAt, waterAt } from '/shared/terrain.js';
@@ -332,12 +333,37 @@ export class World {
     list.forEach((c, i) => { const v = views[i]; if (!v) return; v.update(c, dt, eye, i === own ? off : null); v.effects(dt, eye); }); const F = this.fight; if (F) { const hot = views.flatMap((v) => v.c && v.fire(dt)).filter(Boolean); F.blasts.wrecks = hot.filter((f) => f.size > 0); for (const f of hot) if (f.size) F.blasts.flame(f, dt, eye); else F.blasts.fume(f, dt, eye); } this.grass?.park(list, eye); this.cars = views;
     let best = null, d = 130; for (const v of views) if (v.c?.seats[0] && SHADE.night.value > 0.15) { const l = v.group.position.distanceTo(eye); if (l < d) { d = l; best = v; } } const B = SHADE.beamAt.value; if (!best) { B.w = 0; return; } best.lamps[0].getWorldPosition(B1); best.lamps[1].getWorldPosition(B2); B1.add(B2).multiplyScalar(0.5); SHADE.beamDir.value.set(0, best.kind & 1 ? -0.45 : -0.035, 1).applyQuaternion(best.group.quaternion).normalize(); B.set(B1.x, B1.y, B1.z, 2.4 * SHADE.night.value);
   }
+  // Bound the lighting work per pixel to our cone and the nearest other one.
+  // All other active lamps still show a directional glare.
+  flashlights(bodies, eye, focus) {
+    SHADE.torchAt.value.w = SHADE.otherAt.value.w = 0;
+    if (SHADE.sunDir.value.y > 0) return;
+    let nearest = 40;
+    for (const s of bodies) {
+      if (s.lightOff || s.dead || s.hp === 0 || isDown(s) || s.air || s.ride || !Number.isFinite(s.aimYaw)) continue;
+      const pitch = (s.aimPitch || 0) - (s.aim ? 0.035 : 0.13), c = Math.cos(pitch);
+      const dx = Math.sin(s.aimYaw)*c, dy = Math.sin(pitch), dz = Math.cos(s.aimYaw)*c;
+      const x = s.x + dx*.33, y = s.y + (s.prone ? .38 : s.crouch ? .93 : 1.42), z = s.z + dz*.33;
+      const d = Math.hypot(eye.x-x, eye.y-y, eye.z-z) || .01;
+      if (d > 100) continue;
+      const k = Math.max(0, ((eye.x-x)*dx + (eye.y-y)*dy + (eye.z-z)*dz) / d) ** 4;
+      if (k > .02) {
+        this.sparks.puff(x,y,z,.075,6*k,5.8*k,5*k);
+        this.sparks.puff(x,y,z,.24+d*.008,.7*k,.67*k,.58*k,0,0,1);
+      }
+      const own = s === focus;
+      if (!own && d >= nearest) continue;
+      if (!own) nearest = d;
+      (own ? SHADE.torchAt : SHADE.otherAt).value.set(x,y,z,own ? 1.5 : 1.1);
+      (own ? SHADE.torchDir : SHADE.otherDir).value.set(dx,dy,dz);
+    }
+  }
   // bodies: who stands in the grass. time: this page's own, for what moves; clock: the match's, for the hour and the weather
   update(camera, focus, time, bodies = [focus], clock = time) {
     const { map } = this, w = this.air.update(clock, time); if (this.air.jump) { this.air.jump = false; this.jumped = true; } this.land.shadows.update(w.hour, SHADE.lamp.value.y, this.land.compact ? 1 : 2); this.scene.fog.density = this.thick * this.air.haze; SHADE.murk.value = Math.max(0, this.thick * this.air.haze * 120 - 0.09) * 0.8;
     const off = Q.off; if (!off.water) this.spray.update(time, bodies, camera.position);
     if (!off.grass) this.grass?.update(camera, time, bodies);
-    if (!off.weather) this.rain.update(time, this.map.half); this.land.tread(camera, focus, bodies); this.sparks.begin(); if (this.front) { if (!off.weather) this.front.update(clock, camera.position, w, this.scene.fog.density); if (!off.life) this.life.update(time, 0, camera.position, bodies, w); } this.fight?.draw(this.sparks); for (const v of this.cars || []) v.c && !v.secret && v.glare(this.sparks, camera.position); this.lamplight?.glares(this.sparks, camera.position); this.sparks.end(this.scene.fog.density);
+    if (!off.weather) this.rain.update(time, this.map.half); this.land.tread(camera, focus, bodies); this.sparks.begin(); this.flashlights(bodies, camera.position, focus); if (this.front) { if (!off.weather) this.front.update(clock, camera.position, w, this.scene.fog.density); if (!off.life) this.life.update(time, 0, camera.position, bodies, w); } this.fight?.draw(this.sparks); for (const v of this.cars || []) v.c && !v.secret && v.glare(this.sparks, camera.position); this.lamplight?.glares(this.sparks, camera.position); this.sparks.end(this.scene.fog.density);
     this.land.update(camera.position); this.water.mat.uniforms.thick.value = this.far.thick.value = this.scene.fog.density; this.water.mat.uniforms.time.value = time;
     this.sun.color.setRGB(...this.air.lampPower); this.open.color.setRGB(...this.air.amb); this.open.groundColor.setRGB(...this.air.land);
     const s = this.reach * 2 / this.sun.shadow.mapSize.x * 4, x = Math.round(focus.x / s) * s, z = Math.round(focus.z / s) * s, y = Math.round(focus.y / s) * s;   // (moved in whole steps: still shadows don't crawl)

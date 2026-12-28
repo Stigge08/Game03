@@ -1,10 +1,12 @@
 // For testing (P): the match without bots, or with bots that stand still. What is put down for it still brings whom it needs
+import { Reader, Writer } from '../fieldkit/wire/codec.js';
+import { readEvent, readSelf, readPlayers, writePlayer, writeSelf } from '../shared/protocol.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blankMap } from '../shared/terrain.js';
 import { Game } from '../server/game.js';
 import { Testing } from '../server/testing.js';
-import { SQUAD } from '../shared/squad.js';
+import { SAY, SQUAD } from '../shared/squad.js';
 import { newCar, sit, speedOf } from '../shared/car.js';
 import { BOOM } from '../shared/blast.js';
 
@@ -103,4 +105,87 @@ test('shooting range switches layouts and distances, patrols, and resets without
   run(1); assert.equal(s.x, origin);
   assert.ok(ask('undo').ok);
   assert.equal(bots().length, 0);
+});
+
+function callField(team = 1) {
+  const f = field(), { ask, b, p } = f;
+  ask('away');
+  const q = b.bots.add(team === 1 ? p.team : 3 - p.team);
+  q.bot.called = true;
+  q.bot.calm = Infinity;
+  for (const [o, z] of [[p, 0], [q, 14]]) Object.assign(o.s, { x: 0, z, y: 0, hp: 100, dead: false, act: 0, air: 0, aimYaw: 0, aimPitch: 0, wait: 0 });
+  return { ...f, q };
+}
+for (const kit of [1, 2]) test('field call brings a real pack from kit ' + kit, () => {
+  const { p, q, b, run } = callField();
+  q.kit = q.s.kit = kit;
+  p.s.hp = 30;
+  p.s.spare = 0;
+  b.squads.say(p, SAY.CONTEXT);
+  assert.equal(q.bot.request?.caller.id, p.id);
+  run(7);
+  assert.ok(kit === 1 ? p.s.hp > 30 : p.s.spare > 0);
+  assert.equal(q.bot.request, null);
+});
+test('field call makes a driver brake until boarding', () => {
+  const { p, q, b, run, map } = callField();
+  const c = newCar(map, 0, 15, 0);
+  map.cars.push(c);
+  sit(map, q.s, { car: map.cars.length, seat: 0 });
+  c.vz = 10;
+  q.bot.calm = 0;
+  b.squads.say(p, SAY.CONTEXT);
+  assert.equal(q.bot.request?.ride, q.s.ride);
+  run(3);
+  assert.ok(Math.abs(speedOf(c)) < 1);
+  sit(map, p.s, { car: q.s.ride, seat: 1 });
+  run(0.1);
+  assert.equal(q.bot.request, null);
+});
+test('field call rejects enemies, binoculars spot them immediately', () => {
+  const { p, q, b, g } = callField(2);
+  q.s.kit = 1;
+  b.squads.say(p, SAY.CONTEXT);
+  assert.ok(!q.bot.request);
+  Object.assign(p.s, { kit: 3, weapon: 5, aim: true });
+  b.squads.say(p, SAY.SPOT);
+  assert.ok(q.spottedTill > g.tick);
+});
+test('field call to another human identifies both people across squads', () => {
+  const { p, q, b } = callField();
+  q.bot = null;
+  q.s.kit = 2;
+  q.squad = p.squad + 1;
+  const w = new Writer(8);
+  q.events.push = () => w;
+  b.squads.say(p, SAY.CONTEXT);
+  const event = readEvent(new Reader(w.bytes()));
+  assert.deepEqual([event.kind, event.by, event.n], [SAY.AMMO, p.id, q.id]);
+});
+test('field call flashlight override reaches both snapshots without changing the weapon', () => {
+  const { p, b } = callField();
+  p.s.weapon = 5;
+  b.squads.say(p, SAY.LIGHT);
+  const self = new Writer(400), others = new Writer(200).u8(1);
+  writeSelf(self, p);
+  writePlayer(others, p);
+  for (const s of [readSelf(new Reader(self.bytes())).s, readPlayers(new Reader(others.bytes())).get(p.id)]) {
+    assert.equal(s.lightOff, true);
+    assert.equal(s.weapon, 5);
+  }
+});
+test('field call testing shortcuts wait for the player', () => {
+  for (const what of ['request_medic', 'request_ammo']) {
+    const { ask, b, run, p } = field();
+    ask('away');
+    Object.assign(p.s, { x: 0, y: 0, z: 0, aimYaw: 0, aimPitch: 0 });
+    assert.ok(ask(what).ok);
+    run(1);
+    const target = b.squads.requestTarget(p);
+    assert.equal(target?.kind, what === 'request_medic' ? SAY.MEDIC : SAY.AMMO);
+    assert.ok(!target.q.bot.request);
+    b.squads.say(p, SAY.CONTEXT);
+    run(7);
+    assert.ok(what === 'request_medic' ? p.s.hp > 30 : p.s.spare > 0);
+  }
 });

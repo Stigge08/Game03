@@ -129,6 +129,8 @@ The Testing tab opens on Quick access. The shooting range supports single or gro
 
 ## Known gaps
 
+- Infantry flashlights cast the player's beam and one nearby beam. Other lights show directional glare. Beams lack shadow occlusion, so light can spill through walls. Field requests use text and a radio cue. Recorded voice lines and a night benchmark on the M1 Air remain open.
+
 - Live scoreboard. Tune the class weights in real matches and verify readability on phones, physical controllers and the M1 Air benchmark. Compared with Battlefield 2042’s scoreboard, the current panel has less room for personal statistics and no objective ownership overview. Unique rank and tier artwork and physical phone testing remain open. Check podium animation timing on the M1 Air and the new recognition weights in human matches.
 
 - `npm run bench:bases -- 600 2` averaged 57 fps with 6.07% late frames and 58 fps over the last 15 seconds. The 60 fps target remains open. The village peaked above the 1.7 million triangle budget. Repeat the demolition test under sustained load and with live networking and audio before claiming hitch-free play. Frame times varied between runs.

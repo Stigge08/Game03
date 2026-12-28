@@ -23,7 +23,7 @@ export class Depots {
   end(d) { const left = d.h.b.flatMap((b, n) => (b.st === GONE ? [] : [[n, GONE, 0]])); if (left.length) this.game.ruins.tell(d.h, left, 0, [d.x, d.h.y + 1, d.z]); this.was.set(d.h, (1 << d.h.b.length) - 1); }
   // told by combat.js of every blast
   blast(kind, x, y, z, by) {
-    if (kind !== BOOM.rocket && kind !== BOOM.charge) return; for (const d of depotsOf(this.game.current.map)) { if (!stock(d) || y > d.h.y + 2.3 + CLOSE || y < d.h.y - 1) continue; if (!d.h.b.some((b, n) => { if (b.st === GONE) return false; const [X, , Z] = tankAt(d.h, n), [c, s] = [d.h.c, d.h.s], a = x - X, e = z - Z; return Math.max(Math.abs(a * c - e * s), Math.abs(a * s + e * c)) < 1.2 + CLOSE; })) continue; d.h.by = by; this.goes.push({ d, by, at: this.game.tick + 8 }); const was = this.was.get(d.h) || 0; this.end(d); this.was.set(d.h, was); }
+    if (kind !== BOOM.rocket && kind !== BOOM.charge && kind !== BOOM.near) return; for (const d of depotsOf(this.game.current.map)) { if (!stock(d) || y > d.h.y + 2.3 + CLOSE || y < d.h.y - 1) continue; if (!d.h.b.some((b, n) => { if (b.st === GONE) return false; const [X, , Z] = tankAt(d.h, n), [c, s] = [d.h.c, d.h.s], a = x - X, e = z - Z; return Math.max(Math.abs(a * c - e * s), Math.abs(a * s + e * c)) < 1.2 + CLOSE; })) continue; d.h.by = by; this.goes.push({ d, by, at: this.game.tick + 8 }); const was = this.was.get(d.h) || 0; this.end(d); this.was.set(d.h, was); }
   }
   update() {
     const { game } = this, { map } = game.current, all = depotsOf(map); if (!all.length) return; const side = sideOf(map);

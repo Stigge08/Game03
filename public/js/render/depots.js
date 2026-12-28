@@ -41,11 +41,48 @@ function marks() {
   const o = new THREE.InstancedMesh(g, m, MARKS); o.frustumCulled = false; o.renderOrder = 2; for (let i = 0; i < MARKS; i++) o.setMatrixAt(i, NONE); return o;
 }
 export class DepotView {
-  constructor(scene) { this.marks = marks(); this.lit = 0; scene.add(this.marks); const { shapes, material } = make(); this.mesh = shapes.map((g) => { const o = new THREE.InstancedMesh(g, material, MOST); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.count = 0; o.visible = false; scene.add(o); return o; }); this.key = null; this.burnt = []; }
-  update(map, dt, eye, fight) {
+  constructor(scene) { this.scene = scene; this.bars = []; this.marks = marks(); this.lit = 0; scene.add(this.marks); const { shapes, material } = make(); this.mesh = shapes.map((g) => { const o = new THREE.InstancedMesh(g, material, MOST); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.count = 0; o.visible = false; scene.add(o); return o; }); this.key = null; this.burnt = []; }
+  update(map, dt, eye, fight, health = []) {
     const all = depotsOf(map), key = all.map((d) => `${d.x},${d.z}:${d.h.b.map((b) => b.st).join('')}`).join(' '); if (key !== this.key) { this.key = key; this.place(map, all); }
     this.fills(map, eye);
+    this.health(all, health, eye);
     for (const q of this.burnt) { if ((q.t -= dt) > 0 || Math.hypot(q.x - eye.x, q.z - eye.z) > 160) continue; q.t = 0.3; const s = 0.07 + Math.random() * 0.07, w = fight.wind(); fight.bit({ x: q.x + Math.random() - 0.5, y: q.y + 0.2, z: q.z + Math.random() - 0.5, vx: w[0] * 0.5, vy: 1.4, vz: w[1] * 0.5, wind: w, life: 3.4, size: 0.4, grow: 1.9, c: [s, s, s], a: 0.42, drag: 1, lift: 0.4 }); }
+  }
+  // Depth-tested labels stay behind walls. Reuse sprites and redraw only on damage.
+  health(all, values, eye) {
+    let used = 0, index = 0;
+    if (values.length) for (const {h} of all) for (let n=0; n<h.b.length; n++,index++) {
+      const hp = values[index];
+      if (!hp || h.b[n].st === GONE) continue;
+      const [x,y,z] = tankAt(h,n), distance = Math.hypot(x-eye.x,y-eye.y,z-eye.z);
+      if (distance > 85) continue;
+      let bar = this.bars[used];
+      if (!bar) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256; canvas.height = 80;
+        const map = new THREE.CanvasTexture(canvas);
+        map.colorSpace = THREE.SRGBColorSpace;
+        bar = new THREE.Sprite(new THREE.SpriteMaterial({map,depthWrite:false,toneMapped:false}));
+        this.scene.add(bar);
+        this.bars.push(bar);
+      }
+      used++;
+      bar.visible = true;
+      bar.position.set(x,y+1.65,z);
+      const width = Math.min(2.2,Math.max(.7,distance*.09));
+      bar.scale.set(width,width*80/256,1);
+      if (bar.hp === hp) continue;
+      bar.hp = hp;
+      const texture = bar.material.map, ctx = texture.image.getContext('2d');
+      ctx.clearRect(0,0,256,80);
+      ctx.fillStyle = '#091317ed'; ctx.fillRect(0,0,256,80);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 29px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText('TANK HP  '+hp+'%',128,40);
+      ctx.fillStyle = '#4d5557'; ctx.fillRect(14,54,228,12);
+      ctx.fillStyle = hp <= 30 ? '#ff674b' : '#ffc362'; ctx.fillRect(14,54,228*hp/100,12);
+      texture.needsUpdate = true;
+    }
+    for (let i=used; i<this.bars.length; i++) this.bars[i].visible = false;
   }
   fills(map, eye) {
     let n = 0; const o = this.marks, { of, size } = o.geometry.attributes, beat = 0.62 + 0.38 * Math.sin(performance.now() / 1000 * 4.4); for (const c of map.cars || []) {

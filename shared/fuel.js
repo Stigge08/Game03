@@ -23,3 +23,22 @@ export function depotAt(map, c, team = 0, sideOf = null) {
 // the middle of its tank n, in the world
 export function tankAt(h, n) { const b = h.b[n], [x, z] = toWorld(h, (b.i + 0.5 - h.w / 2) * M.cell, (b.j + 0.5 - h.d / 2) * M.cell); return [x, h.y + 1.2, z]; }
 export const sideOf = (map) => (base) => map.guns?.find((g) => g.base === base)?.team || 0;   // (its guns know)
+
+// Tank order follows the map. Only partially damaged tanks need an extra reading.
+export function writeDepotHealth(w, map, ruins) {
+  let index = 0;
+  for (const { h } of depotsOf(map)) {
+    const hp = ruins.hurt.get(h);
+    for (let n=0; n<h.b.length; n++,index++) {
+      if (!(hp?.[n] > 0) || h.b[n].st === GONE) continue;
+      const full = ruins.sound(h,n);
+      if (hp[n] < full) w.u16(index+1).u8(Math.max(1,Math.min(99,Math.round(100*hp[n]/full))));
+    }
+  }
+  return w.u16(0);
+}
+export function readDepotHealth(r) {
+  const values = [];
+  for (let i=r.u16(); i; i=r.u16()) values[i-1] = r.u8();
+  return values;
+}

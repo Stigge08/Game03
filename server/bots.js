@@ -52,12 +52,25 @@ export class Bots {
   idle(p) { const { s } = p, c = s.ride && this.game.current.map.cars?.[s.ride - 1], v = c ? speedOf(c) : 0; return { seq: 0, mx: 0, mz: c && !s.seat && Math.abs(v) > 0.5 ? -Math.sign(v) : 0, yaw: p.bot.yaw, pitch: p.bot.pitch || 0, buttons: c && !s.seat ? BTN.JUMP : 0, cmd: 0 }; }
   // his class: one that nobody else in his squad has, people first; he keeps his own if he can
   kit(p) { const has = new Set([...this.battle.squads.members(p)].filter((q) => q !== p && (!q.bot || q.alive)).map((q) => q.kit)); if (p.bot.told && !has.has(p.kit)) return p.kit; const free = CLASSES.map((c, k) => k).filter((k) => !has.has(k)); p.bot.told = true; return free.length ? free[Math.floor(this.luck() * free.length)] : Math.floor(this.luck() * CLASSES.length); }
-  wake(p, place) { p.kit = this.kit(p); this.game.spawn(p, place); const b = p.bot, [near, far] = CLASSES[p.kit].bot.from; b.range = near + b.eager * (far - near); Object.assign(b, { close: false, yaw: p.s.x > 0 ? -1.5 : 1.5, pitch: 0, foe: null, seen: null, react: 0, track: 0, way: null, spot: null, cover: null, coverTill: 0, aid: null, stuck: 0, dodge: 0, dodgeTill: 0, throwing: 0, burst: 0, rest: 0, side: 1, sideTill: 0, low: 0, run: null, px: p.s.x, pz: p.s.z, again: 40 + this.luck() * 260, with: null, aimsFor: undefined, noAid: 0, calling: 0, hand: 0, shell: null, shelled: 0, fetch: 0, stare: null, under: 0, alarm: 0, heard: -99, notice: null, flank: 0, rocket: 0, trip: null, in: null }); }
+  wake(p, place) { p.bot.patrol = null; p.kit = this.kit(p); this.game.spawn(p, place); const b = p.bot, [near, far] = CLASSES[p.kit].bot.from; b.range = near + b.eager * (far - near); Object.assign(b, { close: false, yaw: p.s.x > 0 ? -1.5 : 1.5, pitch: 0, foe: null, seen: null, react: 0, track: 0, way: null, spot: null, cover: null, coverTill: 0, aid: null, stuck: 0, dodge: 0, dodgeTill: 0, throwing: 0, burst: 0, rest: 0, side: 1, sideTill: 0, low: 0, run: null, px: p.s.x, pz: p.s.z, again: 40 + this.luck() * 260, with: null, aimsFor: undefined, noAid: 0, calling: 0, hand: 0, shell: null, shelled: 0, fetch: 0, stare: null, under: 0, alarm: 0, heard: -99, notice: null, flank: 0, rocket: 0, trip: null, in: null }); }
   update() {
     const { game } = this, now = game.tick; if (now % (TICK_RATE * 5) === 0 || !this.told) { this.told = true; const w = matchWeatherAt(now / TICK_RATE, game.commander), night = sunAt(w.hour)[1] < 0 ? 0.6 : 1; this.sight = SIGHT * night * clamp(1.25 - w.haze * 0.13, 0.35, 1); }
     if (now % TICK_RATE === 0) for (const p of this.all()) this.tune(p); this.whiz(now); for (const c of game.current.map.cars || []) if (c.horn) c.calls = now + 6 * TICK_RATE;
     for (const p of [...this.all()]) {
-      const b = p.bot, s = p.s; if (!p.alive || (s.dead && now - p.deadAt > WAIT + b.again)) { this.wake(p, this.battle.winner ? null : this.back(p, now)); continue; } if (s.air) { step(game.current.map, s, this.fly(p, now)); b.px = s.x; b.pz = s.z; continue; } if (s.dead) continue; if (this.still(p)) { step(game.current.map, s, this.idle(p)); b.px = s.x; b.pz = s.z; b.stuck = 0; continue; } if (s.ride && game.current.map.cars?.[s.ride - 1]) { step(game.current.map, s, this.motor.aboard(p, now)); b.px = s.x; b.pz = s.z; continue; } b.in = null;
+      const b = p.bot, s = p.s; if (!p.alive || (s.dead && now - p.deadAt > WAIT + b.again)) { this.wake(p, this.battle.winner ? null : this.back(p, now)); continue; } if (s.air) { step(game.current.map, s, this.fly(p, now)); b.px = s.x; b.pz = s.z; continue; } if (s.dead) continue;
+      // Testing range: use ordinary movement and collision, never combat AI.
+      if (b.patrol && s.hp > 0 && !s.ride) {
+        const path = b.patrol, input = this.idle(p);
+        const offset = (path.x - s.x) * Math.cos(input.yaw) + (s.z - path.z) * Math.sin(input.yaw);
+        if (offset * path.direction >= path.width || ++path.elapsed > 180) {
+          path.direction *= -1;
+          path.elapsed = 0;
+        }
+        input.mx = 0.55 * path.direction;
+        step(game.current.map, s, input);
+        continue;
+      }
+      if (this.still(p)) { step(game.current.map, s, this.idle(p)); b.px = s.x; b.pz = s.z; b.stuck = 0; continue; } if (s.ride && game.current.map.cars?.[s.ride - 1]) { step(game.current.map, s, this.motor.aboard(p, now)); b.px = s.x; b.pz = s.z; continue; } b.in = null;
       if (now < b.hold) { step(game.current.map, s, { seq: 0, mx: 0, mz: 0, yaw: b.yaw, pitch: 0, buttons: 0, cmd: 0 }); continue; }   // (told to stay where he is: testing.js)
       if ((now + b.think) % THINK === 0) this.consider(p, now); step(game.current.map, s, this.act(p, now), (q) => game.combat.shoot(p, q, 0));
     }

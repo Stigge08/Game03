@@ -1,0 +1,57 @@
+.test-toolbar { position:sticky; top:68px; z-index:2; background:#101918; border:1px solid var(--line); padding:8px; }
+.test-kits, .test-actions, .range-controls > div { display:flex; gap:4px; }
+.test-kits button, .range-controls > div button { flex:1; min-width:0; text-align:center; padding:8px 3px; font-size:13px; }
+.test-actions { align-items:center; margin-top:6px; font-size:13px; }
+.test-actions span { padding:0 8px; color:#8fd0ff; }
+.test-actions button { padding:7px 12px; }
+.test-actions .range-reset { margin-left:auto; color:var(--act); border-color:currentColor; font-weight:700; }
+#menu .test-toolbar + p { font-size:13px; margin:9px 0 14px; }
+.test-kits button[aria-pressed=true], .range-controls button[aria-pressed=true] { border-color:var(--act); color:var(--act); background:#f6af3020; }
+.range-controls { grid-column:1/-1; display:grid; gap:6px; }
+.range-controls > div button { min-height:36px; }
+.range-controls .patrol { display:flex; align-items:center; justify-content:space-between; }
+.range-controls .patrol::after { content:'Off'; font-weight:700; }
+.range-controls .patrol[aria-pressed=true]::after { content:'On'; }
+.range-controls [data-test=range] { text-align:center; color:#141b16; background:var(--act); }
+.range-controls [data-test=range]:hover { background:#ffd077; }
+#menu .test-directory nav { top:178px; }
+#menu:has([data-pane=testing]:not([hidden])) { scroll-padding-top:188px; }
+@media (max-height:560px) { .test-toolbar { top:48px; } }
+@media (max-width:720px) {
+  .test-kits button { font-size:11px; }
+  .test-actions span { display:none; }
+  .range-controls > div { flex-wrap:wrap; }
+  .range-controls > div:first-child button { flex-basis:22%; }
+  .test-actions button { font-size:12px; padding:6px; }
+}
+.test-directory { display:grid; grid-template-columns: minmax(170px, 24%) 1fr; gap:18px 26px; align-items:start; }
+.test-search { grid-column:1/-1; display:flex; gap:8px; }
+.test-search input { flex:1; min-width:0; background:#080f12a6; color:inherit; border:1px solid #ffffff40; border-radius:4px; padding:13px 15px; font:inherit; }
+.test-search input::placeholder { color:var(--dim); }
+.test-search input:focus { outline:2px solid var(--act); }
+.test-directory nav { display:grid; gap:3px; position:sticky; top:82px; }
+.test-directory nav button { display:flex; justify-content:space-between; align-items:center; min-height:42px; padding:8px 12px; font-size:14px; border:0; border-left:3px solid transparent; border-radius:0; background:transparent; }
+.test-directory nav span { opacity:.72; font-size:12px; font-variant-numeric:tabular-nums; }
+.test-directory nav button:hover { background:#ffffff15; }
+.test-directory nav button[aria-pressed=true] { border-color:var(--act); color:var(--act); background:#ffffff10; font-weight:700; }
+.test-results > strong { display:block; font-size:20px; margin:6px 0 16px; }
+.things section { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; margin-bottom:22px; }
+.things h2, .things [data-test=range] { grid-column:1/-1; }
+.things button { width:100%; min-height:42px; text-align:left; padding:10px 12px; font-size:14px; line-height:1.35; }
+.things small { display:block; margin-top:4px; color:var(--dim); font-size:12px; font-weight:400; }
+.things [data-test=range] { border-left:3px solid var(--act); font-weight:700; font-size:16px; }
+@media (max-width:720px) {
+  .test-directory { grid-template-columns:1fr; gap:12px; }
+  .test-directory nav { position:static; grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .test-directory nav button { font-size:12px; padding:6px; justify-content:center; }
+  .test-directory nav span { display:none; }
+  .things section { grid-template-columns:1fr; }
+}
+#testingPanel { width:100%; max-width:1100px; margin-inline:auto; padding:clamp(12px,2vw,28px); background:rgba(13,22,22,.95); border:1px solid var(--line); }
+#testingPanel .test-toolbar { top:0; }
+#testingPanel .things h2 { font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:var(--act); margin:0 0 6px; }
+#testingPanel .things small { color:var(--dim); text-transform:none; letter-spacing:normal; }
+#testingPanel .things button:not([aria-pressed=true],[data-test=range]), #testingPanel .test-kits button:not([aria-pressed=true]) { background-color:#ffffff0b; }
+#testingPanel .things button:not([data-test=range]):hover, #testingPanel .test-kits button:hover { background-color:#ffffff1a; }
+#testingPanel .things button:not(.patrol) { display:block; }
+#testingNote { margin:10px 0 14px; color:var(--dim); font-size:14px; }

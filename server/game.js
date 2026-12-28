@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { EventQueue, SnapshotSession, createNetStats } from '../fieldkit/server/session.js';
 import { packHouses, setHouses } from '../shared/houses.js';
+import { writeDepotHealth } from '../shared/fuel.js';
 import { writeDark } from '../shared/lights.js';
 import { CMD, landing, newSoldier, person, spawnSoldier, step, TICK_RATE } from '../shared/sim.js';
 import { Garage } from './garage.js';
@@ -82,7 +83,7 @@ export class Game {
     for (const p of this.players.values()) p.budget = Math.min(TICK_RATE, p.budget + 1.05);   // (inputs carry a tick each: no more than time allows)
     for (const p of this.players.values()) if (p.alive && p.s.air && !p.bot && this.tick - (p.steppedAt || 0) > TICK_RATE / 2) step(this.current.map, p.s, { mx: 0, mz: 0, yaw: p.s.aimYaw, pitch: 0, buttons: 0, cmd: 0, at: this.tick });   // (nothing heard from him: he falls all the same)
     if (this.tick % SNAPSHOT_EVERY) return;
-    const common = new Writer(1024).u8(this.players.size); for (const p of this.players.values()) writePlayer(common, p); this.garage.told(); writeCars(common, this.current.map.cars, this.current.map.isBot); writeDown(common, this.current.map.trees); writeFire(common, this.current.map.fire); writeBattle(common, this.battle); writePacks(common, this.packs.list); writeSentries(common, this.sentries.list); writeCharges(common, this.charges.list, this.current.map.cars); writeGuns(common, this.guns.list); writeDark(common, this.current.map);
+    const common = new Writer(1024).u8(this.players.size); for (const p of this.players.values()) writePlayer(common, p); this.garage.told(); writeCars(common, this.current.map.cars, this.current.map.isBot); writeDown(common, this.current.map.trees); writeFire(common, this.current.map.fire); writeBattle(common, this.battle); writePacks(common, this.packs.list); writeSentries(common, this.sentries.list); writeCharges(common, this.charges.list, this.current.map.cars); writeGuns(common, this.guns.list); writeDark(common, this.current.map); writeDepotHealth(common, this.current.map, this.ruins);
     const body = common.bytes();
     for (const p of this.players.values()) if (p.conn) p.session.flush(this.tick, this.events, p.events, (w) => { p.told = this.battle?.squads.told(p); p.mends = this.repairs.told(p); p.car = this.current.map.cars[p.s.ride - 1]; writeSelf(w, p); }, body);
     this.events.reset(); this.tellBroken();

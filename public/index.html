@@ -10,6 +10,7 @@
   <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/apple-180.png">
   <link rel="stylesheet" href="/css/menu.css"><link rel="stylesheet" href="/css/controls.css">
   <script type="module" src="/js/menu.js"></script>
+  <link rel="stylesheet" href="/css/testing.css">
 </head>
 <body>
   <header>
@@ -17,6 +18,7 @@
     <nav class="launchTabs" role="tablist" aria-label="Game sections">
       <button type="button" id="playTab" role="tab" aria-selected="true" aria-controls="playPanel" data-action="play-tab">Play</button>
       <button type="button" id="achievementsTab" role="tab" aria-selected="false" aria-controls="career" data-action="achievements-tab">Achievements</button>
+      <button type="button" id="testingTab" role="tab" aria-selected="false" aria-controls="testingPanel" data-action="testing-tab" hidden>Testing</button>
     </nav>
     <div class="profile">
       <button data-action="name"><i data-icon="user"></i><span id="name">Soldier</span></button>
@@ -42,6 +44,11 @@
       </div>
     </section>
     <section id="career" role="tabpanel" aria-labelledby="achievementsTab" aria-live="polite" hidden></section>
+    <section id="testingPanel" role="tabpanel" aria-labelledby="testingTab" hidden>
+      <div class="test-toolbar"><div class="test-kits" role="group" aria-label="Class"></div></div>
+      <p id="testingNote" role="status">Loading tests…</p>
+      <div id="testingDirectory"></div>
+    </section>
   </main>
   <footer>
     <span id="keys" class="foot"></span>

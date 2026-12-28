@@ -75,7 +75,7 @@ export class Combat {
     if (!this.harmless) {
       if (stood && n > 0) contribute(this.game, p, by, Math.min(n, p.s.hp), 0, source?.kit);
       if (p.s.hp === 0) { p.blood = Math.max(0, p.blood - n); if (!p.blood) flags |= 4; } else { p.s.hp = Math.max(0, p.s.hp - n); if (!p.s.hp) flags |= head || p.s.air ? 4 : 2; }
-      if (flags & 2) { knock(this.game.current.map, p.s, way); p.blood = 100; p.downAt = now; } if (flags & 6 && stood) this.game.battle?.felled(p, by, !!(flags & 4), source); if (flags & 4) this.die(p, way); if (flags & 6) writeFell(this.game.events.push(), by.id, p.id, flags | (from !== by.s && this.game.sentries.list.some((q) => q.s === from) ? 64 : 0));
+      if (flags & 2) { knock(this.game.current.map, p.s, way, !!source?.grenadeLift); p.blood = 100; p.downAt = now; } if (flags & 6 && stood) this.game.battle?.felled(p, by, !!(flags & 4), source); if (flags & 4) this.die(p, way); if (flags & 6) writeFell(this.game.events.push(), by.id, p.id, flags | (from !== by.s && this.game.sentries.list.some((q) => q.s === from) ? 64 : 0));
       if (!p.bot) writeHurt(p.events.push(), from.x, from.z, Math.min(255, n));
     }
     if (!by.bot && by !== p && !(flags & 32 && !(flags & 6))) writeHit(by.events.push(), p.id, flags);
@@ -85,7 +85,8 @@ export class Combat {
     const { game } = this, map = game.current.map, now = game.tick, B = BLASTS[kind]; writeBlast(game.events.push(), kind, by?.id || 0, x, y, z);
     for (const p of game.players.values()) {
       if (!p.alive || p.s.dead || p.s.air === AIR.RIDE || now < p.safeTill || friends(by, p)) continue; const s = p.s, k = s.ride ? fades(B, Math.hypot(s.x - x, s.y + 0.9 - y, s.z - z)) * this.shelter(s) : caught(map, B, x, y, z, s), n = Math.round(B.damage * k); if (n < 1) continue;   // (the car takes most of it for those inside)
-      const dx = s.x - x, dz = s.z - z, d = Math.hypot(dx, dz) || 1; if (!s.ride) flinch(s, 'body', 0); this.harm(p, by || p, n, Math.atan2(dx / d * 3 + s.vx, dz / d * 3 + s.vz), 16, { x, z }, source);
+      const dx = s.x - x, dz = s.z - z, d = Math.hypot(dx, dz) || 1; if (!s.ride) flinch(s, 'body', 0); this.harm(p, by || p, n, Math.atan2(dx / d * 3 + s.vx, dz / d * 3 + s.vz), 16, { x, z },
+        B.lift && !s.ride && !s.air && Math.hypot(dx, s.y + .9 - y, dz) <= B.lift ? { ...source, grenadeLift:true } : source);
     }
     if (this.harmless) return; if (B.heat && y - heightAt(map, x, z) < 2.5) game.fire.kindle(x, z, B.heat, by, B.lights);
     for (const c of map.cars || []) { const tank = c.kind === 2, l = alongOf(c).map((q) => toWorld(c, q)).reduce((m, q) => Math.min(m, Math.hypot(q[0] - x, q[1] - y, q[2] - z)), 99), k = fades(B, Math.max(0, l - 0.7)); if (!k) continue; shove(c, x, y, z, B.push * 0.12 * k); if (tank && Math.abs(y - c.y - 1.8) < 1.8 && k > 0.4 && B.tank > 8 && Math.hypot(x - c.x, z - c.z) > 1) c.radar = Math.max(0, c.radar - (y > c.y + 1 ? 60 : 20)); game.garage.hurt(c, tank ? B.tank * k * weak(c, x, y, z) : B.car * k * (straight ? 1 : 0.7), by, straight && kind === BOOM.shell, source?.kit); }

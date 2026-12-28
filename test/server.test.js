@@ -215,3 +215,27 @@ test('the switch in the testing tab freezes every bot until it is turned on agai
   assert.ok(test.ask({ hold: true }).ok, 'twice is no harm'); assert.equal(test.resting, 'still'); b.winner = 1; b.left = 1; assert.ok(test.ask({ hold: true }).ok); run(61); assert.equal(b.winner, 0); assert.equal(test.resting, 'still');
   assert.ok(test.ask({ hold: false }).ok); assert.equal(test.resting, ''); assert.ok(!bots().some((p) => b.bots.still(p))); b.rest = 'away'; b.fill(); test.ask({ hold: true }); assert.equal(test.resting, 'away', 'sent away they stay away'); assert.equal(test.ask({ token: 'x', what: 'freeze' }).ok, false);
 });
+
+test('solo testing keeps the live roster and map unchanged and closes on disconnect', async () => {
+  const t = await setup(true), url = t.base + '/api/test/sandbox';
+  const client = new Client({
+    url: 'ws://127.0.0.1:' + t.srv.port + '/ws/testing',
+    onMap: hash => client.ready(hash, decodeMap(t.bytes)),
+  });
+  const post = what => fetch(url, { method: 'POST', headers: H, body: JSON.stringify({ token: client.net.token, what, yaw: 0, pitch: 0 }) });
+  try {
+    assert.equal((await fetch(url)).status, 404);
+    assert.ok((await (await fetch(url, { headers: H })).json()).things.some(t => t.id === 'range'));
+    assert.equal((await post('full')).status, 409);
+    const live = t.srv.game, n = live.current.map.cars.length;
+    client.connect('Solo');
+    await until(() => client.alive);
+    const result = await (await post('car')).json();
+    assert.ok(result.ok, result.said);
+    assert.equal(live.players.size, 0);
+    assert.equal(live.current.map.cars.length, n);
+    client.close();
+    await wait(150);
+    assert.equal((await post('full')).status, 409);
+  } finally { await t.end(client); }
+});

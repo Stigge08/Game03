@@ -7,18 +7,21 @@ import { GRAVITY, meet } from './bullets.js';
 // by number, as they are sent. reach: metres it hurts within; core: full damage this close; damage: of 100; car: of a
 // car's 100, right beside it; tank: of a tank's, from the front (tank.js, weak); push: what it does to trunks and cars there (kg m/s, trees.js toBreak); fells: the same for trunks alone, if it differs; breaks: what it does to a house, and within how many metres (server/ruins.js); wide: how big it looks;
 // heat, lights: how far a fire it starts can go, and how often it starts one on dry ground (fire.js)
+// Shared payloads keep launcher and thrown grenades in step, likewise both explosive packs.
+const grenade = { reach: 7.4, core: 2, damage: 125, car: 25, tank: 4, push: 32000, fells: 95000, breaks: [40, 1.2], wide: 1.25, heat: 4, lights: 0.4, lift: 3 };
+const pack = { reach: 6, core: 1.8, damage: 140, car: 130, tank: 55, push: 90000, breaks: [190, 3], wide: 1.4, heat: 4, lights: 0.3 };
 export const BLASTS = [
   { name: 'rocket', reach: 7.5, core: 1.6, damage: 135, car: 58, tank: 22, push: 95000, breaks: [84, 2.3], wide: 1.25, heat: 6, lights: 0.9 },
-  { name: 'grenade', reach: 7, core: 1.8, damage: 115, car: 22, tank: 4, push: 26000, breaks: [28, 1.6], wide: 0.9, heat: 4, lights: 0.4 },
+  { name: 'grenade', ...grenade },
   { name: 'car', reach: 8, core: 2.4, damage: 120, car: 30, tank: 8, push: 60000, breaks: [95, 3], wide: 1.9, heat: 8, lights: 1 },
   { name: 'light shell', reach: 8.5, core: 2, damage: 125, car: 45, tank: 18, push: 70000, breaks: [110, 3], wide: 1.3, heat: 3, lights: 0.03 },
   { name: 'heavy shell', reach: 15, core: 4, damage: 190, car: 110, tank: 60, push: 240000, breaks: [250, 5], wide: 2.3, heat: 4, lights: 0.06 },
-  { name: 'launched grenade', reach: 5, core: 1.1, damage: 85, car: 25, tank: 4, push: 16000, fells: 95000, breaks: [62, 1.1], wide: 0.7, heat: 3, lights: 0.2 },
+  { name: 'launched grenade', ...grenade },
   { name: 'pod rocket', reach: 5.5, core: 1.2, damage: 95, car: 24, tank: 9, push: 30000, breaks: [46, 1.6], wide: 0.95, heat: 3, lights: 0.12 },
   { name: 'sentry gun', reach: 2.2, core: 0.4, damage: 18, car: 0, tank: 0, push: 400, wide: 0.35 },   // (one shot to pieces: more to see than to fear)
   { name: 'tank shell', reach: 7.5, core: 1.8, damage: 150, car: 200, tank: 30, push: 150000, breaks: [165, 3], wide: 1.45, heat: 4, lights: 0.25 },
-  { name: 'charge', reach: 6, core: 1.8, damage: 140, car: 130, tank: 55, push: 90000, breaks: [190, 3], wide: 1.4, heat: 4, lights: 0.3 },   // (the Assault's breach pack: beneath a tank it is the end of it)
-  { name: 'proximity bomb', reach: 7, core: 3, damage: 130, car: 45, tank: 10, push: 22000, breaks: [34, 1.6], wide: 0.95, heat: 3, lights: 0.15 },
+  { name: 'charge', ...pack },
+  { name: 'proximity bomb', ...pack },
   { name: 'fuel', reach: 25, core: 8, damage: 300, car: 480, tank: 75, push: 300000, breaks: [320, 9], wide: 4, heat: 9, lights: 0.8 },   // (a whole depot of a military base, fuel.js)
   { name: 'barrels', reach: 8.5, core: 2.4, damage: 130, car: 80, tank: 14, push: 70000, breaks: [70, 2.6], wide: 1.45, heat: 5, lights: 0.4 },   // (red ones: server/barrels.js)
 ];

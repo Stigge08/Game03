@@ -1,3 +1,4 @@
+import { readDepotHealth } from '../../shared/fuel.js';
 import { readStats } from '../../shared/statistics.js';
 // The player's side of the match, on fieldkit's Connection: predicts the own soldier, corrects it from snapshots and
 // hands out the others interpolated. No page code here: the tests run it headless.
@@ -37,7 +38,7 @@ export class Client {
   // map file's own, or the picture would go on showing houses that nothing ever hits
   // onBroke(o): blocks of a house were broken: { house, why, x, y, z, list: [[number, state, pieces gone], …], was: [[state, pieces gone] before, …] }
   // onShot(bullet or grenade, soldier): the own soldier fires (predicted); onEvent(e): protocol.js EV
-  constructor({ url = null, onMap, onKick, onStatus, onShot, onEvent, onHouses, onBroke, onSwitch, onCommander } = {}) {
+  constructor({ url = null, testing = false, onMap, onKick, onStatus, onShot, onEvent, onHouses, onBroke, onSwitch, onCommander } = {}) {
     this.kit = 0;   // the class he wants from the next drop on
     this.blood = 0; this.helped = 0; this.squad = null; this.packs = []; this.sentries = []; this.charges = []; this.mends = null; this.onShot = onShot;
     this.onHouses = onHouses; this.onSwitch = onSwitch;   // onSwitch(h): the light in house h was turned on or off
@@ -61,7 +62,7 @@ export class Client {
       houses: (list) => { this.built = list; if (this.map) { setHouses(this.map, list); onHouses?.(); } },
       broke: (o) => { const h = this.map?.houses?.list[o.house], b = (h || this.built?.[o.house])?.b; if (!b) return; o.was = o.list.map(([n]) => [b[n]?.st ?? 0, b[n]?.m ?? 0]); if (!h) { alter(b, o.list); return; } o.h = h; change(this.map, h, o.list); onBroke?.(o); },
       snapshot: (r) => this.snapshot(r), event: (e) => onEvent?.(e), kicked: onKick, status: onStatus, disconnected: () => { this.alive = false; this.pending.clear(); },
-    }, url ? { url } : {});
+    }, url ? { url } : testing ? { path: '/ws/testing', tokenKey: 'game03.testing.token' } : {});
   }
   // level: how good the enemy's bots are to be, if this starts a match (shared/squad.js)
   connect(name, level = 1) { this.net.level = level; this.net.key = secret(); this.net.connect(name); }
@@ -87,7 +88,7 @@ export class Client {
   joinSquad(k) { this.net.send(new Writer(2).u8(C.SQUAD).u8(k).bytes()); }   // (would rather be in that one, 0 to 7: the server decides)
   seen() { return Math.max(0, this.net.serverTick() - this.net.interpDelay()); }   // the tick the others are drawn at
   snapshot(r) {
-    const tick = r.u32(), me = readSelf(r), players = readPlayers(r), cars = readCars(r), down = readDown(r), fire = readFire(r), battle = readBattle(r); this.packs = readPacks(r); this.sentries = readSentries(r); this.charges = readCharges(r); const guns = readGuns(r), dark = readDark(r); if (this.map) { const was = !this.lit; this.lit = true; for (const h of tellDark(this.map, dark)) if (!was) this.onSwitch?.(h); tellGuns(this.map, guns); this.map.sentries = this.sentries; this.map.charges = this.charges; } this.mends = me.mends; this.last = { tick, players, cars, down, battle }; this.battle = battle; this.team = this.s.team = players.get(this.id)?.team || 0; this.net.pushSnapshot(this.last);
+    const tick = r.u32(), me = readSelf(r), players = readPlayers(r), cars = readCars(r), down = readDown(r), fire = readFire(r), battle = readBattle(r); this.packs = readPacks(r); this.sentries = readSentries(r); this.charges = readCharges(r); const guns = readGuns(r), dark = readDark(r); this.depotHealth = readDepotHealth(r); if (this.map) { const was = !this.lit; this.lit = true; for (const h of tellDark(this.map, dark)) if (!was) this.onSwitch?.(h); tellGuns(this.map, guns); this.map.sentries = this.sentries; this.map.charges = this.charges; } this.mends = me.mends; this.last = { tick, players, cars, down, battle }; this.battle = battle; this.team = this.s.team = players.get(this.id)?.team || 0; this.net.pushSnapshot(this.last);
     if (!this.map) return;
     const riders = new Set();
     for (const car of cars) car.seats.forEach((id, seat) => { if (car.botSeats & (1 << seat)) riders.add(id); });

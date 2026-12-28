@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Game } from '../server/game.js';
 import { decodeMap } from '../shared/terrain.js';
-import { FILLS, FLIERS, LASTS, RESERVE, WHEELS, depotsOf, dry, reserve, sideOf, stock, tankAt } from '../shared/fuel.js';
+import { writeDepotHealth, readDepotHealth, FILLS, FLIERS, LASTS, RESERVE, WHEELS, depotsOf, dry, reserve, sideOf, stock, tankAt } from '../shared/fuel.js';
 import { BOOM } from '../shared/blast.js';
 import { drive, newCar, speedOf } from '../shared/car.js';
 import { aloft, clear, newHeli } from '../shared/heli.js';
@@ -39,8 +39,18 @@ test('on the wire: how full, whether it fills, and no fuel at all', () => {
   const m = load(), a = newCar(m, 0, 0, 0), b = newCar(m, 9, 0, 0), c = newCar(m, 18, 0, 0); a.fuel = 41.2; b.fuel = 0; b.fills = true; const w = new Writer(512); writeCars(w, [a, b, c]); const [x, y, z] = readCars(new Reader(w.bytes())); assert.equal(x.fuel, 42); assert.ok(!x.fills && y.fills && dry(y)); assert.equal(z.fuel, undefined); assert.ok(speedOf(z) === 0);
 });
 test('one rocket or one breach pack sends a whole depot up in one gigantic explosion; a tank shell or the helicopter’s rocket does not', () => {
-  for (const [boom, ends] of [[BOOM.rocket, true], [BOOM.charge, true], [BOOM.shell, false], [BOOM.pod, false]]) for (const kind of [FLIERS, WHEELS]) {
+  for (const [boom, ends] of [[BOOM.rocket, true], [BOOM.charge, true], [BOOM.near, true], [BOOM.shell, false], [BOOM.pod, false]]) for (const kind of [FLIERS, WHEELS]) {
     const g = begun(), d = of(g, 0, kind), foe = man(g, 3 - sideOf(g.current.map)(0)), [x, y, z] = tankAt(d.h, 0), all = [], blast = g.combat.blast.bind(g.combat); g.combat.blast = (k, ...a) => { all.push(k); return blast(k, ...a); }; g.combat.blast(boom, x + 1.25, y, z, foe); for (let k = 0; k < 40; k++) g.update();
     assert.equal(stock(d) === 0, ends, `${boom} on ${kind}`); assert.equal(all.filter((k) => k === BOOM.fuel).length, ends ? 1 : 0);
   }
+});
+
+test('depot snapshots report partial tank health and clear after repairs', () => {
+  const g = begun(), map = g.current.map, { h } = depotsOf(map)[0];
+  const sample = () => readDepotHealth(new Reader(writeDepotHealth(new Writer(),map,g.ruins).bytes()));
+  assert.equal(sample().length,0);
+  g.ruins.hit(h,0,0,1,0,()=>65);
+  assert.equal(sample()[0],75);
+  g.ruins.mend(h);
+  assert.equal(sample().length,0);
 });

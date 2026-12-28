@@ -101,7 +101,10 @@ const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = make
 const rides = []; let plane = null, chutes = null, packs = null, sentries = null, posts = null, depots = null, camp = null, lamps = null, charges = null, mender = null, helmets = null, fight = null, world = null, assets = null, mine = null, pendingMap = null, joined = false; const others = new Map(), seen = new Set();
 const sound = new Sound(), heard = sound.rec.load(), radio = new Radio((id) => (sound.speaks ? sound.spoken.has(id) : 0), (id, k, said) => sound.speak(id, k, said)); const say = (t) => { $('#say').hidden = !t; if (t) $('#say').textContent = t; };
 
-let tests = null, version = ''; fetch('/api/version').then((r) => r.json()).then((v) => { version = v.version; if (v.testing) { G.testing = true; watchLag(); import('./testing.js').then((m) => m.testing(client, input, G, radio)).then((f) => { if (f) { tests = f; f.tab(pane('testing'), () => menu(false)); $('#menu .tabs').append(testTab); device(); if (tabNow === 'sound') openTab('sound'); } }); } }).catch(() => {});   // which game this is (server/version.js)
+const soloTesting = new URLSearchParams(location.search).has('testing');
+const launchTest = soloTesting && JSON.parse(sessionStorage.getItem('game03.launchTest') || 'null');
+if (soloTesting) sessionStorage.removeItem('game03.launchTest');
+let tests = null, version = ''; fetch('/api/version').then((r) => r.json()).then((v) => { version = v.version; if (v.testing) { G.testing = true; watchLag(); import('./testing.js').then((m) => m.testing(client, input, G, radio, soloTesting, launchTest, () => openTab('testing'))).then((f) => { if (f) { tests = f; f.tab(pane('testing'), () => menu(false)); $('#menu .tabs').append(testTab); device(); if (tabNow === 'sound') openTab('sound'); } }); } }).catch(() => {});   // which game this is (server/version.js)
 
 function mapError(error) {
   console.error(error);
@@ -125,6 +128,7 @@ let spare = null, swapped = false; function getReady() {
 }
 function physics(map) { assets.physics?.free(); assets.physics = physicalFalls && physicsReady() ? new Physics(map) : null; }
 const client = new Client({
+  testing: soloTesting,
   onCommander: (state) => {
     commander.update(state);
     const label = state.candidate ? 'Game Commander · Vote open' : 'Game Commander';
@@ -147,7 +151,7 @@ const client = new Client({
   onShot: (b, s) => { if (b.sentry) return; if (b.setOff) { sound.click(ready(client.map, s) ? 'zoom' : 'dry'); return; } if (b.charge) { sound.stick(b.x, b.y, b.z, true); return; } if (b.mend) { fight?.mend(world.map, s, true); return; } if (b.pack) { sound.click('in'); return; } if (b.flare) { fight?.strikes.flare(b, client.team, client.battle?.bases[client.team - 1]); return; } if (b.nade) { fight?.nade(b, true, client.id); return; } if (b.base) { fight?.shot(b, posts.one(b.base - 1), true, client.id); kick(GUNS[b.gun]); shake = Math.min(1.2, shake + (b.gun === 17 ? 0.9 : 0.12)); return; } fight?.shot(b, mine, true, client.id); kick(gunOf(s)); }, onEvent: happened,
   onStatus: (s) => { if (!joined) return; say(s === 'open' ? '' : 'Connection lost. Reconnecting…'); if (!world) loading(s !== 'reconnecting' ? 'Connecting to the match…' : 'The server can’t be reached. Trying again…'); },
 });
-const input = new Controls(canvas, client.s, (what, arg) => ({ map: () => dropMap($('#drop').hidden), weather: () => quick('graphics', '#sky'), graphics: () => quick('graphics', '#graphics'), help: () => help($('#keys').hidden), lost: () => { say('The gamepad is gone. Mouse and keyboard work.'); setTimeout(() => say(''), 5000); if (joined && !sheet() && !tests?.open()) menu(true); }, order: () => sendSquad(arg), zoom: () => zoomTo(arg), gadget: () => { const { s } = client, g = CLASSES[s.kit].gadget, why = g > 1 ? noMore(g) : s.wait ? `The next sentry gun in ${Math.ceil(s.wait / TICK_RATE)} s` : sentryOf(world.map, s) ? '' : 'No room for the sentry gun here'; if (why) { sentryWhy = why; noRoom = performance.now() + 1600; } sound.click(why ? 'dry' : 'in'); }, test: () => { if (!sheet() && client.alive) tests?.(); } })[what]?.());
+const input = new Controls(canvas, client.s, (what, arg) => ({ map: () => dropMap($('#drop').hidden), weather: () => quick('graphics', '#sky'), graphics: () => quick('graphics', '#graphics'), help: () => help($('#keys').hidden), lost: () => { say('The gamepad is gone. Mouse and keyboard work.'); setTimeout(() => say(''), 5000); if (joined && !sheet()) menu(true); }, order: () => sendSquad(arg), zoom: () => zoomTo(arg), gadget: () => { const { s } = client, g = CLASSES[s.kit].gadget, why = g > 1 ? noMore(g) : s.wait ? `The next sentry gun in ${Math.ceil(s.wait / TICK_RATE)} s` : sentryOf(world.map, s) ? '' : 'No room for the sentry gun here'; if (why) { sentryWhy = why; noRoom = performance.now() + 1600; } sound.click(why ? 'dry' : 'in'); }, test: () => { if (!sheet() && client.alive) tests?.(); } })[what]?.());
 const soldierAssets = loadSoldierAssets(renderer, !!mobile);
 const bothKinds = (a) => Promise.all([loadCar(renderer, a.lod0), loadHeli(renderer, a.lod0), loadTank(renderer, a.lod0)]), vehicles = mobile ? soldierAssets.then(bothKinds) : null;
 Promise.all([soldierAssets, loadTrees(renderer), loadRock(renderer, !!mobile), loadFilms(renderer), vehicles, loadHouses(renderer, !!mobile), loadGuns(renderer, !!mobile)]).then(async ([a, trees, , , car, , guns]) => {
@@ -391,12 +395,12 @@ function quick(id, at) { if ($('#menu').hidden || tabNow !== id) { if (joined) o
 for (const b of [...$('#menu .tabs').children, testTab]) b.onclick = () => openTab(b.dataset.tab);
 // the arrow keys in the menu and what it opens: up and down through what is there, left and right along the tabs
 addEventListener('keydown', (e) => {
-  const root = sheet(), key = { ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right' }[e.key]; if (e.target?.id === 'sortScore' || !key || !root || input.locked || keymap?.busy || (root === $('#drop') && !nav.now(root)) || (document.activeElement?.type === 'text' && key.length > 4)) return;
+  const root = sheet(), key = { ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right' }[e.key]; if (e.target?.type === 'search' || e.target?.id === 'sortScore' || !key || !root || input.locked || keymap?.busy || (root === $('#drop') && !nav.now(root)) || (document.activeElement?.type === 'text' && key.length > 4)) return;
   e.stopImmediatePropagation(); e.preventDefault(); nav.go(root, key, firstIn(root));
 }, true);
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && joined && !input.locked && performance.now() - input.unlockedAt > 200) { if (sheet()) { if (client.waits && sheet() === $('#drop')) openFrom(() => menu(true)); else back(sheet()); } else menu(true); } });
 input.onLockChange = (on) => { if (!on && joined && !sheet() && document.hasFocus()) menu(true); };   // Esc gives the mouse back: that is the menu
-function enter() { if (joined) return; loading('Connecting to the match…'); joined = true; const n = (localStorage.getItem('game03.name') || '').trim() || 'Soldier'; playing(true); input.enabled = true; sound.init(); if (localStorage.getItem(FIGURES) === '1') loadGraphics(); client.waits = !new URLSearchParams(location.search).has('auto'); client.connect(n, level); stayAwake(); }
+function enter() { if (joined) return; loading('Connecting to the match…'); joined = true; const n = (localStorage.getItem('game03.name') || '').trim() || 'Soldier'; playing(true); input.enabled = true; sound.init(); if (localStorage.getItem(FIGURES) === '1') loadGraphics(); if (launchTest && CLASSES[launchTest.kit]) client.kit = launchTest.kit; client.waits = !soloTesting && !new URLSearchParams(location.search).has('auto'); client.connect(n, level); stayAwake(); }
 function playing(on) { document.body.classList.toggle('playing', on); for (const id of ['#hud', '#dot', '#slots', '#fight', '#battle', '#aloft']) $(id).hidden = !on; help(false, false); }
 
 // ---- what is on the screen for each way of playing ----
@@ -420,14 +424,14 @@ function device() {   // the hints follow what the player is using
   for (const e of document.querySelectorAll('[data-act]')) e.textContent = m === 'pad' && e.dataset.pad ? input.padLabel(Number(e.dataset.pad)) : input.cap(e.dataset.act);   // (pad: in menus its buttons stay the same)
 }
 input.onDevice = device; function plain() { document.body.classList.toggle('plain', !hintsOn()); } plain();
-const nav = new Focus((root) => { if (root.id === 'loading') location.assign('/'); else if (root === tests?.root) tests.close(); else back(root); });
+const nav = new Focus((root) => { if (root.id === 'loading') location.assign('/'); else back(root); });
 const KEYS = { PadUp: 'up', PadDown: 'down', PadLeft: 'left', PadRight: 'right', PadA: 'ok', PadB: 'back', PadLB: 'before', PadRB: 'after' };
 // what has the focus when a menu opens
 const firstIn = (root) => (root?.id === 'loading' ? $('#toStart') : root?.id === 'menu' ? (tabNow === 'game' ? $('#resume') : $('#menu .tabs .on')) : root?.id === 'leave' ? $('#stay') : null);
 // the hints at the foot of whatever is open. On the map the stick has its own use
 function foot(root) {
   const box = $('#foot'), { mode, padStyle: style } = input; if (!root || !hintsOn() || keymap?.busy || root.id === 'loading') return showFoot(box, []); const e = nav.now(root), P = (b) => input.padLabel(b), stays = client.waits && root === $('#drop');
-  if (root !== $('#drop')) return showFoot(box, footOf({ mode, style, e, tabs: root === $('#menu'), back: root === tests?.root || (root === $('#menu') && !client.waits) ? 'Back to the game' : 'Back' }));
+  if (root !== $('#drop')) return showFoot(box, footOf({ mode, style, e, tabs: root === $('#menu'), back: (root === $('#menu') && !client.waits) ? 'Back to the game' : 'Back' }));
   if (mode === 'pad' && !onList) return showFoot(box, [['Stick', 'Move on the map'], [P(0), selection && again.mark.hidden && !spawnReason() ? 'Drop in' : 'Pick a place'], ['✚', 'Class, squads and more'], [`${P(4)} ${P(5)}`, 'Zoom'], [P(3), 'Whole map'], ...(stays ? [] : [[P(1), 'Close']])]);
   showFoot(box, mode === 'pad' ? footOf({ mode, style, e, back: 'To the map' }) : footOf({ mode, style, e: e || true, back: stays ? '' : 'Close' }));
 }
@@ -438,15 +442,15 @@ function pads(dt) {   // the gamepad: menus and maps while one is up, the soldie
     input.connectPad(Array.from(navigator.getGamepads?.() || []).find((g) => g?.connected));
   }
   commander.tick();
-  const root = over() ? $('#loading') : sheet() || (tests?.open() ? tests.root : null); input.blockGame = !!root; input.still = !!finalReport || !joined || client.waits || (root === $('#menu') && tabNow !== 'graphics') || root === $('#drop') || root === $('#leave') || root === tests?.root || (!!root && input.mode !== 'kbm');
-  input.pollGamepad(dt, { menuKey: 'PadMenu' }); if (keymap?.busy) { input.pressed.clear(); return; } if (input.consume('PadMenu') && joined) { if (root && root === tests?.root) tests.close(); else if (root && !(client.waits && root === $('#drop'))) back(root); else if (root) openFrom(() => menu(true)); else menu(true); return; }
+  const root = over() ? $('#loading') : sheet(); input.blockGame = !!root; input.still = !!finalReport || !joined || client.waits || (root === $('#menu') && tabNow !== 'graphics') || root === $('#drop') || root === $('#leave') || (!!root && input.mode !== 'kbm');
+  input.pollGamepad(dt, { menuKey: 'PadMenu' }); if (keymap?.busy) { input.pressed.clear(); return; } if (input.consume('PadMenu') && joined) { if (root && !(client.waits && root === $('#drop'))) back(root); else if (root) openFrom(() => menu(true)); else menu(true); return; }
   foot(root); if (input.device !== 'pad') { onList = false; return; } const keys = Object.keys(KEYS).filter((k) => input.consume(k)).map((k) => KEYS[k]); if (!root) return;
   if (root === $('#drop') && !(onList && root.contains(document.activeElement))) {   // the stick is for the map; the cross goes to the squads and buttons beside it, the stick or B back
     const [x, y] = input.sticks(), v = 260 * dt; onList = false; if (x || y) { again.nudge(x * v, y * v); return; }
     for (const k of keys) { if (k === 'before') again.magnify(0.5); else if (k === 'after') again.magnify(2); else if (k === 'back') { back(root); return; } else if (k === 'ok') { if (selection && again.mark.hidden && !spawnReason()) spawnButton.click(); else again.take(); return; } else { onList = true; nav.set(spawnButton.disabled ? root.querySelector('.kits button.on') : spawnButton, root); return; } } if (input.consume('PadY')) again.reset(); return;
   }
   if (root === $('#drop')) { const [x, y] = input.sticks(); if (x || y || keys.includes('back')) { onList = false; again.box.focus({ preventScroll: true }); return; } }
-  else { onList = false; nav.keep(root, firstIn(root)); } for (const k of keys) { nav.go(root, k, firstIn(root)); if (sheet() !== root && root !== tests?.root) return; }
+  else { onList = false; nav.keep(root, firstIn(root)); } for (const k of keys) { nav.go(root, k, firstIn(root)); if (sheet() !== root) return; }
 }
 // ---- the menu ----
 $('#toStart').onclick = () => location.assign('/'); $('#leaveMatch').onclick = () => { openFrom(() => show('#leave', true)); $('#stay').focus({ preventScroll: true }); }; $('#stay').onclick = () => back($('#leave')); $('#goOut').onclick = leaveForMenu;
@@ -578,7 +582,7 @@ function board(now) {
   const b = client.battle;
   if (finalReport && (!joined || !b || finalReport.me !== client.id)) clearReport();
   if (joined && client.team && b?.winner && client.statistics && client.last && !finalReport) {
-    finalReport = results(client,renderer,assets,world.map);
+    finalReport = results(client,renderer,assets,world.map,null,soloTesting);
     client.review();
     wish = null;
     diedAt = -1;
@@ -785,7 +789,7 @@ function turn(now) {
   const posed = timing ? performance.now() : 0;
   if (s.air !== 3 || !client.alive) mine.hang = null; was.air = client.alive ? s.air : 0; chutes.update([mine, ...others.values()].filter((v) => v.hang).map((v) => v.hang), dt, (x, z) => Math.max(floorAt(world.map, x, z, 1e4, heightAt(world.map, x, z)), waterAt(world.map, x, z) ?? -1e9)); once('lamp', client.alive && s.air === 1 ? P.green : null, (g) => { if (g !== null && g !== undefined) sound.buzzer(g); });
   world.ruins.update(dt, camera); if (world.ruins.jolt) { shake = Math.max(shake, Math.min(1.1, shake + world.ruins.jolt)); world.ruins.jolt = 0; }
-  world.burn(world.map.fire, client.net.serverTick() / TICK_RATE, dt, camera.position); glints(bodies.filter((b) => b !== s)); packs.update(client.packs, dt, camera.position, useful); const zoom = 0.6 / Math.tan(camera.fov * Math.PI / 360); sentries.update(client.sentries, dt, camera.position, { zoom, ours: ourSentry, fight, sound, hidden: (q) => !!fight.secret?.(q.by) }); depots.update(world.map, dt, camera.position, fight); camp.update(world.map, dt, camera.position); lamps.update(dt, camera.position); posts.update(world.map.guns, dt, camera.position, { zoom, own: client.alive && s.man ? { man: s.man, yaw: input.yaw, pitch: input.pitch } : null, team: client.team, fight, hidden: (g) => !!fight.secret && g.team !== client.team }); charges.aim(client.alive && !s.dead && s.hp > 0 && !s.man && !s.ride && !s.air && s.weapon === CHARGE && !s.next && CLASSES[s.kit].gadget > 1 && carried(s, CLASSES[s.kit].gadget) > 0 ? chargeOf(world.map, s, CLASSES[s.kit].gadget) : null, cars, world.map.cars); charges.update(client.charges, cars, dt, camera.position, { own: client.id, ours: ourSentry, sound, hidden: (q) => !!fight.secret?.(q.owner) }); mender.update(client.alive && s.weapon === TOOL ? client.mends : null, world.map, rides, dt); refill(s, client.offset); fight.update(dt, world.map, bodies.filter((b) => b.air !== 1), camera.position);
+  world.burn(world.map.fire, client.net.serverTick() / TICK_RATE, dt, camera.position); glints(bodies.filter((b) => b !== s)); packs.update(client.packs, dt, camera.position, useful); const zoom = 0.6 / Math.tan(camera.fov * Math.PI / 360); sentries.update(client.sentries, dt, camera.position, { zoom, ours: ourSentry, fight, sound, hidden: (q) => !!fight.secret?.(q.by) }); depots.update(world.map, dt, camera.position, fight, client.depotHealth); camp.update(world.map, dt, camera.position); lamps.update(dt, camera.position); posts.update(world.map.guns, dt, camera.position, { zoom, own: client.alive && s.man ? { man: s.man, yaw: input.yaw, pitch: input.pitch } : null, team: client.team, fight, hidden: (g) => !!fight.secret && g.team !== client.team }); charges.aim(client.alive && !s.dead && s.hp > 0 && !s.man && !s.ride && !s.air && s.weapon === CHARGE && !s.next && CLASSES[s.kit].gadget > 1 && carried(s, CLASSES[s.kit].gadget) > 0 ? chargeOf(world.map, s, CLASSES[s.kit].gadget) : null, cars, world.map.cars); charges.update(client.charges, cars, dt, camera.position, { own: client.id, ours: ourSentry, sound, hidden: (q) => !!fight.secret?.(q.owner) }); mender.update(client.alive && s.weapon === TOOL ? client.mends : null, world.map, rides, dt); refill(s, client.offset); fight.update(dt, world.map, bodies.filter((b) => b.air !== 1), camera.position);
   for (const [id, v] of others) if (!here.has(id)) { v.dispose(); others.delete(id); }
   mine.wear(swapped ? 3 - (client.team || 1) : client.team, s.kit); bareheaded(mine, s, client.alive); helmets.update(dt); world.raise(client.battle, client.team, dt);
   if (!$('#drop').hidden) { again.battle(client.battle, client.team); again.people(client.waits ? null : s, bodies.filter((b) => b !== s && (!client.team || b.team === client.team)), client.team, client.squad); again.plane(P); once('fly', P.green ? 'Jump from the plane now' : `Jump from the plane, in ${Math.max(1, Math.ceil(P.wait))} s`, (t) => { $('#jump').textContent = t; }); $('#jump').disabled = s.air > 0 && !s.dead; squadList.update(client.battle && client.team ? client.squad : null, client.id, nameOf, kitOf, selection?.mate, selectMate, client.team);

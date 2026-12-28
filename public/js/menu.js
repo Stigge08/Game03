@@ -22,6 +22,7 @@ fetch('/api/version', { cache:'no-store' }).then(response => response.json()).th
   $('#version').textContent = 'v' + info.version;
   testing = info.testing === true;
   if (!testing) return;   // the editor is for this computer only, where the server is run with --dev
+  $('#testingTab').hidden = false;
   const editor = document.createElement('button');
   editor.dataset.action = 'editor';
   editor.textContent = 'Map editor';
@@ -147,14 +148,51 @@ function quit() {
   }, 250);
 }
 try { $('[data-action=report]').hidden = !localStorage.getItem('game03.lastReport'); } catch { /* no storage */ }
+async function showTesting() {
+  const panel = $('#testingPanel'), note = $('#testingNote');
+  if (panel.dataset.ready) return;
+  panel.dataset.ready = 'loading';
+  try {
+    const [module, response] = await Promise.all([
+      import('./test-directory.js'),
+      fetch('/api/test/sandbox', { headers: { 'x-game03-editor': '1' }, cache: 'no-store' }),
+    ]);
+    if (!response.ok) throw Error();
+    const { things } = await response.json();
+    const kits = panel.querySelector('.test-kits');
+    kits.replaceChildren();
+    let kit = Number(localStorage.getItem('game03.kit')) || 0;
+    for (const t of things.filter(t => t.id.startsWith('class_'))) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.textContent = t.name; button.value = t.id.slice(6);
+      button.setAttribute('aria-pressed', String(Number(button.value) === kit));
+      button.onclick = () => {
+        kit = Number(button.value);
+        for (const b of kits.children) b.setAttribute('aria-pressed', String(b === button));
+      };
+      kits.append(button);
+    }
+    module.mountDirectory($('#testingDirectory'), things, (what, options = {}) => {
+      sessionStorage.setItem('game03.launchTest', JSON.stringify({ what, options, kit }));
+      location.assign('/play.html?testing');
+    });
+    note.textContent = 'Solo testing · Select a test to enter directly. Career progress is off.';
+    panel.dataset.ready = 'yes';
+  } catch {
+    delete panel.dataset.ready;
+    note.textContent = 'Could not load tests. Select Testing again to retry.';
+  }
+}
 function act(action) {
-  if (action === 'achievements-tab' || action === 'play-tab') {
-    const active = action === 'achievements-tab';
-    $('#playTab').setAttribute('aria-selected', String(!active));
-    $('#achievementsTab').setAttribute('aria-selected', String(active));
-    $('#playPanel').hidden = active;
-    $('#career').hidden = !active;
-    if (active) showProfile($('#career'));
+  if (['play-tab', 'achievements-tab', 'testing-tab'].includes(action)) {
+    if (action === 'testing-tab' && !testing) return;
+    for (const tab of document.querySelectorAll('.launchTabs button')) {
+      const active = tab.dataset.action === action;
+      tab.setAttribute('aria-selected', String(active));
+      document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+    }
+    if (action === 'achievements-tab') showProfile($('#career'));
+    if (action === 'testing-tab') showTesting();
     return;
   }
   if (action==='report') {
@@ -267,7 +305,7 @@ document.addEventListener('keydown', e => {
   nav.go(rootNow(), way, first());
   hints();
 });
-document.addEventListener('keydown', e => { if (e.key==='Enter' && e.target===document.body) act('play'); });
+document.addEventListener('keydown', e => { if (e.key==='Enter' && e.target===document.body && !$('#playPanel').hidden) act('play'); });
 function poll(now) {
   const pad = Array.from(navigator.getGamepads?.() || []).find(p=>p?.connected), dt = Math.min(.1, (now - last) / 1000 || 0);
   last = now;

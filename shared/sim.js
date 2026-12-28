@@ -45,7 +45,7 @@ export const ticksOf = (id) => Math.round(CLIPS[id - 1].dur / (CLIPS[id - 1].rat
 // stays up after the last shot; cool: ticks to the next one; shots: counted, so others see each one
 const EYE = { stand: 1.58, crouch: 1.12, down: 0.7, hip: 0.42, aim: 0.66 }, RAISE = 4, READY = 45, COOLING = 2, WARMS = 17;
 export function newSoldier(kit = 0) {   // kit: his class (classes.js)
-  const C = CLASSES[kit]; return { kit, helmet: C.helmet, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aimYaw: 0, aimPitch: 0, grounded: true, crouch: false, prone: false, aim: false, buttons: 0,
+  const C = CLASSES[kit]; return { kit, lightOff: false, helmet: C.helmet, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aimYaw: 0, aimPitch: 0, grounded: true, crouch: false, prone: false, aim: false, buttons: 0,
     weapon: 0, next: 0, launched: false, knockback: 0, act: 0, actT: 0, hit: 0, hitN: 0, ex: 0, ey: 0, ez: 0, ox: 0, oz: 0,
     eye: EYE.stand, side: EYE.hip, hp: 100, dead: false, mag: C.gun.mag, spare: C.gun.spare, mag2: GUNS[2].mag, spare2: GUNS[2].spare, mag3: GUNS[C.launcher]?.mag || 0, spare3: C.rockets, nades: C.nades, pull: 0, cool: 0, heat: 0, up: 0, ready: 0, shots: 0, aid: 0, grab: 0, ride: 0, seat: 0, man: 0,   // man: which gun of a base he is at, counted from 1 (emplacement.js); ride: which car he sits in, counted from 1
     air: 0, leg: 0, call: 1, flare: 0, wait: 0, laid: 0 };   // air: in the plane, falling, under a parachute (sky.js). call: what a flare asks for, flare: ticks since he began to fire one, wait: ticks until the next (strike.js), or until he can put down another pack (packs.js); laid: how many breach packs or proximity bombs he has used (charges.js)

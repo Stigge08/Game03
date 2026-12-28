@@ -170,6 +170,12 @@ A transport plane crosses the map all the time, a new line each pass. Press **Ju
 
 ## Calling in fire
 
+**Field requests** — Aim at a friendly medic or Support soldier within 50 m and tap **F** to ask for a pack. Aim at a friendly car within 80 m to ask for a ride. A bot driver brakes for up to 12 seconds or until you board. Human recipients see your name and request. With no eligible target, tapping **F** still selects a flag. Hold **F** to answer the squad.
+
+**Flashlights** — Infantry lights switch on after sunset and off at sunrise. **L** switches between automatic and off.
+
+**Spotting** — As Recon, press **5** or **B**, hold aim and press **E** on a visible enemy within 260 m to mark them on the team minimap for four seconds. Holding the crosshair on them also spots them automatically.
+
 Recon carries binoculars and a flare gun. Take out the binoculars, look through them with aim, and press fire on a spot up to 650 m away. You fire a flare there, and its colour says what comes:
 
 | Colour | Who answers | With | Wait until the next call |

@@ -14,7 +14,7 @@ export const ICONS = {
 };
 // (what they say, also on the controls screen)
 export const TEXT = { sprint: 'Run', breath: 'Steady', seat: 'Seat', stow: 'Stow', last: 'Last', zoom: 'Zoom' };
-export const NAMES = { sprint: 'Sprint', breath: 'Hold breath', seat: 'Next seat', stow: 'Put away weapon', last: 'Last weapon', zoom: 'Change scope zoom', fire: 'Fire', aim: 'Aim', jump: 'Jump, hold to vault', crouch: 'Crouch, hold to lie down', reload: 'Reload', grenade: 'Throw a grenade', menu: 'Menu', map: 'Map', use: 'Use', talk: 'To your squad: the flag you look at. Hold to answer' };
+export const NAMES = { sprint: 'Sprint', breath: 'Hold breath', seat: 'Next seat', stow: 'Put away weapon', last: 'Last weapon', zoom: 'Change scope zoom', fire: 'Fire', aim: 'Aim', jump: 'Jump, hold to vault', crouch: 'Crouch, hold to lie down', reload: 'Reload', grenade: 'Throw a grenade', menu: 'Menu', map: 'Map', use: 'Use', talk: 'Request help or select a squad flag. Hold to answer' };
 const HOLD = ['fire', 'aim', 'sprint', 'breath', 'jump', 'use', 'talk'];
 
 export function touchButtons(root, input, { menu }) {

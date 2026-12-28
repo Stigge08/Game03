@@ -27,12 +27,13 @@ export const SHADE = {
   lampMap: F(bare), lampSpan: { value: new THREE.Vector4(0, 0, 0, 0) }, lampOn: F(0),
   ash: F(bare), ashSpan: V2(0, 1), woods: F(bare), woodsSpan: V2(0, 1), shadowed: V3(0, 0, 42),
   shade: F(null), shadeSpan: V2(0, 1), clock: F(0), lamp: V3(0.64, 0.5, 0.44), lampCol: V3(1.3, 1.08, 0.8), skyCol: V3(0.24, 0.33, 0.46), airCol: V3(0.47, 0.6, 0.76), glowCol: V3(1.25, 1.02, 0.74), topCol: V3(0.085, 0.235, 0.56),
-  bright: V3(1, 1, 1), lampAt: V2(0.3, 0), cloud: V3(0.5, 0, 0), blown: V2(0, 0), gale: F(0.35), rain: F(0), wet: F(0), flakes: F(0), lying: F(0), murk: F(0), night: F(0), flash: V3(0, 0, 0), beamAt: { value: new THREE.Vector4(0, 0, 0, 0) }, glowAt: { value: new THREE.Vector4(0, 0, 0, 0) }, emberCol: V3(1, 0.5, 0.17), beamDir: V3(0, 0, 1), sunDir: V3(0, 1, 0), moonDir: V3(0, -1, 0), ...RANDOM,
+  bright: V3(1, 1, 1), lampAt: V2(0.3, 0), cloud: V3(0.5, 0, 0), blown: V2(0, 0), gale: F(0.35), rain: F(0), wet: F(0), flakes: F(0), lying: F(0), murk: F(0), night: F(0), flash: V3(0, 0, 0), torchAt: { value: new THREE.Vector4(0,0,0,0) }, torchDir: V3(0,0,1),
+  otherAt: { value: new THREE.Vector4(0,0,0,0) }, otherDir: V3(0,0,1), beamAt: { value: new THREE.Vector4(0, 0, 0, 0) }, glowAt: { value: new THREE.Vector4(0, 0, 0, 0) }, emberCol: V3(1, 0.5, 0.17), beamDir: V3(0, 0, 1), sunDir: V3(0, 1, 0), moonDir: V3(0, -1, 0), ...RANDOM,
 };
 export const AIR = `
 #ifndef AIR_HERE
 #define AIR_HERE
-uniform vec3 lamp, lampCol, skyCol, airCol, glowCol, topCol, bright, cloud, flash, sunDir, moonDir; uniform vec4 beamAt, glowAt; uniform vec3 beamDir, shadowed, emberCol; uniform vec2 lampAt, blown; uniform float clock, gale, rain, wet, flakes, lying, murk, night;
+uniform vec3 lamp, lampCol, skyCol, airCol, glowCol, topCol, bright, cloud, flash, sunDir, moonDir; uniform vec4 beamAt, glowAt, torchAt, otherAt; uniform vec3 torchDir, otherDir; uniform vec3 beamDir, shadowed, emberCol; uniform vec2 lampAt, blown; uniform float clock, gale, rain, wet, flakes, lying, murk, night;
 uniform sampler2D lampMap; uniform vec4 lampSpan; uniform float lampOn;
 // what lamps.js worked out for a place: (from houses, from floodlights, where that comes from), and how high the lamps hang there
 bool lampAt4(vec3 p, out vec4 s, out float up){ vec2 q = (p.xz - lampSpan.xy) * 2., m = lampSpan.zw; s = vec4(0.); up = 0.; if (q.x < 1. || q.y < 1. || q.x > m.x - 1. || q.y > m.y - 1.) return false; s = textureLod(lampMap, q / vec2(m.x * 2., m.y), 0.); if (s.r + s.g < .03) return false; 
@@ -50,7 +51,20 @@ vec3 lamps(vec3 p, vec3 n){
   float under = smoothstep(-.5, .15, up), room = mix(max(-n.y, 0.) * .3, .32 + .68 * max(n.y, 0.) + .22 * (1. - abs(n.y)), under);
   return (WARM * (s.r * s.r * room * 1.7) + COOL * (s.g * s.g * (.12 + .88 * max(dot(n, from), 0.)) * smoothstep(-5., -.5, up) * 2.)) * lampOn; }
 vec3 ember(vec3 p){ vec3 d = p - glowAt.xyz; return emberCol * glowAt.w / (1.6 + dot(d, d) * .22); }
-vec3 beam(vec3 p){ vec3 d = p - beamAt.xyz; float l = length(d); d /= l; float c = dot(d, beamDir); return vec3(1., .92, .76) * beamAt.w * (smoothstep(.8, .985, c) * .9 + smoothstep(.96, .995, c) * 1.6) * smoothstep(.3, 3., l) / (1. + l * l * .0035) * exp(-l * .012); }
+float torch(vec3 p, vec4 origin, vec3 axis) {
+  vec3 ray = p - origin.xyz;
+  float dist = max(length(ray), .001);
+  float aim = dot(ray, axis) / dist;
+  float cone = smoothstep(.925, .988, aim) + 2.5 * smoothstep(.983, .998, aim);
+  return origin.w * cone * smoothstep(.35, 1.1, dist) * (1. - smoothstep(19., 38., dist)) / (1. + .012 * dist * dist);
+}
+vec3 beam(vec3 p){
+  float light = 0.;
+  if (torchAt.w > .0) light += torch(p, torchAt, torchDir);
+  if (otherAt.w > .0) light += torch(p, otherAt, otherDir);
+  vec3 litByTorch = light * vec3(1., .96, .86);
+  if (beamAt.w < .01) return litByTorch;
+  vec3 d = p - beamAt.xyz; float l = max(length(d), .001); d /= l; float c = dot(d, beamDir); return litByTorch + vec3(1., .92, .76) * beamAt.w * (smoothstep(.8, .985, c) * .9 + smoothstep(.96, .995, c) * 1.6) * smoothstep(.3, 3., l) / (1. + l * l * .0035) * exp(-l * .012); }
 #endif`;
 // haze(colour, ray from the eye to the point, thickness); glow(direction): the air's own colour
 export const HAZE = `${AIR}
@@ -105,7 +119,7 @@ export function lit(m, { fine = false, rim = false, own: soaked = false, lamps =
     if (fine) s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SHADED}\nvarying float vCloudy;`).replace('#include <fog_vertex>', '#include <fog_vertex>\nvCloudy = cloudOver(cameraPosition.xz + vRay.xz);');
     else s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SHADED}\nvarying vec2 vLight;`).replace('#include <fog_vertex>', '#include <fog_vertex>\nvLight = mix(lightAt(cameraPosition.xz + vRay.xz), vec2(1.), smoothstep(170., 230., cameraPosition.y + vRay.y));');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${fine ? `${SHADED}\nvarying float vCloudy;` : `${AIR}\nvarying vec2 vLight;`}`).replace('#include <lights_fragment_begin>', `vec2 lightHere = ${fine ? 'underTrees(cameraPosition.xz + vRay.xz, lightUnder(cameraPosition.xz + vRay.xz, vCloudy))' : 'vLight'};\n${SUNLIT}`)
-      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= lightHere.y; reflectedLight.indirectSpecular *= lightHere.y; reflectedLight.indirectDiffuse += diffuseColor.rgb * flash * lightHere.y; if (glowAt.w > .01) reflectedLight.directDiffuse += diffuseColor.rgb * ember(cameraPosition + vRay); if (beamAt.w > .01) reflectedLight.directDiffuse += diffuseColor.rgb * beam(cameraPosition + vRay);
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= lightHere.y; reflectedLight.indirectSpecular *= lightHere.y; reflectedLight.indirectDiffuse += diffuseColor.rgb * flash * lightHere.y; if (glowAt.w > .01) reflectedLight.directDiffuse += diffuseColor.rgb * ember(cameraPosition + vRay); if (beamAt.w + torchAt.w + otherAt.w > .01) reflectedLight.directDiffuse += diffuseColor.rgb * beam(cameraPosition + vRay);
       if (lampOn > .01) { totalEmissiveRadiance += diffuseColor.rgb * lamps(cameraPosition + vRay, inverseTransformDirection(normal, viewMatrix)) * ${ao}; ${lamps ? 'if (vColor.g > .8 && vColor.b > .6) { vec4 s; float up; if (lampAt4(cameraPosition + vRay, s, up)) totalEmissiveRadiance += vColor.rgb * vColor.rgb * (vColor.r > .8 ? 2.8 : .7) * lampOn; } else if (vColor.r > .95 && vColor.g < .06) totalEmissiveRadiance += vec3(5., .25, .12) * lampOn * smoothstep(.1, .5, sin(clock * 2.6));' : ''} }
       ${rim ? 'reflectedLight.indirectDiffuse += (diffuseColor.rgb + .03) * glow(-geometryViewDir) * pow(1. - saturate(dot(normal, geometryViewDir)), 2.5) * (.35 + lightHere.x) * 1.1;' : ''}`);
     if (!soaked) s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .5 * wet; diffuseColor.rgb *= 1. - .28 * wet;');

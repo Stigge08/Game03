@@ -117,6 +117,8 @@ const THINGS = {
   full: { group: 'Classes', name: 'Full ammunition', air: true, does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); restock(p.s); return YES('All full'); } },
   t_hurt: { group: 'Class tools', name: 'Hurt me: 30 health left', does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); p.s.hp = 30; p.hurtAt = t.game.tick; return YES('30 left'); } },
   t_empty: { group: 'Class tools', name: 'Take my spare rounds and grenades', does: (t, p) => { Object.assign(p.s, { spare: 0, spare2: 0, spare3: 0, nades: 0, laid: 3 }); return YES('Only what is loaded'); } },
+  request_medic: { group: 'Class tools', name: 'Field request · Call a medic for healing', does: (t, p, l) => t.helper(p, 1, l) },
+  request_ammo: { group: 'Class tools', name: 'Field request · Call Support for ammo', does: (t, p, l) => t.helper(p, 2, l) },
   t_mate: { group: 'Class tools', name: 'I am hurt: a medic of ours comes', does: (t, p) => t.helper(p, 1) },
   t_ammo: { group: 'Class tools', name: 'I am out of rounds: a Support comes', does: (t, p) => t.helper(p, 2) },
   ch_red: { group: 'Breach packs and bombs', name: 'Before the red barrels in our base', does: (t, p) => { const a = t.base(p, true, 'command'); if (!a.ok) return a; const q = [...t.game.barrels.all()].sort((m, n) => Math.hypot(m.x - p.s.x, m.z - p.s.z) - Math.hypot(n.x - p.s.x, n.z - p.s.z))[0]; if (!q) return NO('No barrels on this map'); for (const o of t.game.barrels.gone.splice(0)) t.game.ruins.tell(o.q.h, [[o.q.n, 0, 0]], 4); const f = fortsOf(t.map).reduce((m, o) => (Math.hypot(o.x - q.x, o.z - q.z) < Math.hypot(m.x - q.x, m.z - q.z) ? o : m)), [x, z] = fromFort(f, 14, -26), yaw = Math.atan2(q.x - x, q.z - z); t.stand(p, { x, z }, heightAt(t.map, x, z), yaw); return { ...YES('Three bullets into a red one'), yaw }; } },
@@ -521,10 +523,15 @@ export class Testing {
   // his class, for the class tools, with the pack ready
   as(p, kit) { if (p.s.hp <= 0) return NO('Not while you are down'); p.kit = kit; outfit(p.s, kit); return { ...YES(`${CLASSES[kit].name}: 4, then fire, puts it down`), kit }; }
   // a bot of his side with a pack beside him, who sees for itself that he needs it
-  helper(p, kit) {
+  helper(p, kit, request) {
     const { map, game } = this, { s } = p; if (s.hp <= 0 || s.ride) return NO('On your feet, please'); this.bring(p, true); const q = [...game.players.values()].filter((o) => o.team === p.team && this.fit(o) && !o.target && o !== p).sort((a, b) => Math.hypot(a.s.x - s.x, a.s.z - s.z) - Math.hypot(b.s.x - s.x, b.s.z - s.z))[0]; if (!q) return NO('No bot of your side is alive');
-    if (kit === 1) { s.hp = 30; p.hurtAt = game.tick; } else Object.assign(s, { spare: 0, spare2: 0, spare3: 0, nades: 0 }); game.packs.list = game.packs.list.filter((o) => o.kind !== CLASSES[kit].tool); game.garage.out(q); q.kit = q.s.kit = kit; spawnSoldier(q.s, map, [0, 0], landing(map, s.x + 2.5, s.z + 1)); q.s.wait = 0; q.s.hp = 100; q.hurtAt = q.shotAt = -1e9;
-    Object.assign(q.bot, { free: true, foe: null, seen: null, way: null, cover: null, run: null, trip: null, in: null, shell: null, hand: 0 }); return YES(`${q.name}, ${CLASSES[kit].name}`);
+    if (kit === 1) { s.hp = 30; p.hurtAt = game.tick; } else Object.assign(s, { spare: 0, spare2: 0, spare3: 0, nades: 0 }); game.packs.list = game.packs.list.filter((o) => o.kind !== CLASSES[kit].tool); game.garage.out(q); q.kit = q.s.kit = kit; spawnSoldier(q.s, map, [0, 0], landing(map, s.x + (request ? 12 * Math.sin(request.yaw) : 2.5), s.z + (request ? 12 * Math.cos(request.yaw) : 1))); q.s.wait = 0; q.s.hp = 100; q.hurtAt = q.shotAt = -1e9;
+    Object.assign(q.bot, { free: true, foe: null, seen: null, way: null, cover: null, run: null, trip: null, in: null, shell: null, hand: 0, request: null, patrol: null, calm: request ? game.tick + 60 * TICK_RATE : 0 });
+    if (request) {
+      q.bot.yaw = Math.atan2(s.x - q.s.x, s.z - q.s.z);
+      return YES(`Aim at ${q.name} and tap your squad key to request ${kit === 1 ? 'healing' : 'ammo'}`);
+    }
+    return YES(`${q.name}, ${CLASSES[kit].name}`);
   }
   // an enemy 45 m off with the grenade launcher, who aims a little beside him
   lobbed(p, { yaw }) {

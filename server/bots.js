@@ -52,12 +52,21 @@ export class Bots {
   idle(p) { const { s } = p, c = s.ride && this.game.current.map.cars?.[s.ride - 1], v = c ? speedOf(c) : 0; return { seq: 0, mx: 0, mz: c && !s.seat && Math.abs(v) > 0.5 ? -Math.sign(v) : 0, yaw: p.bot.yaw, pitch: p.bot.pitch || 0, buttons: c && !s.seat ? BTN.JUMP : 0, cmd: 0 }; }
   // his class: one that nobody else in his squad has, people first; he keeps his own if he can
   kit(p) { const has = new Set([...this.battle.squads.members(p)].filter((q) => q !== p && (!q.bot || q.alive)).map((q) => q.kit)); if (p.bot.told && !has.has(p.kit)) return p.kit; const free = CLASSES.map((c, k) => k).filter((k) => !has.has(k)); p.bot.told = true; return free.length ? free[Math.floor(this.luck() * free.length)] : Math.floor(this.luck() * CLASSES.length); }
-  wake(p, place) { p.bot.patrol = null; p.kit = this.kit(p); this.game.spawn(p, place); const b = p.bot, [near, far] = CLASSES[p.kit].bot.from; b.range = near + b.eager * (far - near); Object.assign(b, { close: false, yaw: p.s.x > 0 ? -1.5 : 1.5, pitch: 0, foe: null, seen: null, react: 0, track: 0, way: null, spot: null, cover: null, coverTill: 0, aid: null, stuck: 0, dodge: 0, dodgeTill: 0, throwing: 0, burst: 0, rest: 0, side: 1, sideTill: 0, low: 0, run: null, px: p.s.x, pz: p.s.z, again: 40 + this.luck() * 260, with: null, aimsFor: undefined, noAid: 0, calling: 0, hand: 0, shell: null, shelled: 0, fetch: 0, stare: null, under: 0, alarm: 0, heard: -99, notice: null, flank: 0, rocket: 0, trip: null, in: null }); }
+  wake(p, place) { p.bot.request = null; p.bot.patrol = null; p.kit = this.kit(p); this.game.spawn(p, place); const b = p.bot, [near, far] = CLASSES[p.kit].bot.from; b.range = near + b.eager * (far - near); Object.assign(b, { close: false, yaw: p.s.x > 0 ? -1.5 : 1.5, pitch: 0, foe: null, seen: null, react: 0, track: 0, way: null, spot: null, cover: null, coverTill: 0, aid: null, stuck: 0, dodge: 0, dodgeTill: 0, throwing: 0, burst: 0, rest: 0, side: 1, sideTill: 0, low: 0, run: null, px: p.s.x, pz: p.s.z, again: 40 + this.luck() * 260, with: null, aimsFor: undefined, noAid: 0, calling: 0, hand: 0, shell: null, shelled: 0, fetch: 0, stare: null, under: 0, alarm: 0, heard: -99, notice: null, flank: 0, rocket: 0, trip: null, in: null }); }
   update() {
     const { game } = this, now = game.tick; if (now % (TICK_RATE * 5) === 0 || !this.told) { this.told = true; const w = matchWeatherAt(now / TICK_RATE, game.commander), night = sunAt(w.hour)[1] < 0 ? 0.6 : 1; this.sight = SIGHT * night * clamp(1.25 - w.haze * 0.13, 0.35, 1); }
     if (now % TICK_RATE === 0) for (const p of this.all()) this.tune(p); this.whiz(now); for (const c of game.current.map.cars || []) if (c.horn) c.calls = now + 6 * TICK_RATE;
     for (const p of [...this.all()]) {
       const b = p.bot, s = p.s; if (!p.alive || (s.dead && now - p.deadAt > WAIT + b.again)) { this.wake(p, this.battle.winner ? null : this.back(p, now)); continue; } if (s.air) { step(game.current.map, s, this.fly(p, now)); b.px = s.x; b.pz = s.z; continue; } if (s.dead) continue;
+      if (b.request) {
+        const input = this.respond(p, now);
+        if (input) {
+          step(game.current.map, s, input, q => game.combat.shoot(p, q, 0));
+          b.px = s.x; b.pz = s.z;
+          continue;
+        }
+        b.request = null;
+      }
       // Testing range: use ordinary movement and collision, never combat AI.
       if (b.patrol && s.hp > 0 && !s.ride) {
         const path = b.patrol, input = this.idle(p);
@@ -74,6 +83,25 @@ export class Bots {
       if (now < b.hold) { step(game.current.map, s, { seq: 0, mx: 0, mz: 0, yaw: b.yaw, pitch: 0, buttons: 0, cmd: 0 }); continue; }   // (told to stay where he is: testing.js)
       if ((now + b.think) % THINK === 0) this.consider(p, now); step(game.current.map, s, this.act(p, now), (q) => game.combat.shoot(p, q, 0));
     }
+  }
+  respond(p, now) {
+    const { s, bot: b } = p, { caller, ride, kit, until } = b.request;
+    const m = caller.s, map = this.game.current.map;
+    if (now >= until || !s.hp || s.ride !== ride || s.kit !== kit || !caller.alive ||
+        this.game.players.get(caller.id) !== caller || caller.team !== p.team || !m.hp || m.dead || m.ride || m.air) return null;
+    const i = this.idle(p);
+    if (ride) return map.cars?.[ride - 1]?.seats[0] === p.id ? i : null;
+    if (s.wait) return null;
+    const x = m.x - s.x, z = m.z - s.z;
+    i.yaw = b.yaw = Math.atan2(x, z);
+    i.pitch = b.pitch = 0;
+    if (Math.hypot(x, z) > 2.5 || Math.abs(s.y - m.y) > 2) this.walk(p, i, [x, z], true, now, map);
+    else this.dropPack(s, i, now);
+    return i;
+  }
+  dropPack(s, i, now) {
+    if (s.weapon !== TOOL) { if (!s.act && !s.next) i.cmd = CMD.HANDS + TOOL; }
+    else if (now % 10 < 5) i.buttons |= BTN.FIRE;
   }
   // where he drops in again: with those who are out on an order; with his leader if that is a person, by the plane or at the squad's flag
   back(p, now) { const sent = this.battle.squads.party(p); if (sent) return sent.first && this.battle.squads.state(sent.first) === MATE.READY ? { mate: sent.first.id } : this.battle.flags[sent.flag]; const lead = this.battle.squads.guide(p); if (lead?.alive && !lead.s.dead) return this.battle.squads.state(lead) === MATE.READY ? { mate: lead.id } : { x: lead.s.x, z: lead.s.z }; return !lead && this.flies(now) ? { plane: true } : this.battle.flags[this.goal(p)]; }
@@ -241,7 +269,7 @@ export class Bots {
     }
     if (b.lay) { if (now > b.lay || carried(s, NEAR) < 1 || b.run || foe) b.lay = 0; else { i.pitch = -0.9; if (s.weapon !== CHARGE) { if (!s.act && !s.next) i.cmd = CMD.GADGET; } else if (now % 20 < 5) { i.buttons |= BTN.FIRE; if (s.cool) b.lay = 0; } else if (s.cool) b.lay = 0; return i; } }
     if (b.hand) {   // a pack: in hand, down, and the gun again (which comes by itself)
-      if (now > b.hand || s.wait || b.run) b.hand = 0; else { if (s.weapon !== TOOL) { if (!s.act && !s.next) i.cmd = CMD.HANDS + TOOL; } else if (now % 10 < 5) i.buttons |= BTN.FIRE; return i; }
+      if (now > b.hand || s.wait || b.run) b.hand = 0; else { this.dropPack(s, i, now); return i; }
     }
     if (b.shell) {   // the grenade launcher, in an arc to where he saw them
       const M = b.shell; if (now > M.till || b.run || s.mag3 + s.spare3 < M.had || (foe && b.far < 20)) { b.shell = null; b.shelled = now + (10 + this.luck() * 14) * TICK_RATE; }

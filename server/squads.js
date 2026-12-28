@@ -6,7 +6,10 @@ import { AIR } from '../shared/sky.js';
 import { inZone, other } from '../shared/battle.js';
 import { writeSaid } from '../shared/protocol.js';
 import { TICK_RATE, landing } from '../shared/sim.js';
-import { meet } from '../shared/bullets.js';
+import { classOf } from '../shared/classes.js';
+import { AMMO, MEDPACK } from '../shared/packs.js';
+import { RECON } from '../shared/strike.js';
+import { shoulder, meet } from '../shared/bullets.js';
 import { heightAt } from '../shared/terrain.js';
 import { SEATS, upright } from '../shared/car.js';
 import { freePlace } from '../shared/transport.js';
@@ -85,9 +88,61 @@ export class Squads {
   // may p say something of this kind now? If so his wait begins; else the seconds left of it
   waits(p, kind) { const { turn, wait } = SAYS[kind], now = this.game.tick, till = (p.said ??= {})[turn] ?? 0; if (now < till) return Math.ceil((till - now) / TICK_RATE); p.said[turn] = now + wait * TICK_RATE; return 0; }
   ideasOf(p) { const now = this.game.tick; return (this.ideas.get(this.key(p)) || []).filter((o) => o.till > now); }
+  // Pick from the server's view ray. The client supplies only a fallback flag.
+  requestTarget(p) {
+    const s = p.s, [x, y, z] = shoulder(s), { map } = this.game.current;
+    const c = Math.cos(s.aimPitch), ax = Math.sin(s.aimYaw) * c, ay = Math.sin(s.aimPitch), az = Math.cos(s.aimYaw) * c;
+    let best = null, nearest = Infinity;
+    for (const q of this.game.players.values()) {
+      const m = q.s;
+      if (p === q || !q.alive || q.team !== p.team || q.target || m.dead || !m.hp || m.air) continue;
+      const car = m.ride ? map.cars?.[m.ride - 1] : null;
+      if (m.ride && (!car || car.kind || car.seats[0] !== q.id)) continue;
+      const tool = classOf(m).tool;
+      const kind = car ? SAY.RIDE : tool === MEDPACK ? SAY.MEDIC : tool === AMMO ? SAY.AMMO : 0;
+      if (!kind) continue;
+      const at = car || m, h = car ? 0.4 : m.prone ? 0.4 : m.crouch ? 0.9 : 1.25;
+      const dx = at.x - x, dy = at.y + h - y, dz = at.z - z, along = dx*ax + dy*ay + dz*az;
+      if (along <= 0 || along >= nearest || along > (car ? 80 : 50)) continue;
+      if (Math.hypot(dx - along*ax, dy - along*ay, dz - along*az) > (car ? 2 : 0.85) + along * 0.014) continue;
+      const hit = meet(map, x, y, z, at.x, at.y + h, at.z, true);
+      if (hit && (!car || (hit.car !== car && hit.of !== car))) continue;
+      nearest = along;
+      best = { q, kind };
+    }
+    return best;
+  }
   // p says something to his squad: what he asked for (SAY), and the flag it is about
   say(p, what, flag = 255) {
     if (!p.team || p.squad === undefined || !p.alive || p.s.dead) return; const lead = this.lead(p), f = this.battle.flags[flag], set = this.ordered(p), ideas = this.ideasOf(p);
+    const now = this.game.tick, reply = kind => writeSaid(p.events.push(), kind, p.id, 255);
+    if (what === SAY.LIGHT) {
+      if (now < p.lightUntil) return;
+      p.lightUntil = now + 6;
+      p.s.lightOff = !p.s.lightOff;
+      return reply(p.s.lightOff ? SAY.OFF : SAY.AUTO);
+    }
+    if (what === SAY.SPOT) {
+      if (!p.s.hp || p.s.ride || p.s.air || !p.s.aim || p.s.weapon !== RECON || now < p.spotUntil) return;
+      p.spotUntil = now + TICK_RATE / 2;
+      return reply(this.battle.spotting.mark(p) ? SAY.SPOTTED : SAY.MISS);
+    }
+    if (what === SAY.CONTEXT) {
+      if (now < p.requestUntil) return;
+      p.requestUntil = now + 12;
+      const target = p.s.hp && !p.s.ride && !p.s.air && this.requestTarget(p);
+      if (target) {
+        const { q, kind } = target;
+        p.requestUntil = now + 2 * TICK_RATE;
+        if (q.bot) {
+          if (q.bot.request || (!q.s.ride && q.s.wait)) return reply(SAY.BUSY);
+          q.bot.request = { caller: p, ride: q.s.ride, kit: q.s.kit, until: now + 12 * TICK_RATE };
+        } else writeSaid(q.events.push(), kind, p.id, q.id);
+        return writeSaid(p.events.push(), kind, p.id, q.id);
+      }
+      if (!f) return reply(SAY.HELP);
+      what = SAY.POINT;
+    }
     if (what === SAY.POINT) {
       if (!f) return; if (lead === p) { if (!this.waits(p, SAY.ATTACK)) this.order(p, flag); return; } if (set === flag) return this.say(p, SAY.YES);   // (it is where they go already)
       const kind = f.owner === p.team ? SAY.TRY_DEFEND : SAY.TRY_ATTACK, wait = this.waits(p, kind); if (wait) { if (!p.bot) writeSaid(p.events.push(), SAY.WAIT, p.id, wait); return; }

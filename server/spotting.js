@@ -16,6 +16,13 @@ export class Spotting {
   constructor(battle) { this.battle = battle; }
   get players() { return this.battle.game.players; }
   tell(q, ticks) { q.spottedTill = Math.max(q.spottedTill || 0, this.battle.game.tick + ticks); }
+  mark(p) {
+    const q = this.sees(p);
+    if (!q) return false;
+    this.tell(q, SEEN);
+    contribute(this.battle.game, q, p, 0, this.battle.game.tick + SEEN);
+    return true;
+  }
   update() {
     const now = this.battle.game.tick;
     for (const p of this.players.values()) {

@@ -125,7 +125,7 @@ The ground now skips grass cells with four dry corners in the cleared texture. I
 
 ## Local testing
 
-The Testing tab opens on Quick access. The shooting range supports single or grouped infantry, a house, a tank, a patrol car, a helicopter or a mixed line at 10, 25, 50, 100 or 200 m. All in front of me keeps the original staggered explosives layout. Infantry can patrol without shooting. P resets the range, keeping the selected class. The 16 redundant shortcuts are retired. Start-screen Testing uses a separate local session with its own map state and no career writes.
+The Testing tab opens on Quick access. The shooting range supports single or grouped infantry, a house, a tank, a patrol car, a helicopter or a mixed line at 10, 25, 50, 100 or 200 m. All in front of me keeps the original staggered explosives layout. Infantry can patrol without shooting. P resets the range, keeping the selected class. The 16 redundant shortcuts are retired. Start-screen Testing uses a separate local session with its own map state and no career writes. Enter open field skips the barracks and starts without Conquest or a full roster. The regular simulation pauses during solo testing if nobody is connected to it.
 
 ## Known gaps
 

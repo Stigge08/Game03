@@ -68,7 +68,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
       if (path === '/api/test/things' || path === '/api/test/sandbox') {   // things to put down for testing: behind the same door as the editor
         if (!editor(req)) { res.writeHead(404); return res.end(); }
         const tools = path === '/api/test/sandbox' ? sandbox : testing;
-        if (path === '/api/test/sandbox' && req.method === 'GET') return sendJson(res, 200, { things: testing.list(), rest: sandbox?.resting || 'still', models: sandbox?.models || [], marks: sandbox?.marks || [] });
+        if (path === '/api/test/sandbox' && req.method === 'GET') return sendJson(res, 200, { things: testing.list(), rest: sandbox?.resting || 'away', models: sandbox?.models || [], marks: sandbox?.marks || [] });
         if (!tools) return sendJson(res, 409, { said: 'Testing session is not connected' });
         return sendJson(res, 200, req.method === 'POST' ? { ...tools.ask(JSON.parse(Buffer.from(await body(req)).toString())), rest: tools.resting, models: tools.models, marks: tools.marks } : { things: tools.list(), rest: tools.resting, models: tools.models, marks: tools.marks });
       }
@@ -101,13 +101,17 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
     verify: req => !req.headers.origin || ['http://', 'https://'].some(prefix => req.headers.origin === prefix + req.headers.host),
     onConnection(ws) {
       const session = new Game(prepare(current.bytes), { log, battle: battle || 16, guarded: true });
-      session.battle.rest = 'still';
       sandbox = new Testing(session);
+      sandbox.solo();
       session.connect(ws);
       ws.on('close', () => { if (sandbox?.game === session) sandbox = null; });
     },
   });
-  const loop = startLoop({ rate: TICK_RATE, step: () => { game.update(); sandbox?.game.update(); }, bytes: () => game.stats.bytesTotal, log });
+  const loop = startLoop({ rate: TICK_RATE, step: () => {
+    // Solo practice should not also simulate an empty server's bot battle.
+    if (!sandbox || sockets.conns.size || game.commander.occupied) game.update();
+    sandbox?.game.update();
+  }, bytes: () => game.stats.bytesTotal, log });
   await new Promise((ok, no) => { server.once('error', no); server.listen(port, host, ok); });
   return { game, server, port: server.address().port, close: () => new Promise((done) => { loop.stop(); strain?.stop(); for (const c of sockets.conns) c.terminate(); if (practiceSockets) for (const c of practiceSockets.conns) c.terminate(); server.close(done); server.closeAllConnections?.(); }) };
 }

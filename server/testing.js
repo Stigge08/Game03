@@ -195,6 +195,37 @@ const THINGS = {
 };
 export class Testing {
   constructor(game) { this.game = game; this.of = null; this.own = 0; this.laid = []; this.order = []; this.next = 1; }   // laid: the models; order: what was put down, the last at the end: 'car', 'targets' or a model's number
+  // Only the main-menu sandbox starts here. Keep the usual team and gadget
+  // rules available for tests, with no autonomous roster or conquest clock.
+  solo() {
+    this.game.solo = this;
+    this.game.battle.rest = 'away';
+  }
+  field() {
+    const { map } = this, forts = fortsOf(map), origin = map.meta.spawn;
+    // Prefer a broad, nearly level clearing with room to fire straight ahead.
+    // On small or heavily wooded maps relax the clearance before falling back.
+    for (const radius of [30, 18, 8, 3]) {
+      for (let i = 0; i < 1600; i++) {
+        const a = i * 2.4, d = Math.sqrt(i) * Math.min(20, map.half / 30);
+        const x = origin.x + d * Math.sin(a), z = origin.z + d * Math.cos(a);
+        if (Math.max(Math.abs(x), Math.abs(z)) > map.half - radius * 2 - 12) continue;
+        if (forts.some(f => inside(f, x, z, radius + 15))) continue;
+        const y = heightAt(map, x, z);
+        const clear = (u, v) => {
+          const h = heightAt(map, u, v);
+          return Math.abs(h - y) < 0.18 * radius &&
+            (waterAt(map, u, v) ?? -Infinity) < h && !treeAt(map, u, v, radius) &&
+            !map.houses?.list.some(o => Math.hypot(o.x - u, o.z - v) < o.r + radius) &&
+            !map.cars.some(c => Math.hypot(c.x - u, c.z - v) < radius + 6);
+        };
+        if (!clear(x, z) || !clear(x, z + radius) || !clear(x - radius, z) || !clear(x + radius, z)) continue;
+        const at = landing(map, x, z);
+        if (Math.hypot(at.x - x, at.z - z) < 1) return at;
+      }
+    }
+    return landing(map, origin.x, origin.z);
+  }
   get map() { const { map } = this.game.current; if (this.of !== map.cars) { this.of = map.cars; this.own = 0; this.laid = []; this.order = []; } return map; }   // own: how many at the end of the list were put down (a new map has none)
   list() { return Object.entries(THINGS).map(([id, t]) => ({ id, name: t.name, group: t.group || '' })); }
   fit(o) { return !!o.bot && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.air; }

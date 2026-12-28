@@ -55,7 +55,7 @@ export async function testing(client, input, G, radio, solo, launch, openTab) {
     reset.onclick = () => run('range', { reset: true });
     sw.onclick = async () => { note.textContent = (await hold(rest !== 'still')).said || ''; };
     bar = () => {
-      text.textContent = rest === 'still' ? 'Bots frozen' : rest === 'away' ? 'Bots away' : 'Bots active';
+      text.textContent = rest === 'still' ? 'Bots frozen' : rest === 'away' ? (solo ? 'Solo field' : 'Bots away') : 'Bots active';
       sw.textContent = rest === 'still' ? 'Resume bots' : 'Freeze bots';
       sw.hidden = rest === 'away';
       refresh();
@@ -93,7 +93,7 @@ export async function testing(client, input, G, radio, solo, launch, openTab) {
     clearInterval(first);
     aims(marks); lay(models).catch(console.error);
     if (!solo) return;
-    await hold(true);
+    if (launch?.what === 'field') return;
     if (!launch || !things.some(t => t.id === launch.what)) return openTab();
     const result = await ask(launch.what, launch.options);
     if (!result.ok) {
@@ -101,5 +101,5 @@ export async function testing(client, input, G, radio, solo, launch, openTab) {
       note.textContent = result.said || result.error || 'Select a test to retry.';
     }
   }, 100);
-  return Object.assign(() => ask('range', { reset: true }), { hit, tab, selected, again });
+  return Object.assign(() => ask('range', { reset: true }), { hit, tab, selected, again, field: () => solo && rest === 'away' });
 }

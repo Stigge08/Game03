@@ -64,6 +64,14 @@ export class Game {
   // His class (p.kit, what he last asked for) becomes the soldier's here and nowhere else.
   // place: where the player asked to drop in; null: at the map's spawn, a little apart from the others
   spawn(p, place) {
+    if (this.solo && !p.bot && this.battle.rest === 'away' && !place) {
+      p.dropAt = this.tick;
+      p.s.kit = p.kit;
+      this.combat.fresh(p);
+      spawnSoldier(p.s, this.current.map, [0, 0], this.solo.field());
+      p.alive = true;
+      return;
+    }
     if (!this.battle?.winner && !p.bot && !p.target) p.played = true;
     p.dropAt = this.tick; p.s.kit = p.kit; this.combat.fresh(p); if (place?.plane) { const c = p.s.ride && this.current.map.cars?.[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; board(this.current.map, p.s, this.tick); p.alive = true; return; } const asked = place?.mate && this.players.get(place.mate); if (this.battle) place = this.battle.where(p, place); else if (place?.mate) place = null; if (place) { spawnSoldier(p.s, this.current.map, [0, 0], place.seat || place.indoors ? place : landing(this.current.map, place.x, place.z)); if (place.seat) sit(this.current.map, p.s, place.seat); else this.battle?.face(p, asked); p.alive = true; return; }   // (straight into a mate's car: squads.js)
     const a = p.id * 2.4, r = p.id === 1 ? 0 : 1.2 + (p.id % 5) * 0.35; spawnSoldier(p.s, this.current.map, [Math.sin(a) * r, Math.cos(a) * r * 0.6]); p.alive = true;
@@ -116,13 +124,13 @@ export class Game {
         const known = key && all.find((q) => q.key === key); p = (token && all.find((q) => q.token === token)) || (known?.away ? known : null);
         if (p) { const old = p.conn; p.conn = conn; p.away = false; p.name = name; p.session = new SnapshotSession(conn, { types: TYPES, stats: this.stats }); p.alive = false; if (old && old !== conn) old.close(4003, 'resumed elsewhere'); }
         else if (this.commander.occupied >= this.commander.capacity) { conn.send(new Writer(32).u8(S.KICK).str('server full').bytes()); return conn.close(4004, 'full'); }
-        else { p = this.add(name, conn); p.key = known ? '' : key; if (this.battle && this.commander.occupied === 1) this.battle.start(level); this.battle?.enlist(p); this.battle?.fill(); this.log(`[game] ${name} joined (${this.players.size})`); }
+        else { p = this.add(name, conn); p.key = known ? '' : key; if (this.battle && !this.solo && this.commander.occupied === 1) this.battle.start(level); this.battle?.enlist(p); this.battle?.fill(); this.log(`[game] ${name} joined (${this.players.size})`); }
         p.lastSeq = 0; clearTimeout(hello);
         conn.send(new Writer(64).u8(S.WELCOME).u8(p.id).u32(this.tick).str(p.token).bytes()); conn.send(this.mapMessage()); conn.send(this.housesMessage()); this.commander.join(p);
       } catch (e) { this.log(`[game] closed on ${p?.name || 'someone new'}: ${e.stack}`); conn.close(4000, 'bad message'); }   // (what the message itself set off counts too: a fault in spawn, say)
     });
     conn.on('close', (code) => {   // ten seconds to come back, unless he left for good
-      clearTimeout(hello); if (!p || p.conn !== conn) return; const gone = p; gone.away = true; this.commander.leave(gone);
+      clearTimeout(hello); if (!p || p.conn !== conn || this.solo) return; const gone = p; gone.away = true; this.commander.leave(gone);
       const out = () => { if (gone.conn === conn && this.players.get(gone.id) === gone) { this.garage.out(gone); this.battle?.remember(gone); this.players.delete(gone.id); if (this.commander.occupied) this.battle?.fill(); else this.commander.reset(); this.commander.tell(); this.log(`[game] ${gone.name} left (${this.players.size})`); } }; if (code === LEFT) out(); else setTimeout(out, 10000).unref?.();
     });
   }

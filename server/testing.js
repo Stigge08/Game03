@@ -26,7 +26,7 @@ import { letter, other } from '../shared/battle.js';
 import { fortsOf, fromFort, inside, yard } from '../shared/fort.js';
 import { FLIERS, WHEELS, depotsOf, sideOf } from '../shared/fuel.js';
 import { AIR, ARMOUR, KINDS, NOBODY } from '../shared/emplacement.js';
-import { writeFlare } from '../shared/protocol.js';
+import { writeFlare, writeThrown } from '../shared/protocol.js';
 
 const ENGINEER = CLASSES.findIndex((c) => c.name === 'Engineer');
 export const MOST_CARS = 15;   // (what a rider sits in is told in four bits: 15 at most)
@@ -36,6 +36,14 @@ const look = (group, name, size, model) => ({ group, name, does: (t, p, l) => t.
 const NO = (said) => ({ ok: false, said }), YES = (said) => ({ ok: true, said }), SIGHT = 300;
 // air: also in the plane and on the way down; down: also once he is dead. name: as the list shows it; does: (testing, player, look) => what to tell him
 const THINGS = {
+  grenadeWarning: { group: 'Explosives range', name: 'Live grenade warning · Behind me', does: (t,p,{yaw}) => {
+    const s=p.s;
+    if (!s.hp || s.ride || s.air) return NO('Stand on foot first');
+    const g={nade:true, by:p, x:s.x-2*Math.sin(yaw), y:s.y+.6, z:s.z-2*Math.cos(yaw), vx:0, vy:0, vz:0, t:0};
+    t.game.combat.nades.push(g);
+    writeThrown(t.game.events.push(),0,g);
+    return YES('Live grenade · Move away');
+  } },
   range: { group: 'Explosives range', name: 'Set up or reset range', does: (t, p, l) => t.range(p, l) },
   car: { group: 'Vehicles', name: 'Patrol car', does: (t, p, l) => t.car(p, l) },
   repair: { group: 'Vehicles', name: 'Repair the car I look at', does: (t, p, l) => t.with(p, l, (c) => { c.hp = 100; c.by = null; c.doom = c.dent = 0; if (!upright(c) || (c.kind && !c.hp)) stand(t.map, c, c.x, c.z, heading(c)); return YES('Repaired'); }) },

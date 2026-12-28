@@ -8,7 +8,8 @@ import { BREACH, CHARGE, carried } from '../../shared/charges.js';
 import { CALLS, RECON } from '../../shared/strike.js';
 import { NOSE, PODS } from '../../shared/heli.js';
 import { CANNON, HATCH } from '../../shared/tank.js';
-import { carries, gadgetOf } from '../../shared/classes.js';
+import { isPack, TOOL } from '../../shared/packs.js';
+import { carries, classOf, gadgetOf } from '../../shared/classes.js';
 import { DRAW, STOW } from '../../shared/clips.js';
 import { CTRL, isMouse, keyName, load, padName, padOf, Bindings } from './bindings.js';
 import { preferences } from './input-settings.js';
@@ -24,7 +25,7 @@ const DOES = {
 // for the help: what, on the keyboard and mouse, on a gamepad. @name is the key or button of that action, @name+ all its keys
 const HELP = [
   ['Move', ['@forward', '@left', '@back', '@right'], ['Left stick']], ['Look', ['Mouse'], ['Right stick']], ['Fire', ['@fire'], ['@fire']], ['Aim', ['@aim'], ['@aim']],
-  ['Change weapon', ['@prev', '@next']], ['Your class’s gun, pistol, launcher', ['@rifle', '@pistol', '@launcher'], ['@rifle', '@pistol', '@launcher']], ['Medic: medpack. Support: ammo pack', ['@tool'], ['@tool']], ['With it: put it down', ['@fire'], ['@fire']], ['Engineer: repair tool', ['@tool'], ['@tool']], ['With it: hold it on a vehicle or a hole in a wall', ['@fire'], ['@fire']], ['Engineer: put the sentry gun down', ['@gadget'], ['@gadget']], ['Assault: breach pack. Again: put it away', ['@gadget'], ['@gadget']], ['With it: change between pack and detonator', ['@aim'], ['@aim']], ['Recon: proximity bomb. Again: put it away', ['@gadget'], ['@gadget']], ['With one of them: stick it there, or set the packs off', ['@fire'], ['@fire']], ['As Recon: binoculars, to call in fire', ['@binoculars+'], ['@binoculars']], ['With them: look through, mark a spot', ['@aim', '@fire'], ['@aim', '@fire']], ['With them: tank, artillery or plane', ['@next', '@reload'], ['↑', '↓']], ['Long rifle, aiming: closer or back', ['@prev', '@next'], ['@last']], ['Long rifle, aiming: hold your breath', ['@sprint'], ['@sprint']], ['Last weapon', ['@last'], ['@last']], ['Put away', ['@stow'], ['@grenade', '@tool']],
+  ['Change weapon', ['@prev', '@next']], ['Your class’s gun, pistol, launcher', ['@rifle', '@pistol', '@launcher'], ['@rifle', '@pistol', '@launcher']], ['Medic / Support: quick drop pack (pad: equip)', ['@tool'], ['@tool']], ['With a pack in hand: put it down', ['@fire'], ['@fire']], ['Engineer: repair tool', ['@tool'], ['@tool']], ['With it: hold it on a vehicle or a hole in a wall', ['@fire'], ['@fire']], ['Engineer: put the sentry gun down', ['@gadget'], ['@gadget']], ['Assault: breach pack. Again: put it away', ['@gadget'], ['@gadget']], ['With it: change between pack and detonator', ['@aim'], ['@aim']], ['Recon: proximity bomb. Again: put it away', ['@gadget'], ['@gadget']], ['With one of them: stick it there, or set the packs off', ['@fire'], ['@fire']], ['As Recon: binoculars, to call in fire', ['@binoculars+'], ['@binoculars']], ['With them: look through, mark a spot', ['@aim', '@fire'], ['@aim', '@fire']], ['With them: tank, artillery or plane', ['@next', '@reload'], ['↑', '↓']], ['Long rifle, aiming: closer or back', ['@prev', '@next'], ['@last']], ['Long rifle, aiming: hold your breath', ['@sprint'], ['@sprint']], ['Last weapon', ['@last'], ['@last']], ['Put away', ['@stow'], ['@grenade', '@tool']],
   ['Reload', ['@reload'], ['@use']], ['Throw a grenade', ['@grenade'], ['@grenade']], ['Use, get in or out, hold to help someone up', ['@use'], ['@use']],
   ['Automatic night flashlight on or off', ['@flashlight']], ['Spot through binoculars', ['@use'], ['@use']],
   ['Aim at a friendly medic, support soldier or car to request help', ['@talk'], ['@talk']],
@@ -167,6 +168,13 @@ export class Controls extends InputDevices {
       if (s.aim && name === 'cmd' && arg === CMD.USE) return this.on('order', SAY.SPOT);
       const n = CALLS.length - 1, turn = name === 'cmd' && arg === CMD.RELOAD && this.device !== 'pad' ? 1 : name === 'turn' && s.aim ? arg : 0; if (turn) { o.cmd = CMD.CALL + (s.call - 1 + turn + n) % n + 1; return; } if (name === 'take' && s.aim && arg && arg <= n) { o.cmd = CMD.CALL + arg; return; } }
     if (((name === 'turn') || (name === 'swap') || (name === 'take' && arg === 1)) && s.weapon === 1 && s.aim && s.buttons & BTN.AIM && !s.air && scopeOf(s).zoom.length > 1) return this.on('zoom', name === 'take' || this.device === 'pad' ? 0 : arg);   // (aiming: closer or back, not another weapon)
+    if (name === 'take' && arg === TOOL && isPack(classOf(s).tool)) {
+      if (!s.wait && !s.air && !isDown(s)) {
+        o.cmd = CMD.DROP_PACK;
+        if (!s.weapon || s.weapon === TOOL) o.take(o.arms[0]);
+      }
+      return;
+    }
     if (name === 'cmd' && arg === CMD.USE && this.helping) return;   // (E beside someone down helps him up, by holding)
     if (name === 'gadget') { if (!gadgetOf(s) || s.hp <= 0 || s.dead || s.air) return; if (gadgetOf(s) === 1 || (!carried(s, gadgetOf(s)) && !(gadgetOf(s) === BREACH && this.lying))) this.on('gadget'); }   // (main.js says why not, if there is no room for it)
     if (name === 'cmd') o.cmd = arg; else if (name === 'crouch' || name === 'lie') { if (name === 'lie') o.lie(); else o.low(); this.latches.sprint = false; } else o[name](arg);

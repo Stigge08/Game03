@@ -49,3 +49,45 @@ test('the glint: only looking through the long rifle, only near its line, and ne
   const at = (d, deg) => shines(s, s.x + Math.sin(deg * Math.PI / 180) * d, s.y + 1.6, s.z + Math.cos(deg * Math.PI / 180) * d); assert.equal(at(200, 0), 1); assert.equal(at(400, 1), 1); assert.ok(at(200, 4) > 0.2 && at(200, 4) < 0.8); assert.equal(at(200, 9), 0); assert.equal(at(200, 180), 0); assert.equal(at(15, 0), 0);
   const v = new Writer(200).u8(1); writePlayer(v, { id: 1, name: 'A', alive: true, s }); assert.equal(readPlayers(new Reader(v.bytes())).get(1).glass, true);
 });
+
+import { Controls } from '../public/js/controls.js';
+import { nearGrenade, FUSE } from '../shared/blast.js';
+import { evadeGrenades } from '../server/bots.js';
+
+test('slot four immediately drops the correct pack in front and keeps the selected weapon', () => {
+  for (const [kit,weapon] of [[1,2],[2,3]]) {
+    const {g,all:[p],run}=match([1,kit,0,0]);
+    const s=p.s, orders=new Orders(s);
+    run(100,[t=>({cmd:t ? 0 : CMD.HANDS+weapon})]);
+    assert.equal(s.weapon,weapon);
+    Controls.prototype.do.call({orders},'take',4);
+    const cmd=orders.input(idle).cmd;
+    assert.equal(cmd,CMD.DROP_PACK);
+    run(1,[{cmd,yaw:Math.PI/2}]);
+    const q=g.packs.list[0];
+    assert.equal(q.kind,kit);
+    assert.ok(Math.abs(q.x-s.x-.9)<.01 && Math.abs(q.z-s.z)<.01);
+    assert.equal(s.weapon,weapon);
+    run(10,[{cmd}]);
+    assert.equal(g.packs.list[0].id,q.id);
+    assert.equal(s.weapon,weapon);
+  }
+  for(const kit of [0,3,4]) {
+    const {g,run}=match([1,kit,0,0]);
+    run(60,[{cmd:CMD.DROP_PACK}]);
+    assert.equal(g.packs.list.length,0);
+  }
+});
+
+test('grenade warning precedes bot evasion even when an old grenade just entered range', () => {
+  const p={id:1,bot:{},s:{x:0,y:0,z:0,yaw:0}}, g={x:10,y:0,z:0,t:1.5};
+  assert.equal(nearGrenade(p.s,g),false);
+  assert.equal(evadeGrenades(p,[g],0),null);
+  g.x=4;
+  assert.ok(nearGrenade(p.s,g));
+  assert.equal(evadeGrenades(p,[g],100),null);
+  assert.equal(evadeGrenades(p,[g],145),null);
+  assert.deepEqual(evadeGrenades(p,[g],190),[-4,0]);
+  g.t=FUSE;
+  assert.equal(evadeGrenades(p,[g],191),null);
+});

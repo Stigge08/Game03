@@ -27,6 +27,12 @@ export const BLASTS = [
 ];
 export const BOOM = { rocket: 0, grenade: 1, car: 2, light: 3, heavy: 4, launched: 5, pod: 6, sentry: 7, shell: 8, charge: 9, near: 10, fuel: 11, barrel: 12 };
 export const FUSE = 3.2, THROW = 16.5;
+// Give a little warning outside the damage radius, including for airborne throws.
+export const WARN_RANGE = BLASTS[BOOM.grenade].reach + 1.6;
+export function nearGrenade(s,g) {
+  const dy = Math.max(0, Math.abs(g.y-s.y-.85)-.85);
+  return g.t < FUSE && (g.x-s.x)**2 + (g.z-s.z)**2 + dy*dy < WARN_RANGE**2;
+}
 const R = 0.045, REST = { vx: 0, vy: 0, vz: 0 };
 
 // a grenade leaving soldier s's hand, the way he looks and a little up, with some of his own speed

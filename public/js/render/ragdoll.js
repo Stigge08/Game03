@@ -17,7 +17,7 @@ export function ragdollRig(data, scene) { const rest = {}; for (const b of data.
 export class Ragdoll {
   // null if it shouldn't: too far away to matter, or too many already
   static start(view, s, eye) {
-    const { physics: P } = view.A, rig = view.body.ragdoll; if (!P || !rig || P.falling + P.far.falling >= MOST) return null; const d = view.group.position.distanceTo(eye); if (d >= FAR) return null;
+    const { physics: P } = view.A, rig = view.body.ragdoll; if (!P || !rig || P.falling + P.far.falling >= MOST) return null; const d = view.group.position.distanceTo(eye); if (d >= FAR && !(s.knockback && d < 400 && view.wasSeen !== false)) return null;
     return new Ragdoll(view, s, d < NEAR / 2 || d < NEAR && view.wasSeen !== false && P.falling < MANY ? P : P.far, rig, eye);
   }
   constructor(view, s, P, rig, eye) {   // from the pose on the screen
@@ -31,8 +31,18 @@ export class Ragdoll {
     const speed = Math.hypot(s.vx, s.vz), slow = Math.min(1, FASTEST / (speed || 1));   // (faster than he is led, and his legs would overtake him)
     const b = view.A.blown, near = b && performance.now() - b.at < 500 ? Math.max(0, 1 - Math.hypot(b.x - s.x, b.z - s.z) / b.reach) : 0;   // (a blast lifts him)
     // Keep the horizontal landing under Physics.lead. The close grenade arc rises about 2.5 m.
-    const lift = s.launched ? 7.3 : near * 4.2;
-    const { parts } = P.ragdoll(rig.data, pose, links, { x: s.vx * slow + Math.sin(way) * near * 2, y: s.launched ? lift : (s.grounded ? 0 : s.vy) + lift, z: s.vz * slow + Math.cos(way) * near * 2 }, { x: Math.sin(way) * (1.6 + near * 3), y: 0, z: Math.cos(way) * (1.6 + near * 3) }, view.group.position.distanceTo(eye) < CLOSE); this.parts = parts; P.falling++;
+    const push = s.knockback || 0;
+    this.freeFlight = push ? 0.28 : 0;
+    const lift = s.launched ? 7.3 : push ? 2.8 : near * 4.2;
+    const speedOut = push ? push * 2.9 : near * 2;
+    const velocity = {
+      x: (push ? 0 : s.vx * slow) + Math.sin(way) * speedOut,
+      y: s.launched ? lift : (s.grounded ? 0 : s.vy) + lift,
+      z: (push ? 0 : s.vz * slow) + Math.cos(way) * speedOut,
+    };
+    const impulse = push ? 3.2 : 1.6 + near * 3;
+    const { parts } = P.ragdoll(rig.data, pose, links, velocity, { x: Math.sin(way) * impulse, y: 0, z: Math.cos(way) * impulse }, view.group.position.distanceTo(eye) < CLOSE);
+    this.parts = parts; P.falling++;
     this.hips = new THREE.Vector3(); this.neck = new THREE.Vector3(); this.neckBone = B.neck_01;
     const by = new Map(this.driven.map((d) => [d.o, d]));
     for (const d of this.driven) { d.m = parts[d.o.name] || null; d.world = new THREE.Quaternion(); d.shownAs = d.from.clone(); if (d.held || d.o === B.pelvis) continue; d.via = []; let q = d.o.parent; for (; between.has(q); q = q.parent) d.via.unshift(by.get(q)); d.up = by.get(q); }   // (the file lists parents before children)
@@ -58,7 +68,7 @@ export class Ragdoll {
     const P = this.P;
     if (!this.still) {
       const hips = this.parts.pelvis.body.translation(); if (!(Math.abs(hips.y - s.y) < (s.launched ? 6 : 4)) || !(Math.hypot(hips.x - this.to.x, hips.z - this.to.z) < 4)) return false;   // (fell through or flew off: never seen, but the clip takes over)
-      if (this.t < LEAD.time) P.lead(this, this.to, this.way, dt);
+      if (this.t < LEAD.time) { if (this.t >= this.freeFlight) P.lead(this, this.to, this.way, dt); }
       else { if (Math.hypot(hips.x - this.to.x, hips.z - this.to.z) > OFF) P.lead(this, this.to, this.way, dt * 0.4); let fast = 0;   // (lightly held after that, or he rolls away down a slope)
         for (const m of Object.values(this.parts)) { const v = m.body.linvel(); fast = Math.max(fast, Math.hypot(v.x, v.y, v.z)); } this.calm = fast < (P.light ? STILL * 3 : STILL) ? this.calm + dt : 0; }
       for (const d of this.driven) if (d.m) d.at = P.read(d.m);

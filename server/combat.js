@@ -66,8 +66,9 @@ export class Combat {
     if (off && !p.target && by !== p && by.team && p.team && !this.game.battle?.winner) {
       count(by, 'helmets', 1, b.from ? 4 : b.kit);
     }
-    const v = Math.hypot(b.vx, b.vz) || 1, way = Math.atan2(b.vx / v * 2.5 + p.s.vx, b.vz / v * 2.5 + p.s.vz);   // he falls the way the shot and his own speed carry him
-    flinch(p.s, hit.part, hit.arm); this.harm(p, by, n, way, flags, b.from, { service: b.service, distance: dist, head, sentry: !!b.from, kit: b.from ? 4 : b.kit });
+    const sniper = gun === GUNS[8] && !b.from && !p.s.ride && !p.s.air;
+    const v = Math.hypot(b.vx, b.vz) || 1, way = sniper ? Math.atan2(b.vx, b.vz) : Math.atan2(b.vx / v * 2.5 + p.s.vx, b.vz / v * 2.5 + p.s.vz);   // he falls the way the shot and his own speed carry him
+    flinch(p.s, hit.part, hit.arm); this.harm(p, by, n, way, flags, b.from, { service: b.service, distance: dist, head, sniper, sentry: !!b.from, kit: b.from ? 4 : b.kit });
   }
   // n: how much; way: how he falls if it is too much (in the air he dies at once: nobody could help); by: whose doing
   harm(p, by, n, way, flags = 0, from = by.s, source) {
@@ -75,7 +76,11 @@ export class Combat {
     if (!this.harmless) {
       if (stood && n > 0) contribute(this.game, p, by, Math.min(n, p.s.hp), 0, source?.kit);
       if (p.s.hp === 0) { p.blood = Math.max(0, p.blood - n); if (!p.blood) flags |= 4; } else { p.s.hp = Math.max(0, p.s.hp - n); if (!p.s.hp) flags |= head || p.s.air ? 4 : 2; }
-      if (flags & 2) { knock(this.game.current.map, p.s, way, !!source?.grenadeLift); p.blood = 100; p.downAt = now; } if (flags & 6 && stood) this.game.battle?.felled(p, by, !!(flags & 4), source); if (flags & 4) this.die(p, way); if (flags & 6) writeFell(this.game.events.push(), by.id, p.id, flags | (from !== by.s && this.game.sentries.list.some((q) => q.s === from) ? 64 : 0));
+      if (stood && (flags & 2 || (flags & 4 && source?.sniper))) {
+        knock(this.game.current.map, p.s, way, !!source?.grenadeLift, !!source?.sniper);
+        if (flags & 2) { p.blood = 100; p.downAt = now; }
+      }
+      if (flags & 6 && stood) this.game.battle?.felled(p, by, !!(flags & 4), source); if (flags & 4) this.die(p, way); if (flags & 6) writeFell(this.game.events.push(), by.id, p.id, flags | (from !== by.s && this.game.sentries.list.some((q) => q.s === from) ? 64 : 0));
       if (!p.bot) writeHurt(p.events.push(), from.x, from.z, Math.min(255, n));
     }
     if (!by.bot && by !== p && !(flags & 32 && !(flags & 6))) writeHit(by.events.push(), p.id, flags);

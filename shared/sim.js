@@ -33,7 +33,7 @@ export const BTN = { JUMP: 1, SPRINT: 2, WALK: 4, CROUCH: 8, AIM: 16, FIRE: 32, 
 // SEAT + n: move to seat n of the car (car.js), NEXT_SEAT: to the next seat a rider can take. GADGET: puts down what his class has for it (gadget in classes.js). CALL + n: what the next flare asks for (strike.js)
 export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113, SEAT: 120, NEXT_SEAT: 119, RECON: 105, GADGET: 114, CALL: 130 };
 export const MOVE = {
-  walk: 1.4062, hip: 2.3, run: 3.65, sprint: 5.46, crouch: 0.838, stairs: 2.8,   // m/s
+  walk: 1.4062, hip: 2.3, run: 3.92, sprint: 5.87, crouch: 0.838, stairs: 2.8,   // m/s
   aside: 1.1,   // sideways or backwards with the sights up
   jump: 3.9, gravity: 11.5, step: 0.4, radius: 0.3, tall: 1.86, low: 1.3, slope: 1.05, wade: 1.3, margin: 12,
 };
@@ -46,7 +46,7 @@ export const ticksOf = (id) => Math.round(CLIPS[id - 1].dur / (CLIPS[id - 1].rat
 const EYE = { stand: 1.58, crouch: 1.12, down: 0.7, hip: 0.42, aim: 0.66 }, RAISE = 4, READY = 45, COOLING = 2, WARMS = 17;
 export function newSoldier(kit = 0) {   // kit: his class (classes.js)
   const C = CLASSES[kit]; return { kit, helmet: C.helmet, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aimYaw: 0, aimPitch: 0, grounded: true, crouch: false, prone: false, aim: false, buttons: 0,
-    weapon: 0, next: 0, launched: false, act: 0, actT: 0, hit: 0, hitN: 0, ex: 0, ey: 0, ez: 0, ox: 0, oz: 0,
+    weapon: 0, next: 0, launched: false, knockback: 0, act: 0, actT: 0, hit: 0, hitN: 0, ex: 0, ey: 0, ez: 0, ox: 0, oz: 0,
     eye: EYE.stand, side: EYE.hip, hp: 100, dead: false, mag: C.gun.mag, spare: C.gun.spare, mag2: GUNS[2].mag, spare2: GUNS[2].spare, mag3: GUNS[C.launcher]?.mag || 0, spare3: C.rockets, nades: C.nades, pull: 0, cool: 0, heat: 0, up: 0, ready: 0, shots: 0, aid: 0, grab: 0, ride: 0, seat: 0, man: 0,   // man: which gun of a base he is at, counted from 1 (emplacement.js); ride: which car he sits in, counted from 1
     air: 0, leg: 0, call: 1, flare: 0, wait: 0, laid: 0 };   // air: in the plane, falling, under a parachute (sky.js). call: what a flare asks for, flare: ticks since he began to fire one, wait: ticks until the next (strike.js), or until he can put down another pack (packs.js); laid: how many breach packs or proximity bombs he has used (charges.js)
 }
@@ -119,7 +119,7 @@ function vaultAhead(map, s, dir) {
 }
 
 // ---- actions ----
-function begin(s, id) { s.launched = false; s.act = id; s.actT = 0; }
+function begin(s, id) { s.launched = false; s.knockback = 0; s.act = id; s.actT = 0; }
 function beginTravel(map, s, id, x, z, yaw) { s.flare = 0;   // over the clip the soldier moves from the clip's start to its end; (ox, oz): how far off that start it stood
   const T = CLIPS[id - 1].travel, fx = Math.sin(yaw), fz = Math.cos(yaw);
   if (s.act && DRAW.includes(s.act)) s.next = THROW + clipOf(s.act).slot;   // (half out: comes out again afterwards)
@@ -180,7 +180,40 @@ export function outfit(s, kit) {
 // way: which way he falls (null: forward), or the nearest to it with room. He lies along his yaw, hips LIE metres ahead of
 // where he stood and head beyond: that is where bullets meet him, and where the ragdoll is led (physics.js).
 export const LIE = 1; const ON_GROUND = 80;
-export function knock(map, s, way = null, launched = false) { if (s.ride) leave(map, s, true); const lay = s.prone; if (lay) { s.x -= Math.sin(s.yaw) * LIE; s.z -= Math.cos(s.yaw) * LIE; way = null; } if (way !== null) s.yaw = Math.fround(roomToFall(map, s, way)); s.hp = 0; s.next = kept(s); s.flare = s.aid = 0; s.crouch = s.prone = s.aim = false; begin(s, ID.downed); s.launched = launched; if (lay && !launched) s.actT = ON_GROUND; }   // (who lay already stays where he lies)
+// The server moves the resting point only through clear space. Reserve room
+// beyond the hips for the head, and stop before a wall, ledge or deep water.
+function recoilDistance(map, s, way) {
+  const dx = Math.sin(way), dz = Math.cos(way), edge = map.half - MOVE.margin;
+  let distance = 0;
+  for (let i = 1; i <= 21; i++) {
+    const d = i * 0.2, x = s.x + dx * d, z = s.z + dz * d;
+    if (Math.max(Math.abs(x), Math.abs(z)) > edge) break;
+    const y = groundAt(map, x, z, s.y), w = waterAt(map, x, z);
+    if (Math.abs(y - s.y) > 0.65 || (w !== null && w - y > MOVE.wade)) break;
+    const [u, v] = collide(map, s, x, z, MOVE.low);
+    if (Math.hypot(u - x, v - z) > 0.01 || meet(map, s.x, s.y + 0.4, s.z, x, y + 0.4, z)) break;
+    distance = Math.max(0, d - 2);
+  }
+  return distance;
+}
+export function knock(map, s, way = null, launched = false, sniper = false) {
+  if (s.ride) leave(map, s, true);
+  const lay = s.prone;
+  if (lay) {
+    s.x -= Math.sin(s.yaw) * LIE; s.z -= Math.cos(s.yaw) * LIE;
+    if (!sniper) way = null;
+  }
+  const push = sniper && way !== null && s.grounded ? recoilDistance(map, s, way) : 0;
+  if (push) {
+    s.x = Math.fround(s.x + Math.sin(way) * push);
+    s.z = Math.fround(s.z + Math.cos(way) * push);
+    s.y = Math.fround(groundAt(map, s.x, s.z, s.y));
+  }
+  if (way !== null) s.yaw = Math.fround(roomToFall(map, s, way));
+  s.hp = 0; s.next = kept(s); s.flare = s.aid = 0; s.crouch = s.prone = s.aim = false;
+  begin(s, ID.downed); s.launched = launched; s.knockback = push;
+  if (lay && !launched && !push) s.actT = ON_GROUND;
+}
 function roomToFall(map, s, way) {
   for (const d of [0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2, Math.PI]) { const a = wrapAngle(way + d), x = s.x + Math.sin(a) * 1.9, z = s.z + Math.cos(a) * 1.9, g = groundAt(map, x, z, s.y); if (Math.abs(g - s.y) < 0.8 && !meet(map, s.x, s.y + 0.4, s.z, x, g + 0.4, z)) return a; }
   return wrapAngle(way);
@@ -204,7 +237,7 @@ function jump(s) { if (s.act && !clipOf(s.act).soft) { s.vy = MOVE.jump; s.groun
 const GRAB = 45;
 function board(map, s) {
   const to = s.grounded && !s.dead && !s.prone && !isDown(s) && !getsUp(s) && map.cars && !clipOf(s.act)?.travel ? seatFor(map, s) : null; if (!to) return false; const door = atDoor(map, s, to), { x, y, z } = s;
-  Object.assign(s, { weapon: 0, next: 0, launched: false, act: 0, actT: 0, up: 0, ready: 0, cool: 0, heat: 0, eye: EYE.stand, side: EYE.hip, ox: 0, oz: 0, grab: 0, flare: 0 }); sit(map, s, to); if (map.cars[to.car - 1].kind) return true; if (door) begin(s, ID.vehicle_enter_driver); else { Object.assign(s, { x, y, z }); hop(map, s); } ride(map, s); return true;
+  Object.assign(s, { weapon: 0, next: 0, launched: false, knockback: 0, act: 0, actT: 0, up: 0, ready: 0, cool: 0, heat: 0, eye: EYE.stand, side: EYE.hip, ox: 0, oz: 0, grab: 0, flare: 0 }); sit(map, s, to); if (map.cars[to.car - 1].kind) return true; if (door) begin(s, ID.vehicle_enter_driver); else { Object.assign(s, { x, y, z }); hop(map, s); } ride(map, s); return true;
 }
 function command(map, s, cmd, shot) {
   if (cmd === CMD.USE) {   // (shot down: only someone else can help)

@@ -9,7 +9,7 @@ import { ID } from '../shared/clips.js';
 import { newCar } from '../shared/car.js';
 import { Game } from '../server/game.js';
 import { ticksBack } from '../server/combat.js';
-import { quantizeInput, readInput, writeInput } from '../shared/protocol.js';
+import { readPlayers, writePlayer, writeSelf, readSelf, quantizeInput, readInput, writeInput } from '../shared/protocol.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 const flat = (course) => { const m = blankMap(1024); m.meta.course = course ? { x: 0, y: 0, z: 0 } : null; m.meta.spawn = { x: 0, z: 0 }; return m; }, idle = { seq: 0, mx: 0, mz: 0, yaw: 0, pitch: 0, buttons: 0, cmd: 0 };
 const east = { vx: 800, vy: 0, vz: 0 }, armed = (o = {}) => Object.assign(newSoldier(), { weapon: 1 }, o);
@@ -89,4 +89,51 @@ test('shot while he gets up he goes down again, and he is met where he is drawn'
 test('a medic has him up in 2.5 s, everyone else in 7.5; the bar follows, he doesn’t bleed meanwhile, and two at it each count for themselves', () => {
   for (const kit of [0, 1, 2, 3]) { const { g, add, tick } = match(), b = add('B', 0, 30), c = add('C', 1.4, 31), need = kit === 1 ? 150 : 450; c.s.kit = kit; knock(g.current.map, b.s, 0); b.blood = 40; b.downAt = g.tick; let when = 0, half = 0; tick(480, (p, t) => { if (p !== c) return {}; if (b.s.hp && !when) when = t; if (t === need / 2) half = c.helped; return { buttons: when ? 0 : BTN.USE }; }); assert.ok(Math.abs(when - need) < 3, `${kit}: ${when}`); assert.ok(Math.abs(half - 50) < 2, `half way ${half}`); assert.ok(b.s.hp >= 40); assert.equal(c.s.aid, 0); }
   const { g, add, tick } = match(), b = add('B', 0, 30), c = add('C', 1.4, 31), d = add('D', -1.4, 31); d.s.kit = 1; knock(g.current.map, b.s, 0); b.blood = 100; b.downAt = g.tick; tick(120, (p) => (p === c ? { buttons: BTN.USE } : {})); assert.equal(b.helped, c.helped); let when = 0, least = 100; tick(200, (p, t) => { if (!when && b.s.hp) when = t; if (!when) least = Math.min(least, b.helped); return p === b || when ? {} : { buttons: BTN.USE }; }); assert.ok(when > 140 && when < 155, `${when}`); assert.ok(least >= 26, `the bar never goes back: ${least}`);
+});
+
+test('long rifle throws lethal hits along the bullet, including immediate kills, on both snapshots', () => {
+  for (const part of ['body', 'head']) {
+    const { g, add } = match(), a = add('A', -50, 0), b = add('B', 0, 0);
+    b.s.vx = -5;
+    b.s.helmet = true;
+    const hit = () => g.combat.wound(b, a, GUNS[8], 50, { part, arm: 0 }, { ...east, kit: 3 });
+    hit();
+    assert.equal(b.s.x, 0);
+    assert.ok(b.s.hp > 0);
+    hit();
+    assert.equal(b.s.dead, part === 'head');
+    assert.equal(b.s.hp, 0);
+    assert.ok(Math.abs(b.s.x - 2.2) < 0.001);
+    assert.ok(Math.abs(b.s.z) < 1e-6);
+    const w = new Writer().u8(1), self = new Writer();
+    writePlayer(w, b); writeSelf(self, b);
+    for (const state of [readPlayers(new Reader(w.bytes())).get(b.id), readSelf(new Reader(self.bytes())).s]) {
+      assert.equal(state.knockback, 2.2);
+      assert.equal(state.launched, false);
+    }
+    const at = b.s.x;
+    hit();
+    assert.equal(b.s.x, at);
+  }
+});
+test('rifle throw stops short of an intervening vehicle and ordinary guns keep their normal fall', () => {
+  const { g, add } = match(), a = add('A', -20, 0), b = add('B', 0, 0);
+  const map = g.current.map;
+  map.cars = [newCar(map, 3, 0, 0)];
+  b.s.hp = 1;
+  g.combat.wound(b, a, GUNS[8], 20, { part: 'body', arm: 0 }, east);
+  assert.ok(b.s.x < 1);
+  const c = add('C', 0, 20);
+  c.s.hp = 1;
+  g.combat.wound(c, a, GUNS[1], 20, { part: 'body', arm: 0 }, east);
+  assert.equal(c.s.x, 0);
+  assert.equal(c.s.knockback, 0);
+});
+
+test('forward run and sprint reach the new speeds on level ground', () => {
+  for (const [buttons, speed] of [[0, 3.92], [BTN.SPRINT, 5.87]]) {
+    const s = armed(), map = flat();
+    for (let t = 0; t < 120; t++) step(map, s, { ...idle, buttons, mz: 1 });
+    assert.ok(Math.abs(s.vz - speed) < 0.01, String(s.vz));
+  }
 });

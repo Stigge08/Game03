@@ -1,6 +1,7 @@
 // What a fight tells the player on the screen: the crosshair and how wide shots go, hits, health, rounds, where a shot
 // came from, who fell, and what can be done while down.
 const el = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; };
+import { FUSE, nearGrenade } from '/shared/blast.js';
 import { MAG, SPARE } from '/shared/weapons.js';
 import { CLASSES } from '/shared/classes.js';
 import { kitIcon } from './kits.js';
@@ -18,7 +19,32 @@ export class FightHud {
   frame(canvas) { this.sight.querySelector('.frame').replaceChildren(canvas); this.sight.classList.add('framed'); }
   // sighted: he looks through the sight of his gun; gun: what is in hand can shoot; gap: pixels from the middle to where shots may go
   // scope: the sight that is up (scope.js), or null; fov: what it shows, degrees; trail: how far the glass is behind the eye; breath: how much is left, 0 to 1
-  update(s, { night = 0, gun, sighted = false, scope = null, fov, trail, breath = 1, holds = false, tips = '', gap, yaw, blood, helped, helping, dead, hold, dt }) {
+  warn(s,grenades,yaw) {
+    let danger=null;
+    for (const q of grenades) {
+      const g=q.g;
+      if (!q.o.visible || !nearGrenade(s,g)) continue;
+      // Suppress the normal first half-second of an outgoing throw.
+      if (q.own && g.t<.55 && (g.x-s.x)*g.vx+(g.z-s.z)*g.vz>2) continue;
+      if (!danger || g.t>danger.t) danger=g;
+    }
+    if (!danger) { if (this.warning) this.warning.hidden=true; return; }
+    if (!this.warning) {
+      this.warning=el('grenade-warning','<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20"/><circle class="fuse" cx="24" cy="24" r="20" pathLength="1" transform="rotate(-90 24 24)"/><path fill="currentColor" d="M19 11h10l6 9-2 2-6-8h-2v3h-6zM17 18h10q5 3 5 10t-10 9q-10-1-10-9t5-10"/></svg><i></i><b></b>');
+      this.root.append(this.warning);
+    }
+    const w=this.warning, x=danger.x-s.x, z=danger.z-s.z, left=FUSE-danger.t;
+    w.hidden=false;
+    const bearing=yaw-Math.atan2(x,z);
+    w.style.setProperty('--bearing', bearing+'rad');
+    w.classList.toggle('behind',Math.cos(bearing)<-.5);
+    w.classList.toggle('urgent',left<1.2);
+    w.querySelector('.fuse').style.strokeDashoffset=1-left/FUSE;
+    const label=Math.round(Math.hypot(x,z))+' m';
+    if (w.lastChild.textContent!==label) w.lastChild.textContent=label;
+  }
+  update(s, { grenades=[], night = 0, gun, sighted = false, scope = null, fov, trail, breath = 1, holds = false, tips = '', gap, yaw, blood, helped, helping, dead, hold, dt }) {
+    this.warn(s, dead || s.air === 1 ? [] : grenades, yaw);
     this.once('kit', s.kit, (k) => { this.vital.firstChild.replaceChildren(kitIcon(k), ` ${CLASSES[k].name}`); }); this.once('sight', sighted, (v) => { this.sight.hidden = !v; this.cross.classList.toggle('gone', v); document.body.classList.toggle('sighted', v); }); this.once('shape', gun?.cross || 'plain', (c) => { for (const q of ['plain', 'dot', 'wide', 'thin']) this.cross.classList.toggle(q, q === c); });
     this.once('reticle', scope ? `${s.kit} ${fov} ${sighted}` : '', () => { this.small.hidden = !scope || sighted; this.cross.classList.toggle('up', !!scope); if (!scope) return; const box = sighted ? this.sight : this.small; box.querySelector('svg').innerHTML = reticle(scope, gun, fov); this.sight.classList.toggle('open', !scope.through); });
     if (sighted) { this.once('dim', Math.round(night * 5) / 5, (v) => { this.sight.querySelector('.frame').style.filter = v ? `brightness(${1 - v * 0.8})` : ''; }); this.once('trail', `${trail.x.toFixed(1)}vh, ${trail.y.toFixed(1)}vh`, (v) => { this.sight.firstChild.style.transform = `translate(${v})`; this.sight.querySelector('.frame').style.transform = `translate(${(trail.x * 0.35).toFixed(1)}vh, ${(trail.y * 0.35).toFixed(1)}vh)`; }); this.once('breath', Math.round(breath * 100), (v) => { this.sight.querySelector('.bar').style.opacity = v < 100 ? 1 : 0; this.sight.querySelector('.bar i').style.width = `${v}%`; }); this.once('holds', holds, (v) => this.sight.classList.toggle('holds', v)); this.once('tips', tips, (t) => { this.sight.querySelector('p').textContent = t; }); }

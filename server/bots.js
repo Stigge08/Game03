@@ -35,6 +35,23 @@ const NAMES = 'Alba Berg Costa Dahl Eriksen Falk Garcia Hale Ito Jansen Kaya Lun
 export const hid = (s, map) => !s.act && Math.hypot(s.vx, s.vz) < 0.1 && inGrass(map, s.x, s.z);   // lying still in the grass
 const SKILL = [0.68, 1, 1.5], PAUSE = [1.35, 1, 0.7];   // by difficulty (LEVELS in shared/squad.js): how sharp they are, how long they rest between bursts
 const THINK = 10, SIGHT = 115, KEEP = 7 * TICK_RATE, ANSWER = 95, WHIZ = 2.4, BACK = 120, RUN = 5;   // ticks between thoughts; metres; how long someone out of sight is remembered; how far off it shoots back; how near a bullet must pass to be noticed; from how far they turn back for a leader who is down (he bleeds for 25 s); m/s they make good on the way to someone
+import { nearGrenade } from '../shared/blast.js';
+
+// The delay starts at first exposure, even for a grenade thrown from far away.
+export function evadeGrenades(p,nades,now) {
+  const b=p.bot, s=p.s;
+  let threat=null;
+  for (const g of nades) {
+    if (!nearGrenade(s,g)) { b.noticed?.delete(g); continue; }
+    const seen = b.noticed ??= new WeakMap();
+    if (!seen.has(g)) seen.set(g, now + Math.round(TICK_RATE*(.85 + ((p.id*37 + (g.by?.id || 0)*13)%61)/100)));
+    if (now >= seen.get(g) && (!threat || g.t>threat.t)) threat=g;
+  }
+  if (!threat) return null;
+  const dx=s.x-threat.x, dz=s.z-threat.z;
+  return dx || dz ? [dx,dz] : [Math.sin(s.yaw),Math.cos(s.yaw)];
+}
+
 export class Bots {
   constructor(game, battle, luck) { this.game = game; this.battle = battle; this.luck = luck; this.motor = new Motor(game, battle, luck); this.fresh(); }
   open() { this.motor.open(); }
@@ -130,7 +147,7 @@ export class Bots {
     const { game, battle } = this, { map } = game.current, b = p.bot, s = p.s; if (s.hp === 0) return;
     this.see(p, now); const f = this.goal(p), flag = battle.flags[f], { squads } = battle, lead = squads.guide(p), sent = squads.party(p); b.sent = !!sent; b.slow = false;
     // out of the way of grenades and fire
-    b.run = null; for (const g of game.combat.nades) { const d = Math.hypot(g.x - s.x, g.z - s.z); if (d < 8.5 && g.t > 0.5 && Math.abs(g.y - s.y) < 4 && !(friends(g.by, p) && g.t < 1)) { b.run = [s.x - g.x, s.z - g.z]; break; } }
+    b.run = evadeGrenades(p,game.combat.nades,now);
     if (!b.run) for (const q of game.charges.list) if (q.lit && q.lit < 72 - (p.id * 37 + q.id * 11) % 60 && !friends(q, p) && Math.abs(q.y - s.y) < 3 && Math.hypot(q.x - s.x, q.z - s.z) < 7.5) { b.run = [s.x - q.x || 0.1, s.z - q.z]; break; }   // (and of what beeps, once he has understood: 0.3 to 1.3 s)
     for (const c of map.cars || []) if (c.kind === 2 && c.hp > 0 && !b.run) { const v = Math.hypot(c.vx, c.vz), x = s.x - c.x, z = s.z - c.z, d = Math.hypot(x, z); if (v < 1 || d > 7 + v * 1.6) continue; const on = (x * c.vx + z * c.vz) / v, off = (x * c.vz - z * c.vx) / v; if (on > -2 && Math.abs(off) < 3.4) b.run = [c.vz / v * (off < 0 ? -1 : 1), -c.vx / v * (off < 0 ? -1 : 1)]; }   // (nor in the way of a tank, whoever's it is)
     const sec = Math.floor(now / TICK_RATE) & 65535; if (map.fire?.size && !b.run) { let x = 0, z = 0; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, u = Math.sin(a) * 4.5, v = Math.cos(a) * 4.5; if (burning(map, s.x + u, heightAt(map, s.x + u, s.z + v), s.z + v, sec)) { x -= u; z -= v; } } b.hot = x || z ? [x, z] : null; if (burning(map, s.x, s.y, s.z, sec)) b.run = b.hot || [Math.sin(s.yaw), Math.cos(s.yaw)]; } else b.hot = null;

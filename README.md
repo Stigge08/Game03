@@ -28,7 +28,7 @@ The maps everyone plays are in `maps/official/`. The editor opens them but saves
 | Move, look | WASD, mouse | Left stick, right stick | Left thumb, drag on the right |
 | Fire, aim | Left, right mouse button | RT, LT | Buttons; drag on Fire to look too |
 | Your class's gun, pistol, launcher | 1, 2, 3 or the wheel | D-pad left, up, right | The bar at the bottom |
-| Medpack (Medic) or ammo pack (Support): take it out, then fire puts it down | 4 | Press the right stick, and again to put it away | The bar |
+| Medpack (Medic) or ammo pack (Support) | 4 drops it immediately and keeps your weapon ready | Right stick to equip, fire to place | Tap the slot to drop |
 | Grenade | G | LB | A button |
 | Binoculars (Recon) | 5 or B | Press the right stick, and again to put them away | The bar |
 | Repair tool (Engineer): hold fire on a vehicle or a broken wall | 4 | Press the right stick, and again to put it away | The bar |
@@ -120,6 +120,8 @@ Choose one on the map before you drop in. To change, open the map again (M): the
 | Engineer | Carbine | 25 | Rockets | Repair tool, sentry gun | Keeping vehicles and houses standing, and holding a place. Fewer grenades |
 
 Everyone also has the pistol and grenades, and can help others up.
+
+**Grenade warning** — A marker points toward the most urgent live hand grenade within 9 m. The ring shrinks as the fuse burns and pulses red in the final 1.2 seconds. Move away from the marker.
 
 **Packs** help everyone of your side within 4 m, bots too. A medpack gives 12 health a second, from one second after you were last hit, 400 in all. An ammo pack gives a magazine for each gun every 1.25 s, and every third time a round for the launcher, a grenade, and a breach pack or proximity bomb; what you see flying to you is just what you get. You can put one down every 20 seconds and have one lying at a time. A sign hangs over a pack you have use for.
 

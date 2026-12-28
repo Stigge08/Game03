@@ -15,7 +15,7 @@ import { nearbyLights, switchAt } from './lights.js';
 import { AIR, sky } from './sky.js';
 import { eyeOf, lying, roomToLie } from './prone.js';
 import { CALLS, LOWERED, RAISED, RECON, flareOf, spotted } from './strike.js';
-import { DETONATOR, PACKS, TOOL, TOOL_WAIT, packOf } from './packs.js';
+import { DETONATOR, PACKS, TOOL, TOOL_WAIT, isPack, packOf } from './packs.js';
 import { REPAIRS, STROKE } from './repair.js';
 import { besideSentries, sentryOf, sentryWait } from './sentry.js';
 import { KINDS as BASE_GUNS, besideGuns, gunBullet, gunBy, limit } from './emplacement.js';
@@ -31,7 +31,7 @@ export const BTN = { JUMP: 1, SPRINT: 2, WALK: 4, CROUCH: 8, AIM: 16, FIRE: 32, 
 // what an input can ask for once: 1..CLIPS.length plays that clip (the test panel), or one of these
 // HANDS + n: take slot n of clips.js in hand (0: put everything away). USE: whatever there is to do here: get up, get in, get out.
 // SEAT + n: move to seat n of the car (car.js), NEXT_SEAT: to the next seat a rider can take. GADGET: puts down what his class has for it (gadget in classes.js). CALL + n: what the next flare asks for (strike.js)
-export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113, SEAT: 120, NEXT_SEAT: 119, RECON: 105, GADGET: 114, CALL: 130 };
+export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113, SEAT: 120, NEXT_SEAT: 119, RECON: 105, GADGET: 114, DROP_PACK: 115, CALL: 130 };
 export const MOVE = {
   walk: 1.4062, hip: 2.3, run: 3.92, sprint: 5.87, crouch: 0.838, stairs: 2.8,   // m/s
   aside: 1.1,   // sideways or backwards with the sights up
@@ -254,6 +254,10 @@ function command(map, s, cmd, shot) {
   if (cmd >= 1 && cmd <= CLIPS.length) { s.prone = false; return play(map, s, cmd); }
   if (isDown(s)) return;
   if (cmd === CMD.DOWN) { s.next = 0; s.crouch = s.prone = false; return begin(s, ID.downed); }
+  if (cmd === CMD.DROP_PACK) {
+    if (s.hp > 0 && !s.dead && isPack(classOf(s).tool) && !s.wait && !s.aid && s.grounded && !s.air && !busy(s) && !s.next) dropPack(map,s,shot);
+    return;
+  }
   if (cmd === CMD.GADGET && gadgetOf(s) === 1) { const at = !s.wait && !s.aid && s.grounded && !busy(s) && sentryOf(map, s); if (at) { s.wait = sentryWait(); shot?.(at, s); } return; }
   if (s.prone) { if (cmd === CMD.RELOAD && !s.act) reload(s); return; }   // (for all else he gets up first: controls.js)
   if (cmd >= CMD.HANDS && cmd <= CMD.RECON) return take(s, cmd - CMD.HANDS); if (cmd === CMD.GADGET) return take(s, CHARGE);
@@ -511,8 +515,13 @@ function repair(s, shot, trigger) { if (!trigger || s.cool || s.act || s.next ||
 function stick(map, s, shot) { if (!s.pull || s.cool || s.act || s.next) return; const kind = gadgetOf(s); s.pull = 0; if (!press(map, s, kind, s.grounded && !s.aid, shot)) return; s.cool = 18; }
 // the detonator: every breach pack of his that lies ready (server/charges.js)
 function detonate(s, shot) { if (!s.pull || s.cool || s.act || s.next) return; s.pull = 0; s.cool = 24; s.shots = (s.shots + 1) & 65535; shot?.({ setOff: true }, s); }
-// a pack at his feet, and his own gun comes out again
-function lay(map, s, shot) { const kind = classOf(s).tool; if (!PACKS[kind] || !s.pull || s.wait || s.act || s.next || !s.grounded) return; s.pull = 0; s.wait = TOOL_WAIT(kind); shot?.(packOf(map, s, kind), s); take(s, 1); }
+// Quick drop leaves the current gun in hand. A pack held manually still uses fire.
+function dropPack(map,s,shot) {
+  const kind = classOf(s).tool;
+  s.wait = TOOL_WAIT(kind);
+  shot?.(packOf(map,s,kind),s);
+}
+function lay(map, s, shot) { const kind = classOf(s).tool; if (!PACKS[kind] || !s.pull || s.wait || s.act || s.next || !s.grounded) return; s.pull = 0; dropPack(map,s,shot); take(s, 1); }
 export { AIR };
 const F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'ex', 'ey', 'ez', 'ox', 'oz', 'eye', 'side'];
 export function settle(s) { for (const k of F) s[k] = Math.fround(s[k]); }   // as the snapshot carries them

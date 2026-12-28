@@ -1,4 +1,4 @@
-// What a class puts down for its own side (`tool` in classes.js, slot 4): fire lays it at his feet. The server keeps the
+// What a class puts down for its own side (`tool` in classes.js, slot 4): quick drop or fire places it ahead. The server keeps the
 // packs and hands out what is in them (server/packs.js); everyone is told where they lie, and of which side.
 import { TICK_RATE, groundAt } from './sim.js';
 import { meet } from './bullets.js';

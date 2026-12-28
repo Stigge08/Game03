@@ -514,3 +514,23 @@ body.archive { background:radial-gradient(ellipse at top,#344348,#081317); color
 #results .podiumMedal svg { width:20px; height:29px; flex:none; stroke:none }
 
 #field-message { position:fixed; z-index:12; left:50%; top:26%; transform:translateX(-50%); pointer-events:none; padding:.48em .9em; border-left:3px solid #9eddbe; background:#0b141bdd; color:#f6faf8; font:600 clamp(13px,1vw,17px)/1.35 system-ui; text-align:center; }
+
+.grenade-warning {
+  position:absolute; z-index:6; top:50%; left:50%; width:42px; height:42px;
+  transform:translate(-50%,-50%) rotate(var(--bearing)) translateY(clamp(-134px,-16vmin,-84px)) rotate(calc(-1 * var(--bearing)));
+  color:white; text-align:center; filter:drop-shadow(0 2px 3px #000b);
+}
+.grenade-warning svg { display:block; width:100%; overflow:visible; }
+.grenade-warning circle { fill:#360d09ed; stroke:#ffb04166; stroke-width:3; }
+.grenade-warning .fuse { fill:none; stroke:#ffbe50; stroke-dasharray:1; stroke-linecap:round; }
+.grenade-warning i { position:absolute; inset:-10px; transform:rotate(var(--bearing)); }
+.grenade-warning i::before { content:''; display:block; margin:auto; width:16px; height:9px; background:#ffbe50; clip-path:polygon(50% 0,100% 100%,50% 72%,0 100%); }
+.grenade-warning b { display:inline-block; font:700 12px/17px system-ui; background:#180907da; padding:0 5px; border-radius:3px; white-space:nowrap; }
+.grenade-warning.behind b { position:absolute; bottom:calc(100% + 2px); left:50%; transform:translateX(-50%); }
+.grenade-warning.urgent circle:first-child { fill:#bc1c0c; }
+.grenade-warning.urgent .fuse { stroke:white; }
+.grenade-warning.urgent i::before { background:#ff5034; }
+@media (prefers-reduced-motion:no-preference) {
+  .grenade-warning.urgent svg { animation:grenade-pulse .36s ease-in-out infinite alternate; }
+  @keyframes grenade-pulse { to { transform:scale(1.13); } }
+}

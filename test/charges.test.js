@@ -42,7 +42,11 @@ test('on a stone wall it stays until the wall goes, and opens it', () => {
 });
 test('the proximity bomb: beeps first, whoever runs gets away, whoever stays does not; not for its own side', () => {
   const start = () => { const m = match([1, RECON, 0, 0], [2, ASSAULT, 0, 30], [1, ASSAULT, 0, 28]); m.run(130, [lay()]); m.all[0].s.z = -30; return m; };
-  const { g, all: [p, foe, mate], run } = start(), q = g.charges.list[0]; assert.equal(q.kind, NEAR); mate.s.z = 3; run(200); assert.equal(q.lit, 0); mate.s.z = 60; foe.s.z = q.z + 3.5; run(5); assert.ok(q.lit > 80, 'it beeps'); assert.equal(foe.s.hp, 100); run(95); assert.ok(foe.s.hp <= 0); assert.equal(foe.hurtBy, p); assert.equal(g.charges.list.length, 0);
+  const { g, all: [p, foe, mate], run } = start(), q = g.charges.list[0]; assert.equal(q.kind, NEAR); mate.s.z = 3; run(200); assert.equal(q.lit, 0); mate.s.z = 60; foe.s.z = q.z + 2; run(5); assert.ok(q.lit > 80, 'it beeps'); assert.equal(foe.s.hp, 100); run(95); assert.ok(foe.s.hp <= 0); assert.equal(foe.hurtBy, p); assert.equal(g.charges.list.length, 0);
+  const edge = start(), outer = edge.all[1];
+  outer.s.z = edge.g.charges.list[0].z + 3.5;
+  edge.run(100);
+  assert.ok(outer.s.hp > 0 && outer.s.hp < 100, 'breach pack falloff at 3.5 m');
   const b = start(), o = b.all[1]; o.s.z = b.g.charges.list[0].z + 4; b.run(100, [{}, (t) => (t > 30 ? { mz: 1, buttons: BTN.SPRINT } : {})]); assert.equal(b.g.charges.list.length, 0); assert.ok(o.s.hp > 60, `${o.s.hp} left: half a second to understand, and he runs`);
 });
 test('the bomb sticks to no vehicle, wakes for those in one, and an enemy’s bullet sets it off', () => {

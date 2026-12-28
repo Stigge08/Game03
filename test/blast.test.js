@@ -6,7 +6,7 @@ import { BLASTS, BOOM, FUSE, caught, fades, grenadeOf, toss } from '../shared/bl
 import { GUNS } from '../shared/weapons.js';
 import { asTold, carHit, newCar, shellHit, toWorld } from '../shared/car.js';
 import { bulletOf, fly, lost } from '../shared/bullets.js';
-import { EV, readEvent, readSelf, writeBlast, writeSelf, writeThrown } from '../shared/protocol.js';
+import { readPlayers, writePlayer, EV, readEvent, readSelf, writeBlast, writeSelf, writeThrown } from '../shared/protocol.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { Game } from '../server/game.js';
 
@@ -80,4 +80,29 @@ test('what a blast struck: the ground, a trunk, a car, or nothing', async () => 
   const { struck } = await import('../shared/bullets.js'), { newCar, drive } = await import('../shared/car.js'), { blankMap } = await import('../shared/terrain.js'), { plant } = await import('../shared/trees.js'); void plant;
   const map = blankMap(512), c = newCar(map, 20, 20, 0); map.cars = [c]; for (let i = 0; i < 60; i++) drive(map, c, null); const g = c.box.y; assert.equal(struck(map, 60, 0.1 + (await import('../shared/terrain.js')).heightAt(map, 60, 60), 60).what, 'land');
   const h = (await import('../shared/terrain.js')).heightAt(map, 60, 60); assert.equal(struck(map, 60, h + 1.2, 60), null); const m = struck(map, 21.3, g, 20); assert.equal(m.what, 'metal'); assert.ok(m.nx > 0.8, `faces ${m.nx}`);
+});
+
+test('both grenade types launch only close downs and replicate the fall to self and observers', () => {
+  for (const kind of [BOOM.grenade,BOOM.launched]) {
+    const {g,add} = match(), close = add('close',1,0), distant = add('far',4,0), wounded = add('wounded',-4,0);
+    wounded.s.hp = 5;
+    g.combat.blast(kind,0,.1,0,null);
+    assert.equal(close.s.launched,true);
+    assert.equal(close.s.hp,0);
+    assert.equal(distant.s.launched,false);
+    assert.ok(distant.s.hp>0);
+    assert.equal(wounded.s.hp,0);
+    assert.equal(wounded.s.launched,false);
+    const w = new Writer().u8(1);
+    writePlayer(w,close);
+    assert.equal(readPlayers(new Reader(w.bytes())).get(close.id).launched,true);
+    const self = new Writer();
+    writeSelf(self,close);
+    assert.equal(readSelf(new Reader(self.bytes())).s.launched,true);
+  }
+});
+test('grenade and pack variants have identical payloads within each pair', () => {
+  for (const [a,b] of [[BOOM.grenade,BOOM.launched],[BOOM.charge,BOOM.near]]) {
+    assert.deepEqual({...BLASTS[a],name:''},{...BLASTS[b],name:''});
+  }
 });

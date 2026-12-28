@@ -5,6 +5,7 @@
 //   BOTS (32): soldiers in the battle, people and bots together; 0: no sides, no flags, and you may drop in anywhere
 //   PRACTICE (8 without a battle): soldiers to shoot at in front of the spawn, 0 to 8
 import http from 'node:http';
+import { EventEmitter } from 'node:events';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStaticHost } from '../fieldkit/server/static.js';
@@ -28,6 +29,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
   const store = new MapStore(mapsDir); let current = prepare(store.read(map));
   const game = new Game(current, { log, practice, harmless, battle, guarded: true });
   if (profilesDir) game.profiles = new Profiles(profilesDir, log);
+  let sandbox = null;
   const testing = dev ? new Testing(game) : null, strain = dev ? new Strain() : null;
   const dirs = (list, base) => list.map((d) => [`/${base ? base + '/' : ''}${d}/`, join(ROOT, base || '', d)]);
   const statics = createStaticHost({
@@ -63,9 +65,12 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
       if (path === '/api/stats') return sendJson(res, 200, { tick: game.tick, players: game.players.size, capacity: game.commander.capacity, bots: game.commander.bots, ...(game.battle ? { people: game.battle.people(), level: game.battle.level, tickets: game.battle.tickets.slice(1) } : {}), map: current.map.meta.name, battle: !!game.battle, loop: loop.live() });
       if (path === '/map/current') { res.writeHead(302, { Location: `/map/${current.hash}`, 'Cache-Control': 'no-store' }); return res.end(); }   // (the benchmark page)
       if (path === `/map/${current.hash}`) { const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || ''); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'public, max-age=31536000, immutable', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) }); return res.end(gz ? current.gz : current.bytes); }
-      if (path === '/api/test/things') {   // things to put down for testing: behind the same door as the editor
+      if (path === '/api/test/things' || path === '/api/test/sandbox') {   // things to put down for testing: behind the same door as the editor
         if (!editor(req)) { res.writeHead(404); return res.end(); }
-        return sendJson(res, 200, req.method === 'POST' ? { ...testing.ask(JSON.parse(Buffer.from(await body(req)).toString())), rest: testing.resting, models: testing.models, marks: testing.marks } : { things: testing.list(), rest: testing.resting, models: testing.models, marks: testing.marks });
+        const tools = path === '/api/test/sandbox' ? sandbox : testing;
+        if (path === '/api/test/sandbox' && req.method === 'GET') return sendJson(res, 200, { things: testing.list(), rest: sandbox?.resting || 'still', models: sandbox?.models || [], marks: sandbox?.marks || [] });
+        if (!tools) return sendJson(res, 409, { said: 'Testing session is not connected' });
+        return sendJson(res, 200, req.method === 'POST' ? { ...tools.ask(JSON.parse(Buffer.from(await body(req)).toString())), rest: tools.resting, models: tools.models, marks: tools.marks } : { things: tools.list(), rest: tools.resting, models: tools.models, marks: tools.marks });
       }
       if (path === '/api/test/strain') {   // what else this computer is busy with (?from=&to=, ms)
         if (!editor(req)) { res.writeHead(404); return res.end(); } const q = new URL(req.url, 'http://x').searchParams; return sendJson(res, 200, strain.between(Number(q.get('from')) || 0, Number(q.get('to')) || Date.now()));
@@ -77,16 +82,34 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
         if (what === 'maps' && req.method === 'GET') { const b = store.read(name); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' }); return res.end(b); }
         if (what === 'maps' && req.method === 'POST') { store.save(name, await body(req)); return sendJson(res, 200, { ok: true }); }
         if (what === 'official' && req.method === 'POST') { store.promote(name, as || name); return sendJson(res, 200, { ok: true }); }
-        if (what === 'play' && req.method === 'POST') { current = prepare(store.read(name)); game.setMap(current); return sendJson(res, 200, { ok: true }); }
+        if (what === 'play' && req.method === 'POST') { current = prepare(store.read(name)); game.setMap(current); sandbox?.game.setMap(prepare(current.bytes)); return sendJson(res, 200, { ok: true }); }
         res.writeHead(404); return res.end();
       }
     } catch (e) { return sendJson(res, 400, { ok: false, error: e.code === 'ENOENT' ? 'no such map' : String(e.message || e) }); }
     statics.serve(req, res, path);
   });
-  const sockets = attachWebSockets(server, { path: '/ws', maxPerIp, trustProxy, maxPayload: 4096, onConnection: (ws) => game.connect(ws) });
-  const loop = startLoop({ rate: TICK_RATE, step: () => game.update(), bytes: () => game.stats.bytesTotal, log });
+  // fieldkit accepts one path per upgrade listener. Route the dev-only socket
+  // separately so practice has its own map, players, timer and no profile store.
+  const live = dev ? new EventEmitter() : server, lab = new EventEmitter();
+  if (dev) server.on('upgrade', (req, socket, head) => {
+    const local = requestPath(req) === '/ws/testing' && fromLoopback(req);
+    (local ? lab : live).emit('upgrade', req, socket, head);
+  });
+  const sockets = attachWebSockets(live, { path: '/ws', maxPerIp, trustProxy, maxPayload: 4096, onConnection: (ws) => game.connect(ws) });
+  const practiceSockets = dev && attachWebSockets(lab, {
+    path: '/ws/testing', maxPerIp: 1, maxPayload: 4096,
+    verify: req => !req.headers.origin || ['http://', 'https://'].some(prefix => req.headers.origin === prefix + req.headers.host),
+    onConnection(ws) {
+      const session = new Game(prepare(current.bytes), { log, battle: battle || 16, guarded: true });
+      session.battle.rest = 'still';
+      sandbox = new Testing(session);
+      session.connect(ws);
+      ws.on('close', () => { if (sandbox?.game === session) sandbox = null; });
+    },
+  });
+  const loop = startLoop({ rate: TICK_RATE, step: () => { game.update(); sandbox?.game.update(); }, bytes: () => game.stats.bytesTotal, log });
   await new Promise((ok, no) => { server.once('error', no); server.listen(port, host, ok); });
-  return { game, server, port: server.address().port, close: () => new Promise((done) => { loop.stop(); strain?.stop(); for (const c of sockets.conns) c.terminate(); server.close(done); server.closeAllConnections?.(); }) };
+  return { game, server, port: server.address().port, close: () => new Promise((done) => { loop.stop(); strain?.stop(); for (const c of sockets.conns) c.terminate(); if (practiceSockets) for (const c of practiceSockets.conns) c.terminate(); server.close(done); server.closeAllConnections?.(); }) };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

@@ -121,6 +121,12 @@ The ground now skips grass cells with four dry corners in the cleared texture. I
 
 - Stage 8. The live podium draws the actual soldier idle clips with the last replicated class, helmet and held infantry item. A mounted gun stays on the vehicle and its operator displays their primary. Archived reports and reduced-motion views use stills. Best in Class portraits retain the awarded class. Combined combat and objective bonuses are capped at 75% of role points, so double the class work beats a single qualifying action plus a large kill count. This affects recognition only.
 
+- Combat tuning. Hand and launcher grenades share one blast profile. A close grenade down within 3 m adds upward velocity to the visual ragdoll while the server keeps the landing and revive position. Proximity bombs share breach pack damage and falloff, with their original warning and trigger. Damaged fuel tanks show remaining integrity within 85 m. Run and sprint speeds are 3.65 and 5.46 m/s.
+
+## Local testing
+
+The Testing tab opens on Quick access. The shooting range supports single or grouped infantry, a house, a tank, a patrol car, a helicopter or a mixed line at 10, 25, 50, 100 or 200 m. All in front of me keeps the original staggered explosives layout. Infantry can patrol without shooting. P resets the range, keeping the selected class. The 16 redundant shortcuts are retired. Start-screen Testing uses a separate local session with its own map state and no career writes.
+
 ## Known gaps
 
 - Live scoreboard. Tune the class weights in real matches and verify readability on phones, physical controllers and the M1 Air benchmark. Compared with Battlefield 2042’s scoreboard, the current panel has less room for personal statistics and no objective ownership overview. Unique rank and tier artwork and physical phone testing remain open. Check podium animation timing on the M1 Air and the new recognition weights in human matches.

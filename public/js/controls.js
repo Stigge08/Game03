@@ -33,7 +33,7 @@ const HELP = [
   ['Shot down: back from the enemy to yourself, or to them again', ['@jump'], ['@jump']], ['In the plane or falling: jump, open the parachute', ['@jump'], ['@jump']], ['Drop in elsewhere', ['@map'], ['@map']], ['Menu', ['Esc'], ['Menu']], ['Score', ['@score']], ['Time and weather', ['@weather']], ['Graphics', ['@graphics']], ['Go down (test)', ['@down']], ['Show or hide this', ['@help']],
 ];
 // (only where the server lets things be put down for testing, testing.js)
-const TESTING = ['Put things down (test)', ['@test']], FIRST = new Bindings();
+const TESTING = ['Reset shooting range', ['@test']], FIRST = new Bindings();
 // ctrl: 'on' where Ctrl crouches, 'full' where it would in full screen (see Controls.ctrl); test: can things be put down here?
 export function helpFor(mode, style = 'xbox', ctrl = '', map = FIRST, test = false) {
   const pad = mode === 'pad', all = (id, more) => (pad ? [padName(padOf(map, id), style)] : map.keys[id].slice(0, more ? 2 : 1).filter((c) => c && (!CTRL.includes(c) || ctrl)).map((c) => (CTRL.includes(c) && ctrl === 'full' ? `${keyName(c)}, in full screen` : keyName(c))));

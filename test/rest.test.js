@@ -6,6 +6,7 @@ import { Game } from '../server/game.js';
 import { Testing } from '../server/testing.js';
 import { SQUAD } from '../shared/squad.js';
 import { newCar, sit, speedOf } from '../shared/car.js';
+import { BOOM } from '../shared/blast.js';
 
 const field = () => {
   const map = blankMap(1024), flag = (x, z) => ({ x, z }); map.meta.course = null; map.meta.spawn = { x: 0, z: 0 }; map.meta.battle = { bases: [flag(-300, 0), flag(300, 0)], flags: [flag(0, 200), flag(0, 100), flag(0, 0), flag(0, -100), flag(0, -200)] };
@@ -43,4 +44,63 @@ test('frozen or absent bots spot nobody, and a shot is still heard', () => {
   const { g, p, run, ask, bots } = field(); run(3); const all = bots().filter((q) => q.team !== p.team && q.alive && !q.s.dead && !q.s.air); assert.ok(all.length); p.s.hp = 100; ask('freeze'); for (const q of all) q.bot.foe = p;
   p.spottedTill = 0; Object.assign(p.s, { x: 400, z: 400, air: 0 }); run(2); assert.equal(p.spotted, false, 'by the frozen'); ask('freeze'); ask('away'); run(5); assert.equal(p.spotted, false); assert.equal([...g.players.values()].filter((q) => q.spotted).length, 0);
   p.s.hp = 100; const r = ask('mini_behind'); assert.ok(r.ok, r.said); run(0.5); assert.equal(bots().length, 1); assert.equal(bots()[0].spotted, true, 'heard');
+});
+
+test('explosives range freezes four enemies, takes real damage and resets in place', () => {
+  const { g, p, run, ask, bots, map } = field();
+  ask('away');
+  const n = map.cars.length;
+  const a = ask('range');
+  assert.ok(a.ok, a.said);
+  run(1);
+  const foes = bots(), spots = foes.map(q => [q.s.x, q.s.z]);
+  assert.equal(foes.length, 4);
+  assert.ok(foes.every(q => q.team !== p.team && !q.s.shots));
+  assert.deepEqual(map.cars.slice(n).map(c => c.kind || 0), [2, 0, 1]);
+  const s = foes[0].s;
+  g.combat.blast(BOOM.grenade, s.x, s.y + 0.1, s.z, p);
+  assert.deepEqual(foes.map(q => q.s.hp), [0, 0, 0, 100]);
+  map.cars[n].hp = 10;
+  p.s.nades = 0;
+  assert.ok(ask('range').ok);
+  run(2);
+  assert.equal(map.cars.length, n + 3);
+  assert.equal(map.cars[n].hp, 100);
+  assert.ok(p.s.nades > 0);
+  assert.deepEqual(bots().map(q => [q.s.x, q.s.z]), spots);
+  assert.ok(bots().every(q => q.s.hp === 100 && !q.s.shots));
+  assert.equal(map.houses.list.length, 1);
+  assert.ok(ask('undo').ok);
+  assert.equal(map.houses, null);
+});
+
+test('shooting range switches layouts and distances, patrols, and resets without losing the kit', () => {
+  const { ask, run, map, bots, p } = field();
+  ask('away');
+  const n = map.cars.length;
+  assert.equal(ask('range', { reset: true }).ok, false);
+  assert.equal(ask('range', { target: 'invalid' }).ok, false);
+  assert.equal(ask('range', { distance: 23 }).ok, false);
+  for (const [target, distance, cars, men] of [['mix', 50, 3, 4], ['tank', 100, 1, 0], ['car', 10, 1, 0], ['heli', 25, 1, 0], ['house', 200, 0, 0], ['group', 25, 0, 3], ['soldier', 50, 0, 1]]) {
+    const result = ask('range', { target, distance, moving: true });
+    assert.ok(result.ok, result.said);
+    assert.equal(map.cars.length, n + cars);
+    assert.equal(bots().length, men);
+    const q = bots()[0]?.s || map.cars[n] || map.houses.list.at(-1);
+    const depth = (q.x - p.s.x) * Math.sin(result.yaw) + (q.z - p.s.z) * Math.cos(result.yaw);
+    assert.ok(Math.abs(depth - distance) < 0.1, target);
+  }
+  const s = bots()[0].s, origin = s.x;
+  run(1); assert.ok(s.x > origin + 1);
+  const positions = Array.from({ length: 16 }, () => { run(0.5); return s.x - origin; });
+  assert.ok(Math.min(...positions) < -1, positions.join(', '));
+  assert.equal(s.shots, 0);
+  ask('class_3');
+  assert.ok(ask('range', { reset: true }).ok);
+  assert.equal(p.s.kit, 3);
+  assert.equal(s.x, origin);
+  assert.ok(ask('range', { target: 'soldier', distance: 50, moving: false }).ok);
+  run(1); assert.equal(s.x, origin);
+  assert.ok(ask('undo').ok);
+  assert.equal(bots().length, 0);
 });

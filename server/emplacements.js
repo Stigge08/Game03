@@ -56,7 +56,7 @@ export class Emplacements {
   }
   // Only what goes off inside its tower, or against its dome, reaches it. A soldier's rocket or breach pack against either ends it at once
   blast(kind, x, y, z, by) {
-    const B = BLASTS[kind], ends = kind === BOOM.rocket || kind === BOOM.charge; if (kind === BOOM.sentry || !B.damage) return; for (const g of this.list) { const K = KINDS[g.kind]; if (g.hp <= 0 || y < g.y0 - 0.5 || y > g.y0 + K.lid) continue; const dx = x - g.cx, dz = z - g.cz, s = Math.sin(g.face), c = Math.cos(g.face), box = K.box + (ends ? 0.8 : 0); if (Math.abs(dx * c - dz * s) > box || Math.abs(dx * s + dz * c) > box) continue; if (ends) { this.hurt(g, g.hp, by); continue; }
+    const B = BLASTS[kind], ends = kind === BOOM.rocket || kind === BOOM.charge || kind === BOOM.near; if (kind === BOOM.sentry || !B.damage) return; for (const g of this.list) { const K = KINDS[g.kind]; if (g.hp <= 0 || y < g.y0 - 0.5 || y > g.y0 + K.lid) continue; const dx = x - g.cx, dz = z - g.cz, s = Math.sin(g.face), c = Math.cos(g.face), box = K.box + (ends ? 0.8 : 0); if (Math.abs(dx * c - dz * s) > box || Math.abs(dx * s + dz * c) > box) continue; if (ends) { this.hurt(g, g.hp, by); continue; }
       const near = clamp(y, g.y0 + 0.4, g.y), k = fades(B, Math.max(0, Math.hypot(g.x - x, near - y, g.z - z) - (g.kind === ARMOUR ? 0 : 1.5))); if (k > 0.05) this.hurt(g, Math.min(K.hp * MOST, B.damage * k), by); }
   }
 }

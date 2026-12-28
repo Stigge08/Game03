@@ -8,7 +8,7 @@ import { portrait } from './render/podium.js';
 
 import { node, compare, distinctions, rain } from './report.js';
 
-export function results(client, renderer, assets, map, saved = null) {
+export function results(client, renderer, assets, map, saved = null, soloTesting = false) {
   const board = document.querySelector('#board'), section = document.createElement('section');
   section.id = 'results';
   board.querySelector('.boardTop').after(section);
@@ -20,6 +20,7 @@ export function results(client, renderer, assets, map, saved = null) {
   const pictures = saved?.pictures || {};
   const data = { version:2, people:[...people], players:[...report.players], leaders:report.leaders, team, me, battle:client.battle, squad:client.squad, pictures };
   function save() {
+    if (soloTesting) return;
     try { localStorage.setItem('game03.lastReport',JSON.stringify(data)); }
     catch {
       try { localStorage.setItem('game03.lastReport',JSON.stringify({...data,pictures:{}})); } catch { /* storage disabled */ }
@@ -57,6 +58,7 @@ export function results(client, renderer, assets, map, saved = null) {
     }
   }
   if (saved) showProgress(saved.progress);
+  else if (soloTesting) showProgress({ text: 'Solo testing · Career progress is off' });
   else loadProgress().then(result => {
     if (!result || !progress.isConnected) return;
     data.progress = result;

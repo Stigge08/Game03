@@ -16,6 +16,7 @@ import { offRoad } from '../shared/trees.js';
 import { fortAt, yard } from '../shared/fort.js';
 import { Nav, lay } from './nav.js';
 import { Bots } from './bots.js';
+import { resetFixtures } from '../shared/lights.js';
 import { Spotting } from './spotting.js';
 import { Squads } from './squads.js';
 import { LEVELS, MATE } from '../shared/squad.js';
@@ -101,7 +102,7 @@ export class Battle {
       p.review = false;
     }
     this.bases = [this.bases[1], this.bases[0]]; this.begin(); this.game.guns?.open(); for (const h of this.game.current.map.houses?.list || []) h.dark = false; }
-  begin() { this.fresh(); const { game } = this; game.combat.bullets = []; game.combat.nades = []; game.strikes.clear(); game.ruins.mendAll(); game.packs.clear(); game.packs.open(); game.garage.open(); this.park(); game.fire.open(); for (const p of game.players.values()) { p.s.ride = 0; if (p.alive && !p.target) game.spawn(p, null); } }
+  begin() { this.fresh(); const { game } = this; resetFixtures(game.current.map); game.combat.bullets = []; game.combat.nades = []; game.strikes.clear(); game.ruins.mendAll(); game.packs.clear(); game.packs.open(); game.garage.open(); this.park(); game.fire.open(); for (const p of game.players.values()) { p.s.ride = 0; if (p.alive && !p.target) game.spawn(p, null); } }
   // as many bots as there are empty places, evenly
   fill() {
     if (!this.game.commander.bots) {

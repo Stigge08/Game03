@@ -22,6 +22,8 @@ import { glassUp, shines } from '../shared/glint.js';
 import { MATE, SQUAD } from '../shared/squad.js';
 import { ZONE, friends, inZone, other } from '../shared/battle.js';
 import { inGrass } from '../shared/prone.js';
+import { nearbyLights } from '../shared/lights.js';
+import { streetOn, streetPower } from '../shared/street.js';
 import { sunAt } from '../shared/weather.js';
 import { matchWeatherAt } from '../shared/commander.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
@@ -36,7 +38,7 @@ const THINK = 10, SIGHT = 115, KEEP = 7 * TICK_RATE, ANSWER = 95, WHIZ = 2.4, BA
 export class Bots {
   constructor(game, battle, luck) { this.game = game; this.battle = battle; this.luck = luck; this.motor = new Motor(game, battle, luck); this.fresh(); }
   open() { this.motor.open(); }
-  fresh() { this.squads = new Map(); this.called = [0, 0, 0]; this.sight = SIGHT; }
+  fresh() { this.squads = new Map(); this.called = [0, 0, 0]; this.sight = SIGHT; this.sunY = 1; }
   *all() { for (const p of this.game.players.values()) if (p.bot && !p.target) yield p; }   // (targets: practice.js)
   add(team) {
     const used = new Set([...this.game.players.values()].map((p) => p.name)), free = NAMES.filter((n) => !used.has(n)), p = this.game.add(free[Math.floor(this.luck() * free.length)] || `Bot ${this.game.players.size}`, null); p.squad = this.battle.squads.place(team); p.team = p.s.team = team; this.battle.clean(p);
@@ -54,7 +56,7 @@ export class Bots {
   kit(p) { const has = new Set([...this.battle.squads.members(p)].filter((q) => q !== p && (!q.bot || q.alive)).map((q) => q.kit)); if (p.bot.told && !has.has(p.kit)) return p.kit; const free = CLASSES.map((c, k) => k).filter((k) => !has.has(k)); p.bot.told = true; return free.length ? free[Math.floor(this.luck() * free.length)] : Math.floor(this.luck() * CLASSES.length); }
   wake(p, place) { p.bot.request = null; p.bot.patrol = null; p.kit = this.kit(p); this.game.spawn(p, place); const b = p.bot, [near, far] = CLASSES[p.kit].bot.from; b.range = near + b.eager * (far - near); Object.assign(b, { close: false, yaw: p.s.x > 0 ? -1.5 : 1.5, pitch: 0, foe: null, seen: null, react: 0, track: 0, way: null, spot: null, cover: null, coverTill: 0, aid: null, stuck: 0, dodge: 0, dodgeTill: 0, throwing: 0, burst: 0, rest: 0, side: 1, sideTill: 0, low: 0, run: null, px: p.s.x, pz: p.s.z, again: 40 + this.luck() * 260, with: null, aimsFor: undefined, noAid: 0, calling: 0, hand: 0, shell: null, shelled: 0, fetch: 0, stare: null, under: 0, alarm: 0, heard: -99, notice: null, flank: 0, rocket: 0, trip: null, in: null }); }
   update() {
-    const { game } = this, now = game.tick; if (now % (TICK_RATE * 5) === 0 || !this.told) { this.told = true; const w = matchWeatherAt(now / TICK_RATE, game.commander), night = sunAt(w.hour)[1] < 0 ? 0.6 : 1; this.sight = SIGHT * night * clamp(1.25 - w.haze * 0.13, 0.35, 1); }
+    const { game } = this, now = game.tick; if (now % 15 === 0 || !this.told) { this.told = true; const w = matchWeatherAt(now / TICK_RATE, game.commander), night = (this.sunY = sunAt(w.hour)[1]) < 0 ? 0.6 : 1; this.sight = SIGHT * night * clamp(1.25 - w.haze * 0.13, 0.35, 1); }
     if (now % TICK_RATE === 0) for (const p of this.all()) this.tune(p); this.whiz(now); for (const c of game.current.map.cars || []) if (c.horn) c.calls = now + 6 * TICK_RATE;
     for (const p of [...this.all()]) {
       const b = p.bot, s = p.s; if (!p.alive || (s.dead && now - p.deadAt > WAIT + b.again)) { this.wake(p, this.battle.winner ? null : this.back(p, now)); continue; } if (s.air) { step(game.current.map, s, this.fly(p, now)); b.px = s.x; b.pz = s.z; continue; } if (s.dead) continue;
@@ -220,9 +222,24 @@ export class Bots {
   // behind a tank's armour, where only a rocket reaches him, and this bot has none
   armoured(p, q) { return q.s.ride > 0 && this.game.current.map.cars[q.s.ride - 1]?.kind === 2 && q.s.seat !== 2 && !(classOf(p.s).launcher === 3 && p.s.mag3 + p.s.spare3 > 0); }
   // who is in sight: the nearest first, at most four looks
+  // Exposure extends the normal night sight check only. Cover, smoke,
+  // stance, reaction time and field of view still apply.
+  exposure(s) {
+    if (this.sunY >= 0 || s.air) return 1;
+    const map = this.game.current.map, nearby = nearbyLights(map,s.x,s.z);
+    if (!nearby) return 1;
+    let light = 0;
+    for (const f of nearby) {
+      if (!streetOn(f,this.sunY) || s.y > f.y) continue;
+      const power = streetPower(f,s.x,s.z);
+      if (power > light && !meet(map,f.x,f.y,f.z,s.x,s.y+(s.prone ? .3 : 1),s.z)) light = power;
+    }
+    return 1 + .45*light;
+  }
   see(p, now) {
     const { game } = this, { map } = game.current, b = p.bot, s = p.s, sight = this.sight * (classOf(s).bot.sees ?? 1), list = []; for (const q of game.sentries.list.length ? [...game.players.values(), ...game.sentries.list] : game.players.values()) {
-      if (!q.alive || q === p || q.target || q.s.air === AIR.RIDE || friends(p, q) || q.s.dead || q.s.hp === 0 || this.armoured(p, q)) continue; const x = q.s.x - s.x, z = q.s.z - s.z, d = Math.hypot(x, z), loud = now - (q.fired ?? -999) < 45, glint = glassUp(q.s) && shines(q.s, s.x, s.y + s.eye, s.z) > 0.3; if (d > (loud || glint ? sight * 1.15 : sight * (q.s.air ? 0.6 : q.s.prone ? (hid(q.s, map) ? 0.2 : 0.32) : q.s.crouch && !q.s.ride ? 0.45 : 1))) continue; const front = (x * Math.sin(b.yaw) + z * Math.cos(b.yaw)) / (d || 1); if (front < 0.2 && d > 9 && !(loud && d < 70) && q !== b.foe) continue; list.push([d * (q === b.foe ? 0.6 : 1), d, q]);
+      if (!q.alive || q === p || q.target || q.s.air === AIR.RIDE || friends(p, q) || q.s.dead || q.s.hp === 0 || this.armoured(p, q)) continue; const x = q.s.x - s.x, z = q.s.z - s.z, d = Math.hypot(x, z), loud = now - (q.fired ?? -999) < 45, glint = glassUp(q.s) && shines(q.s, s.x, s.y + s.eye, s.z) > 0.3; const limit = loud || glint ? sight * 1.15 : sight * (q.s.air ? 0.6 : q.s.prone ? (hid(q.s, map) ? 0.2 : 0.32) : q.s.crouch && !q.s.ride ? 0.45 : 1);
+      if (d > limit && (d > limit*1.45 || d > limit*this.exposure(q.s))) continue; const front = (x * Math.sin(b.yaw) + z * Math.cos(b.yaw)) / (d || 1); if (front < 0.2 && d > 9 && !(loud && d < 70) && q !== b.foe) continue; list.push([d * (q === b.foe ? 0.6 : 1), d, q]);
     }
     list.sort((a, c) => a[0] - c[0]); let foe = null, far = 0; const y = s.y + s.eye; for (const [, d, q] of list.slice(0, 4)) {
       const m = q.s, h = m.ride ? 1 : m.prone ? 0.4 : m.crouch ? 0.9 : 1.35, hit = meet(map, s.x, y, s.z, m.x, m.y + h, m.z); if (hit && !(m.ride && hit.what === 'metal')) continue; if (d > 5 && veiled(map.smokes, now, s.x, y, s.z, m.x, m.y + h, m.z)) continue; const clear = this.clear(map, s, m, d, y, m.y + h); if (clear < 0.3) continue;
@@ -305,7 +322,7 @@ export class Bots {
   // towards (x, z), round trunks, cars, fire and each other
   walk(p, i, [x, z], fast, now, map) {
     const s = p.s, b = p.bot; let a = Math.atan2(x, z); if (now < b.dodgeTill) a += b.dodge; else if (fast && now < b.under && !b.trip) a += Math.sin(now * 0.085 + b.off) * 0.42; if ((now + b.think) % 5 === 0 || b.bend === undefined) {
-      b.bend = 0; const sec = Math.floor(now / TICK_RATE) & 65535, free = (r) => { const u = Math.sin(a + r), v = Math.cos(a + r); for (const l of [0.9, 1.9]) { const X = s.x + u * l, Z = s.z + v * l; if (treeAt(map, X, Z, 0.42) || (map.houses && pushOut(map, X, Z, s.y + 0.4, s.y + 1.8, 0.3)[0] !== X)) return false; for (const c of map.cars || []) if (Math.hypot(c.x - X, c.z - Z) < (c.kind === 2 ? 3.9 : 2.2) && Math.abs(c.y - CAR.cog - s.y) < 2) return false; } return b.run || !map.fire?.size || !burning(map, s.x + u * 3.2, heightAt(map, s.x + u * 3.2, s.z + v * 3.2), s.z + v * 3.2, sec); }; for (const r of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) if (free(r)) { b.bend = r; break; }
+      b.bend = 0; const sec = Math.floor(now / TICK_RATE) & 65535, free = (r) => { const u = Math.sin(a + r), v = Math.cos(a + r); for (const l of [0.9, 1.9]) { const X = s.x + u * l, Z = s.z + v * l; if (nearbyLights(map,X,Z)?.some(f => f.down == null && (X-f.px)**2+(Z-f.pz)**2 < .7**2) || treeAt(map, X, Z, 0.42) || (map.houses && pushOut(map, X, Z, s.y + 0.4, s.y + 1.8, 0.3)[0] !== X)) return false; for (const c of map.cars || []) if (Math.hypot(c.x - X, c.z - Z) < (c.kind === 2 ? 3.9 : 2.2) && Math.abs(c.y - CAR.cog - s.y) < 2) return false; } return b.run || !map.fire?.size || !burning(map, s.x + u * 3.2, heightAt(map, s.x + u * 3.2, s.z + v * 3.2), s.z + v * 3.2, sec); }; for (const r of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) if (free(r)) { b.bend = r; break; }
       b.ax = b.az = 0; for (const q of this.game.players.values()) { if (q === p || !q.alive || q.s.dead || q === b.aid) continue; const u = s.x - q.s.x, v = s.z - q.s.z, d2 = u * u + v * v; if (d2 < 4 && d2 > 1e-4) { b.ax += u / d2; b.az += v / d2; } } }
     a += b.bend; const u = Math.sin(a) + (b.ax || 0) * 0.5, v = Math.cos(a) + (b.az || 0) * 0.5, l = Math.hypot(u, v) || 1, S = Math.sin(i.yaw), C = Math.cos(i.yaw); i.mz = (u * S + v * C) / l; i.mx = (-u * C + v * S) / l; b.moving = true; if (fast && i.mz > 0.5) i.buttons = (i.buttons | BTN.SPRINT) & ~BTN.CROUCH & ~BTN.AIM;
   }

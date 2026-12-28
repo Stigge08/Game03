@@ -91,7 +91,7 @@ export class CarView {
     });
   }
   // the head lamps, at night and with someone at the wheel: a glare seen from ahead
-  glare(S, eye) { this.lit = this.c.seats[0] ? SHADE.night.value : 0; if (this.lit < 0.15) return; const d = v2.set(0, 0, 1).applyQuaternion(this.group.quaternion); for (const b of this.lamps) { b.getWorldPosition(v1); const ex = eye.x - v1.x, ey = eye.y - v1.y, ez = eye.z - v1.z, l = Math.hypot(ex, ey, ez) || 1, k = Math.max(0, (ex * d.x + ey * d.y + ez * d.z) / l) ** 3 * this.lit; if (k < 0.02) continue; S.puff(v1.x + d.x * 0.06, v1.y, v1.z + d.z * 0.06, 0.09, 6 * k, 5.4 * k, 4.4 * k); S.puff(v1.x + d.x * 0.1, v1.y, v1.z + d.z * 0.1, 0.35 + l * 0.012, 0.7 * k, 0.62 * k, 0.5 * k, 0, 0, 1); } }
+  glare(S, eye) { this.lit = this.c.seats[0] ? SHADE.night.value : 0; if (this.lit < 0.15) return; const d = v2.set(0, 0, 1).applyQuaternion(this.group.quaternion); for (let i = 0; i < this.lamps.length; i++) { if (this.c.brokenLights & (1 << i)) continue; this.lamps[i].getWorldPosition(v1); const ex = eye.x - v1.x, ey = eye.y - v1.y, ez = eye.z - v1.z, l = Math.hypot(ex, ey, ez) || 1, k = Math.max(0, (ex * d.x + ey * d.y + ez * d.z) / l) ** 3 * this.lit; if (k < 0.02) continue; S.puff(v1.x + d.x * 0.06, v1.y, v1.z + d.z * 0.06, 0.09, 6 * k, 5.4 * k, 4.4 * k); S.puff(v1.x + d.x * 0.1, v1.y, v1.z + d.z * 0.1, 0.35 + l * 0.012, 0.7 * k, 0.62 * k, 0.5 * k, 0, 0, 1); } }
   dispose() { this.wreck.hide(); this.world.motors.remove(this.group); }
 }
 const E = new THREE.Euler();

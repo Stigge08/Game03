@@ -3,6 +3,7 @@
 // the haze: thick in the valley and thin at the peaks, warm towards the sun. Everything that is drawn uses these, so it
 // all stands in the same air.
 import * as THREE from 'three';
+import { M } from '../../../shared/houses.js';
 import { CELL } from '../../../shared/terrain.js';
 import { moonAt, sunAt, weatherAt } from '../../../shared/weather.js';
 import { matchWeatherAt } from '../../../shared/commander.js';
@@ -36,20 +37,30 @@ export const AIR = `
 uniform vec3 lamp, lampCol, skyCol, airCol, glowCol, topCol, bright, cloud, flash, sunDir, moonDir; uniform vec4 beamAt, glowAt, torchAt, otherAt; uniform vec3 torchDir, otherDir; uniform vec3 beamDir, shadowed, emberCol; uniform vec2 lampAt, blown; uniform float clock, gale, rain, wet, flakes, lying, murk, night;
 uniform sampler2D lampMap; uniform vec4 lampSpan; uniform float lampOn;
 // what lamps.js worked out for a place: (from houses, from floodlights, where that comes from), and how high the lamps hang there
-bool lampAt4(vec3 p, out vec4 s, out float up){ vec2 q = (p.xz - lampSpan.xy) * 2., m = lampSpan.zw; s = vec4(0.); up = 0.; if (q.x < 1. || q.y < 1. || q.x > m.x - 1. || q.y > m.y - 1.) return false; s = textureLod(lampMap, q / vec2(m.x * 2., m.y), 0.); if (s.r + s.g < .03) return false; 
+bool lampSample(vec3 p, out vec4 s, out float up, out float street){ street = 0.; vec2 q = (p.xz - lampSpan.xy) * 2., m = lampSpan.zw; s = vec4(0.); up = 0.; if (q.x < 1. || q.y < 1. || q.x > m.x - 1. || q.y > m.y - 1.) return false; s = textureLod(lampMap, q / vec2(m.x * 2., m.y), 0.); bool stacked = s.b + s.a < .25; if (!stacked && s.r + s.g < .03) return false;
   #ifdef LAMPS_OVER
   up = 2.;   // (the land always lies under them)
+  if (s.g > .03) street = texelFetch(lampMap, ivec2(q) + ivec2(int(m.x), 0), 0).b;
   #else
-  vec2 h = texelFetch(lampMap, ivec2(q) + ivec2(int(m.x), 0), 0).rg; up = h.r * 652.8 + h.g * 2.55 - 100. - p.y;
+  vec4 h = texelFetch(lampMap, ivec2(q) + ivec2(int(m.x), 0), 0);
+  up = h.r * 652.8 + h.g * 2.55 - 100. - p.y;
+  if (stacked) {
+    // The top of a slab belongs to the next floor, its underside to the one below.
+    float level = floor((2.3 - up + .08) / ${M.storey.toFixed(2)});
+    if (level > 0.) s.r = level < 2. ? h.b : h.a;
+    up += level * ${M.storey.toFixed(2)};
+    s.g = 0.;
+  } else street = h.b;
   #endif
-  return true; }   // (centimetres in two bytes)
+  return s.r + s.g >= .03; }   // (centimetres in two bytes)
+bool lampAt4(vec3 p, out vec4 s, out float up){float unused; return lampSample(p,s,up,unused);}
 const vec3 WARM = vec3(1., .78, .5), COOL = vec3(.86, .95, 1.);
 float roomAt(vec3 p){ vec4 s; float up; return lampAt4(p, s, up) ? s.r * s.r * step(0., up) : 0.; }   // how brightly a room is lit, for its windows
 // on a surface that looks towards n. Sampled a little off it, so that the two sides of a wall differ
 vec3 lamps(vec3 p, vec3 n){
-  vec4 s; float up; if (!lampAt4(p + n * vec3(.42, 0., .42), s, up)) return vec3(0.); vec2 d = s.ba * 2. - 1.; vec3 from = vec3(d.x, sqrt(max(.04, 1. - dot(d, d))), d.y);
+  vec4 s; float up,street; if (!lampSample(p + n * vec3(.42, 0., .42), s, up,street)) return vec3(0.); vec2 d = s.ba * 2. - 1.; vec3 from = vec3(d.x, sqrt(max(.04, 1. - dot(d, d))), d.y);
   float under = smoothstep(-.5, .15, up), room = mix(max(-n.y, 0.) * .3, .32 + .68 * max(n.y, 0.) + .22 * (1. - abs(n.y)), under);
-  return (WARM * (s.r * s.r * room * 1.7) + COOL * (s.g * s.g * (.12 + .88 * max(dot(n, from), 0.)) * smoothstep(-5., -.5, up) * 2.)) * lampOn; }
+  return (WARM * (s.r * s.r * room * 1.7) + mix(COOL, vec3(1.,.79,.52),street) * (s.g * s.g * (.12 + .88 * max(dot(n, from), 0.)) * smoothstep(-5., -.5, up) * 2.)) * lampOn; }
 vec3 ember(vec3 p){ vec3 d = p - glowAt.xyz; return emberCol * glowAt.w / (1.6 + dot(d, d) * .22); }
 float torch(vec3 p, vec4 origin, vec3 axis) {
   vec3 ray = p - origin.xyz;

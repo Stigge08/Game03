@@ -1,3 +1,4 @@
+import { advanceFall } from './falling.js';
 // The woods, drawn: every tree stands where shared/trees.js planted it. Near ones are models at three levels of detail,
 // one draw call for all of a kind; further off each is a flat card that turns to the eye and shows one of eight pictures
 // of the tree. Between two levels a tree melts from one into the other, dot by dot, so nothing pops. All the cards of the
@@ -113,11 +114,8 @@ export class Trees {
       const a = fellTo(b), sin = Math.sin(a), cos = Math.cos(a), tall = KINDS[T.kind[k]].tall * T.scale[k], L = tall * 0.7, slope = Math.max(-0.9, Math.min(0.9, (heightAt(this.map, T.x[k] + sin * L, T.z[k] + cos * L) - T.y[k]) / L)), end = Math.PI / 2 - Math.atan(slope) + 0.4 * T.scale[k] / L - 0.03;
       this.falls.set(k, { sin, cos, slope, end, tall, a: old ? end : 0.02, v: old ? 0 : 0.5, still: old }); card(k, 0); if (!old) on?.crack(T.x[k], T.y[k] + 0.5, T.z[k], T.r[k]);
     }
-    for (const [k, f] of this.falls) if (!f.still) for (let n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; n > 0 && !f.still; n--) {
-      f.v += (16 / f.tall * Math.sin(f.a) - f.v * Math.abs(f.v) * 0.12) * h; f.a += f.v * h; if (f.a < f.end) continue; f.a = f.end;   // (the crown holds the air back)
-      if (!f.landed) { f.landed = true; const at = []; for (let q = 0.15; q < 1; q += 0.12) at.push([T.x[k] + f.sin * f.tall * q, T.y[k] + f.slope * f.tall * q, T.z[k] + f.cos * f.tall * q]); on?.thud(T.x[k] + f.sin * f.tall / 2, T.y[k], T.z[k] + f.cos * f.tall / 2, T.r[k], at); }
-      if (f.v < 0.25) f.still = true; else f.v *= -0.22;
-    }
+    for (const [k, f] of this.falls) if (!f.still && advanceFall(f,dt)) {
+      const at = []; for (let q = 0.15; q < 1; q += 0.12) at.push([T.x[k] + f.sin * f.tall * q, T.y[k] + f.slope * f.tall * q, T.z[k] + f.cos * f.tall * q]); on?.thud(T.x[k] + f.sin * f.tall / 2, T.y[k], T.z[k] + f.cos * f.tall / 2, T.r[k], at); }
   }
   // burned so much (0..1)
   char(k, c) { c = c < 0.02 ? 0 : Math.round(c * 50) / 50; if ((this.burnt.get(k) || 0) === c) return; if (c) this.burnt.set(k, c); else this.burnt.delete(k); const a = this.cards[this.T.kind[k]].geometry.attributes.look, at = this.slot[k] - 1; a.array[at] = this.hue(k); a.addUpdateRange(at, 1); a.needsUpdate = true; }

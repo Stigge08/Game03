@@ -172,6 +172,12 @@ A transport plane crosses the map all the time, a new line each pass. Press **Ju
 
 **Field requests** — Aim at a friendly medic or Support soldier within 50 m and tap **F** to ask for a pack. Aim at a friendly car within 80 m to ask for a ride. A bot driver brakes for up to 12 seconds or until you board. Human recipients see your name and request. With no eligible target, tapping **F** still selects a flag. Hold **F** to answer the squad.
 
+**Streetlights** — At dusk the village lights up first, then the roads out to checkpoints and bases. House lights follow at staggered times. Streetlights switch off at dawn. Bots can spot soldiers farther away under working lamps. Shoot the lamp head or use a blast to darken an approach. Cars and tanks knock the whole post over, even if the bulb was already broken.
+
+In development, open Testing → Environment → Lighting and search for “Streetlights”. Choose the dusk sequence for a 24-second preview or the night shooting test to face a working lamp. Benchmark the village at night with `/bench.html?street&at=17,0&hour=23&weather=clear`.
+
+**Destructible lighting** — Shoot individual ceiling lamps, floodlight heads, vehicle headlights or enemy flashlights. Nearby blasts also break exposed building lights and floodlights. A switch only operates intact bulbs. Each storey has its own lighting, and interior partitions separate rooms. A new match restores fixed lights, and respawning replaces damaged personal and vehicle lights. In Testing, search for “Shoot individual floodlights” to try both heads and repeat to reset them.
+
 **Flashlights** — Infantry lights switch on after sunset and off at sunrise. The beam follows the weapon in hand and moves to the front of the right shoulder when you hold a tool or put your weapon away. **L** switches between automatic and off.
 
 **Spotting** — As Recon, press **5** or **B**, hold aim and press **E** on a visible enemy within 260 m to mark them on the team minimap for four seconds. Holding the crosshair on them also spots them automatically.

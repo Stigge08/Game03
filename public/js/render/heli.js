@@ -95,7 +95,7 @@ export class HeliView {
   glare(S, eye) {
     if (this.burnt || !this.c.seats[0] || this.shut) return; const night = SHADE.night.value, blink = (SHADE.clock.value * 0.9) % 1 < 0.12 ? 1 : 0; if (this.secret) return;
     for (const { b, c } of this.nav) { const k = (b.name === 'light_nav_tail' ? blink * 1.6 : 0.8) * (0.35 + night); if (!k) continue; b.getWorldPosition(v1); const l = v1.distanceTo(eye); S.puff(v1.x, v1.y, v1.z, 0.05 + l * 0.0014, c[0] * 4 * k, c[1] * 4 * k, c[2] * 4 * k); if (night > 0.2) S.puff(v1.x, v1.y, v1.z, 0.25 + l * 0.006, c[0] * 0.5 * k, c[1] * 0.5 * k, c[2] * 0.5 * k, 0, 0, 1); }
-    if (night < 0.15) return; const d = v2.set(0, 0, 1).applyQuaternion(this.group.quaternion); this.lamps[0].getWorldPosition(v1); const ex = eye.x - v1.x, ey = eye.y - v1.y, ez = eye.z - v1.z, l = Math.hypot(ex, ey, ez) || 1, k = Math.max(0, (ex * d.x + ey * d.y + ez * d.z) / l) ** 3 * night; if (k > 0.02) { S.puff(v1.x + d.x * 0.06, v1.y, v1.z + d.z * 0.06, 0.12, 7 * k, 6.6 * k, 6 * k); S.puff(v1.x + d.x * 0.1, v1.y, v1.z + d.z * 0.1, 0.4 + l * 0.014, 0.8 * k, 0.75 * k, 0.66 * k, 0, 0, 1); }
+    if (this.c.brokenLights || night < 0.15) return; const d = v2.set(0, 0, 1).applyQuaternion(this.group.quaternion); this.lamps[0].getWorldPosition(v1); const ex = eye.x - v1.x, ey = eye.y - v1.y, ez = eye.z - v1.z, l = Math.hypot(ex, ey, ez) || 1, k = Math.max(0, (ex * d.x + ey * d.y + ez * d.z) / l) ** 3 * night; if (k > 0.02) { S.puff(v1.x + d.x * 0.06, v1.y, v1.z + d.z * 0.06, 0.12, 7 * k, 6.6 * k, 6 * k); S.puff(v1.x + d.x * 0.1, v1.y, v1.z + d.z * 0.1, 0.4 + l * 0.014, 0.8 * k, 0.75 * k, 0.66 * k, 0, 0, 1); }
   }
   dispose() { this.wreck.hide(); this.world.motors.remove(this.group); for (const o of this.discs) o.material.dispose(); }
 }

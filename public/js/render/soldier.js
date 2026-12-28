@@ -152,6 +152,13 @@ const K1 = new THREE.Vector3(), K2 = new THREE.Vector3(), Q1 = new THREE.Quatern
 const turnBy = (b, q) => { b.parent.getWorldQuaternion(Q1); b.getWorldQuaternion(Q2).premultiply(q); b.quaternion.copy(Q1.invert().multiply(Q2)); b.updateMatrixWorld(true); };
 const TURNS = new Set([ID.turn_l_90, ID.turn_r_90]);
 
+// Read the same barrel axis for aiming and the rail-mounted light.
+function barrelAxis(it, axis, up) {
+  const m = it.muzzle.position, alongX = Math.abs(m.x) > Math.abs(m.z);
+  it.o.getWorldQuaternion(q1);
+  if (up) up.set(0, 1, 0).applyQuaternion(q1);
+  return axis.set(alongX ? Math.sign(m.x) : 0, 0, alongX ? 0 : Math.sign(m.z)).applyQuaternion(q1);
+}
 const NO_TURN = new THREE.Quaternion(), FADE = 0.3;   // s in which a weapon put away settles against the clothes
 const ELBOW = clipOf(ID.downed_recover).marks.downed_elbow, KNEE = clipOf(ID.revive_other_enter).marks.knee_down, UPS = [clipOf(ID.downed_get_up).marks.hand_l_down, clipOf(ID.downed_get_up).marks.knee_down];
 export class SoldierView {
@@ -208,6 +215,35 @@ export class SoldierView {
   // stowed, it lies as its outfit asks (rest), as far as it has settled there (w): the clips take it from the bare socket and put it back there
   tuck(it) { const { o, rest, w } = it; if (rest) { o.position.copy(rest.p).multiplyScalar(w); o.quaternion.slerpQuaternions(NO_TURN, rest.q, w); } else { o.position.set(0, 0, 0); o.quaternion.identity(); } }
   // the end of the barrel in the world, or null with nothing to shoot in hand; and where the hand holds the weapon
+  // Use the animation's actual hand-off during draws and stows. The lamp sits
+  // under the pistol or beside the long gun, behind the end of the barrel.
+  flashlight(at, axis) {
+    for (let slot = 1; slot <= 3; slot++) {
+      const it = this.items[slot];
+      if (it.at !== 'hand' || !it.o.visible || !it.muzzle) continue;
+      it.muzzle.getWorldPosition(at).add(this.moved);
+      barrelAxis(it, axis, v4);
+      const pistol = slot === 2;
+      at.addScaledVector(axis, pistol ? -.035 : slot === 3 ? -.22 : -.145);
+      // The weapon package's local Y is up. Keep the offset rigid during recoil.
+      if (pistol) at.addScaledVector(v4, -.044);
+      else at.addScaledVector(v4.crossVectors(axis, v4), slot === 3 ? .083 : .052);
+      return slot;
+    }
+    // Mount just inboard of the right shoulder, ahead of the armor. Follow torso
+    // twist and lean. A slight downward cant keeps the pool ahead of the feet.
+    const b = this.bones;
+    b.upperarm_r.getWorldPosition(at);
+    b.upperarm_l.getWorldPosition(v2);
+    v3.subVectors(at, v2).normalize();
+    at.lerp(v2, .5);
+    b.spine_02.getWorldPosition(v4);
+    v4.subVectors(at, v4).normalize();
+    axis.crossVectors(v4, v3).normalize();
+    at.addScaledVector(v3, .175).addScaledVector(v4, -.025).addScaledVector(axis, .245).add(this.moved);
+    axis.addScaledVector(v4, -.14).normalize();
+    return 0;
+  }
   muzzle(v, b) { if (this.crew) return this.crew.muzzle(this.held, v, b); const it = this.items[this.held]; return it?.muzzle && it.at === 'hand' ? it.muzzle.getWorldPosition(v).add(this.moved) : null; }
   grip(v) { const it = this.items[this.held]; (it.eject || it.o).getWorldPosition(v).add(this.moved); if (!it.eject) v.y += 0.06; return v; }   // (where the cases fly out)
   recoil() { if (this.crew) return this.crew.fired(this.held); this.push = Math.min(2.4, (this.push || 0) + (this.held === 3 ? 2.2 : this.held === 2 ? 1.3 : 1)); }
@@ -431,8 +467,7 @@ export class SoldierView {
   point(s, dt) {
     this.aimW = clamp(this.aimW + (s.aim ? dt / 0.09 : -dt / 0.2), 0, 1); this.held = s.weapon; this.lastAim = s.aimYaw; const push = (this.push = (this.push || 0) * Math.exp(-dt * 20)); const it = this.items[s.weapon]; if (this.aimW <= 0 || !it?.muzzle || it.at !== 'hand') return;
     for (const p of this.spine) { p.q.copy(p.b.quaternion); p.set = true; }
-    // the barrel's direction: the weapon's axis its muzzle lies along (+X in the packages)
-    it.o.updateWorldMatrix(true, false); const m = it.muzzle.position; it.o.position.copy(m).multiplyScalar(-0.05 * push); it.o.getWorldQuaternion(q1); v3.set(Math.abs(m.x) > Math.abs(m.z) ? Math.sign(m.x) : 0, 0, Math.abs(m.x) > Math.abs(m.z) ? 0 : Math.sign(m.z)).applyQuaternion(q1);
+    it.o.updateWorldMatrix(true, false); const m = it.muzzle.position; it.o.position.copy(m).multiplyScalar(-0.05 * push); barrelAxis(it, v3);
     const e = this.aimW * (3 - 2 * this.aimW) * this.aimW, yaw = wrapAngle(s.aimYaw - Math.atan2(v3.x, v3.z)) * e, pitch = (s.aimPitch + push * 0.022 - Math.asin(clamp(v3.y, -1, 1))) * e;
     this.twist(UP, clamp(yaw, -2.2, 2.2)); this.twist(v2.set(-Math.cos(s.aimYaw), 0, Math.sin(s.aimYaw)), clamp(pitch, s.prone ? -0.17 : -1.2, 1.2));
   }

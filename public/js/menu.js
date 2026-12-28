@@ -172,11 +172,14 @@ async function showTesting() {
       };
       kits.append(button);
     }
-    module.mountDirectory($('#testingDirectory'), things, (what, options = {}) => {
+    const launch = (what, options = {}) => {
       sessionStorage.setItem('game03.launchTest', JSON.stringify({ what, options, kit }));
       location.assign('/play.html?testing');
-    });
-    note.textContent = 'Solo testing · Select a test to enter directly. Career progress is off.';
+    };
+    module.mountDirectory($('#testingDirectory'), things, launch);
+    $('#openField').onclick = () => launch('field');
+    $('#openField').disabled = false;
+    note.textContent = 'Start alone or choose a test below. Only requested targets spawn. Career progress is off.';
     panel.dataset.ready = 'yes';
   } catch {
     delete panel.dataset.ready;

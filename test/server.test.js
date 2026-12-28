@@ -9,7 +9,7 @@ import { versionOf } from '../server/version.js';
 import { MapStore } from '../server/maps.js';
 import { Game } from '../server/game.js';
 import { Writer } from '../fieldkit/wire/codec.js';
-import { blankMap, generate, encodeMap, decodeMap } from '../shared/terrain.js';
+import { heightAt, waterAt, blankMap, generate, encodeMap, decodeMap } from '../shared/terrain.js';
 import { CMD, BTN, EXACT, landing } from '../shared/sim.js';
 import { ID } from '../shared/clips.js';
 import { Client } from '../public/js/net.js';
@@ -230,7 +230,21 @@ test('solo testing keeps the live roster and map unchanged and closes on disconn
     const live = t.srv.game, n = live.current.map.cars.length;
     client.connect('Solo');
     await until(() => client.alive);
+    const { x, y, z } = client.s;
+    assert.equal(client.last.players.size, 1);
+    assert.ok(Math.abs(heightAt(client.map, x, z) - y) < 0.1);
+    assert.ok((waterAt(client.map, x, z) ?? -Infinity) < y);
+    const tick = live.tick;
     const result = await (await post('car')).json();
+    assert.equal(result.rest, 'away');
+    const range = await (await fetch(url, { method: 'POST', headers: H, body: JSON.stringify({
+      token: client.net.token, what: 'range', target: 'group', distance: 25, yaw: 0, pitch: 0,
+    }) })).json();
+    assert.ok(range.ok, range.said);
+    await until(() => client.last.players.size === 4);
+    await wait(1100);
+    assert.equal(client.last.players.size, 4);
+    assert.equal(live.tick, tick);
     assert.ok(result.ok, result.said);
     assert.equal(live.players.size, 0);
     assert.equal(live.current.map.cars.length, n);

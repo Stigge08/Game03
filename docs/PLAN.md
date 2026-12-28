@@ -121,7 +121,7 @@ The ground now skips grass cells with four dry corners in the cleared texture. I
 
 - Stage 8. The live podium draws the actual soldier idle clips with the last replicated class, helmet and held infantry item. A mounted gun stays on the vehicle and its operator displays their primary. Archived reports and reduced-motion views use stills. Best in Class portraits retain the awarded class. Combined combat and objective bonuses are capped at 75% of role points, so double the class work beats a single qualifying action plus a large kill count. This affects recognition only.
 
-- Combat tuning. Hand and launcher grenades share one blast profile. A close grenade down within 3 m adds upward velocity to the visual ragdoll while the server keeps the landing and revive position. Proximity bombs share breach pack damage and falloff, with their original warning and trigger. Damaged fuel tanks show remaining integrity within 85 m. Run and sprint speeds are 3.65 and 5.46 m/s.
+- Combat tuning. Hand and launcher grenades share one blast profile. A close grenade down within 3 m adds upward velocity to the visual ragdoll while the server keeps the landing and revive position. Proximity bombs share breach pack damage and falloff, with their original warning and trigger. Damaged fuel tanks show remaining integrity within 85 m. Run and sprint speeds are 3.92 and 5.87 m/s. Recon scopes show green squad and blue team markers at range. A lethal long-rifle hit can push a grounded soldier up to 2.2 m farther along the shot, limited by obstacles and terrain.
 
 ## Local testing
 

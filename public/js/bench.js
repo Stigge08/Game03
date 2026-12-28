@@ -219,5 +219,7 @@ try {
     draw(fresh());
     warm(renderer, world.scene, camera, () => world.render(renderer, camera));
   }
+  const views = new Map(team.map(p => [p.s, p.v]));
+  world.soldierView = s => views.get(s);
   if (query.has('tour')) { reset(); draw(fresh()); window.BENCH = { ready: true }; } else if (only) window.BENCH = await workload(only); else { reset(); draw(fresh()); $('#msg').textContent = 'Draws 32 fighting soldiers at full resolution. Plug the computer in, close other tabs and keep this one in view.'; for (const b of document.querySelectorAll('button')) b.disabled = false; }
 } catch (e) { console.error(e); window.BENCH = { error: String(e.stack || e) }; $('#msg').textContent = 'The benchmark could not start. Reload the page to try again.'; }

@@ -286,6 +286,7 @@ function makeCourse(c) {
   return g;
 }
 
+const lampOrigin = new THREE.Vector3(), lampAxis = new THREE.Vector3();
 const B1 = new THREE.Vector3(), B2 = new THREE.Vector3();
 export class World {
   constructor(map, { shadow = 2048, reach = 42, grass = true, cloudTile, compact = false } = {}) {
@@ -341,9 +342,11 @@ export class World {
     let nearest = 40;
     for (const s of bodies) {
       if (s.lightOff || s.dead || s.hp === 0 || isDown(s) || s.air || s.ride || !Number.isFinite(s.aimYaw)) continue;
-      const pitch = (s.aimPitch || 0) - (s.aim ? 0.035 : 0.13), c = Math.cos(pitch);
-      const dx = Math.sin(s.aimYaw)*c, dy = Math.sin(pitch), dz = Math.cos(s.aimYaw)*c;
-      const x = s.x + dx*.33, y = s.y + (s.prone ? .38 : s.crouch ? .93 : 1.42), z = s.z + dz*.33;
+      if (Math.abs(s.x-eye.x) > 101 || Math.abs(s.z-eye.z) > 101) continue;
+      const view = this.soldierView?.(s);
+      if (!view) continue;
+      view.flashlight(lampOrigin, lampAxis);
+      const { x, y, z } = lampOrigin, { x: dx, y: dy, z: dz } = lampAxis;
       const d = Math.hypot(eye.x-x, eye.y-y, eye.z-z) || .01;
       if (d > 100) continue;
       const k = Math.max(0, ((eye.x-x)*dx + (eye.y-y)*dy + (eye.z-z)*dz) / d) ** 4;

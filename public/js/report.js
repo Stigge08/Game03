@@ -1,3 +1,5 @@
+import { achievements } from '/shared/career.js';
+import { medalSvg } from './medals.js';
 import { labels } from '/shared/statistics.js';
 import { ribbons, teamwork } from '/shared/awards.js';
 import { squadName } from '/shared/squad.js';
@@ -66,23 +68,39 @@ export function distinctions(ranked, report, choose, squadIds) {
   return wrap;
 }
 
-export function rain(earned) {
+export function rain(earned, unlocked = []) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const layer = node('awardRain');
   layer.setAttribute('aria-hidden','true');
-  let i = 0;
-  for (const [id,n] of Object.entries(earned || {})) {
-    for (let k=0;k<n && i<32;k++,i++) {
-      const bar = ribbonBar(id,1);
-      bar.style.left = (5 + (i*37+21)%88) + '%';
-      bar.style.animationDelay = (i%12)*.12 + 's';
-      bar.style.setProperty('--tilt', (i%2 ? 28 : -32) + 'deg');
-      layer.append(bar);
+  function drop(item) {
+    const i = layer.childElementCount;
+    // Leave the central MVP and report clear. Alternate each wave between the flanks.
+    const inset = 2 + (i*13)%26;
+    item.style[i%2 ? 'right' : 'left'] = inset + '%';
+    item.style.animationDelay = (i%10)*.105 + 's';
+    item.style.animationDuration = (2.1+(i%5)*.14) + 's';
+    item.style.setProperty('--tilt', (i%2 ? 32 : -32) + 'deg');
+    item.style.setProperty('--drift', (i%2 ? -3 : 3) + 'vw');
+    layer.append(item);
+  }
+  for (const index of unlocked.slice(0,8)) {
+    const goal = achievements[index];
+    if (!goal) continue;
+    const medal = node('fallingMedal');
+    medal.innerHTML = medalSvg(goal.art,32,'rain-'+goal.id);
+    drop(medal);
+  }
+  const bars = Object.entries(earned || {});
+  // Show different ribbons before repeats, even in a very high-scoring round.
+  for (let n=0; n<32 && layer.childElementCount<32; n++) {
+    const before = layer.childElementCount;
+    for (const [id,count] of bars) {
+      if (count>n && layer.childElementCount<32) drop(ribbonBar(id,1));
     }
+    if (before===layer.childElementCount) break;
   }
-  if (i) {
-    document.body.append(layer);
-    setTimeout(() => layer.remove(),4000);
-  }
+  if (!layer.childElementCount) return;
+  document.body.append(layer);
+  setTimeout(() => layer.remove(),4000);
   return layer;
 }

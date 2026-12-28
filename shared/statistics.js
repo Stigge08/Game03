@@ -60,6 +60,8 @@ export function classScore(kit, row) {
   const [role, objective, combat] = weights[kit];
   const work = Object.entries(duties[kit]).reduce((sum, [key, rate]) => sum + (row[key] || 0) * rate, 0);
   if (work < .5) return 0;
-  return Math.round(work * role + ((row.captures || 0) + ((row.attacks || 0) + (row.defences || 0)) / 2) * objective
-    + ((row.kills || 0) + (row.assists || 0) / 2) * combat);
+  // Objective and combat bonuses together cannot outweigh doing the job.
+  const objectives = ((row.captures || 0) + ((row.attacks || 0) + (row.defences || 0)) / 2) * objective;
+  const fighting = ((row.kills || 0) + (row.assists || 0) / 2) * combat;
+  return Math.round(work * role + Math.min(work * role * .75, objectives + fighting));
 }

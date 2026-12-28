@@ -74,6 +74,12 @@ await withChrome({ real: true }, async ({ go, run: ev, call }) => {
     check('ribbon rain and delayed full board', await ev("!!document.querySelector('.awardRain .serviceBar') && document.querySelector('#board .halves').inert"));
     await wait(4800);
     await shot('results');
+    const poses = () => ev("[...document.querySelectorAll('#results canvas')].map(c=>c.toDataURL())");
+    const still = await poses();
+    await wait(850);
+    const moved = await poses();
+    check('three distinct live idle animations',still.length===3 && still.every((frame,i)=>frame!==moved[i]));
+    check('promotion and current loadout',await ev("!!document.querySelector('.roundProgress.promotion') && document.querySelector('#results .role').textContent.split(' · ').length===3"));
     console.log(await ev('failures.slice(0,3)'));
     check('three visible portraits', await ev("document.querySelectorAll('#results canvas').length===3 && [...document.querySelectorAll('#results canvas')].every(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(x=>x))"));
     check('podium and saved progression agree',await ev("document.querySelector('#results .podiumMedal')?.parentElement.textContent.includes('Second Wind I') && JSON.parse(localStorage['game03.lastReport']).progress?.unlocked.includes('lifesaver')"));

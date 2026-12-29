@@ -13,7 +13,7 @@ import { fixtures, lights, wiring, setBroken } from '../shared/lights.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
 import { TICK_RATE, groundAt, knock, spawnSoldier, landing, outfit, restock } from '../shared/sim.js';
 import { CLASSES, gadgetOf } from '../shared/classes.js';
-import { NEAR, chargeOf } from '../shared/charges.js';
+import { CHARGE, NEAR, chargeOf } from '../shared/charges.js';
 import { MATE, SQUAD } from '../shared/squad.js';
 import { gunIn } from '../shared/weapons.js';
 import { midOf, plotOf } from '../shared/fire.js';
@@ -141,6 +141,11 @@ const THINGS = {
   ch_come: { group: 'Breach packs and bombs', name: 'My bomb 14 m ahead, and three enemies come', does: (t, p, l) => { const a = t.trap(p, l, p, 14); return a.ok ? t.foes(p, l) : a; } },
   ch_empty: { group: 'Breach packs and bombs', name: 'Mine are used up, and an ammo pack lies 6 m ahead', does: (t, p, l) => { if (![0, 3].includes(p.s.kit)) return NO('Be Assault or Recon first'); p.s.laid = 3; const x = p.s.x + Math.sin(l.yaw) * 6, z = p.s.z + Math.cos(l.yaw) * 6; t.game.packs.drop(p, { pack: 2, x, y: groundAt(t.map, x, z, p.s.y), z }); return YES('Walk up to it: a magazine at a time, and every third time one of these'); } },
   ch_theirs: { group: 'Breach packs and bombs', name: 'An enemy’s bomb 12 m ahead: walk up to it', does: (t, p, l) => { const a = t.enemy(p, { yaw: l.yaw + Math.PI }, 3, 60); return a.ok ? t.trap(p, l, t.last, 12) : a; } },
+  hold_repair: { group: 'Tools in hand', name: 'Repair tool, and a damaged car ahead', does: (t, p, l) => { const a = t.car(p, l); if (a.ok) { t.map.cars.at(-1).hp = 32; Object.assign(a, t.as(p, 4), { said: 'Hold fire on the car', take: 4 }); } return a; } },
+  hold_breach: { group: 'Tools in hand', name: 'Breach pack: lay it, then right button for the detonator', does: (t, p) => ({ ...t.as(p, 0), said: 'Breach pack', take: CHARGE }) },
+  hold_bomb: { group: 'Tools in hand', name: 'Proximity bomb', does: (t, p) => ({ ...t.as(p, 3), said: 'Proximity bomb', take: CHARGE }) },
+  hold_show: { group: 'Tools in hand', name: 'Four soldiers show them all', does: (t, p, l) => t.lineup(p, l, 'tools') },
+  hold_low: { group: 'Tools in hand', name: 'The pistol lying down: a soldier shows it', does: (t, p, l) => t.lineup(p, l, 'pistol') },
   t_foes: { group: 'Engineer', name: 'Three enemies come at me, 35 m ahead', does: (t, p, l) => t.foes(p, l) },
   t_blown: { group: 'Engineer', name: 'Shoot down the nearest sentry gun', air: true, does: (t, p) => { const q = [...t.game.sentries.list].sort((a, b) => Math.hypot(a.x - p.s.x, a.z - p.s.z) - Math.hypot(b.x - p.s.x, b.z - p.s.z))[0]; if (!q) return NO('No sentry gun stands anywhere: put one down first'); t.game.sentries.hurt(q, 1000, null); return YES('Down: its wreck stays there'); } },
   t_theirs: { group: 'Engineer', name: 'An enemy sentry gun, 25 m ahead', does: (t, p, l) => t.theirs(p, l) },
@@ -678,8 +683,8 @@ export class Testing {
   // every class of both sides beside each other, facing him, in the order of CLASSES: side 1 and side 2 of each in turn. Only to look at, as the models are
   lineup(p, { yaw }, act) {
     const old = this.laid.filter((m) => m.model.kind === 'soldier').map((m) => m.id); this.laid = this.laid.filter((m) => !old.includes(m.id)); this.order = this.order.filter((q) => !old.includes(q.line?.[0])); if (this.laid.length + CLASSES.length * 2 > MOST_MODELS) return NO(`${MOST_MODELS} models is the most`);
-    const { map } = this, { s } = p, fx = Math.sin(yaw), fz = Math.cos(yaw), line = [], show = { launch: [[0, 1], [2, 1], [1, 2], [4, 2]], throw: [[1, 1], [2, 1], [1, 2], [2, 2]] }[act]; CLASSES.forEach((c, kit) => { for (const side of [1, 2]) { const k = show?.findIndex((q) => q[0] === kit && q[1] === side); if (k === -1) continue; const n = show ? (k - 1.5) * 1.3 : kit * 2 + side - 0.5 - CLASSES.length, d = show ? 5 : 7, a = n * 1.15 + Math.sign(n) * 0.35, x = s.x + fx * d - fz * a, z = s.z + fz * d + fx * a; if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 2) continue; const id = this.next++; line.push(id); this.laid.push({ id, name: `${c.name}, side ${side}`, model: { kind: 'soldier', team: side, kit, act }, x, z, yaw: yaw + Math.PI }); } });
-    if (!line.length) return NO('That is outside the map'); this.order.push({ line }); return YES(show ? 'Two of each side' : 'Each class twice: side 1, then side 2');
+    const { map } = this, { s } = p, fx = Math.sin(yaw), fz = Math.cos(yaw), line = [], show = { launch: [[0, 1], [2, 1], [1, 2], [4, 2]], throw: [[1, 1], [2, 1], [1, 2], [2, 2]], tools: [[0, 1], [3, 1], [4, 1], [0, 2]], pistol: [[0, 1], [4, 1], [1, 2], [3, 2]] }[act]; CLASSES.forEach((c, kit) => { for (const side of [1, 2]) { const k = show?.findIndex((q) => q[0] === kit && q[1] === side); if (k === -1) continue; const n = show ? (k - 1.5) * 1.3 : kit * 2 + side - 0.5 - CLASSES.length, d = show ? 5 : 7, a = n * 1.15 + Math.sign(n) * 0.35, x = s.x + fx * d - fz * a, z = s.z + fz * d + fx * a; if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 2) continue; const id = this.next++; line.push(id); this.laid.push({ id, name: `${c.name}, side ${side}`, model: { kind: 'soldier', team: side, kit, act }, x, z, yaw: yaw + Math.PI }); } });
+    if (!line.length) return NO('That is outside the map'); this.order.push({ line }); return YES(show ? 'Four soldiers' : 'Each class twice: side 1, then side 2');
   }
   // takes away the last n things put down, cars and models alike
   undo(n) {

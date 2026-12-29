@@ -1,9 +1,9 @@
-// Every clip of animations.male_operator 1.6.0, in a fixed order: a clip's number (its index + 1) is its action id on
+// Every clip of animations.male_operator 1.9.0, in a fixed order: a clip's number (its index + 1) is its action id on
 // the wire. Durations come from the GLB, the rest from its manifest; test/clips.test.js checks this table against both,
 // so a new asset version that changes something fails a test instead of drifting.
 //   dur     seconds                        loop    repeats until something ends it
 //   upper   plays on the upper body: the legs keep walking
-//   soft    moving ends it                 slot    the weapon it needs in hand (1 medium, 2 light, 3 heavy)
+//   soft    moving ends it                 slot    the weapon it needs in hand (1 medium, 2 light, 3 heavy, 4 the tool, 10 a charge)
 //   travel  metres forward over the clip   turn    degrees added to the heading when it ends
 //   ref     m/s the clip was made for      entry   where it starts, metres before the obstacle (or first step)
 //   add     additive hit reaction          marks   { marker: seconds }
@@ -85,6 +85,24 @@ export const CLIPS = [
   { name: 'reload_prone_shell_start', dur: 0.73, slot: 3 },
   { name: 'reload_prone_shell_load', dur: 1.13, slot: 3, marks: { round_take: 0, round_in: 0.6 } },
   { name: 'reload_prone_shell_end', dur: 1.27, slot: 3, marks: { pump_back: 0.62, pump_forward: 0.82 } },
+  { name: 'prone_idle_light', dur: 4, loop: true, soft: true },
+  { name: 'aim_prone_light', dur: 3, loop: true, soft: true },
+  { name: 'prone_crawl_light', dur: 1, loop: true, soft: true, ref: 0.5, marks: { elbow_r_down: 0, elbow_l_down: 0.5 } },
+  { name: 'crouch_to_prone_light', dur: 1.4, marks: { hand_l_down: 0.4, prone_down: 1.06 } },
+  { name: 'prone_to_crouch_light', dur: 1.33, marks: { hand_l_down: 0.24, foot_l_down: 1.05 } },
+  { name: 'reload_prone_light', dur: 2.1, slot: 2, marks: { mag_out: 0.4, mag_in: 1.65 } },
+  { name: 'fire_prone_light', dur: 0.43, slot: 2 },   // (never played: the game makes the pistol's kick itself)
+  { name: 'draw_prone_light', dur: 1.5, slot: 2, marks: { attach_hand: 0.6 } },
+  { name: 'stow_prone_light', dur: 1.5, slot: 2, marks: { attach_stow: 0.9 } },
+  { name: 'ready_repair', dur: 4, loop: true, upper: true, slot: 4 },
+  { name: 'aim_repair', dur: 4, loop: true, upper: true, slot: 4 },
+  { name: 'use_repair', dur: 3, loop: true, upper: true, slot: 4 },
+  { name: 'ready_detonator', dur: 4, loop: true, upper: true, slot: 4 },
+  { name: 'press_detonator', dur: 1.8, rate: 2.5, upper: true, slot: 4, marks: { detonate: 0.733 } },
+  { name: 'ready_charge', dur: 4, loop: true, upper: true, slot: 10 },
+  { name: 'aim_charge', dur: 4, loop: true, upper: true, slot: 10 },
+  { name: 'stick_charge_wall', dur: 2.33, rate: 2.2, upper: true, slot: 10, marks: { charge_stick: 0.733 } },
+  { name: 'stick_charge_ground', dur: 2.6, rate: 2.2, upper: true, slot: 10, marks: { charge_stick: 0.933 } },   // (made on the legs of crouch_idle: he crouches for it, sim.js)
   // (made: no clip of the workbench's yet. `as`: played as that one; without it the pose is made in code, render/soldier.js)
   { name: 'smoke_throw', made: true, as: 'grenade_throw', dur: 2.1, upper: true, marks: { grenade_spawn: 0.45, grenade_pin: 0.76, grenade_release: 1.22 } },
   { name: 'pack_throw', made: true, dur: 0.95, upper: true, marks: { pack_take: 0.26, pack_release: 0.55 } },   // (with the left hand; what the right one holds stays there)
@@ -98,11 +116,15 @@ export const DRAW = [0, ID.draw_medium, ID.draw_light, ID.draw_heavy, 0, 0];
 export const STOW = [0, ID.stow_medium, ID.stow_light, ID.stow_heavy, 0, 0];
 // Reloading: how each kind begins, on his feet and lying down (a gun's `loads` in weapons.js; 0: only on his feet). Shells go in one
 // by one: AFTER says which clip follows which, and a round is in at ROUND_IN of the middle one (sim.js)
-export const RELOADS = { magazine: [ID.reload_medium, ID.reload_prone_medium], pistol: [ID.reload_light, 0], rocket: [ID.reload_heavy, ID.reload_prone_heavy], shells: [ID.reload_shell_start, ID.reload_prone_shell_start] };
+export const RELOADS = { magazine: [ID.reload_medium, ID.reload_prone_medium], pistol: [ID.reload_light, ID.reload_prone_light], rocket: [ID.reload_heavy, ID.reload_prone_heavy], shells: [ID.reload_shell_start, ID.reload_prone_shell_start] };
 export const AFTER = { [ID.reload_shell_start]: ID.reload_shell_load, [ID.reload_shell_load]: ID.reload_shell_end, [ID.reload_prone_shell_start]: ID.reload_prone_shell_load, [ID.reload_prone_shell_load]: ID.reload_prone_shell_end };
 const SHELLS = new Set([...Object.keys(AFTER), ...Object.values(AFTER)].map(Number)), ALL = new Set([...Object.values(RELOADS).flat(), ...SHELLS].filter(Boolean));
 export const reloads = (id) => ALL.has(id), shells = (id) => SHELLS.has(id);
 // when what he loads is in the gun, in the clip's own seconds (undefined: not in this clip)
 export const loadedAt = (c) => c.marks?.mag_in ?? c.marks?.rocket_home ?? c.marks?.round_in;
+// Lying down only the pistol has clips for coming out and going away; the long guns slide to and from his back (soldier.js)
+export const LOW_DRAW = ID.draw_prone_light, LOW_STOW = ID.stow_prone_light;
+// Putting a charge in its place, and the press of the detonator: it counts at the clip's own mark
+export const sticks = (id) => id !== 0 && (id === ID.stick_charge_wall || id === ID.stick_charge_ground), counts = (id) => { const c = CLIPS[id - 1], m = c?.marks?.charge_stick ?? c?.marks?.detonate; return m === undefined ? 0 : Math.round(m / c.rate * 60); };
 export const CARRY = [0, ID.ready_medium, ID.ready_light, ID.aim_heavy, 0, 0];   // in hand, but not aimed
 export const AIM = [0, ID.aim_medium, ID.aim_light, ID.aim_heavy, 0, 0];

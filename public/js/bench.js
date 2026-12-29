@@ -267,7 +267,7 @@ try {
           posts = new EmplacementView(world.scene, guns);
         }
         guards = new SentryView(world.scene, guns);
-        laid = new ChargeView(world.scene);
+        laid = new ChargeView(world.scene, A.tools);
       }
     }
   }

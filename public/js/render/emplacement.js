@@ -44,8 +44,8 @@ export class EmplacementView {
       if (g.kind === AIR) {
         const k = n++, colour = gone ? BURNT : WHOLE, all = [this.foot, this.head, this.shell]; for (const m of all) m.setColorAt(k, colour); this.foot.setMatrixAt(k, m1.compose(p1.set(g.x, g.y0, g.z), q1.setFromAxisAngle(UP, g.face), ONE)); this.shell.setMatrixAt(k, m1.compose(p1.set(g.x, g.y0, g.z), q1.setFromAxisAngle(UP, o.yaw), mine ? NONE : ONE));
         q1.multiply(q2.setFromAxisAngle(X, -o.pitch)); p1.set(0, 0, -0.07 * o.back).applyQuaternion(q1); this.head.setMatrixAt(k, m1.compose(p1.set(g.x + p1.x, g.y + p1.y, g.z + p1.z), q1, ONE));
-      } else {   // (the simplest model has lost half its barrel: only where nobody can tell)
-        const far = Math.hypot(g.x - eye.x, g.z - eye.z) / zoom, lod = far < 9 ? 0 : far < 140 ? 1 : 2, B = gone ? this.wreck : this.whole; B.put(lod, 'still', m1.compose(p1.set(g.x, g.y0, g.z), q1.setFromAxisAngle(UP, g.face), ONE)); q1.setFromAxisAngle(UP, o.yaw); B.put(lod, 'turn', m1.compose(p1.set(g.x, g.y0 + this.at.turn[1], g.z), q1, ONE));
+      } else {
+        const far = Math.hypot(g.x - eye.x, g.z - eye.z) / zoom, lod = far < 9 ? 0 : far < 60 ? 1 : 2, B = gone ? this.wreck : this.whole; B.put(lod, 'still', m1.compose(p1.set(g.x, g.y0, g.z), q1.setFromAxisAngle(UP, g.face), ONE)); q1.setFromAxisAngle(UP, o.yaw); B.put(lod, 'turn', m1.compose(p1.set(g.x, g.y0 + this.at.turn[1], g.z), q1, ONE));
         q1.multiply(q2.setFromAxisAngle(X, -o.pitch)); p1.set(0, 0, -0.2 * o.back).applyQuaternion(q1); B.put(lod, 'tilt', m1.compose(p1.set(g.x + p1.x, g.y + p1.y, g.z + p1.z), q1, ONE));
       }
       if (!gone && !mine) { p1.set(...LAMP[g.kind]).applyQuaternion(q1); m1.compose(p1.set(g.x + p1.x, g.y + p1.y, g.z + p1.z), q1, ONE); this.lamp.setMatrixAt(lamps, m1); this.lamp.setColorAt(lamps++, C1.copy(team && g.team !== team ? THEIRS : OURS).multiplyScalar(g.up && performance.now() % 220 < 90 ? 0.1 : 1)); }

@@ -63,7 +63,7 @@ export class Squads {
     if (room) { p.team = room.team; p.squad = room.squad; return; }
     const { tickets } = this.battle;
     const a = people(1) - people(2) || tickets[1] - tickets[2];
-    p.team = open.length === 1 ? open[0] : a <= 0 ? 1 : 2;
+    p.team = open.length === 1 ? open[0] : a ? (a < 0 ? 1 : 2) : this.battle.luck() < 0.5 ? 1 : 2;   // (all even: by chance)
     p.squad = Math.max(0, this.sizes(p.team).people.indexOf(0));
   }
   // p would rather be in another squad of his side. Whoever asks first has the last place. A bot there gives way and takes the place he
@@ -79,7 +79,7 @@ export class Squads {
   place(team) { const { all } = this.sizes(team), k = all.findIndex((n) => n < SQUAD); return k < 0 ? MOST - 1 : k; }
   // the leader picks a flag; the same again: as they see fit
   order(p, flag) { if (this.lead(p) !== p || !this.battle.flags[flag]) return; const k = this.key(p), was = this.orders.get(k), f = this.battle.flags[flag]; if (was?.flag === flag) this.recall(k); else this.orders.set(k, { flag, held: f.owner === p.team, done: 0, from: this.game.tick + 2 * TICK_RATE, along: 0, ride: 0, left: Infinity }); this.battle.bots.squads.delete(k); this.ideas.delete(k); if (!this.orders.has(k)) return;
-    this.tell(p, f.owner === p.team ? SAY.DEFEND : SAY.ATTACK, flag); this.answer([...this.members(p)].filter((q) => q !== p && this.talks(q)), 0.7); }
+    this.tell(p, f.owner === p.team ? SAY.DEFEND : SAY.ATTACK, flag); this.later = this.later.filter((o) => this.key(o.by) !== this.key(p)); this.answer([...this.members(p)].filter((q) => q !== p && this.talks(q)), 0.7); }   // (one yes, to the latest order)
   // ---- what is said (SAYS in shared/squad.js) ----
   talks(q) { return !!q.bot && !this.battle.bots.still(q) && q.alive && !q.s.dead && q.s.hp > 0 && !q.s.air; }
   // one of these bots says yes in a moment

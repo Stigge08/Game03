@@ -23,6 +23,11 @@ test('people fill a squad on one side, then one on the other; in bots’ places,
   const { g, b, join, leave, run } = match(); run(1.1); const a = Array.from({ length: 9 }, (_, i) => { const p = join(`P${i}`); run(1.1); return p; }); const of = (p) => `${p.team}.${p.squad}`; assert.equal(new Set(a.slice(0, 4).map(of)).size, 1); assert.equal(new Set(a.slice(4, 8).map(of)).size, 1); assert.notEqual(a[0].team, a[4].team); assert.notEqual(of(a[8]), of(a[0])); assert.notEqual(of(a[8]), of(a[4]));
   const check = () => { for (const team of [1, 2]) { assert.equal(b.count(team), 16); assert.deepEqual(b.squads.sizes(team).all.slice(0, 4), [4, 4, 4, 4]); } }; check(); const was = a.map(of); leave(a[1]); run(2.2); check(); const n = join('New'); run(1.1); check(); assert.equal(of(n), was[0], 'into the place that came free'); assert.deepEqual(a.map(of), was);
 });
+test('whoever comes first is on either side by chance; a side that is behind comes first', () => {
+  const sides = [0, 0, 0]; for (let seed = 1; seed <= 40; seed++) { const { b, join } = match({ battle: 16 }); let n = seed * 7919; b.luck = () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return n / 0x7fffffff; }; sides[join().team]++; }
+  assert.equal(sides[1] + sides[2], 40); assert.ok(sides[1] > 5 && sides[2] > 5, `${sides}`);
+  const { b, join } = match(); b.tickets = [0, 200, 100]; assert.equal(join().team, 2, 'the side that is behind comes before chance');
+});
 test('the one who has been there longest leads; the next takes over, and a squad of bots has none', () => {
   const { b, join, leave, run } = match(); run(1.1); const p = join('A'); run(0.1); const q = join('B'); run(0.1); assert.equal(b.squads.lead(q), p); assert.equal(b.squads.told(q).lead, p.id); assert.equal(b.squads.told(q).mates.length >= 3, true); leave(p); assert.equal(b.squads.lead(q), q); const bot = [...b.bots.all()].find((o) => o.team !== q.team); assert.equal(b.squads.lead(bot), null); assert.equal(b.squads.told(bot).lead, 0);
 });

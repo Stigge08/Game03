@@ -7,7 +7,8 @@ import { CLASSES } from '/shared/classes.js';
 import { kitIcon } from './kits.js';
 import { reticle } from './scope.js';
 export class FightHud {
-  constructor(root) {
+  constructor(root, state = document.body) {
+    this.state = state;
     this.root = root; this.cross = el('cross', '<i></i><i></i><i></i><i></i>'); this.mark = el('mark', '<svg viewBox="0 0 40 40"><path d="M6 6l8 8M34 6l-8 8M6 34l8-8M34 34l-8-8"/><path class="cap" d="M9 -6a11 10 0 0 1 22 0v3H9zM6 -3h28"/></svg>'); this.red = el('red'); this.arcs = el('arcs'); this.feed = el('feed'); this.vital = el('vital', '<div class="who"></div><div class="rounds"><b></b><span></span></div><div class="bare" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a8 8 0 0 1 16 0v2H4zM2 16h20M4 21L20 4"/></svg> No helmet</div><div class="life" aria-label="Your health"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.500 4 12.700a5 5 0 0 1 7.200-6.900l.8.8.8-.8a5 5 0 0 1 7.200 6.900z"/></svg><strong></strong><div class="bar"><i></i></div></div>');
     this.rounds = this.vital.children[1]; this.life = this.vital.querySelector('.life'); this.sight = el('sight', '<div class="glass"></div><svg viewBox="-50 -50 100 100" aria-hidden="true"></svg><div class="frame"></div><div class="breath"><p></p><div class="bar"><i></i></div></div>'); this.small = el('reticle', '<svg viewBox="-50 -50 100 100" aria-hidden="true"></svg>'); this.small.hidden = true; this.cross.append(this.small); this.sight.hidden = true;
     this.low = el('low', '<p></p><div class="bar"><i></i></div>'); this.who = el('foe', '<b></b><span></span><small></small>'); this.who.hidden = true; root.append(this.sight, this.red, this.cross, this.mark, this.arcs, this.feed, this.vital, this.low, this.who); this.was = {}; this.pain = 0; this.from = [];
@@ -25,7 +26,7 @@ export class FightHud {
       const g=q.g;
       if (!q.o.visible || !nearGrenade(s,g)) continue;
       // Suppress the normal first half-second of an outgoing throw.
-      if (q.own && g.t<.55 && (g.x-s.x)*g.vx+(g.z-s.z)*g.vz>2) continue;
+      if ((this.owner == null ? q.own : q.id === this.owner) && g.t<.55 && (g.x-s.x)*g.vx+(g.z-s.z)*g.vz>2) continue;
       if (!danger || g.t>danger.t) danger=g;
     }
     if (!danger) { if (this.warning) this.warning.hidden=true; return; }
@@ -45,7 +46,7 @@ export class FightHud {
   }
   update(s, { grenades=[], night = 0, gun, sighted = false, scope = null, fov, trail, breath = 1, holds = false, tips = '', gap, yaw, blood, helped, helping, dead, hold, dt }) {
     this.warn(s, dead || s.air === 1 ? [] : grenades, yaw);
-    this.once('kit', s.kit, (k) => { this.vital.firstChild.replaceChildren(kitIcon(k), ` ${CLASSES[k].name}`); }); this.once('sight', sighted, (v) => { this.sight.hidden = !v; this.cross.classList.toggle('gone', v); document.body.classList.toggle('sighted', v); }); this.once('shape', gun?.cross || 'plain', (c) => { for (const q of ['plain', 'dot', 'wide', 'thin']) this.cross.classList.toggle(q, q === c); });
+    this.once('kit', s.kit, (k) => { this.vital.firstChild.replaceChildren(kitIcon(k), ` ${CLASSES[k].name}`); }); this.once('sight', sighted, (v) => { this.sight.hidden = !v; this.cross.classList.toggle('gone', v); this.state.classList.toggle('sighted', v); }); this.once('shape', gun?.cross || 'plain', (c) => { for (const q of ['plain', 'dot', 'wide', 'thin']) this.cross.classList.toggle(q, q === c); });
     this.once('reticle', scope ? `${s.kit} ${fov} ${sighted}` : '', () => { this.small.hidden = !scope || sighted; this.cross.classList.toggle('up', !!scope); if (!scope) return; const box = sighted ? this.sight : this.small; box.querySelector('svg').innerHTML = reticle(scope, gun, fov); this.sight.classList.toggle('open', !scope.through); });
     if (sighted) { this.once('dim', Math.round(night * 5) / 5, (v) => { this.sight.querySelector('.frame').style.filter = v ? `brightness(${1 - v * 0.8})` : ''; }); this.once('trail', `${trail.x.toFixed(1)}vh, ${trail.y.toFixed(1)}vh`, (v) => { this.sight.firstChild.style.transform = `translate(${v})`; this.sight.querySelector('.frame').style.transform = `translate(${(trail.x * 0.35).toFixed(1)}vh, ${(trail.y * 0.35).toFixed(1)}vh)`; }); this.once('breath', Math.round(breath * 100), (v) => { this.sight.querySelector('.bar').style.opacity = v < 100 ? 1 : 0; this.sight.querySelector('.bar i').style.width = `${v}%`; }); this.once('holds', holds, (v) => this.sight.classList.toggle('holds', v)); this.once('tips', tips, (t) => { this.sight.querySelector('p').textContent = t; }); }
     this.once('gun', !!gun && !dead && s.hp > 0, (on) => { this.cross.hidden = !on; }); if (gun) { this.wide = (this.wide ?? gap) + (gap - (this.wide ?? gap)) * Math.min(1, dt * 22); this.once('gap', Math.round(this.wide * 2) / 2, (v) => this.cross.style.setProperty('--gap', `${v}px`)); } this.once('fade', s.act > 0 && !s.aim, (v) => this.cross.classList.toggle('busy', v));
@@ -56,7 +57,7 @@ export class FightHud {
   }
   // whom the death camera is with (name, class, what they hold, m off) and the key for it; null: nobody
   foe(f) {
-    const key = f ? `${f.name || ''}|${f.kit}|${f.what}|${f.m}|${f.hint}` : ''; if (this.was.foe === key) return; this.was.foe = key; this.who.hidden = !f; document.body.classList.toggle('watching', !!f?.name); if (!f) return;
+    const key = f ? `${f.name || ''}|${f.kit}|${f.what}|${f.m}|${f.hint}` : ''; if (this.was.foe === key) return; this.was.foe = key; this.who.hidden = !f; this.state.classList.toggle('watching', !!f?.name); if (!f) return;
     const [b, w, h] = this.who.children; b.hidden = w.hidden = !f.name; if (f.name) { b.replaceChildren(kitIcon(f.kit), ` ${f.name}`); w.textContent = `${CLASSES[f.kit].name} · ${f.what} · ${f.m} m`; } h.textContent = f.hint;
   }
   // mate: it was the helmet of one of his own side

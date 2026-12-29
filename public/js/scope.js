@@ -34,3 +34,11 @@ export const RETICLES = {
   bars: () => '<circle class="ring" r="13"/><circle r="1"/>' + line('M-22 0H-13M13 0H22M0 13V22M-3 5H3M-2 9H2'),
 };
 export const reticle = (scope, gun, fov) => (RETICLES[scope.reticle] || RETICLES.dot)(gun, fov);
+
+// Each local view tracks its own kick and how much the player has corrected.
+export const recoilState = () => ({ up: 0, side: 0, owed: 0, at: 0, was: 0 });
+export function kickView(thrown, input, s, g) { const k = Math.PI / 180 * (s.prone ? 0.6 : 1), a = input.finger.aim || input.mouse.r || input.pad.aim ? 1 : 1.25; thrown.up += g.kick[0] * k * a * (0.85 + Math.random() * 0.3); thrown.side += (Math.random() * 2 - 1) * g.kick[1] * k * a; thrown.at = performance.now(); }
+export function settleView(thrown, input, dt) {
+  const mineDown = Math.max(0, thrown.was - input.pitch); thrown.owed = Math.max(0, thrown.owed - mineDown); const f = 1 - Math.exp(-dt * 38), u = thrown.up * f, s = thrown.side * f; thrown.up -= u; thrown.side -= s; input.pitch = Math.min(1.35, input.pitch + u); input.yaw += s; thrown.owed += u;
+  if (performance.now() - thrown.at > 110 && thrown.owed > 0) { const back = thrown.owed * (1 - Math.exp(-dt * 7)); thrown.owed -= back; if (thrown.owed < 1e-4) thrown.owed = 0; input.pitch -= back; } thrown.was = input.pitch;
+}

@@ -18,7 +18,7 @@ export class BattleHud {
   // the mate he just landed by: marked clearly for a moment
   point(id) { this.pointed = id; this.pointedTill = performance.now() + 3500; }
   // at the point on the screen where (x, y, z) is; false when it is behind
-  place(e, x, y, z, camera) { V.set(x, y, z).project(camera); const on = V.z < 1 && Math.abs(V.x) < 1.05 && Math.abs(V.y) < 1.05; if (e.hidden === on) e.hidden = !on; if (on) e.style.transform = `translate3d(${((V.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - V.y) / 2 * innerHeight).toFixed(1)}px, 0)`; return on; }
+  place(e, x, y, z, camera) { V.set(x, y, z).project(camera); const on = V.z < 1 && Math.abs(V.x) < 1.05 && Math.abs(V.y) < 1.05; if (e.hidden === on) e.hidden = !on; if (on) e.style.transform = `translate3d(${((V.x + 1) / 2 * innerWidth * (this.widthScale ?? 1)).toFixed(1)}px, ${((1 - V.y) / 2 * innerHeight).toFixed(1)}px, 0)`; return on; }
   // b: the battle; team: ours; s: us; others: everyone else as drawn; ground(x, z); squad: ours, as told (shared/squad.js)
   teammates(team, s, others, camera, squad, zoomed) {
     // their names, however far off (a mark is never hidden by hills)

@@ -7,7 +7,7 @@ import { friends, POINTS, WHY } from '../shared/battle.js';
 import { BLASTS, BOOM, fades } from '../shared/blast.js';
 import { meet } from '../shared/bullets.js';
 import { SENTRY, sentryBullet } from '../shared/sentry.js';
-import { TICK_RATE, groundAt } from '../shared/sim.js';
+import { TICK_RATE, fights, groundAt } from '../shared/sim.js';
 import { GUNS, damageAt } from '../shared/weapons.js';
 import { hid } from './bots.js';
 import { veiled } from '../shared/smoke.js';
@@ -27,7 +27,7 @@ export class Sentries {
   }
   // is o somebody it shoots at, and can it see him?
   foe(q, o) {
-    const s = o.s, d = Math.hypot(s.x - q.x, s.z - q.z), { map } = this.game.current; if (!o.alive || o === q.by || o.target || s.dead || s.hp <= 0 || s.air === AIR.RIDE || s.ride || d > SENTRY.reach || friends(o, q) || this.game.tick < o.safeTill || (s.prone && d > IN_GRASS && hid(s, map))) return 0;
+    const s = o.s, d = Math.hypot(s.x - q.x, s.z - q.z), { map } = this.game.current; if (!o.alive || o === q.by || o.target || !fights(s) || s.air === AIR.RIDE || s.ride || d > SENTRY.reach || friends(o, q) || this.game.tick < o.safeTill || (s.prone && d > IN_GRASS && hid(s, map))) return 0;
     const [x, y, z] = this.point(o), y0 = q.y + SENTRY.eye; if (Math.abs(Math.atan2(y - y0, d)) > SENTRY.tilt || meet(map, q.x, y0, q.z, x, y, z) || veiled(map.smokes, this.game.tick, q.x, y0, q.z, x, y, z)) return 0; return this.game.battle && this.game.battle.bots.clear(map, q, s, d, y0, y) < 0.3 ? 0 : d || 0.1;
   }
   point(o) { const s = o.s; return [s.x, s.y + (s.prone ? 0.25 : s.crouch ? 0.75 : 1.15), s.z]; }

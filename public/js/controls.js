@@ -3,7 +3,7 @@
 import { SAY } from '../../shared/squad.js';
 import { InputDevices } from '../../fieldkit/input/devices.js';
 import { styleOf } from './focus.js';
-import { BTN, CMD, THROW, canTake, isDown } from '../../shared/sim.js';
+import { BTN, CMD, THROW, armed, canTake, isDown } from '../../shared/sim.js';
 import { BREACH, CHARGE, carried } from '../../shared/charges.js';
 import { CALLS, RECON } from '../../shared/strike.js';
 import { NOSE, PODS } from '../../shared/heli.js';
@@ -48,7 +48,7 @@ export const onMac = (n = globalThis.navigator) => /mac/i.test(n?.userAgentData?
 
 // the slot a soldier holds or is busy taking out
 export function holding(s) {
-  if (s.next) return s.next > THROW ? s.next - THROW : s.next; if (!s.act) return s.weapon;
+  if (armed(s)) return 2; if (s.next) return s.next > THROW ? s.next - THROW : s.next; if (!s.act) return s.weapon;
   const k = DRAW.indexOf(s.act); return k > 0 ? k : STOW.includes(s.act) ? 0 : s.weapon;
 }
 // How the scroll wheel counts: the first movement after a pause is a step at once; what follows (a trackpad's long

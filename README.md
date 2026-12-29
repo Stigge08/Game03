@@ -122,7 +122,7 @@ Choose one on the map before you drop in. To change, open the map again (M): the
 | Recon | Long rifle with a sight, two steps of zoom | 10 | None | Binoculars, proximity bombs | Far away, one shot at a time. Calls in fire. Fewer grenades |
 | Engineer | Carbine | 25 | Rockets | Repair tool, sentry gun | Keeping vehicles and houses standing, and holding a place. Fewer grenades |
 
-Everyone also has the pistol and grenades, and can help others up.
+Everyone also has the pistol and grenades, and can help others up. Shot down and sitting up, you can fire or aim to draw the pistol and defend yourself until somebody helps you up; it is shaky, slow to reload, and points only so far to the side before you have to shuffle round.
 
 **Grenade warning** — A marker points toward the most urgent live hand grenade within 9 m. The ring shrinks as the fuse burns and pulses red in the final 1.2 seconds. Move away from the marker.
 

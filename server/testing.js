@@ -103,6 +103,8 @@ const THINGS = {
   killed: { group: 'Death camera', name: 'An enemy 40 m off kills me at once', does: (t, p, l) => t.shot(p, l, 40, { dead: true }) },
   driver: { group: 'Death camera', name: 'An enemy in a car shoots me down', does: (t, p, l) => t.shot(p, l, 40, { car: true }) },
   foedies: { group: 'Death camera', name: 'Then: that enemy dies', down: true, does: (t, p) => { const q = p.foe; if (!q || !q.alive || q.s.dead || t.game.players.get(q.id) !== q) return NO('They are gone already'); t.game.combat.die(q, 0); return YES(`${q.name} is dead`); } },
+  laststand: { group: 'Death camera', name: 'I am down, an enemy 12 m in front of me', does: (t, p, l) => t.lastStand(p, l, false) },
+  foestand: { group: 'Death camera', name: 'An enemy down 12 m off draws a pistol on me', does: (t, p, l) => t.lastStand(p, l, true) },
   medic: { group: 'Death camera', name: 'Then: a medic helps me up', down: true, does: (t, p) => t.medic(p) },
   blast: { group: 'Breaking and effects', name: 'A rocket where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { t.game.combat.blast(BOOM.rocket, x, y + 0.1, z, p); return YES('Rocket'); }) },
   heavy: { group: 'Breaking and effects', name: 'A heavy shell where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { t.game.combat.blast(BOOM.heavy, x, y + 0.3, z, p); return YES('Heavy shell'); }) },
@@ -490,6 +492,12 @@ export class Testing {
   bring(p, mate, n = 1) {
     const b = this.game.battle; if (b?.rest !== 'away') return; const team = mate ? p.team : other(p.team), here = () => [...b.bots.all()].filter((q) => (mate ? b.squads.mates(p, q) : q.team === team) && q.alive && !q.s.dead && q.s.hp > 0).length;
     for (let k = here(); k < n; k++) { const q = b.bots.add(team); q.bot.called = true; if (mate) q.squad = p.squad; }
+  }
+  // last stand: one of the two is down and sits up already; the other stands 12 m off (an enemy holds still, unless it is the one with the pistol)
+  lastStand(p, { yaw }, theirs) {
+    this.bring(p); const { map, game } = this, { s } = p; if (s.ride || s.air || s.hp <= 0) return NO('On your feet first'); const q = [...game.players.values()].find((o) => o.bot && !o.target && o.team && o.team !== p.team && o.alive && !o.s.dead && o.s.hp > 0); if (!q) return NO('No enemy is alive just now');
+    game.garage.out(q); spawnSoldier(q.s, map, [0, 0], landing(map, s.x + Math.sin(yaw) * 12, s.z + Math.cos(yaw) * 12)); q.s.hp = 100; q.safeTill = 0; q.hurtAt = q.shotAt = -1e9; Object.assign(q.bot, { free: true, yaw: yaw + Math.PI, foe: null, seen: null, way: null, cover: null, run: null, trip: null, in: null }); q.bot.calm = theirs ? 0 : game.tick + 1800;
+    const o = theirs ? q : p; for (const m of game.players.values()) if (m.bot && m.team === o.team && m !== q) { m.bot.noAid = game.tick + 1800; m.bot.aid = null; } this.fell(o, theirs ? yaw : yaw + Math.PI); o.s.actT = 190; if (theirs) Object.assign(q.bot, { lay0: q.downAt, stands: true, sworn: null }); return YES(q.name);
   }
   // the nearest bot of his side, shot down where he can help it up
   fell(q, way) { knock(this.map, q.s, way); q.s.vx = q.s.vz = 0; q.blood = 100; q.downAt = this.game.tick; }

@@ -2,7 +2,7 @@
 // hills or branches, and not at once), aims with a hand that shakes, and decides a few times a second; what it does in
 // between is cheap. Squads of four are sent to a flag together. Shot at, it looks for cover first and shoots back from
 // there; far off it leaves people alone until they shoot. Cars are motor.js.
-import { BTN, CMD, REACH, TICK_RATE, step, toFallen } from '../shared/sim.js';
+import { BTN, CMD, REACH, TICK_RATE, armed, fights, sits, step, toFallen } from '../shared/sim.js';
 
 import { GRAVITY, meet, shoulder } from '../shared/bullets.js';
 import { AIR, above } from '../shared/sky.js';
@@ -36,7 +36,7 @@ const NAMES = 'Alba Berg Costa Dahl Eriksen Falk Garcia Hale Ito Jansen Kaya Lun
 export const hid = (s, map) => !s.act && Math.hypot(s.vx, s.vz) < 0.1 && inGrass(map, s.x, s.z);   // lying still in the grass
 const SKILL = [0.68, 1, 1.5], PAUSE = [1.35, 1, 0.7];   // by difficulty (LEVELS in shared/squad.js): how sharp they are, how long they rest between bursts
 const roomCache = new WeakMap();
-const THINK = 10, SIGHT = 115, KEEP = 7 * TICK_RATE, ANSWER = 95, WHIZ = 2.4, BACK = 120, RUN = 5;   // ticks between thoughts; metres; how long someone out of sight is remembered; how far off it shoots back; how near a bullet must pass to be noticed; from how far they turn back for a leader who is down (he bleeds for 25 s); m/s they make good on the way to someone
+const THINK = 10, SIGHT = 115, KEEP = 7 * TICK_RATE, ANSWER = 95, WHIZ = 2.4, BACK = 120, RUN = 5, LOW = 26;   // ticks between thoughts; metres; how long someone out of sight is remembered; how far off it shoots back; how near a bullet must pass to be noticed; from how far they turn back for a leader who is down (he bleeds for 25 s); m/s they make good on the way to someone
 import { nearGrenade } from '../shared/blast.js';
 
 // The delay starts at first exposure, even for a grenade thrown from far away.
@@ -142,7 +142,7 @@ export class Bots {
   }
   // ---- a few times a second: what is there, and what to do about it ----
   consider(p, now) {
-    const { game, battle } = this, { map } = game.current, b = p.bot, s = p.s; if (s.hp === 0) return;
+    const { game, battle } = this, { map } = game.current, b = p.bot, s = p.s; if (s.hp === 0) return this.lastStand(p, now);
     this.see(p, now); const f = this.goal(p), flag = battle.flags[f], { squads } = battle, lead = squads.guide(p), sent = squads.party(p); b.sent = !!sent; b.slow = false;
     // out of the way of grenades and fire
     b.run = evadeGrenades(p,game.combat.nades,now);
@@ -282,10 +282,20 @@ export class Bots {
     }
     return 1 + darkness*(light-.55);
   }
+  // Shot down: half of them draw the pistol on an enemy close by. Whom, and from when on (nobody shoots at once)
+  lastStand(p, now) {
+    const b = p.bot, s = p.s, { map } = this.game.current; if (b.lay0 !== p.downAt) { b.lay0 = p.downAt; b.stands = this.luck() < 0.5; b.sworn = null; } if (!b.stands || !sits(s)) return;
+    let foe = null, least = LOW; const y = s.y + s.eye; for (const q of this.game.players.values()) { if (!q.alive || q === p || q.target || q.s.air || q.s.ride || friends(p, q) || !fights(q.s)) continue; const d = Math.hypot(q.s.x - s.x, q.s.z - s.z); if (d >= least || meet(map, s.x, y, s.z, q.s.x, q.s.y + 1, q.s.z) || (d > 5 && veiled(map.smokes, now, s.x, y, s.z, q.s.x, q.s.y + 1, q.s.z)) || this.clear(map, s, q.s, d, y, q.s.y + 1) < 0.3) continue; foe = q; least = d; }
+    if (!foe) b.sworn = null; else if (b.sworn?.who !== foe) b.sworn = { who: foe, from: now + (40 + this.luck() * 60) / b.skill };
+  }
+  pistol(p, i, now) {
+    const b = p.bot, s = p.s, L = b.sworn; if (!L || now < L.from || this.battle.winner || !L.who.alive || !fights(L.who.s)) return; const q = L.who.s, [x, y, z] = shoulder(s), d = Math.hypot(q.x - x, q.z - z), off = 0.05 / b.skill, t = now / 23 + p.id;   // (his hand shakes)
+    this.turn(b, Math.atan2(q.x - x, q.z - z) + Math.sin(t) * off, Math.atan2(q.y + (fights(q) && q.hp === 0 ? 0.5 : q.prone ? 0.3 : q.crouch ? 0.8 : 1.1) - y, d) + Math.sin(t * 1.7) * off * 0.6, 0.06); i.yaw = b.yaw; i.pitch = b.pitch; i.buttons = BTN.AIM; if (s.aim && (now + p.id * 7) % 34 < 3) i.buttons |= BTN.FIRE;
+  }
   // Who is in sight: the nearest first, at most four looks.
   see(p, now) {
     const { game } = this, { map } = game.current, b = p.bot, s = p.s, sight = this.sight * (classOf(s).bot.sees ?? 1), list = []; for (const q of game.sentries.list.length ? [...game.players.values(), ...game.sentries.list] : game.players.values()) {
-      if (!q.alive || q === p || q.target || q.s.air === AIR.RIDE || friends(p, q) || q.s.dead || q.s.hp === 0 || this.armoured(p, q)) continue; const x = q.s.x - s.x, z = q.s.z - s.z, d = Math.hypot(x, z), loud = now - (q.fired ?? -999) < 45, glint = glassUp(q.s) && shines(q.s, s.x, s.y + s.eye, s.z) > 0.3; const limit = loud || glint ? sight * 1.15 : sight * (q.s.air ? 0.6 : q.s.prone ? (hid(q.s, map) ? 0.2 : 0.32) : q.s.crouch && !q.s.ride ? 0.45 : 1);
+      if (!q.alive || q === p || q.target || q.s.air === AIR.RIDE || friends(p, q) || !fights(q.s) || this.armoured(p, q)) continue; const x = q.s.x - s.x, z = q.s.z - s.z, d = Math.hypot(x, z), loud = now - (q.fired ?? -999) < 45, glint = glassUp(q.s) && shines(q.s, s.x, s.y + s.eye, s.z) > 0.3; const limit = loud || glint ? sight * 1.15 : sight * (q.s.air ? 0.6 : q.s.prone ? (hid(q.s, map) ? 0.2 : 0.32) : (q.s.crouch || armed(q.s)) && !q.s.ride ? 0.45 : 1);
       if (d > limit*(this.sunY < 0 ? 1.45 : 1)) continue;
       const front = (x * Math.sin(b.yaw) + z * Math.cos(b.yaw)) / (d || 1); if (front < 0.2 && d > 9 && !(loud && d < 70) && q !== b.foe) continue;
       // A recent shot or scope glint still gives a position away in darkness.
@@ -293,7 +303,7 @@ export class Bots {
       list.push([d * (q === b.foe ? 0.6 : 1), d, q]);
     }
     list.sort((a, c) => a[0] - c[0]); let foe = null, far = 0; const y = s.y + s.eye; for (const [, d, q] of list.slice(0, 4)) {
-      const m = q.s, h = m.ride ? 1 : m.prone ? 0.4 : m.crouch ? 0.9 : 1.35, hit = meet(map, s.x, y, s.z, m.x, m.y + h, m.z); if (hit && !(m.ride && hit.what === 'metal')) continue; if (d > 5 && veiled(map.smokes, now, s.x, y, s.z, m.x, m.y + h, m.z)) continue; const clear = this.clear(map, s, m, d, y, m.y + h); if (clear < 0.3) continue;
+      const m = q.s, h = m.ride ? 1 : m.prone ? 0.4 : armed(m) ? 0.55 : m.crouch ? 0.9 : 1.35, hit = meet(map, s.x, y, s.z, m.x, m.y + h, m.z); if (hit && !(m.ride && hit.what === 'metal')) continue; if (d > 5 && veiled(map.smokes, now, s.x, y, s.z, m.x, m.y + h, m.z)) continue; const clear = this.clear(map, s, m, d, y, m.y + h); if (clear < 0.3) continue;
       // not at once: someone far off, still, low or half behind branches takes a while to make out; someone he just saw doesn't
       if (q !== b.foe && !(b.seen?.who === q && !b.seen.rough && now - b.seen.at < 3 * TICK_RATE) && d > 9) { if (b.notice?.who !== q || now - b.notice.at > 90) b.notice = { who: q, n: 0, at: now }; b.notice.at = now; b.notice.n += clamp(1.15 - d / 125, 0.15, 1) * (Math.hypot(m.vx, m.vz) > 2.5 ? 1.2 : 0.7) * (m.prone ? (hid(m, map) ? 0.25 : 0.45) : m.crouch && !m.ride ? 0.6 : 1) * (now - (q.fired ?? -999) < 45 || (glassUp(m) && shines(m, s.x, y, s.z) > 0.3) ? 2 : 1) * clear * b.skill; if (b.notice.n < 1) continue; }
       foe = q; far = d; break; }
@@ -327,8 +337,8 @@ export class Bots {
   // ---- every tick: the hands and feet ----
   act(p, now) {
     const { map } = this.game.current, b = p.bot, s = p.s, i = { seq: 0, mx: 0, mz: 0, yaw: b.yaw, pitch: b.pitch, buttons: 0, cmd: 0 }; b.moving = false;
-    if (s.hp === 0) { if (now - p.downAt > 14 * TICK_RATE && !p.helped && !(p.nurse && now - p.nurseAt < 2 * THINK)) i.buttons = BTN.USE; return i; } if (this.battle.winner) return i;
-    const foe = b.foe && b.foe.alive && !b.foe.s.dead && b.foe.s.hp > 0 ? b.foe : null, own = classOf(s), slot = b.rocket && foe?.s.ride ? 3 : (b.close = !!foe && !foe.s.ride && s.mag2 + s.spare2 > 0 && b.far < (own.bot.close || 0) * (b.close ? 1.7 : 1)) ? 2 : 1, cold = foe && b.far > (now < b.under ? Math.max(ANSWER, b.range) : b.range); let go = null, fast = false, look = null;
+    if (s.hp === 0) { if (now - p.downAt > 14 * TICK_RATE && !p.helped && !(p.nurse && now - p.nurseAt < 2 * THINK)) i.buttons = BTN.USE; else this.pistol(p, i, now); return i; } if (this.battle.winner) return i;
+    const foe = b.foe && b.foe.alive && fights(b.foe.s) ? b.foe : null, own = classOf(s), slot = b.rocket && foe?.s.ride ? 3 : (b.close = !!foe && !foe.s.ride && s.mag2 + s.spare2 > 0 && b.far < (own.bot.close || 0) * (b.close ? 1.7 : 1)) ? 2 : 1, cold = foe && b.far > (now < b.under ? Math.max(ANSWER, b.range) : b.range); let go = null, fast = false, look = null;
     if (b.calling) {   // binoculars up, the spot in the middle, marked; then the rifle again
       if (now > b.calling || b.run || s.hp < 40 || (s.wait && !s.flare)) b.calling = 0; else { const [x, y, z] = shoulder(s), M = b.mark, d = Math.hypot(M.x - x, M.z - z); this.turn(b, Math.atan2(M.x - x, M.z - z), Math.atan2(M.y - y, d), 0.1); i.yaw = b.yaw; i.pitch = b.pitch; if (s.flare) return i; if (s.weapon !== RECON) { if (!s.act && !s.next) i.cmd = CMD.HANDS + RECON; } else if (s.call !== b.call) i.cmd = CMD.CALL + b.call; else { i.buttons |= BTN.AIM; if (s.up > 20 && Math.abs(wrapAngle(Math.atan2(M.x - x, M.z - z) - b.yaw)) < 0.01 && now % 10 < 5) i.buttons |= BTN.FIRE; } return i; }
     }

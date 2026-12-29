@@ -1,3 +1,4 @@
+import { mobileProfile } from './mobile.js';
 import { TARGETS, DISTANCES } from '../../shared/range.js';
 // The server owns the actions and their groups. Keep unclassified
 // additions reachable in Other until they have a permanent home here.
@@ -22,7 +23,7 @@ const aliases = {
   full: 'ammo refill reload', ch_come: 'proximity mine',
   f_boom: 'depot explosion', f_boom2: 'depot explosion',
 };
-const quick = ['range', 'full', 'targets', 'undo', 'clear', 'finishRound'];
+const quick = ['range', 'localPair', 'localPads', 'split', 'full', 'targets', 'undo', 'clear', 'finishRound'];
 const normalize = s => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 export function directory(things) {
@@ -80,6 +81,12 @@ function rangeControls(run, initial = {}) {
 }
 
 export function mountDirectory(root, things, run, initial) {
+  if (!mobileProfile(navigator, matchMedia('(pointer: coarse)').matches)) {
+    things = [...things,
+      { id: 'localPair', name: 'Split screen · Keyboard + controller', group: 'Match' },
+      { id: 'localPads', name: 'Split screen · Two controllers', group: 'Match' },
+      { id: 'split', name: 'Split screen · Benchmark', group: 'Match' }];
+  }
   const { categories, find } = directory(things);
   root.className = 'test-directory';
   root.innerHTML = `
@@ -112,7 +119,11 @@ export function mountDirectory(root, things, run, initial) {
         section.append(heading); list.append(section); groups.set(title, section);
       }
       if (t.id === 'range') { groups.get(title).append(range); continue; }
-      const b = button(groups.get(title), t.name, () => run(t.id));
+      const b = button(groups.get(title), t.name, () => t.id === 'localPair' || t.id === 'localPads'
+        ? location.assign('/play.html?auto&split=' + (t.id === 'localPads' ? 'pads' : 'keyboard'))
+        : t.id === 'split'
+        ? window.open('/bench.html?split=vertical&base=2&hour=23', '_blank', 'noopener')
+        : run(t.id));
       b.dataset.test = t.id;
     }
   }

@@ -1,3 +1,4 @@
+import { LocalPair } from './local-pair.js';
 import { results } from './results.js';
 import { AwardFeed } from './awards.js';
 // The game page: the third-person camera, the HUD, the menu and the panels round the match (net.js), the scene (render/)
@@ -153,6 +154,11 @@ const client = new Client({
   onStatus: (s) => { if (!joined) return; say(s === 'open' ? '' : 'Connection lost. Reconnecting…'); if (!world) loading(s !== 'reconnecting' ? 'Connecting to the match…' : 'The server can’t be reached. Trying again…'); },
 });
 const input = new Controls(canvas, client.s, (what, arg) => ({ map: () => dropMap($('#drop').hidden), weather: () => quick('graphics', '#sky'), graphics: () => quick('graphics', '#graphics'), help: () => help($('#keys').hidden), lost: () => { say('The gamepad is gone. Mouse and keyboard work.'); setTimeout(() => say(''), 5000); if (joined && !sheet()) menu(true); }, order: () => sendSquad(arg), zoom: () => zoomTo(arg), gadget: () => { const { s } = client, g = CLASSES[s.kit].gadget, why = g > 1 ? noMore(g) : s.wait ? `The next sentry gun in ${Math.ceil(s.wait / TICK_RATE)} s` : sentryOf(world.map, s) ? '' : 'No room for the sentry gun here'; if (why) { sentryWhy = why; noRoom = performance.now() + 1600; } sound.click(why ? 'dry' : 'in'); }, test: () => { if (!sheet() && client.alive) tests?.(); } })[what]?.());
+const splitMode = new URLSearchParams(location.search).get('split');
+const pair = !mobile && !soloTesting && ['pads', 'keyboard'].includes(splitMode)
+  ? new LocalPair(client, input, camera, splitMode === 'pads') : null;
+if (pair) document.body.classList.add('local-pair');
+
 const soldierAssets = loadSoldierAssets(renderer, !!mobile);
 const bothKinds = (a) => Promise.all([loadCar(renderer, a.lod0), loadHeli(renderer, a.lod0), loadTank(renderer, a.lod0)]), vehicles = mobile ? soldierAssets.then(bothKinds) : null;
 Promise.all([soldierAssets, loadTrees(renderer), loadRock(renderer, !!mobile), loadFilms(renderer), vehicles, loadHouses(renderer, !!mobile), loadGuns(renderer, !!mobile)]).then(async ([a, trees, , , car, , guns]) => {
@@ -413,7 +419,7 @@ addEventListener('keydown', (e) => {
 }, true);
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && joined && !input.locked && performance.now() - input.unlockedAt > 200) { if (sheet()) { if (client.waits && sheet() === $('#drop')) openFrom(() => menu(true)); else back(sheet()); } else menu(true); } });
 input.onLockChange = (on) => { if (!on && joined && !sheet() && document.hasFocus()) menu(true); };   // Esc gives the mouse back: that is the menu
-function enter() { if (joined) return; loading('Connecting to the match…'); joined = true; const n = (localStorage.getItem('game03.name') || '').trim() || 'Soldier'; playing(true); input.enabled = true; sound.init(); if (localStorage.getItem(FIGURES) === '1') loadGraphics(); if (launchTest && CLASSES[launchTest.kit]) client.kit = launchTest.kit; client.waits = !soloTesting && !new URLSearchParams(location.search).has('auto'); client.connect(n, level); stayAwake(); }
+function enter() { if (joined) return; loading('Connecting to the match…'); joined = true; const n = (localStorage.getItem('game03.name') || '').trim() || 'Soldier'; playing(true); input.enabled = true; sound.init(); if (localStorage.getItem(FIGURES) === '1') loadGraphics(); if (launchTest && CLASSES[launchTest.kit]) client.kit = launchTest.kit; client.waits = !pair && !soloTesting && !new URLSearchParams(location.search).has('auto'); client.connect(n, level); if (pair) pair.guest.connect(n.slice(0, 10) + ' P2', level); stayAwake(); }
 function playing(on) { document.body.classList.toggle('playing', on); for (const id of ['#hud', '#dot', '#slots', '#fight', '#battle', '#aloft']) $(id).hidden = !on; help(false, false); }
 
 // ---- what is on the screen for each way of playing ----
@@ -456,7 +462,9 @@ function pads(dt) {   // the gamepad: menus and maps while one is up, the soldie
   }
   commander.tick();
   const root = over() ? $('#loading') : sheet(); input.blockGame = !!root; input.still = !!finalReport || !joined || client.waits || (root === $('#menu') && tabNow !== 'graphics') || root === $('#drop') || root === $('#leave') || (!!root && input.mode !== 'kbm');
-  input.pollGamepad(dt, { menuKey: 'PadMenu' }); if (keymap?.busy) { input.pressed.clear(); return; } if (input.consume('PadMenu') && joined) { if (root && !(client.waits && root === $('#drop'))) back(root); else if (root) openFrom(() => menu(true)); else menu(true); return; }
+  if (pair) pair.poll(dt, !!root || !!finalReport || document.hidden);
+  else input.pollGamepad(dt, { menuKey: 'PadMenu' });
+  if (keymap?.busy) { input.pressed.clear(); return; } if (input.consume('PadMenu') && joined) { if (root && !(client.waits && root === $('#drop'))) back(root); else if (root) openFrom(() => menu(true)); else menu(true); return; }
   foot(root); if (input.device !== 'pad') { onList = false; return; } const keys = Object.keys(KEYS).filter((k) => input.consume(k)).map((k) => KEYS[k]); if (!root) return;
   if (root === $('#drop') && !(onList && root.contains(document.activeElement))) {   // the stick is for the map; the cross goes to the squads and buttons beside it, the stick or B back
     const [x, y] = input.sticks(), v = 260 * dt; onList = false; if (x || y) { again.nudge(x * v, y * v); return; }
@@ -471,6 +479,7 @@ function leaveForMenu() {
   if (!joined) return;
   joined = false;
   $('#goOut').disabled = true;
+  pair?.guest.leave(() => {});
   client.leave(() => location.assign('/'));
 }   // (the server gives the place to a bot at once: LEFT in server/game.js)
 function controls() { if (keymap) keymap.draw(input.mode, input.padStyle); else keymap = controlsScreen($('#keymap'), { map: input.map, input, mode: input.mode, style: input.padStyle, test: !!tests, ctrl: ctrlHelp, onHints: plain }); };
@@ -628,7 +637,7 @@ function size() {
   const pixels = mobile?.pixels ?? (matchMedia('(pointer: coarse)').matches ? 1.15e6 : 2.3e6);
   const p = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt(pixels / (innerWidth * innerHeight * p * p)));
   renderer.setDrawingBufferSize(innerWidth, innerHeight, p * k * (Q.sharp || pace.scale));
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  camera.aspect = innerWidth / innerHeight / (pair ? 2 : 1); camera.updateProjectionMatrix();
 }
 addEventListener('resize', size); size();
 // Houses and the camera, in two ways to compare (P, Village, only where things may be put down for testing). Close: walls stop it as
@@ -760,6 +769,7 @@ function turn(now) {
   const begin = timing ? performance.now() : 0;
   const raw = now - last, dt = Math.min(0.1, raw / 1000); last = now; time += dt; pads(dt); recoil(dt); steady(dt); acc = Math.min(acc + dt, 0.2);
   for (; acc >= 1 / TICK_RATE; acc -= 1 / TICK_RATE) {
+    pair?.tick();
     if (client.input(laid(input.tick()))) input.orders.sent();
   }
   client.frame(dt); input.endFrame(); if (!world || !mine || !client.map) return;
@@ -767,8 +777,9 @@ function turn(now) {
   assets.physics?.step(dt);
   const stepped = timing ? performance.now() : 0;
   const s = client.s; const respawned = was.dead && !s.dead;
-  if (respawned) { fresh = true; wish = null; if (sheet() === $('#drop')) dropMap(false); } if (s.dead && !was.dead) diedAt = now; if (!finalReport && s.dead && now - diedAt > (deathcam.on && deathcam.killed ? DEATHCAM.first * 1000 : 1600) && diedAt > 0) { diedAt = -1; dropMap(true); } if (wish && wish === selection && spawnReason()) wish = null; if (wish && s.dead && now - wishAt > 250) { wishAt = now; client.drop(wish); } was.dead = s.dead;
+  if (respawned) { fresh = true; wish = null; if (sheet() === $('#drop')) dropMap(false); } if (s.dead && !was.dead) diedAt = now; if (!pair && !finalReport && s.dead && now - diedAt > (deathcam.on && deathcam.killed ? DEATHCAM.first * 1000 : 1600) && diedAt > 0) { diedAt = -1; dropMap(true); } if (wish && wish === selection && spawnReason()) wish = null; if (wish && s.dead && now - wishAt > 250) { wishAt = now; client.drop(wish); } was.dead = s.dead;
   const landed = client.alive && !s.dead && (respawned || !was.alive || (fresh && now<deployment.pending && Math.hypot(s.x-was.x,s.z-was.z)>3));
+  if (pair && respawned) input.orders.reset();
   if (landed) { if (deployment.mate && !s.air && !s.ride) hudBattle.point(deployment.mate); } if (client.alive && !s.dead && (respawned || (fresh && now<deployment.pending && (!was.alive || Math.hypot(s.x-was.x,s.z-was.z)>3)))) {
     deployment.pending = 0;
     if (!s.air && !s.ride) {
@@ -792,7 +803,10 @@ function turn(now) {
   descend(s,now);
   const foe = watchFoe(s, dt);
   mine.helped = client.helped > 0 && s.hp === 0; const at = kneeling; kneeling = []; if (client.alive && helps(s)) kneeling.push(s); const tended = (o) => isDown(o) && at.some((k) => Math.hypot(k.x - o.x, k.z - o.z) < 1.1 && (!o.team || k.team === o.team || k === s && client.team === o.team));
-  const here = new Set(), bodies = client.alive ? [s] : []; s.id = client.id; client.nearDown = false; input.lying = client.charges.filter((q) => q.kind === BREACH && q.owner === client.id).length; camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const zoomed = Math.tan(31 * Math.PI / 180) / Math.tan(camera.fov * Math.PI / 360); for (const o of client.others()) { here.add(o.id); let v = others.get(o.id); if (!v) others.set(o.id, (v = new SoldierView(assets, world.people))); v.wear(o.team, o.kit); const beside = !!o.ride && o.ride === s.ride && client.alive && !!inCar?.shut || !!(o.ride && rides[o.ride - 1]?.hides?.(o.seat)); if (beside || v.tucked) { v.group.visible = !beside; v.tucked = beside; } if (o.ride && rides[o.ride - 1]?.c) v.sit(o, rides[o.ride - 1], camera.position, dt); else if (o.air) { if (o.air === 3 && !v.hang && v.fly) sound.canopy(o.x, o.y, o.z); v.aloft(o, dt, world.map, camera.position, null, plane); } else if (!Q.off.soldiers) { ball.center.set(o.x, o.y + 1, o.z); const step = v.due(o, dt, camera.position, sight.intersectsSphere(ball), zoomed, pace.busy); if (step) v.update(o, step, world.map, camera.position); } if (o.air !== 3) v.hang = null; bodies.push(o);
+  const here = new Set(), bodies = client.alive ? [s] : []; s.id = client.id; client.nearDown = false; input.lying = client.charges.filter((q) => q.kind === BREACH && q.owner === client.id).length; camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const zoomed = Math.tan(31 * Math.PI / 180) / Math.tan(camera.fov * Math.PI / 360); for (const o of client.others()) { here.add(o.id); let v = others.get(o.id); if (!v) others.set(o.id, (v = new SoldierView(assets, world.people))); v.wear(o.team, o.kit); const beside = !!o.ride && o.ride === s.ride && client.alive && !!inCar?.shut || !!(o.ride && rides[o.ride - 1]?.hides?.(o.seat)); if (beside || v.tucked) { v.group.visible = !beside; v.tucked = beside; } if (o.ride && rides[o.ride - 1]?.c) v.sit(o, rides[o.ride - 1], camera.position, dt); else if (o.air) { if (o.air === 3 && !v.hang && v.fly) sound.canopy(o.x, o.y, o.z); v.aloft(o, dt, world.map, camera.position, null, plane); } else if (!Q.off.soldiers) { ball.center.set(o.x, o.y + 1, o.z); const local = pair?.guest.alive && o.id === pair.guest.id && !pair.guest.s.ride && !pair.guest.s.air;
+      const eye = local ? pair.camera.position : camera.position;
+      const step = v.due(o, dt, eye, local || sight.intersectsSphere(ball), zoomed, pace.busy);
+      if (step) v.update(local ? pair.guest.s : o, step, world.map, eye, local ? pair.guest.offset : undefined); } if (o.air !== 3) v.hang = null; bodies.push(o);
     const n = v.shots === undefined ? 0 : (o.shots - v.shots) & 255; v.shots = o.shots;
     if (n && n<4 && client.team && o.team===client.team && !$('#drop').hidden) again.activityAt(o,true);
     if (n && n < 4 && o.weapon === TOOL && CLASSES[o.kit].tool === REPAIRS && !fight.secret?.(o.id)) fight.mend(world.map, Object.assign({}, o, { side: 0.6, eye: o.crouch ? 1.12 : 1.58 }), false);
@@ -820,7 +834,9 @@ function turn(now) {
   world.update(tactical ? overhead : camera, foe || s, time, bodies.filter((b) => !b.ride && !b.air), client.net.serverTick() / TICK_RATE);
   const prepared = timing ? performance.now() : 0;
   chip.begin();
+  if (pair) pair.hud.hidden = tactical || !!sheet() || !!finalReport;
   if (tactical) drawOverhead();
+  else if (pair) pair.draw(renderer, world, camera);
   else world.render(renderer, camera);
   chip.end();
   if ((tactical || client.alive) && !over()) document.body.classList.remove('loading');
@@ -846,5 +862,5 @@ function turn(now) {
   frames++; if (now - fpsAt > 500) { fps = Math.round(frames * 1000 / (now - fpsAt)); frames = 0; fpsAt = now; const c = CLIPS[(s.act || mine.low.id) - 1]; $('#hud').textContent = `${fps} fps   ${Math.round(client.net.rtt)} ms   ${client.last?.players.size || 1} here\n${world.map.meta.name}   ${c ? c.name.replaceAll('_', ' ') : ''}\n${version}${sound.trouble ? `\n${sound.trouble}` : ''}`; }
 }
 device();
-export const G = { indoors: cutAway, get assets() { return assets; }, swap: () => (swapped = !swapped), get packs() { return packs; }, weather: (kind) => fix({ kind }), hour: (hour) => fix({ hour }), night: false, get lamps() { return lamps; }, phases, client, input, renderer, camera, get world() { return world; }, get mine() { return mine; }, others, seen, sound, get fight() { return fight; }, get helmets() { return helmets; }, deathcam, small, sights, sway, get free() { return input.free; }, set free(v) { input.free = v; }, do: (c) => { input.orders.cmd = c; }, crouch: (v) => { input.orders.crouch = v; }, fps: () => fps, stairAt, pace, chip, choice, Q, get log() { return log; }, get version() { return version; } }; window.G3 = G;
+export const G = { indoors: cutAway, get assets() { return assets; }, swap: () => (swapped = !swapped), get packs() { return packs; }, weather: (kind) => fix({ kind }), hour: (hour) => fix({ hour }), night: false, get lamps() { return lamps; }, phases, pair, client, input, renderer, camera, get world() { return world; }, get mine() { return mine; }, others, seen, sound, get fight() { return fight; }, get helmets() { return helmets; }, deathcam, small, sights, sway, get free() { return input.free; }, set free(v) { input.free = v; }, do: (c) => { input.orders.cmd = c; }, crouch: (v) => { input.orders.crouch = v; }, fps: () => fps, stairAt, pace, chip, choice, Q, get log() { return log; }, get version() { return version; } }; window.G3 = G;
 requestAnimationFrame(frame);

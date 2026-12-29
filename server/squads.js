@@ -11,8 +11,8 @@ import { AMMO, MEDPACK } from '../shared/packs.js';
 import { RECON } from '../shared/strike.js';
 import { shoulder, meet } from '../shared/bullets.js';
 import { heightAt } from '../shared/terrain.js';
-import { SEATS, upright } from '../shared/car.js';
-import { freePlace } from '../shared/transport.js';
+import { upright } from '../shared/car.js';
+import { CREW } from '../shared/transport.js';
 import { BURNS } from './garage.js';
 
 // The places tried beside a mate, best first: [metres behind him, how far round from straight behind (radians, + on his left)].
@@ -121,7 +121,9 @@ export class Squads {
       p.lightUntil = now + 6;
       if (p.s.lightBroken) return reply(SAY.BROKEN);
       p.s.lightOff = !p.s.lightOff;
-      return reply(p.s.lightOff ? SAY.OFF : SAY.AUTO);
+      this.syncStealth();
+      if (p.s.lightOff) return this.tell(p,SAY.OFF);
+      return reply(SAY.AUTO);
     }
     if (what === SAY.SPOT) {
       if (!p.s.hp || p.s.ride || p.s.air || !p.s.aim || p.s.weapon !== RECON || now < p.spotUntil) return;
@@ -166,7 +168,35 @@ export class Squads {
   }
   // what the leader chose, or -1. A flag that was to be taken is done with a little after it is ours
   ordered(p) { return this.orders.get(this.key(p))?.flag ?? -1; }
+  // Derive orders from living humans so a disconnect, death or squad change
+  // cannot leave an old squad dark. Multiple callers release independently.
+  syncStealth() {
+    let mask = 0;
+    for (const p of this.game.players.values()) {
+      if (!p.bot && p.team && p.squad !== undefined && p.alive && !p.s.dead && p.s.lightOff)
+        mask |= 1 << this.key(p);
+    }
+    for (const p of this.game.players.values()) {
+      if (!p.bot || p.target) continue;
+      const stealth = !!(mask & (1 << this.key(p)));
+      const bot = p.bot;
+      if (stealth !== !!bot.stealth) {
+        bot.stealth = stealth;
+        // Space out the replies within each squad. A reversal replaces the
+        // old deadline, including when the bot hasn't reacted yet.
+        let order = 0;
+        for (const q of this.members(p)) if (q.bot && !q.target && q.id < p.id) order++;
+        const jitter = ((p.id * 37 + this.game.tick * 13) % 17) / 100;
+        bot.lightAt = this.game.tick + Math.round((.35 + order * .38 + jitter) * TICK_RATE);
+      }
+      if (bot.lightAt !== undefined && this.game.tick >= bot.lightAt) {
+        p.s.lightOff = stealth;
+        if (!stealth) delete bot.lightAt;
+      }
+    }
+  }
   update(now) {
+    this.syncStealth();
     if (this.later.length) { const due = this.later.filter((o) => o.at <= now); if (due.length) { this.later = this.later.filter((o) => o.at > now); for (const o of due) if (this.game.players.get(o.by.id) === o.by && this.talks(o.by) && (this.ordered(o.by) >= 0 || this.ideasOf(o.by).length)) this.say(o.by, SAY.YES); } }
     for (const q of this.homes.values()) if (q.sum) { const { value, done } = q.sum.next(); if (done) { q.field = value; q.sum = null; } break; }
     if (now % 30) return; this.think(now); for (const [k, o] of this.orders) { const team = k >> 3, f = this.battle.flags[o.flag], people = [...this.game.players.values()].some((q) => !q.bot && q.team === team && q.squad === k % MOST); if (!people) { this.orders.delete(k); continue; } this.goes(o, this.lead({ team, squad: k % MOST }), now); if (o.held) continue; const ours = f.owner === team && Math.abs(f.hold) === 100 && !f.here?.[other(team)]; if (!ours) o.done = 0; else if ((o.done += 30) > 8 * TICK_RATE) {
@@ -198,8 +228,19 @@ export class Squads {
     for (const e of this.game.players.values()) if (e.alive && !e.s.dead && e.s.hp > 0 && e.team && e.team !== q.team && e.s.air !== AIR.RIDE && Math.hypot(e.s.x - s.x, e.s.z - s.z) < CLEAR) return MATE.NEAR; return MATE.READY;
   }
   // the seat someone who drops in gets: the wheel only when no other is free
-  seat(c) { if (c.kind === 2) return [1, 2, 0].find((k) => !c.seats[k]) ?? -1; if (c.kind === 3) return c.doom ? -1 : freePlace(c); if (c.kind) return c.doom ? -1 : [1, 0].find((k) => !c.seats[k]) ?? -1; return [1, 4, 2, 3, 0].find((k) => k < SEATS.length && !c.seats[k]) ?? -1; }
-  beside(q) { const c = this.game.current.map.cars[q.s.ride - 1]; return { x: c.x, z: c.z, seat: { car: q.s.ride, seat: this.seat(c) } }; }
+  seat(c, human = true) {
+    if (c.doom) return -1;
+    const order = c.kind === 3 ? c.seats.map((_,k)=>k).slice(CREW)
+      : c.kind === 2 ? [1,2,0] : c.kind ? [1,0] : [1,4,2,3,0];
+    const free = order.find(k=>!c.seats[k]);
+    if (free !== undefined) return free;
+    if (!human) return -1;
+    return order.find(k=>this.game.players.get(c.seats[k])?.bot) ?? -1;
+  }
+  beside(q,p) {
+    const c = this.game.current.map.cars[q.s.ride-1], seat = this.seat(c,!p?.bot);
+    return seat < 0 ? null : { x:c.x, z:c.z, seat:{ car:q.s.ride, seat } };
+  }
   // A place behind q with him in plain view, or null: not where someone stands already, nor with someone in between unless
   // there is no other. Where he can't be seen from anywhere near (he is in a house), the nearest free place behind him all the same
   behind(q) {

@@ -78,3 +78,31 @@ test('a bot lobs a grenade at someone who went behind something, and hits near h
 test('a bot notices a scope that points at him, far out of sight, and not one that points elsewhere', () => {
   for (const off of [0, 0.4]) { const { bot, person, run } = field(), p = as(person(2, 0, 260), 3), q = as(bot(1, 0, 0), 0); Object.assign(p.s, { weapon: 1, aim: true, up: 30, buttons: BTN.AIM, aimYaw: Math.PI + off, aimPitch: 0 }); let saw = false; run(10, () => { still(q, 0, 0); q.bot.yaw = 0; if (q.bot.seen?.who === p) saw = true; }); assert.equal(saw, off === 0); }
 });
+
+test('night sight loses a distant dark target but respects close range, flashlights and gunfire', () => {
+  const {bot,person,g}=field(), guard=bot(1,0,0), target=person(2,0,50);
+  const bots=g.battle.bots;
+  guard.s.kit=0;
+  guard.bot.yaw=0;
+  bots.sight=69;
+  bots.sunY=-.3;
+  const sees=()=>{
+    for(let i=0;i<12;i++) bots.see(guard,1000+i*10);
+    return guard.bot.foe===target;
+  };
+  target.s.lightOff=true;
+  assert.ok(!sees());
+  target.s.lightOff=false;
+  target.s.aimYaw=Math.PI;
+  assert.ok(sees());
+  target.s.lightBroken=true;
+  assert.ok(!sees());
+  target.fired=1100;
+  assert.ok(sees());
+  target.fired=0;
+  target.s.z=25;
+  assert.ok(sees());
+  target.s.z=50;
+  bots.sunY=.4;
+  assert.ok(sees());
+});

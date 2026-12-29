@@ -116,3 +116,27 @@ test('a working lamp across an interior partition cannot keep a broken lamp’s 
   change(map, h, removed);
   assert.ok(roomLighting(h).intensity(0, a.lamp.x, a.lamp.z) > 0);
 });
+
+test('night visibility follows room power, bulb damage and both floodlight heads', () => {
+  const g=begun(), map=g.current.map, bots=g.battle.bots;
+  bots.sunY=-.3;
+  const {list,floods}=fixtures(map);
+  const a=list.find(f=>f.h?.m<3 && f.lamp.y<3);
+  const s={x:a.x,y:a.h.y,z:a.z};
+  const lit=bots.exposure(s);
+  assert.ok(lit>1.3);
+  a.h.dark=true;
+  assert.ok(bots.exposure(s)<lit);
+  a.h.dark=false;
+  setBroken(a,true);
+  assert.ok(bots.exposure(s)<lit);
+  setBroken(a,false);
+  assert.equal(bots.exposure(s),lit);
+  const f=floods[5], at={x:f.x+f.dx*4,z:f.z+f.dz*4,y:f.y-9.7};
+  const full=bots.exposure(at);
+  setBroken(f.heads[0],true);
+  const half=bots.exposure(at);
+  setBroken(f.heads[1],true);
+  const off=bots.exposure(at);
+  assert.ok(full>half && half>off,JSON.stringify({full,half,off}));
+});

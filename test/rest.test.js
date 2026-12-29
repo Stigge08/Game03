@@ -189,3 +189,96 @@ test('field call testing shortcuts wait for the player', () => {
     assert.ok(what === 'request_medic' ? p.s.hp > 30 : p.s.spare > 0);
   }
 });
+
+test('both take-the-wheel shortcuts provide the requested friendly crew in solo testing', () => {
+  const {p,ask,map,run}=field();
+  ask('away');
+  Object.assign(p.s,{x:0,z:0,hp:100});
+  for (const [what,yaw,count] of [['yieldDriver',0,1],['yieldFull',Math.PI,5]]) {
+    assert.ok(ask(what,{yaw}).ok);
+    run(.3);
+    const car=map.cars.at(-1);
+    assert.equal(car.seats.filter(Boolean).length,count);
+    assert.ok(map.isBot(car.seats[0]));
+  }
+});
+
+test('lights out reaches human squadmates but only squad bots automatically follow the caller', () => {
+  const {p,q,b,g}=callField(), squads=b.squads;
+  q.squad=p.squad;
+  const other=b.bots.add(p.team), enemy=b.bots.add(3-p.team), mate=b.bots.add(p.team);
+  other.squad=p.squad+1;
+  enemy.squad=mate.squad=p.squad;
+  mate.bot=null;
+  const w=new Writer(64);
+  mate.events.push=()=>w;
+  squads.say(p,SAY.LIGHT);
+  const event=readEvent(new Reader(w.bytes()));
+  assert.deepEqual([event.kind,event.by],[SAY.OFF,p.id]);
+  assert.ok(!q.s.lightOff);
+  g.tick+=100;
+  squads.syncStealth();
+  assert.deepEqual([q,other,enemy,mate].map(o=>o.s.lightOff),[true,false,false,false]);
+  q.s.lightOff=false;
+  squads.update(++g.tick);
+  assert.ok(q.s.lightOff,'still dark after a bot respawns');
+  g.tick+=7;
+  squads.say(p,SAY.LIGHT);
+  assert.ok(q.s.lightOff);
+  g.tick+=100;
+  squads.syncStealth();
+  assert.ok(!q.s.lightOff);
+  squads.say(p,SAY.LIGHT);
+  g.tick+=100;
+  squads.syncStealth();
+  assert.ok(q.s.lightOff);
+  p.s.dead=true;
+  squads.syncStealth();
+  g.tick+=100;
+  squads.syncStealth();
+  assert.ok(!q.s.lightOff);
+});
+
+test('squad stealth survives another caller switching on and ends when the last caller leaves', () => {
+  const {p,q,b,g}=callField(), mate=b.bots.add(p.team);
+  mate.bot=null;
+  q.squad=mate.squad=p.squad;
+  b.squads.say(p,SAY.LIGHT);
+  b.squads.say(mate,SAY.LIGHT);
+  g.tick+=100;
+  b.squads.say(p,SAY.LIGHT);
+  assert.ok(q.s.lightOff);
+  g.players.delete(mate.id);
+  b.squads.syncStealth();
+  g.tick+=100;
+  b.squads.syncStealth();
+  assert.ok(!q.s.lightOff);
+});
+
+test('three squad bots stagger flashlight changes in both directions and cancel a quick reversal', () => {
+  const {p,q,b,g}=callField(), crew=[q,b.bots.add(p.team),b.bots.add(p.team)];
+  for (const bot of crew) bot.squad=p.squad;
+  const observe=()=>{
+    const changes=[];
+    let count=crew.filter(o=>o.s.lightOff).length;
+    for(let i=1;i<=100;i++){
+      g.tick++;
+      b.squads.syncStealth();
+      const next=crew.filter(o=>o.s.lightOff).length;
+      if(next!==count) changes.push([i,next]);
+      count=next;
+    }
+    return changes;
+  };
+  b.squads.say(p,SAY.LIGHT);
+  g.tick+=7;
+  b.squads.say(p,SAY.LIGHT);
+  assert.deepEqual(observe(),[]);
+  for (const counts of [[1,2,3],[2,1,0]]) {
+    b.squads.say(p,SAY.LIGHT);
+    const changes=observe();
+    assert.deepEqual(changes.map(c=>c[1]),counts);
+    assert.ok(changes[0][0]>=20 && changes[2][0]<=80);
+    assert.ok(changes.slice(1).every(([t],i)=>t-changes[i][0]>=12));
+  }
+});

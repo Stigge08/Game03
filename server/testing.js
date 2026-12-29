@@ -48,6 +48,8 @@ const THINGS = {
   car: { group: 'Vehicles', name: 'Patrol car', does: (t, p, l) => t.car(p, l) },
   repair: { group: 'Vehicles', name: 'Repair the car I look at', does: (t, p, l) => t.with(p, l, (c) => { c.hp = 100; c.by = null; c.doom = c.dent = 0; if (!upright(c) || (c.kind && !c.hp)) stand(t.map, c, c.x, c.z, heading(c)); return YES('Repaired'); }) },
   wreck: { group: 'Vehicles', name: 'Blow up the vehicle I look at', does: (t, p, l) => t.with(p, l, (c) => { if (c.hp <= 0) return NO('It is a wreck already'); t.game.garage.hurt(c, 100, p); return YES('Blown up'); }) },
+  yieldDriver: { group: 'Vehicles', name: 'Take the wheel · Bot moves to passenger seat', does: (t,p,l) => t.yieldCar(p,l,1) },
+  yieldFull: { group: 'Vehicles', name: 'Take the wheel · Full car, bot gets out', does: (t,p,l) => t.yieldCar(p,l,5) },
   ferry: { group: 'Vehicles', name: 'Squad mate in a car', does: (t, p, l) => t.ferry(p, l) },
   h_put: { group: 'Helicopter', name: 'One in front of me', does: (t, p, l) => t.heli(p, l) },
   h_fly: { group: 'Helicopter', name: 'I fly one, 40 m up', does: (t, p, l) => t.heli(p, l, { up: 40, seat: 0 }) },
@@ -507,7 +509,26 @@ export class Testing {
     const S = this.game.battle?.squads; if (!S) return NO('Only in a battle'); const was = S.lead(p); if (was?.heads) { was.heads = null; return YES('You lead the squad again'); }
     if (was !== p) return NO('A person leads it already'); this.bring(p, true); const q = [...S.members(p)].find((o) => o !== p && this.fit(o)); if (!q) return NO('No bot of your squad is alive just now'); q.bot.free = true; q.heads = p; q.since = -1; return YES(`${q.name} leads. Look at a flag and tap F to suggest it`);
   }
-  // a mate of his squad at the wheel of a car in front of him, the other seats free: to drop in on (M)
+  yieldCar(p,l,count) {
+    if (!p.s.hp || p.s.ride || p.s.air) return NO('Stand on foot first');
+    const crew = [...this.game.players.values()].filter(q => q.team===p.team && this.fit(q) && !q.s.ride && !q.target).slice(0,count);
+    const battle = this.game.battle;
+    if (battle?.rest === 'away') while (crew.length<count && this.game.players.size<32) {
+      const q = battle.bots.add(p.team);
+      q.bot.called = true;
+      crew.push(q);
+    }
+    if (crew.length<count) return NO('Not enough friendly bots on foot');
+    const a=this.car(p,l);
+    if (!a.ok) return a;
+    crew.forEach((q,seat) => {
+      q.bot.calm=this.game.tick+30*TICK_RATE;
+      q.bot.in=q.bot.trip=q.bot.request=null;
+      sit(this.map,q.s,{car:this.map.cars.length,seat});
+    });
+    return YES('Walk to the car and get in to take the wheel');
+  }
+  // A squad mate at the wheel to drop in on (M).
   ferry(p, l) {
     this.bring(p, true); const { map, game } = this, S = game.battle?.squads, q = S && [...S.members(p)].find((o) => o !== p && o.bot && o.alive && !o.s.dead && o.s.hp > 0 && !o.s.air); if (!q) return NO('No bot of your squad is alive just now'); const a = this.car(p, l); if (!a.ok) return a;
     game.garage.out(q); spawnSoldier(q.s, map); q.hurtAt = -1e9; q.bot.in = q.bot.trip = null; sit(map, q.s, { car: map.cars.length, seat: 0 }); return YES(`${q.name} drives. M, then ${q.name} on the map`);

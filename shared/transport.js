@@ -49,9 +49,9 @@ export function atHand(c, s) {
 }
 export const freePlace = (c) => { for (let k = CREW; k < SEATS.length; k++) if (!c.seats[k]) return k; return -1; };
 // someone on foot who walks up the ramp: where in the hold he comes in, or null
-export function climbs(c, s) {
+export function climbs(c, s, place = freePlace(c)) {
   if (c.hp <= 0 || c.doom || !isOpen(c) || Math.hypot(c.vx, c.vz) > 4) return null; const b = c.box, dx = s.x - b.x, dz = s.z - b.z; if (dx * dx + dz * dz > 64) return null; const a = dx * b.cos - dz * b.sin, d = dx * b.sin + dz * b.cos; if (Math.abs(a) > HOLD.wide + 0.15 || d < HOLD.edge - 0.25 || d > HOLD.hinge) return null;
-  const y = b.y - LIFTER.cog + floorAt(c, HOLD.edge); if (s.y < y - 1.1 || s.y > y + 1.2 || s.vx * b.sin + s.vz * b.cos < 0.25) return null; return freePlace(c) < 0 ? null : { ox: clamp(a, -HOLD.wide, HOLD.wide), oz: Math.max(d, HOLD.edge + 0.12) };
+  const y = b.y - LIFTER.cog + floorAt(c, HOLD.edge); if (s.y < y - 1.1 || s.y > y + 1.2 || s.vx * b.sin + s.vz * b.cos < 0.25) return null; return place < 0 ? null : { ox: clamp(a, -HOLD.wide, HOLD.wide), oz: Math.max(d, HOLD.edge + 0.12) };
 }
 
 // ---- the guns at the doors ----

@@ -1,6 +1,6 @@
 // The light in the houses after nightfall: where the lamps hang, where the switches are, and who may use one. A house is lit unless
 // somebody has switched it off (`dark` of the house, the server's to say) or so much of it is gone that the power is too. That it is
-// night, and how it looks, is each browser's own business (render/lamps.js); in the match a lit house and a dark one are alike.
+// night is read from the match clock by the renderer and by bots judging visibility.
 import { GONE, K, M, PROPS, toWorld, cellAt, housesAt, quarter, toHouse } from './houses.js';
 
 import { fortsOf, fromFort, things } from './fort.js';
@@ -43,7 +43,17 @@ export function writeDark(w, map) { const l = map.houses?.list || [], n = Math.c
 export function readDark(r) { return Array.from({ length: r.u8() }, () => r.u8()); }
 export function tellDark(map, bits) { const out = [], l = map.houses?.list || []; for (const [i, h] of l.entries()) { const dark = !!((bits[i >> 3] || 0) >> (i & 7) & 1); if (dark !== !!h.dark) { h.dark = dark; out.push(h); } } return out; }
 
-export const HIGH = 9.7;
+export const HIGH = 9.7, FLOOD_REACH = 60;
+const ramp = (a,b,x) => {
+  const t = Math.min(1,Math.max(0,(x-a)/(b-a)));
+  return t*t*(3-2*t);
+};
+// The same cone and attenuation for bot sight and the rendered light map.
+export function floodPower(f,dx,dz,r) {
+  const ahead = r > 1 ? -(dx*f.dx+dz*f.dz)/r : 1;
+  const q = HIGH*HIGH/(r*r*.32+HIGH*HIGH);
+  return q*(.3+.7*Math.max(ramp(-.35,.75,ahead),1-ramp(1,9,r)))*(1-ramp(FLOOD_REACH*.55,FLOOD_REACH,r));
+}
 // the floodlights of the bases: { x, y, z, dx, dz: which way their heads look }. A pole near the middle looks at the hangar
 export const headOf = (x, z) => (Math.hypot(x, z) < 12 ? [0, 1] : [-x / Math.hypot(x, z), -z / Math.hypot(x, z)]);
 const floodsOf = (map) => fortsOf(map).flatMap((f) => { const y = heightAt(map, f.x, f.z); return things().filter((t) => t.k === 'light').map((t) => { const [x, z] = fromFort(f, t.x, t.z), [a, b] = headOf(t.x, t.z), [dx, dz] = fromFort({ ...f, x: 0, z: 0 }, a, b); const heads = [-.6, .6].map(a => ({ x: x + dz*a + dx*.26, y: y + HIGH, z: z - dx*a + dz*.26, radius: .32 }));

@@ -63,7 +63,7 @@ In a car:
 | Handbrake, horn | Space, left mouse button | A, press the right stick |
 | Change seat | 1–5, or Q for the next | Y |
 
-Human riders can swap seats with bots. On a phone, use **Seat** to cycle and **Get out** to exit. You can bail out while moving if there is room beside the car. A fast exit carries the car’s momentum into the landing.
+When you board a friendly vehicle, a bot yields the driver or pilot seat to you at the controls. It moves to a free seat or gets out if full. Once aboard, you can swap seats with bots. On a phone, use **Seat** to cycle and **Get out** to exit. You can bail out while moving if there is room beside the car. A fast exit carries the car’s momentum into the landing.
 
 In a transport helicopter (each side has one by its base; still a grey stand-in):
 
@@ -174,17 +174,17 @@ A transport plane crosses the map all the time, a new line each pass. Press **Ju
 
 **Field requests** — Aim at a friendly medic or Support soldier within 50 m and tap **F** to ask for a pack. Aim at a friendly car within 80 m to ask for a ride. A bot driver brakes for up to 12 seconds or until you board. Human recipients see your name and request. With no eligible target, tapping **F** still selects a flag. Hold **F** to answer the squad.
 
-**Streetlights** — At dusk the village lights up first, then the roads out to checkpoints and bases. House lights follow at staggered times. Streetlights switch off at dawn. Bots can spot soldiers farther away under working lamps. Shoot the lamp head or use a blast to darken an approach. Cars and tanks knock the whole post over, even if the bulb was already broken.
+**Streetlights** — At dusk the village lights up first, then the roads out to checkpoints and bases. House lights follow at staggered times. Streetlights switch off at dawn. Bots see a standing soldier about 31 m away in clear, deep darkness with their flashlight off. Streetlights, room lights, base floodlights and a flashlight aimed toward the bot increase that range. Shots and scope glints can still give you away. Use Game Commander to set the match time when testing bot vision. Local lighting previews only change your view. Shoot the lamp head or use a blast to darken an approach. Cars and tanks knock the whole post over, even if the bulb was already broken.
 
 In development, open Testing → Environment → Lighting and search for “Streetlights”. Choose the dusk sequence for a 24-second preview or the night shooting test to face a working lamp. Benchmark the village at night with `/bench.html?street&at=17,0&hour=23&weather=clear`.
 
 **Destructible lighting** — Shoot individual ceiling lamps, floodlight heads, vehicle headlights or enemy flashlights. Nearby blasts also break exposed building lights and floodlights. A switch only operates intact bulbs. Each storey has its own lighting, and interior partitions separate rooms. A new match restores fixed lights, and respawning replaces damaged personal and vehicle lights. In Testing, search for “Shoot individual floodlights” to try both heads and repeat to reset them.
 
-**Flashlights** — Infantry lights switch on after sunset and off at sunrise. The beam follows the weapon in hand and moves to the front of the right shoulder when you hold a tool or put your weapon away. **L** switches between automatic and off.
+**Flashlights** — Infantry lights switch on after sunset and off at sunrise. All nearby soldiers can project beams at once. Beams fade to glare between 35 and 40 m. The beam follows the weapon in hand and moves to the front of the right shoulder when you hold a tool or put your weapon away. **L** switches between automatic and off. Switching off sends “Lights out, go stealth!” to your squad. Only squad bots follow automatically, switching their lights one by one after a short delay. They resume automatic lighting once all callers have switched back on, died or left the squad.
 
 **Spotting** — As Recon, press **5** or **B**, hold aim and press **E** on a visible enemy within 260 m to mark them on the team minimap for four seconds. Holding the crosshair on them also spots them automatically.
 
-Recon carries binoculars and a flare gun. Take out the binoculars, look through them with aim, and press fire on a spot up to 650 m away. You fire a flare there, and its colour says what comes:
+Recon carries binoculars and a flare gun. Through binoculars, blue markers identify teammates and green markers identify squadmates. Take out the binoculars, look through them with aim, and press fire on a spot up to 650 m away. You fire a flare there, and its colour says what comes:
 
 | Colour | Who answers | With | Wait until the next call |
 | --- | --- | --- | --- |

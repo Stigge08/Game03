@@ -12,12 +12,12 @@ import { SHADE, lit } from './light.js';
 import { box, tube } from './sentry.js';
 import { StreetView } from './street.js';
 import { houseDusk, streetOn, streetPower, POLE, THROW } from '/shared/street.js';
-import { fixtures, HIGH, roomLighting } from '/shared/lights.js';
+import { fixtures, HIGH, FLOOD_REACH as REACH, floodPower, roomLighting } from '/shared/lights.js';
 import { GONE, K, M, toHouse, toWorld, yawOf } from '/shared/houses.js';
 import { lights, powered, wiring } from '/shared/lights.js';
 
 
-const FINE = 0.5, REACH = 60, SPILL = 9, MOST = 96, SEEN = 55, C = M.cell / 2, V = new THREE.Vector3(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), S1 = new THREE.Vector3(), M1 = new THREE.Matrix4(), smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const FINE = 0.5, SPILL = 9, MOST = 96, SEEN = 55, C = M.cell / 2, V = new THREE.Vector3(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), S1 = new THREE.Vector3(), M1 = new THREE.Matrix4(), smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // what stands in the way of floodlight: boxes in the frames of houses
 function standing(map) {
   const out = []; for (const h of map.houses?.list || []) { const add = (x0, x1, z0, z1, top) => out.push({ h, x0, x1, z0, z1, top }), k = h.b[0]?.k; if (wiring(h)) add(-h.w * C, h.w * C, -h.d * C, h.d * C, h.n * M.storey); else if (k === K.rampart) add(-h.w * C, h.w * C, -C, 0.5 - C, M.rampart.high); else if (k !== K.pave) for (const p of h.solids) if (p.t0 > 2 && p.x1 - p.x0 > 1 && p.b0 < 1) add(p.x0, p.x1, p.z0, p.z1, p.t0); } return out;
@@ -52,7 +52,7 @@ export class Lamps {
       f.strength = f.street ? 0 : 1;
       const near = all.filter(({ h }) => Math.hypot(h.x - f.x, h.z - f.z) < reach + h.r).map((o) => { const [a, b] = toHouse(o.h, f.x, f.z); return { ...o, a, b, rise: f.y - o.h.y }; }), i0 = Math.max(0, Math.floor(f.x - reach - this.x0)), i1 = Math.min(w - 1, Math.ceil(f.x + reach - this.x0)), j0 = Math.max(0, Math.floor(f.z - reach - this.z0)), j1 = Math.min(d - 1, Math.ceil(f.z + reach - this.z0));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const x = this.x0 + i, z = this.z0 + j, dx = f.x - x, dz = f.z - z, r = Math.sqrt(dx * dx + dz * dz); if (r > reach) continue; const ahead = r > 1 ? -(dx * f.dx + dz * f.dz) / r : 1, q = high * high / (r * r * 0.32 + high * high), e = f.street ? streetPower(f,x,z) * .94 : q * (0.3 + 0.7 * Math.max(smooth(-0.35, 0.75, ahead), 1 - smooth(1, 9, r))) * (1 - smooth(reach * 0.55, reach, r)); if (e < 0.004) continue;
+        const x = this.x0 + i, z = this.z0 + j, dx = f.x - x, dz = f.z - z, r = Math.sqrt(dx * dx + dz * dz); if (r > reach) continue; const e = f.street ? streetPower(f,x,z) * .94 : floodPower(f,dx,dz,r); if (e < 0.004) continue;
         let free = true; for (const o of near) { const [u, v] = toHouse(o.h, x, z), a = o.a - u, b = o.b - v; let t0 = 0, t1 = 1; if (Math.abs(a) < 1e-6) { if (u < o.x0 || u > o.x1) continue; } else { const p = (o.x0 - u) / a, s = (o.x1 - u) / a; t0 = Math.max(t0, Math.min(p, s)); t1 = Math.min(t1, Math.max(p, s)); } if (Math.abs(b) < 1e-6) { if (v < o.z0 || v > o.z1) continue; } else { const p = (o.z0 - v) / b, s = (o.z1 - v) / b; t0 = Math.max(t0, Math.min(p, s)); t1 = Math.min(t1, Math.max(p, s)); } if (t0 < t1 && o.rise * t0 < o.top) { free = false; break; } }
         const k = j * w + i; if (!B.tall[k]) B.tall[k] = f.y; if (!free) continue; const l = Math.sqrt(r * r + high * high); f.samples.push(k * 3, e, e * dx / l, e * dz / l); if (f.street) continue; B.v[k * 3] += e; B.v[k * 3 + 1] += e * dx / l; B.v[k * 3 + 2] += e * dz / l;
       }

@@ -10,7 +10,7 @@ import { planeAt } from '../shared/plane.js';
 import { CALLS, RECON } from '../shared/strike.js';
 import { CAR, speedOf } from '../shared/car.js';
 import { burning } from '../shared/fire.js';
-import { pushOut } from '../shared/houses.js';
+import { M, housesAt, toHouse, pushOut } from '../shared/houses.js';
 import { wayOut } from './nav.js';
 import { heightAt } from '../shared/terrain.js';
 import { KINDS, near, treeAt } from '../shared/trees.js';
@@ -22,8 +22,8 @@ import { glassUp, shines } from '../shared/glint.js';
 import { MATE, SQUAD } from '../shared/squad.js';
 import { ZONE, friends, inZone, other } from '../shared/battle.js';
 import { inGrass } from '../shared/prone.js';
-import { nearbyLights } from '../shared/lights.js';
-import { streetOn, streetPower } from '../shared/street.js';
+import { fixtures, lights, nearbyLights, roomLighting, floodPower, FLOOD_REACH } from '../shared/lights.js';
+import { houseDusk, streetOn, streetPower } from '../shared/street.js';
 import { sunAt } from '../shared/weather.js';
 import { matchWeatherAt } from '../shared/commander.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
@@ -34,6 +34,7 @@ import { Motor } from './motor.js';
 const NAMES = 'Alba Berg Costa Dahl Eriksen Falk Garcia Hale Ito Jansen Kaya Lund Moreau Novak Okoye Petrov Quist Rossi Silva Tanaka Ueda Varga Weber Xu Yilmaz Zeller Adler Brandt Cruz Duval Engel Foss Grant Hossain Ivers Joshi Kovac Leclerc Mbeki Nilsen Ortega Park Reyes Sato Tran Vik Wolf Zhou'.split(' ');
 export const hid = (s, map) => !s.act && Math.hypot(s.vx, s.vz) < 0.1 && inGrass(map, s.x, s.z);   // lying still in the grass
 const SKILL = [0.68, 1, 1.5], PAUSE = [1.35, 1, 0.7];   // by difficulty (LEVELS in shared/squad.js): how sharp they are, how long they rest between bursts
+const roomCache = new WeakMap();
 const THINK = 10, SIGHT = 115, KEEP = 7 * TICK_RATE, ANSWER = 95, WHIZ = 2.4, BACK = 120, RUN = 5;   // ticks between thoughts; metres; how long someone out of sight is remembered; how far off it shoots back; how near a bullet must pass to be noticed; from how far they turn back for a leader who is down (he bleeds for 25 s); m/s they make good on the way to someone
 import { nearGrenade } from '../shared/blast.js';
 
@@ -238,25 +239,57 @@ export class Bots {
   }
   // behind a tank's armour, where only a rocket reaches him, and this bot has none
   armoured(p, q) { return q.s.ride > 0 && this.game.current.map.cars[q.s.ride - 1]?.kind === 2 && q.s.seat !== 2 && !(classOf(p.s).launcher === 3 && p.s.mag3 + p.s.spare3 > 0); }
-  // who is in sight: the nearest first, at most four looks
-  // Exposure extends the normal night sight check only. Cover, smoke,
-  // stance, reaction time and field of view still apply.
-  exposure(s) {
-    if (this.sunY >= 0 || s.air) return 1;
-    const map = this.game.current.map, nearby = nearbyLights(map,s.x,s.z);
-    if (!nearby) return 1;
+  // At full night a dark approach gives 45% of ordinary night range.
+  // Fade the penalty in with dusk. A working lamp restores visibility locally.
+  exposure(s, observer) {
+    if (this.sunY >= 0 || s.air || s.ride) return 1;
+    const map = this.game.current.map, darkness = Math.min(1,-this.sunY/.14);
     let light = 0;
-    for (const f of nearby) {
-      if (!streetOn(f,this.sunY) || s.y > f.y) continue;
-      const power = streetPower(f,s.x,s.z);
-      if (power > light && !meet(map,f.x,f.y,f.z,s.x,s.y+(s.prone ? .3 : 1),s.z)) light = power;
+    for (const h of housesAt(map,s.x,s.z)) {
+      if (s.y < h.y-.4 || -this.sunY < houseDusk(h)) continue;
+      const [x,z] = toHouse(h,s.x,s.z);
+      if (Math.abs(x)>h.w*M.cell/2 || Math.abs(z)>h.d*M.cell/2 || !lights(h)) continue;
+      let room = roomCache.get(h);
+      if (!room || room.revision !== h.lampRevision || room.structure !== h.again) {
+        room = { ...roomLighting(h), revision:h.lampRevision, structure:h.again };
+        roomCache.set(h,room);
+      }
+      const floor = Math.floor((s.y-h.y+.4)/M.storey);
+      light = Math.max(light,room.intensity(floor,x,z));
     }
-    return 1 + .45*light;
+    const y = s.y+(s.prone ? .3 : s.crouch ? .9 : 1.2);
+    for (const f of nearbyLights(map,s.x,s.z) || []) {
+      if (!streetOn(f,this.sunY) || y > f.y) continue;
+      const power = streetPower(f,s.x,s.z);
+      if (power > light && !meet(map,f.x,f.y,f.z,s.x,y,s.z)) light = power;
+    }
+    for (const f of fixtures(map).floods) {
+      const dx=f.x-s.x, dz=f.z-s.z, r2=dx*dx+dz*dz;
+      if (r2>=FLOOD_REACH**2 || y>f.y) continue;
+      const power = floodPower(f,dx,dz,Math.sqrt(r2));
+      if (power <= light) continue;
+      // The pole is solid. Trace from each actual head, clear of the mast.
+      let visible = 0;
+      for (const head of f.heads) if (!head.broken && !meet(map,head.x,head.y,head.z,s.x,y,s.z)) visible += .5;
+      light = Math.max(light,power*visible);
+    }
+    // A flashlight gives away its wearer most clearly when aimed at the observer.
+    if (observer && !s.lightOff && !s.lightBroken && Number.isFinite(s.aimYaw)) {
+      const dx=observer.x-s.x, dz=observer.z-s.z;
+      const facing = Math.max(0,(dx*Math.sin(s.aimYaw)+dz*Math.cos(s.aimYaw))/(Math.hypot(dx,dz)||1));
+      light = Math.max(light,.12+.43*facing**4);
+    }
+    return 1 + darkness*(light-.55);
   }
+  // Who is in sight: the nearest first, at most four looks.
   see(p, now) {
     const { game } = this, { map } = game.current, b = p.bot, s = p.s, sight = this.sight * (classOf(s).bot.sees ?? 1), list = []; for (const q of game.sentries.list.length ? [...game.players.values(), ...game.sentries.list] : game.players.values()) {
       if (!q.alive || q === p || q.target || q.s.air === AIR.RIDE || friends(p, q) || q.s.dead || q.s.hp === 0 || this.armoured(p, q)) continue; const x = q.s.x - s.x, z = q.s.z - s.z, d = Math.hypot(x, z), loud = now - (q.fired ?? -999) < 45, glint = glassUp(q.s) && shines(q.s, s.x, s.y + s.eye, s.z) > 0.3; const limit = loud || glint ? sight * 1.15 : sight * (q.s.air ? 0.6 : q.s.prone ? (hid(q.s, map) ? 0.2 : 0.32) : q.s.crouch && !q.s.ride ? 0.45 : 1);
-      if (d > limit && (d > limit*1.45 || d > limit*this.exposure(q.s))) continue; const front = (x * Math.sin(b.yaw) + z * Math.cos(b.yaw)) / (d || 1); if (front < 0.2 && d > 9 && !(loud && d < 70) && q !== b.foe) continue; list.push([d * (q === b.foe ? 0.6 : 1), d, q]);
+      if (d > limit*(this.sunY < 0 ? 1.45 : 1)) continue;
+      const front = (x * Math.sin(b.yaw) + z * Math.cos(b.yaw)) / (d || 1); if (front < 0.2 && d > 9 && !(loud && d < 70) && q !== b.foe) continue;
+      // A recent shot or scope glint still gives a position away in darkness.
+      if (d > limit*(loud || glint ? 1 : .45) && d > limit*this.exposure(q.s,s)) continue;
+      list.push([d * (q === b.foe ? 0.6 : 1), d, q]);
     }
     list.sort((a, c) => a[0] - c[0]); let foe = null, far = 0; const y = s.y + s.eye; for (const [, d, q] of list.slice(0, 4)) {
       const m = q.s, h = m.ride ? 1 : m.prone ? 0.4 : m.crouch ? 0.9 : 1.35, hit = meet(map, s.x, y, s.z, m.x, m.y + h, m.z); if (hit && !(m.ride && hit.what === 'metal')) continue; if (d > 5 && veiled(map.smokes, now, s.x, y, s.z, m.x, m.y + h, m.z)) continue; const clear = this.clear(map, s, m, d, y, m.y + h); if (clear < 0.3) continue;

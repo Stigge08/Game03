@@ -69,11 +69,24 @@ test('people spread over many squads do not draw everyone who joins to their sid
   const { b, join, run } = match(); run(1.1); const a = Array.from({ length: 4 }, (_, i) => join(`P${i}`)); a.slice(1).forEach((p, i) => assert.ok(b.squads.change(p, i + (i >= a[0].squad ? 1 : 0)))); for (let i = 0; i < 12; i++) join(`Q${i}`); assert.ok(Math.abs(b.count(1, false) - b.count(2, false)) <= 4); run(12); count16(b);
 });
 test('over the wire', () => { for (const q of [null, { no: 3, lead: 9, flag: -1, picked: false, defend: false, ideas: 0, mates: [], wait: 0, open: 4, side: [] }, { no: 1, lead: 0, flag: 4, picked: true, defend: true, ideas: 0x8011, mates: [{ id: 3, hp: 55, state: 2 }, { id: 200, hp: 0, state: 1 }], wait: 15, open: 4, side: [{ id: 3, squad: 0, bot: false, lead: true }, { id: 200, squad: 7, bot: true, lead: false }] }]) { const w = new Writer(60); writeSquad(w, q); assert.deepEqual(readSquad(new Reader(w.bytes())), q); } });
-test('dropping in on a mate in a car: straight into a free seat, not when it is shot at, burning, on its side or full', () => {
+test('dropping in on a mate in a car: straight into a free seat, unless shot at, burning, on its side or full of humans', () => {
   const { g, b, map, run, join } = match({ cars: [[100, 100]] }); run(1.1); const p = join('A'); run(0.2); const S = b.squads, q = [...S.members(p)].find((o) => o !== p), c = map.cars[0]; for (const o of [...b.bots.all()]) if (o !== q) g.players.delete(o.id); b.fill = () => {}; b.bots.update = () => {}; safe(p); safe(q);
   sit(map, q.s, { car: 1, seat: 0 }); q.hurtAt = q.shotAt = c.shotAt = -1e9; assert.equal(S.state(q), MATE.SEAT); g.spawn(p, { mate: q.id }); assert.deepEqual([p.s.ride, p.s.seat, c.seats[p.s.seat]], [1, 1, p.id]); run(0.2); assert.equal(p.s.ride, 1);
   const lands = () => { g.garage.out(p); g.spawn(p, { mate: q.id }); return p.s.ride; }; c.shotAt = g.tick; assert.equal(S.state(q), MATE.FIRE); assert.equal(lands(), 0); c.shotAt = -1e9; assert.equal(lands(), 1); g.garage.out(p); c.hp = 20; assert.equal(S.state(q), MATE.WRECK); assert.equal(lands(), 0); c.hp = 100; const was = [c.qx, c.qy, c.qz, c.qw]; Object.assign(c, { qx: 0, qy: 0, qz: 1, qw: 0 }); assert.equal(S.state(q), MATE.WRECK); [c.qx, c.qy, c.qz, c.qw] = was;
-  c.seats = [q.id, 201, 202, 203, 204]; assert.equal(S.state(q), MATE.RIDING); assert.equal(lands(), 0, 'full by then: the usual place'); assert.ok(p.alive); c.seats = [q.id, 0, 0, 0, 0];
+  c.seats = [q.id, 201, 202, 203, 204];
+  const bot = q.bot;
+  q.bot = null;
+  assert.equal(S.state(q), MATE.RIDING);
+  assert.equal(lands(), 0, 'no bots to yield a seat');
+  assert.ok(p.alive);
+  q.bot = bot;
+  assert.equal(S.state(q), MATE.SEAT);
+  assert.equal(lands(), 1, 'a bot driver makes room even if every passenger is human');
+  assert.equal(q.s.ride,0);
+  assert.equal(c.seats[0],p.id);
+  g.garage.out(p);
+  c.seats.fill(0);
+  sit(map,q.s,{car:1,seat:0});
   const e = b.bots.add(3 - p.team); g.combat.shoot(e, { gun: 1, x: 80, y: c.y + 0.5, z: 97, vx: 800, vy: 0, vz: 0, t: 0, gone: 0 }, 0); run(0.2); assert.equal(S.state(q), MATE.FIRE, 'a bullet close by the car');
 });
 test('the place chosen beforehand: the mate farthest from any enemy, else what is ours nearest by', () => {

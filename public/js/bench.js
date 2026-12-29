@@ -12,6 +12,8 @@
 //   ?tour          for tools/bench/map.js: waits for window.tour(places), which draws the fight at each and looks all round
 //   ?frames=40     the workload only, for CI (no graphics card there): 40 frames spread over the fight, then window.BENCH
 import * as THREE from 'three';
+import { mobileProfile } from './mobile.js';
+import { renderPair } from './render/split.js';
 import { warm } from './render/warm.js';
 import { makeRenderer, World } from './render/world.js';
 import { loadSoldierAssets, SoldierView } from './render/soldier.js';
@@ -24,6 +26,7 @@ import { Reader } from '/fieldkit/wire/codec.js';
 import { decodeMap, heightAt } from '/shared/terrain.js';
 import { newSoldier, spawnSoldier, step } from '/shared/sim.js';
 import { Fight } from './render/fight.js';
+import { houseHit } from '/shared/houses.js';
 import { Physics, loadPhysics } from '/shared/physics.js';
 import { HeliView, loadHeli } from './render/heli.js';
 import { TransportView, loadTransport } from './render/transport.js';
@@ -64,7 +67,12 @@ function stress() {
     fight.boom(BOOM.heavy, tank.x, tank.y, tank.z, 250, camera.position);
   }
 }
-function size() { const p = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt(2.3e6 / (innerWidth * innerHeight * p * p))); renderer.setPixelRatio(p * k); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }   // (as the game, at its full resolution)
+const preview = query.has('split') && !mobileProfile(navigator, matchMedia('(pointer: coarse)').matches);
+let layout = preview ? (query.get('split') === 'horizontal' ? 'horizontal' : 'vertical') : 'single';
+const second = preview ? camera.clone() : null, otherSight = new THREE.Frustum();
+function size() { const p = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt(2.3e6 / (innerWidth * innerHeight * p * p))); renderer.setPixelRatio(p * k); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight * (layout === 'vertical' ? 0.5 : layout === 'horizontal' ? 2 : 1);
+  camera.updateProjectionMatrix();
+  if (second) { second.aspect = camera.aspect; second.updateProjectionMatrix(); } }   // (as the game, at its full resolution)
 addEventListener('resize', size); size();
 function reset() { tick = 0; map.trees.down.clear(); const at = map.meta.spawn; map.cars = cars.map((_, i) => { if (i >= GROUND) { const f = flies(i - GROUND, 0); return newHeli(map, at.x + f.x, at.z + f.z, f.yaw, f.kind); } if (i >= CARS.length) { const [x, z, yaw] = TANKS[i - CARS.length]; return newTank(map, at.x + x, at.z + z, yaw); } const c = newCar(map, at.x + CARS[i][0], at.z + CARS[i][1], CARS[i][2]); c.travel = travels(c); return c; }); team.forEach((p, i) => { spawnSoldier(p.s, map, place(i)); p.v.lastY = null; }); outfitted(); }
 // what the classes put down (bench-script.js)
@@ -79,7 +87,18 @@ function advance() {
   map.cars.forEach((c, i) => { if (c.hp === 0) return; if (i >= GROUND) { const f = flies(i - GROUND, tick), x = map.meta.spawn.x + f.x, z = map.meta.spawn.z + f.z; aloft(map, c, x, heightAt(map, map.meta.spawn.x, map.meta.spawn.z) + f.up, z, f.yaw); c.seats[0] = 1; if (f.kind === 3) c.ramp = c.open = 1; return; } if (c.kind) { const n = i - CARS.length; c.seats[0] = 1; drive(map, c, rolls(n, tick)); c.gy = Math.sin(tick / 90 + n) * 1.4; if (fires(n, tick)) { c.gy = Math.atan2(c.x - map.meta.spawn.x, c.z - map.meta.spawn.z) - TANKS[n][2]; shell(c, cars[i]); } return; } const o = drives(i, tick); c.seats[0] = o ? 1 : 0; drive(map, c, o); c.travel = travels(c); }); for (let i = 0; i < SOLDIERS; i++) step(map, team[i].s, { seq: 0, ...orders(i, tick) }, (b) => { if (b.sentry || b.charge || b.setOff || b.mend || b.pack || b.flare) return; if (b.nade) fight.nade(b, false, i); else fight.shot(b, team[i].v, false, i); });
   sentries.forEach((q, n) => { q.up = sees(n, tick); q.yaw = n + Math.sin(tick / 60 + n) * 0.9; if (q.up && tick % GUNS[13].every === 0) q.shots = (q.shots + 1) & 255; }); charges.forEach((q, n) => { q.lit = beeps(n, tick); }); if (guards && bursts(tick)) for (const q of LAID.slice(8, 12)) { const x = map.meta.spawn.x + q.x, z = map.meta.spawn.z + q.z; fight.boom(BOOM.charge, x, heightAt(map, x, z) + 0.12, z, 250, camera.position); } tick++; }
 const sight = new THREE.Frustum(), PV = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 3), v0 = (p) => p === team[0];
-function pose() { A.physics.step(1 / 60); camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const p of team) { ball.center.set(p.s.x, p.s.y + 1, p.s.z); const t = v0(p) ? 1 / 60 : p.v.due(p.s, 1 / 60, camera.position, sight.intersectsSphere(ball), 1, false); if (t) p.v.update(p.s, t, map, camera.position); }   // (as main.js does it)
+const focus = new THREE.Vector3();
+function follow() {
+  const s = team[1].s, a = s.yaw;
+  const x = s.x - 3 * Math.sin(a), z = s.z - 3 * Math.cos(a);
+  second.position.set(x, Math.max(heightAt(map, x, z) + 1, s.y + 2.4), z);
+  const wall = houseHit(map, s.x, s.y + 1.45, s.z, x - s.x, second.position.y - s.y - 1.45, z - s.z);
+  if (wall) second.position.lerpVectors(focus.set(s.x, s.y + 1.45, s.z), second.position, Math.max(0.08, wall.t - 0.08));
+  second.lookAt(s.x, s.y + 1.45, s.z);
+  second.updateMatrixWorld();
+  otherSight.setFromProjectionMatrix(PV.multiplyMatrices(second.projectionMatrix, second.matrixWorldInverse));
+}
+function pose() { if (layout !== 'single') follow(); A.physics.step(1 / 60); camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const p of team) { ball.center.set(p.s.x, p.s.y + 1, p.s.z); const t = v0(p) ? 1 / 60 : p.v.due(p.s, 1 / 60, camera.position, sight.intersectsSphere(ball) || (layout !== 'single' && otherSight.intersectsSphere(ball)), 1, false); if (t) p.v.update(p.s, t, map, camera.position); }   // (as main.js does it)
   lamps?.update(1 / 60, camera.position);
   if (camp) {
     const eye = camera.position;
@@ -94,7 +113,11 @@ function look() {   // from behind the middle of it, turning slowly: the crowd c
 }
 const stats = (v) => { const s = [...v].sort((a, b) => a - b), q = (p) => s[Math.min(s.length - 1, Math.floor(s.length * p))] ?? 0; return { avg: v.reduce((a, b) => a + b, 0) / (v.length || 1), p50: q(0.5), p99: q(0.99), max: s[s.length - 1] ?? 0 }; }, r2 = (v) => Math.round(v * 100) / 100;
 function draw(m) {   // one frame, timed
-  const t0 = performance.now(); pose(); const t1 = performance.now(); look(); world.update(camera, team[0].s, tick / 60, team.map((p) => p.s)); clocked(m, () => world.render(renderer, camera)); const t2 = performance.now(); m.anim.push(t1 - t0); m.submit.push(t2 - t1); m.draws.push(renderer.info.render.calls); m.tris.push(renderer.info.render.triangles);
+  const t0 = performance.now(); pose(); const t1 = performance.now(); look(); world.update(camera, team[0].s, tick / 60, team.map((p) => p.s)); clocked(m, () => {
+    if (layout === 'single') return world.render(renderer, camera);
+    world.prepareFrame(renderer, camera);
+    renderPair(renderer, world.scene, camera, second, layout, innerWidth, innerHeight);
+  }); const t2 = performance.now(); m.anim.push(t1 - t0); m.submit.push(t2 - t1); m.draws.push(renderer.info.render.calls); m.tris.push(renderer.info.render.triangles);
 }
 const fresh = () => ({ anim: [], submit: [], draws: [], tris: [], gaps: [], gpu: [] });
 // how long the graphics chip works on a frame, where the browser tells (the answer comes some frames later)
@@ -225,5 +248,56 @@ try {
   }
   const views = new Map(team.map(p => [p.s, p.v]));
   world.soldierView = s => views.get(s);
-  if (query.has('tour')) { reset(); draw(fresh()); window.BENCH = { ready: true }; } else if (only) window.BENCH = await workload(only); else { reset(); draw(fresh()); $('#msg').textContent = 'Draws 32 fighting soldiers at full resolution. Plug the computer in, close other tabs and keep this one in view.'; for (const b of document.querySelectorAll('button')) b.disabled = false; }
+  if (query.has('tour')) { reset(); draw(fresh()); window.BENCH = { ready: true }; } else if (only) window.BENCH = await workload(only);
+  else if (preview) startPreview(); else { reset(); draw(fresh()); $('#msg').textContent = 'Draws 32 fighting soldiers at full resolution. Plug the computer in, close other tabs and keep this one in view.'; for (const b of document.querySelectorAll('button')) b.disabled = false; }
 } catch (e) { console.error(e); window.BENCH = { error: String(e.stack || e) }; $('#msg').textContent = 'The benchmark could not start. Reload the page to try again.'; }
+
+
+function startPreview() {
+  const card = $('#card');
+  card.style.width = 'auto';
+  card.innerHTML = `<div class="row"><select aria-label="Screen layout"><option value="single">Single</option><option value="vertical">Side by side</option><option value="horizontal">Top and bottom</option></select>
+    <button id="replay">Replay</button><button id="time"></button><strong id="rate">Measuring…</strong><button id="exit">Exit</button></div>`;
+  const divider = document.createElement('div');
+  document.body.append(divider);
+  const select = card.querySelector('select');
+  select.value = layout;
+  let frames, start, night = Number(query.get('hour')) === 23;
+  function restart() {
+    frames = fresh();
+    start = performance.now();
+    $('#rate').textContent = 'Measuring…';
+  }
+  select.onchange = () => {
+    layout = select.value;
+    size();
+    divider.hidden = layout === 'single';
+    divider.style.cssText = 'position:fixed;background:#111;pointer-events:none;' +
+      (layout === 'vertical' ? 'inset:0 auto 0 50%;width:2px' : 'inset:50% 0 auto;height:2px');
+    restart();
+  };
+  $('#replay').onclick = () => { reset(); restart(); };
+  select.onchange();
+  const time = $('#time');
+  time.textContent = night ? 'Switch to day' : 'Switch to night';
+  time.onclick = () => {
+    night = !night;
+    world.air.set({ hour: night ? 23 : 12, kind: 'clear' });
+    time.textContent = night ? 'Switch to day' : 'Switch to night';
+    restart();
+  };
+  $('#exit').onclick = () => { window.close(); setTimeout(() => location.assign('/'), 150); };
+  reset();
+  function frame(now) {
+    if (tick === LOOP) reset();
+    advance();
+    draw(frames);
+    if (now - start >= 1500) {
+      $('#rate').textContent = Math.round(frames.draws.length * 1000 / (now - start)) + ' FPS';
+      frames = fresh();
+      start = now;
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}

@@ -129,6 +129,8 @@ The Testing tab opens on Quick access. The shooting range supports single or gro
 
 ## Known gaps
 
+- Desktop split screen in Testing supports two live infantry players side by side and a separate scripted benchmark. Shadows, lighting, sound and distant detail still favour player one. Menus are shared. Guest class selection, vehicle cameras, scopes, callouts and personal match reports are unfinished.
+
 - Streetlights project simplified soldier shadows for up to 12 nearby soldiers. They lack the detailed moving silhouettes and vehicle shadows of a fully shadowed light. Fallen posts are visual debris. On uneven ground they can intersect a curb or wall. Short 32-soldier M1 High village runs averaged 59.5 and 60 fps with lights enabled. Sustained night combat still needs profiling.
 
 - The server approximates flashlight position from stance, weapon and aim. The browser uses animated sockets, so fast motion can move the lens outside that hit area. Room lighting separates up to three storeys. Interior doorways block direct lamplight like the surrounding partition, so there is no soft spill through them. Decorative LEDs, navigation lights and instrument panels have no separate damage state.

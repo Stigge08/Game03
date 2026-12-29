@@ -21,8 +21,8 @@ import { readCharges } from '../../shared/charges.js';
 
 // By this the server knows a player again who comes back to the same battle, and gives him his side and score. Made once and kept in this
 // browser. It goes to the server alone, and is never shown or written down anywhere
-export function secret(store = globalThis.localStorage) {
-  try { let k = store.getItem('game03.player'); if (!/^[0-9a-f]{32}$/.test(k || '')) { k = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''); store.setItem('game03.player', k); } return k; } catch { return ''; }
+export function secret(store = globalThis.localStorage, key = 'game03.player') {
+  try { let k = store.getItem(key); if (!/^[0-9a-f]{32}$/.test(k || '')) { k = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''); store.setItem(key, k); } return k; } catch { return ''; }
 }
 class Net extends Connection {
   constructor(h, o) { super(h, { types: { welcome: S.WELCOME, snapshot: S.SNAPSHOT, delta: S.DELTA, pong: S.PONG }, tickMs: 1000 / TICK_RATE, snapshotEvery: SNAPSHOT_EVERY, tokenKey: 'game03.token', ...o }); }
@@ -38,11 +38,12 @@ export class Client {
   // map file's own, or the picture would go on showing houses that nothing ever hits
   // onBroke(o): blocks of a house were broken: { house, why, x, y, z, list: [[number, state, pieces gone], …], was: [[state, pieces gone] before, …] }
   // onShot(bullet or grenade, soldier): the own soldier fires (predicted); onEvent(e): protocol.js EV
-  constructor({ url = null, testing = false, onMap, onKick, onStatus, onShot, onEvent, onHouses, onBroke, onSwitch, onLamp, onCommander } = {}) {
+  constructor({ url = null, testing = false, guest = false, onMap, onKick, onStatus, onShot, onEvent, onHouses, onBroke, onSwitch, onLamp, onCommander } = {}) {
     this.kit = 0;   // the class he wants from the next drop on
     this.blood = 0; this.helped = 0; this.squad = null; this.packs = []; this.sentries = []; this.charges = []; this.mends = null; this.onShot = onShot;
     this.onHouses = onHouses; this.onSwitch = onSwitch; this.onLamp = onLamp;   // onSwitch(h): the light in house h was turned on or off
     this.s = newSoldier(); this.map = null; this.alive = false; this.id = 0; this.seq = 0; this.offset = [0, 0, 0]; this.pending = new InputQueue(180); this.last = null; this.hash = null; this.place = null; this.waits = false;   // waits: joined, but he hasn't chosen yet where to drop in; place: where to drop in when the map is ready (null: at its spawn)
+    this.guest = guest;
     this.net = new Net({
       stats: (data) => { this.statistics = data; },
       welcome: (w) => { this.id = this.s.id = w.id; this.seq = 0; this.alive = false; this.pending.clear(); },
@@ -62,10 +63,10 @@ export class Client {
       houses: (list) => { this.built = list; if (this.map) { setHouses(this.map, list); onHouses?.(); } },
       broke: (o) => { const h = this.map?.houses?.list[o.house], b = (h || this.built?.[o.house])?.b; if (!b) return; o.was = o.list.map(([n]) => [b[n]?.st ?? 0, b[n]?.m ?? 0]); if (!h) { alter(b, o.list); return; } o.h = h; change(this.map, h, o.list); onBroke?.(o); },
       snapshot: (r) => this.snapshot(r), event: (e) => onEvent?.(e), kicked: onKick, status: onStatus, disconnected: () => { this.alive = false; this.pending.clear(); },
-    }, url ? { url } : testing ? { path: '/ws/testing', tokenKey: 'game03.testing.token' } : {});
+    }, guest ? { tokenKey: 'game03.guest.token' } : url ? { url } : testing ? { path: '/ws/testing', tokenKey: 'game03.testing.token' } : {});
   }
   // level: how good the enemy's bots are to be, if this starts a match (shared/squad.js)
-  connect(name, level = 1) { this.net.level = level; this.net.key = secret(); this.net.connect(name); }
+  connect(name, level = 1) { this.net.level = level; this.net.key = this.guest ? secret(undefined, 'game03.guest.player') : secret(); this.net.connect(name); }
   close() { this.net.close(); }
   // for good: his place is free at once, instead of kept a while for him to come back. then(): the server knows, or it takes too long
   leave(then) { const { ws } = this.net; let gone = false; const go = () => { if (!gone) { gone = true; then(); } }; if (!ws || ws.readyState !== 1) return go(); ws.onclose = go; setTimeout(go, 600); ws.close(LEFT, 'left'); }

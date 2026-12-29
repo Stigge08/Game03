@@ -79,6 +79,7 @@ export async function testing(client, input, G, radio, solo, launch, openTab) {
     if (a.fire) { const { yaw, pitch } = input, till = performance.now() + a.fire * 1000, hold = setInterval(() => { const on = performance.now() < till && client.alive; input.mouse.l = on; input.yaw = yaw; input.pitch = pitch; if (!on) clearInterval(hold); }, 16); }   // (his own rifle, held on that spot)
     if (Number.isFinite(a.yaw)) { input.yaw = a.yaw; input.pitch = a.pitch ?? 0; }   // (put somewhere, looking that way)
     if (a.minimap) { const q = G.small.next(); a.said = `Small map: ${q.name.toLowerCase()}. Also in the menu under Graphics, and in Settings on the launch page`; }
+    if (a.take) setTimeout(() => input.orders.take(a.take), 400);   // (when the new class has come)
     if (a.clothes) a.said = G.swap() ? 'You wear the other side’s clothes (only you see it)' : 'Your own side’s clothes again';
     if (a.indoors) a.said = G.indoors();
     if (a.sights) { G.sights.all = !G.sights.all; a.said = G.sights.all ? 'Every class’s gun: through its sight' : 'Only the long rifle through its sight'; }

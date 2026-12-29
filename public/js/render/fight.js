@@ -77,9 +77,10 @@ export class Fight {
     if (far < 22 && !view.crew) { const y = view.group.rotation.y, a = view.lastAim ?? y, rx = -Math.cos(a), rz = Math.sin(a), port = view.grip(v2); this.cases.push({ i: this.nextCase, x: port.x, y: port.y, z: port.z, vx: rx * rnd(1.7, 2.6), vy: rnd(1.2, 2), vz: rz * rnd(1.7, 2.6), q: new THREE.Quaternion().setFromAxisAngle(UPISH, a), w: new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), spin: rnd(12, 28), t: 0, own }); this.nextCase = (this.nextCase + 1) % CASES; }
   }
   // a stroke of someone's repair tool: sparks where he holds it (shared/repair.js), or only its small flame
-  mend(map, s, own) {
+  // tip: the nozzle, where it is seen
+  mend(map, s, own, tip = null) {
     const at = atHand(map, s), eye = this.eye || s; let p = at?.met, on = !!at?.car; if (at?.list?.length) { const b = at.list[0].box, [x, z] = toWorld(at.h, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2); p = { x, y: at.h.y + (b.y0 + b.y1) / 2, z }; on = true; }
-    const S = Math.sin(s.aimYaw), C = Math.cos(s.aimYaw), c = Math.cos(s.aimPitch * 0.7), hx = s.x + S * (0.42 + 0.36 * c), hy = s.y + (s.crouch ? 0.86 : 1.24) + Math.sin(s.aimPitch * 0.7) * 0.36, hz = s.z + C * (0.42 + 0.36 * c), far = Math.hypot(hx - eye.x, hz - eye.z); this.sound?.mend(on ? p.x : hx, on ? p.y : hy, on ? p.z : hz, own, on); if (far > 90) return;
+    const S = Math.sin(s.aimYaw), C = Math.cos(s.aimYaw), c = Math.cos(s.aimPitch * 0.7), hx = tip ? tip.x : s.x + S * (0.42 + 0.36 * c), hy = tip ? tip.y : s.y + (s.crouch ? 0.86 : 1.24) + Math.sin(s.aimPitch * 0.7) * 0.36, hz = tip ? tip.z : s.z + C * (0.42 + 0.36 * c), far = Math.hypot(hx - eye.x, hz - eye.z); this.sound?.mend(on ? p.x : hx, on ? p.y : hy, on ? p.z : hz, own, on); if (far > 90) return;
     for (let i = 0; i < 2; i++) this.bit({ x: hx, y: hy, z: hz, vx: S * 1.4, vy: Math.sin(s.aimPitch) * 1.4, vz: C * 1.4, life: 0.14, size: 0.018, grow: 0.02, c: [0.8, 2.2, 6], a: 0, kind: 'flash' }); if (!on) return; this.bit({ x: p.x, y: p.y, z: p.z, vx: 0, vy: 0, vz: 0, life: 0.13, size: 0.1, grow: 0.08, c: [6, 4.4, 2.6], a: 0, kind: 'flash' });
     for (let i = 0; i < 9; i++) this.bit({ x: p.x, y: p.y, z: p.z, vx: rnd(-2.2, 2.2) - S, vy: rnd(0.2, 3), vz: rnd(-2.2, 2.2) - C, life: rnd(0.2, 0.6), size: 0.004, c: [6, 3.6, 1.3], a: 0, kind: 3, fall: 9.8, drag: 0.8, wait: rnd(0, 0.12) }); const w = this.wind(); this.bit({ x: p.x, y: p.y, z: p.z, vx: w[0], vy: 0.5, vz: w[1], life: rnd(0.6, 1.1), size: 0.05, grow: 0.3, c: [0.6, 0.6, 0.62], a: 0.12, drag: 1 });
   }

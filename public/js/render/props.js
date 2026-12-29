@@ -67,11 +67,20 @@ const ACTS = [[2, 'hold'], [2.5, 'aim'], [4, 'reload'], [2.5, 'pistol'], [3, 'ho
 const SHOW = [[1.5, 'launcher'], [11, 'fires'], [3, 'down'], [12, 'fires low'], [2.5, 'up']];
 // with what he throws: both packs with his left hand, then each grenade and smoke grenade; every round begins with all of them. [seconds in, what]
 const CAST = [[1.5, CMD.DROP_PACK], [3.5, CMD.DROP_PACK], [6, CMD.GRENADE], [9, CMD.GRENADE], [12, CMD.GRENADE], [15, CMD.SMOKE], [18, CMD.SMOKE]], CASTS = 23;
+// with the class tools: [seconds in, what he does from then on], over and over. hold: the slot in his hands
+const FIRE = BTN.FIRE, LOW = BTN.CROUCH | BTN.PRONE, SCRIPTS = {
+  tools: (kit) => (kit === 4 ? [[0, { hold: 4 }], [3, { buttons: FIRE }], [8, {}], [11, { buttons: FIRE | BTN.CROUCH, pitch: -0.5 }], [15, {}]] : [[0, { hold: 10 }], [3, { buttons: FIRE, pitch: kit ? -0.6 : 0 }], [3.1, { pitch: kit ? -0.6 : 0 }], [6, { hold: kit ? 10 : 4 }], [9, { buttons: FIRE }], [9.1, {}], [13, { hold: 1 }]]),
+  pistol: () => [[0, { hold: 1, buttons: LOW }], [3, { hold: 2, buttons: LOW }], [5, { buttons: LOW | BTN.AIM }], [6.5, { buttons: LOW | BTN.AIM | FIRE }], [6.6, { buttons: LOW | BTN.AIM }], [8, { buttons: LOW, cmd: CMD.RELOAD }], [11, { buttons: LOW, mz: 1 }], [13, { hold: 1, buttons: LOW }], [15, {}]],
+}, ENDS = 17;
 class Dummy {
   constructor(p, A, scene, map) { const s = (this.s = newSoldier(p.model.kit)); this.map = map; this.act = p.model.act; this.yaw = p.yaw; Object.assign(s, { id: 0, x: p.x, y: heightAt(map, p.x, p.z), z: p.z, yaw: p.yaw, aimYaw: p.yaw, weapon: p.model.act === 'back' ? 0 : 1 }); this.v = new SoldierView(A, scene); this.v.wear(p.model.team, p.model.kit); this.t = 0; this.over = 0; }
   frame(dt, eye) {
     this.over = Math.min(0.1, this.over + dt); const { s } = this;
     while (this.over >= 1 / 60) {
+      if (SCRIPTS[this.act]) {
+        this.over -= 1 / 60; const L = (this.script ??= SCRIPTS[this.act](this.v.class)), was = this.t % ENDS; this.t += 1 / 60; const at = this.t % ENDS; if (at < was) { restock(s); this.want = undefined; } const now = L.findLast(([t]) => at >= t), [from, o] = now || [0, {}], fresh = was < from || at < was || !was; if (fresh && o.hold) this.want = o.hold; if (o.cmd && fresh) s.mag2 = 3;
+        const cmd = this.want && s.weapon !== this.want && !s.act && !s.next ? (this.want === 10 ? CMD.GADGET : CMD.HANDS + this.want) : fresh ? o.cmd || 0 : 0; step(this.map, s, { seq: 0, mx: 0, mz: o.mz || 0, yaw: this.yaw, pitch: o.pitch || 0, buttons: o.buttons || 0, cmd }, (b) => { if (!b.mend && !b.charge && !b.setOff) this.v.recoil(); }); continue;
+      }
       if (this.act === 'throw') { this.over -= 1 / 60; const was = this.t % CASTS; this.t += 1 / 60; const at = this.t % CASTS; if (at < was) restock(s); step(this.map, s, { seq: 0, mx: 0, mz: 0, yaw: this.yaw, pitch: 0, buttons: 0, cmd: CAST.find(([t]) => was < t && at >= t)?.[1] || 0 }); continue; }
       this.over -= 1 / 60; this.t += 1 / 60; const L = this.act === 'launch' ? SHOW : ACTS; let at = this.t % (L === ACTS ? ROUND : 30), k = 0; while (at >= L[k][0]) at -= L[k++][0]; const act = L === SHOW || this.act === 'all' ? L[k][1] : this.act, low = act === 'down' || act === 'fires low', shoots = act.startsWith('fires'), fresh = at < 1 / 60, want = act === 'back' ? 0 : act === 'pistol' ? 2 : (L === SHOW || act === 'launcher') && carries(s, 3) ? 3 : 1; if (L === SHOW) s.spare3 = 3; let cmd = 0;
       if (!s.act && s.weapon !== want) cmd = CMD.HANDS + want; else if (act === 'reload' && fresh) { s.mag = 1; cmd = CMD.RELOAD; }

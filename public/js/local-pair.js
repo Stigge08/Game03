@@ -1,5 +1,8 @@
+import { LocalDeploy } from './local-deploy.js';
+import { controllers, assignSeats } from './local-seats.js';
+import { Minimap } from './minimap.js';
 import { Client } from './net.js';
-import { Controls } from './controls.js';
+import { Controls, Orders } from './controls.js';
 import { decodeMap, heightAt } from '/shared/terrain.js';
 import { houseHit } from '/shared/houses.js';
 import { carHit } from '/shared/car.js';
@@ -38,6 +41,8 @@ export function readPad(input, pad, dt, blocked) {
   for (let i = 0; i < 17; i++) input.gpPrev[i] = held(i);
 }
 
+// Fieldkit installs page-lifetime input listeners, so reuse the detached input.
+let guestInput;
 export class LocalPair {
   constructor(first, controls, camera, twoPads) {
     this.first = first;
@@ -59,7 +64,15 @@ export class LocalPair {
       onStatus: state => { this.message = state === 'open' ? 'Deploying…' : 'Connecting…'; },
       onKick: () => { this.message = 'Disconnected · reload to retry'; },
     });
-    this.pad = new GuestControls(document.createElement('canvas'), this.guest.s, () => {});
+    this.guest.waits = true;
+    this.pad = guestInput ??= new GuestControls(document.createElement('canvas'), this.guest.s, () => {});
+    this.pad.orders = new Orders(this.guest.s);
+    this.pad.clearActions();
+    this.pad.gpPrev.length = 0;
+    this.pad.gp.mx = this.pad.gp.mz = 0;
+    controls.clearActions();
+    controls.gp.mx = controls.gp.mz = 0;
+    if (!twoPads) { controls.device = 'kbm'; controls.onDevice?.('kbm'); }
     this.pad.enabled = true;
     this.hud = document.createElement('div');
     this.hud.id = 'pairHUD';
@@ -67,22 +80,52 @@ export class LocalPair {
     this.hud.innerHTML = '<section><i></i><strong></strong></section>'.repeat(2);
     document.body.append(this.hud);
     this.labels = this.hud.querySelectorAll('strong');
+    this.deploy = [new LocalDeploy(this.hud.children[0], first, controls, 1),
+      new LocalDeploy(this.hud.children[1], this.guest, this.pad, 2)];
     this.indices = [];
-    addEventListener('pagehide', () => this.guest.leave(() => {}));
+    this.leave = () => this.guest.leave(() => this.guest.close());
+    addEventListener('pagehide', this.leave);
+  }
+  stop() {
+    removeEventListener('pagehide', this.leave);
+    this.loading = null;
+    this.leave();
+    this.mapParent.append(this.firstMap.box);
+    this.firstMap.fit();
+    this.hud.remove();
+    this.controls.clearActions();
+    this.controls.gp.mx = this.controls.gp.mz = 0;
+    this.pad.enabled = false;
+  }
+  maps(first) {
+    this.firstMap = first;
+    this.mapParent = first.box.parentNode;
+    this.hud.children[0].append(first.box);
+    this.secondMap = new Minimap(this.hud.children[1]);
+  }
+  updateMap(dt) {
+    const c = this.guest, mini = this.secondMap;
+    if (mini.map !== this.firstMap.map) {
+      mini.map = this.firstMap.map;
+      mini.land = this.firstMap.land;
+      mini.marks.clear();
+    }
+    mini.size = this.firstMap.size;
+    mini.update({ s: c.s, yaw: this.pad.yaw, others: [...c.others()], b: c.battle,
+      team: c.team, squad: c.squad, cars: c.map?.cars, shown: c.alive && !c.s.dead, dt });
   }
   poll(dt, blocked) {
-    const pads = Array.from(navigator.getGamepads?.() || []).filter(p => p?.connected && p.mapping === 'standard');
-    const start = this.twoPads ? 0 : 1;
-    for (let i = start; i < 2; i++) {
-      if (this.indices[i] == null) this.indices[i] = pads.find(p => !this.indices.includes(p.index))?.index;
-    }
-    const selected = i => pads.find(p => p.index === this.indices[i]);
-    this.one = selected(0);
-    this.two = selected(1);
+    const pads = controllers();
+    [this.one, this.two] = assignSeats(this.indices, pads, this.twoPads);
+    if (this.twoPads && this.one) this.controls.connectPad(this.one);
+    if (this.two) this.pad.connectPad(this.two);
+    const hostPicker = this.deploy[0].update(this.one, !this.twoPads, blocked);
+    const guestPicker = this.deploy[1].update(this.two, false, blocked);
+    if (hostPicker) this.controls.still = this.controls.blockGame = true;
     if (this.twoPads) {
       // Preserve fieldkit's menu navigation when the primary pad is present.
       if (this.one && this.one === pads[0]) this.controls.pollGamepad(dt, { menuKey: 'PadMenu' });
-      else readPad(this.controls, this.one, dt, blocked);
+      else readPad(this.controls, this.one, dt, blocked || hostPicker);
     }
     const { guest, pad } = this;
     const playing = guest.alive && !guest.s.dead;
@@ -92,17 +135,11 @@ export class LocalPair {
       pad.pitch = 0;
     }
     this.playing = playing;
-    pad.still = blocked || !this.two;
+    pad.still = blocked || guestPicker || !this.two;
     pad.adsAmount = guest.s.aim ? 1 : 0;
-    readPad(pad, this.two, dt, blocked);
+    readPad(pad, this.two, dt, pad.still);
     guest.frame(dt);
     pad.endFrame();
-    for (const c of [this.first, guest]) {
-      if (c.alive && c.s.dead && !c.battle?.winner && performance.now() > (c.retryAt || 0)) {
-        c.retryAt = performance.now() + 750;
-        c.drop(null);
-      }
-    }
   }
   tick() {
     if (this.guest.input(this.pad.tick())) this.pad.orders.sent();

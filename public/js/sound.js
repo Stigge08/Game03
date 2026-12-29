@@ -19,7 +19,7 @@ const RADIO = { order: [660, 880, 880], idea: [700, 700], yes: [620, 830], no: [
 // surroundings; test/volumes.test.js asks for a line for every new one. (the war far off: distant, by its own level)
 const OF = {
   weapons: ['shot', 'crack', 'impact', 'boom', 'ring', 'launch', 'cannon', 'breech', 'rocket', 'pin', 'clink', 'flare', 'whistle', 'casing', 'draw', 'struck', 'helmetOff', 'helmetLands', 'click', 'crumble', 'breaks', 'glass', 'slam', 'creak', 'sentry', 'mend', 'placed', 'stick', 'beep', 'glance', 'smoke', 'hiss'],
-  vehicles: ['motors', 'motor', 'clatter', 'rotor', 'clang', 'crash', 'door', 'aloft', 'buzzer', 'jet'],
+  vehicles: ['motors', 'motor', 'clatter', 'rotor', 'clang', 'crash', 'burst', 'rim', 'door', 'aloft', 'buzzer', 'jet'],
   around: ['flick', 'happen', 'step', 'fall', 'landed', 'canopy', 'rustle', 'snap', 'thud', 'song', 'owl', 'blaze', 'burn', 'weather', 'update'],
   radio: ['speak', 'radio', 'flag'], screen: ['marked', 'pick'],
 };
@@ -299,6 +299,9 @@ export class Sound extends AudioCore {
   fall(x, y, z) { const c = this._chain([x, y, z], 2.6, 60, 0.05); if (c) this._rec(c, 'body_fall'); }
   landed(x, y, z) { const c = this._chain([x, y, z], 1.4, 45); if (c) this._rec(c, 'land_jump'); }
   door(x, y, z) { const c = this._chain([x, y, z], 2.4, 60, 0.1); if (!c || this._rec(c, 'door')) return; this._noise(c.out, c.when, 0.09, { type: 'lowpass', freq: 420, gain: 1, attack: 0.001, sweepTo: 110 }); this._noise(c.out, c.when, 0.025, { freq: 1900, q: 1.5, gain: 0.4 }); this._tone(c.out, c.when, 0.11, 105, 62, 0.6); }
+  // a tyre bursts, or its rubber is torn off; one that slaps the road, or a bare rim on it
+  burst(x, y, z, off) { const c = this._chain([x, y, z], 4.5, 240, 0.25); if (!c) return; const t = c.when; this._noise(c.out, t, 0.12, { type: 'lowpass', freq: 1900, q: 0.6, gain: 1, attack: 0.0008, sweepTo: 220 }); this._tone(c.out, t, 0.13, 170, 52, 0.9); this._noise(c.out, t + 0.03, off ? 0.35 : 1.1, { type: 'bandpass', freq: 4200, q: 0.6, gain: 0.32, attack: 0.01, sweepTo: 1700 }); if (off) for (let i = 0; i < 4; i++) this._noise(c.out, t + 0.05 + i * rnd(0.04, 0.09), 0.06, { type: 'lowpass', freq: rnd(500, 900), gain: 0.6, attack: 0.001, sweepTo: 160 }); }
+  rim(x, y, z, bare, k) { const c = this._chain([x, y, z], bare ? 1.5 + k : 0.9 + k * 0.6, 60, 0.05); if (!c) return; const t = c.when; if (bare) { this._noise(c.out, t, 0.1, { type: 'bandpass', freq: rnd(1500, 2600), q: 1.4, gain: 0.35 + 0.3 * k, attack: 0.012 }); this._tone(c.out, t, 0.06, rnd(240, 300), 170, 0.2); } else { this._noise(c.out, t, 0.07, { type: 'lowpass', freq: 420, q: 0.7, gain: 0.8, attack: 0.004, sweepTo: 130 }); this._tone(c.out, t, 0.07, 84, 50, 0.4); } }
   crash(x, y, z, hard) { const c = this._chain([x, y, z], Math.min(9, 1.5 + hard), 300, 0.2); if (!c) return; const t = c.when, k = clamp01(hard / 9); if (this._rec(c, 'crash', 1, 0, 1, Math.min(3, Math.floor(k * 4)))) return; this._noise(c.out, t, 0.22 + 0.2 * k, { type: 'lowpass', freq: 900, gain: 1, attack: 0.001, sweepTo: 90 }); this._tone(c.out, t, 0.2, 92, 38, 0.9); for (let i = 0; i < 3 + 6 * k; i++) this._noise(c.out, t + 0.03 + rnd(0, 0.35), rnd(0.03, 0.09), { freq: rnd(1500, 4600), q: 5, gain: rnd(0.1, 0.5) * (0.4 + k) }); }
   // ---- a tree goes down: the trunk splits, the crown rushes through the air, and it lands ----
   snap(x, y, z, r) {

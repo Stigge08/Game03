@@ -133,7 +133,8 @@ The Testing tab opens on Quick access. The shooting range supports single or gro
 
 ## Known gaps
 
-- The gun on the car's roof (2026-12-29): no recoil of its own but a short push back, the belt doesn't run, and the gunner stands in a pose made in code, with his hands led to the grips, until there is a clip. Shot tyres are the next step: the flat tyres are in the model but left out when it is drawn (`without` in `render/car.js`).
+- Shot tyres (2026-12-29): the rubber that comes off flies away as scraps, not as a whole tyre; a bare rim leaves the same track as a tyre; bots neither aim at tyres nor change them; the sounds are made in code.
+- The gun on the car's roof (2026-12-29): no recoil of its own but a short push back, the belt doesn't run, and the gunner stands in a pose made in code, with his hands led to the grips, until there is a clip.
 
 - A crowd with four cars on a warm M1 Air holds 59 fps only at about 72% sharpness: seen beside full sharpness, distant edges are softer. Not run since the change: ten minutes on end, and base 1 (base 2 in a night storm: 60 fps for 30 s, 0.06% late).
 

@@ -21,9 +21,14 @@ export class LocalDeploy {
       return card;
     });
   }
-  update(gamepad, keyboard, blocked) {
+  update(gamepad, keyboard, blocked, watching = false) {
     const { client: c, input, panel } = this;
     const choosing = c.waits || c.alive && c.s.dead;
+    if (watching) {
+      panel.hidden = true;
+      this.previous = [false, false, false, false, true];
+      return false;
+    }
     if (!choosing || c.battle?.winner) {
       panel.hidden = true;
       this.retry = 0;

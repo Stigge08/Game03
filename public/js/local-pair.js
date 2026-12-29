@@ -1,3 +1,4 @@
+import { SAY } from '/shared/squad.js';
 import { LocalDeploy } from './local-deploy.js';
 import { controllers, assignSeats } from './local-seats.js';
 import { Minimap } from './minimap.js';
@@ -8,6 +9,7 @@ import { houseHit } from '/shared/houses.js';
 import { carHit } from '/shared/car.js';
 import { MAG, SPARE } from '/shared/weapons.js';
 import { renderPair } from './render/split.js';
+import { LocalCombat } from './local-combat.js';
 
 // Keep the normal action bindings, latches and tick logic. Only this player's
 // selected pad may drive them. The detached canvas never takes pointer lock.
@@ -52,6 +54,8 @@ export class LocalPair {
     this.message = 'Connecting…';
     this.guest = new Client({
       guest: true,
+      onEvent: e => this.second.event(e),
+      onShot: (b, s) => this.second.shot(b, s),
       onMap: async hash => {
         this.loading = hash;
         try {
@@ -77,11 +81,17 @@ export class LocalPair {
     this.hud = document.createElement('div');
     this.hud.id = 'pairHUD';
     this.hud.hidden = true;
-    this.hud.innerHTML = '<section><i></i><strong></strong></section>'.repeat(2);
+    this.hud.innerHTML = '<section><strong></strong></section>'.repeat(2);
     document.body.append(this.hud);
     this.labels = this.hud.querySelectorAll('strong');
     this.deploy = [new LocalDeploy(this.hud.children[0], first, controls, 1),
       new LocalDeploy(this.hud.children[1], this.guest, this.pad, 2)];
+    this.host = new LocalCombat(this.hud.children[0], first, controls);
+    this.second = new LocalCombat(this.hud.children[1], this.guest, this.pad);
+    this.pad.on = (what, arg) => {
+      if (what === 'zoom') this.second.zoom = (this.second.zoom + 1) % (this.second.scope?.zoom.length || 1);
+      if (what === 'order' && arg === SAY.SPOT) this.guest.say(arg);
+    };
     this.indices = [];
     this.leave = () => this.guest.leave(() => this.guest.close());
     addEventListener('pagehide', this.leave);
@@ -96,6 +106,7 @@ export class LocalPair {
     this.controls.clearActions();
     this.controls.gp.mx = this.controls.gp.mz = 0;
     this.pad.enabled = false;
+    this.pad.on = () => {};
   }
   maps(first) {
     this.firstMap = first;
@@ -111,16 +122,16 @@ export class LocalPair {
       mini.marks.clear();
     }
     mini.size = this.firstMap.size;
-    mini.update({ s: c.s, yaw: this.pad.yaw, others: [...c.others()], b: c.battle,
+    mini.update({ s: c.s, yaw: this.pad.yaw, others: this.second.people || [], b: c.battle,
       team: c.team, squad: c.squad, cars: c.map?.cars, shown: c.alive && !c.s.dead, dt });
   }
-  poll(dt, blocked) {
+  poll(dt, blocked, deathcam) {
     const pads = controllers();
     [this.one, this.two] = assignSeats(this.indices, pads, this.twoPads);
     if (this.twoPads && this.one) this.controls.connectPad(this.one);
     if (this.two) this.pad.connectPad(this.two);
-    const hostPicker = this.deploy[0].update(this.one, !this.twoPads, blocked);
-    const guestPicker = this.deploy[1].update(this.two, false, blocked);
+    const hostPicker = this.deploy[0].update(this.one, !this.twoPads, blocked, this.host.watching(dt, deathcam));
+    const guestPicker = this.deploy[1].update(this.two, false, blocked, this.second.watching(dt, this.second.deathcam));
     if (hostPicker) this.controls.still = this.controls.blockGame = true;
     if (this.twoPads) {
       // Preserve fieldkit's menu navigation when the primary pad is present.
@@ -138,13 +149,14 @@ export class LocalPair {
     pad.still = blocked || guestPicker || !this.two;
     pad.adsAmount = guest.s.aim ? 1 : 0;
     readPad(pad, this.two, dt, pad.still);
+    this.second.aim(dt);
     guest.frame(dt);
     pad.endFrame();
   }
   tick() {
     if (this.guest.input(this.pad.tick())) this.pad.orders.sent();
   }
-  draw(renderer, world, firstCamera) {
+  position(firstCamera, dt, watch) {
     const { guest, camera, pad } = this;
     const s = guest.s;
     if (guest.alive && guest.map && guest.hash === this.first.hash) {
@@ -153,7 +165,7 @@ export class LocalPair {
       const y = s.y + guest.offset[1] + s.eye;
       const z = s.z + guest.offset[2] + Math.sin(a) * side;
       const dx = Math.sin(a) * Math.cos(p), dy = Math.sin(p), dz = Math.cos(a) * Math.cos(p);
-      let d = s.ride ? 7 : s.aim ? 1.6 : 3.3;
+      let d = s.ride ? 7 : this.second.through || this.second.binocular ? .05 : s.aim ? 1.6 : 3.3;
       for (const hit of [houseHit, carHit]) {
         if (s.ride && hit === carHit) continue;
         const wall = hit(guest.map, x, y, z, -dx * d, -dy * d, -dz * d);
@@ -163,19 +175,36 @@ export class LocalPair {
       camera.position.set(x - dx * d, y - dy * d, z - dz * d);
       camera.lookAt(x + dx, y + dy, z + dz);
       camera.aspect = firstCamera.aspect;
-      camera.fov = s.aim ? 42 : 62;
+      camera.fov = this.second.fov;
       camera.updateProjectionMatrix();
     } else camera.copy(firstCamera);
+    watch(s, dt, this.second, camera);
+    camera.updateMatrixWorld();
+    this.zoom = Math.tan(31 * Math.PI / 180) / Math.tan(camera.fov * Math.PI / 360);
+  }
+  draw(renderer, world, firstCamera, dt, fight, deathcam, sighted, scoped, sway, mine, other) {
+    const { guest, camera } = this;
+    this.host.update(firstCamera, dt, fight.nades, world.nightNow, sighted, scoped, sway, deathcam);
+    this.second.update(camera, dt, fight.nades, world.nightNow, this.second.through, this.second.binocular, this.second.sway, this.second.deathcam);
     this.labels.forEach((label, i) => {
       const c = i ? guest : this.first, player = c.s, k = player.weapon;
       const missing = i ? !this.two : this.twoPads && !this.one;
       const ammo = MAG[k] ? '   •   ' + player[MAG[k]] + ' / ' + player[SPARE[k]] : '';
       const state = !c.alive ? (i ? this.message : 'Connecting…') : missing ? 'Press a controller button' :
-        player.dead ? 'Redeploying…' : player.hp ? player.hp + ' HP' + ammo : 'Downed';
+        player.dead ? 'Killed' : player.hp ? player.hp + ' HP' + ammo : 'Downed';
       const text = 'P' + (i + 1) + '   /   ' + state;
       if (label.textContent !== text) label.textContent = text;
     });
     world.prepareFrame(renderer, firstCamera);
-    renderPair(renderer, world.scene, firstCamera, camera, 'vertical', innerWidth, innerHeight);
+    const hostVisible = mine.group.visible, guestVisible = other?.group.visible;
+    try {
+      renderPair(renderer, world.scene, firstCamera, camera, 'vertical', innerWidth, innerHeight, () => {
+        if (this.first.alive && (sighted || scoped)) mine.group.visible = true;
+        if (other && (this.second.through || this.second.binocular)) other.group.visible = false;
+      });
+    } finally {
+      mine.group.visible = hostVisible;
+      if (other) other.group.visible = guestVisible;
+    }
   }
 }

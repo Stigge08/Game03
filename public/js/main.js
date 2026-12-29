@@ -50,7 +50,7 @@ import { SIDES, WHY, facing, inZone, drops, letter, toFace } from '/shared/battl
 import { Fight } from './render/fight.js';
 import { BLASTS, BOOM } from '/shared/blast.js';
 import { GUNS, LOBS, MAG, SPARE, gunIn, gunOf, secondsIn, spreadOf } from '/shared/weapons.js';
-import { Sway, scopeOf, slowing } from './scope.js';
+import { Sway, scopeOf, slowing, recoilState, kickView, settleView } from './scope.js';
 import { CLASSES, GADGETS, carries, helpTime } from '/shared/classes.js';
 import { KitPicker } from './kits.js';
 import { bulletOf } from '/shared/bullets.js';
@@ -313,7 +313,12 @@ function lookThere(s, first) {
 }
 // Shot down: the camera at the enemy who did it (deathcam.js), in place of the one just set. Gives the enemy while they are watched
 const deathcam = new DeathCam(), kept = { yaw: 0, pitch: 0, jump: false }, ownView = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fov: 62 };
-function watchFoe(s, dt) {
+function watchFoe(s, dt, combat, cameraView) {
+  return followAttacker(s, dt, combat?.client ?? client, combat?.input ?? input, cameraView ?? camera,
+    combat?.deathcam ?? deathcam, combat?.kept ?? kept, combat?.ownView ?? ownView,
+    combat?.fight ?? pair?.host.fight ?? hudFight);
+}
+function followAttacker(s, dt, client, input, camera, deathcam, kept, ownView, hudFight) {
   const was = deathcam.away, down = client.alive && (s.dead || s.hp === 0); if (down) deathcam.fell = true;
   if ((!down && deathcam.fell) || !$('#drop').hidden || over()) { deathcam.stop(); deathcam.fell = deathcam.killed = false; }
   const jump = input.jumping && !sheet(); if (jump && !kept.jump && down) deathcam.press(); kept.jump = jump;
@@ -323,12 +328,12 @@ function watchFoe(s, dt) {
     foe = o ? { x: o.x, y: o.y, z: o.z, aimYaw: o.aimYaw, aimPitch: o.aimPitch, eye: o.prone ? PRONE.eye : o.crouch ? 1.12 : 1.58, aim: o.aim, low: isDown(o) || o.prone, gone: o.dead || isDown(o), car: C ? { x: C.x, y: C.y, z: C.z, yaw: heading(car.c) } : null } : null;
     Object.assign(ownView, { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: input.yaw, pitch: input.pitch, fov: camera.fov });
     view = deathcam.update(dt, ownView, foe, (x, y, z, dx, dy, dz, d) => openFor(x, y, z, dx, dy, dz, d, !!C), (x, z) => { const w = waterAt(world.map, x, z); return Math.max(heightAt(world.map, x, z) + 0.3, w === null ? -1e9 : w + 0.25); }, (a, b) => !!houseHit(world.map, a.x, a.y, a.z, b.x - a.x, b.y - a.y, b.z - a.z));
-    if (deathcam.cut) { deathcam.cut = false; canvas.animate([{ opacity: 0.15 }, { opacity: 1 }], 260); }
+    if (deathcam.cut) { deathcam.cut = false; if (!pair) canvas.animate([{ opacity: 0.15 }, { opacity: 1 }], 260); }
   }
   if (deathcam.away) { if (!was) { kept.yaw = input.yaw; kept.pitch = input.pitch; } else { input.yaw = kept.yaw; input.pitch = kept.pitch; } }   // (his own view waits for him as he left it)
-  if (view) { const c = Math.cos(view.pitch); camera.position.set(view.x, view.y, view.z); camera.lookAt(view.x + Math.sin(view.yaw) * c, view.y + Math.sin(view.pitch), view.z + Math.cos(view.yaw) * c); camera.fov = view.fov; camera.updateProjectionMatrix(); mine.group.visible = true; world.houses.open(null); }
-  const o = deathcam.watching && names()?.get(deathcam.id), key = input.cap('jump', 'the up arrow');
-  hudFight.foe(o ? { name: o.name, kit: o.kit, what: deathcam.sentry ? 'Sentry gun' : o.ride ? (['in a car', 'in a helicopter', 'in a tank', 'in a helicopter'][car?.kind || 0]) : gunOf(o)?.name || CLASSES[o.kit].gunName, m: Math.round(Math.hypot(o.x - s.x, o.z - s.z)), hint: `${key}: ${s.dead ? 'to the map, to drop in again' : 'back to yourself'}` } : down && !s.dead && !deathcam.on && deathcam.known && $('#drop').hidden ? { hint: `${key}: see who shot you` } : null);
+  if (view) { const c = Math.cos(view.pitch); camera.position.set(view.x, view.y, view.z); camera.lookAt(view.x + Math.sin(view.yaw) * c, view.y + Math.sin(view.pitch), view.z + Math.cos(view.yaw) * c); camera.fov = view.fov; camera.updateProjectionMatrix(); if (client !== pair?.guest) { mine.group.visible = true; world.houses.open(null); } }
+  const o = deathcam.watching && client.last?.players.get(deathcam.id), key = input.cap('jump', 'the up arrow');
+  hudFight.foe(o ? { name: o.name, kit: o.kit, what: deathcam.sentry ? 'Sentry gun' : o.ride ? (['in a car', 'in a helicopter', 'in a tank', 'in a helicopter'][rides[o.ride - 1]?.kind || 0]) : gunOf(o)?.name || CLASSES[o.kit].gunName, m: Math.round(Math.hypot(o.x - s.x, o.z - s.z)), hint: `${key}: ${s.dead ? (pair ? 'deploy again' : 'to the map, to drop in again') : 'back to yourself'}` } : down && !s.dead && !deathcam.on && deathcam.known && $('#drop').hidden ? { hint: `${key}: see who shot you` } : null);
   return deathcam.watching ? foe && (foe.car || foe) : null;
 }
 // how far one can look that way before the land, a trunk, a wall or a car
@@ -382,18 +387,15 @@ function bareheaded(v, s, here) {
   if (!v.helm(s) || !here) return; if (!s.ride && !s.air) helmets.fly(v, s, camera.position); sound.helmetOff(s.x, s.y + 1.7, s.z, v === mine); if (v === mine) shake = Math.min(1.6, shake + 1.1);
 }
 function happened(e) {   // told by the server
+  pair?.host.event(e);
   if (e.type === EV.SMOKE) { fight?.smoke(e); sound.smoke(e.x, e.y + 2, e.z, client.s?.ride === e.car); if (client.s?.ride === e.car) hudTank.smoked(); return; }
   if (e.type === EV.GLANCE) { sound.glance(e.x, e.y, e.z); hudFight.glance(); return; }
   if (e.type === EV.SAID && FIELD_MESSAGES[e.kind]) return fieldMessage(e);
   if (e.type === EV.HIT) { if (e.n || e.flags & 128) tests?.hit(e); hudFight.hit(e.flags, client.team > 0 && teamOf(e.id) === client.team); sound.marked(e.flags); } else if (e.type === EV.HURT) { hurtAt = performance.now(); hudFight.hurt(e); if (e.amount) sound.struck(); shake = Math.min(1, shake + 0.6); } else if (e.type === EV.THROWN) { if (e.id !== client.id) fight?.nade({ nade: true, x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, t: 0, still: false, rang: 0 }, false, e.id); } else if (e.type === EV.BLAST) { again.activityAt(e); const B = BLASTS[e.kind], d = Math.hypot(e.x - eye.x, e.y - eye.y, e.z - eye.z); fight?.boom(e.kind, e.x, e.y, e.z, e.by, camera.position); if (e.kind === BOOM.sentry) sentries?.fell(e.x, e.z); if (assets) assets.blown = { x: e.x, z: e.z, reach: B.reach, at: performance.now() }; const ours = rides[client.s?.ride - 1]?.group.position; shake = Math.min(2.6, shake + 3 * B.wide / (1 + (d / 9) ** 1.6) + (ours && Math.hypot(e.x - ours.x, e.y - ours.y - 1, e.z - ours.z) < 5 ? 1.3 * B.wide : 0)); sound.ring(d, B.wide); } else if (e.type === EV.FLARE) { if (e.id !== client.id) fight?.strikes.flare(e, teamOf(e.id), client.battle?.bases[teamOf(e.id) - 1]); } else if (e.type === EV.SHELL) fight?.strikes.shell(e); else if (e.type === EV.FELL) { if (e.id === client.id && e.by !== client.id && e.by !== NOBODY && e.flags & 6) { deathcam.start(e.by, reducedMotion.matches); deathcam.sentry = !!(e.flags & 64); if (e.flags & 4) deathcam.killed = true; } const o = e.id === client.id ? client.s : names()?.get(e.id); if (o && (e.flags & 2 || !isDown(o)) && !o.ride && !(o.air)) setTimeout(() => sound.fall(o.x, o.y + 0.2, o.z), 520); if (names()?.has(e.id)) hudFight.fell(e.by === NOBODY ? 'A gun of the base' : nameOf(e.by), nameOf(e.id), e.flags, e.by === client.id || e.id === client.id, client.battle ? [whose(client.team, teamOf(e.by)), whose(client.team, teamOf(e.id))] : []); } else if (e.type === EV.SAID) { hudSquad.heard(e, nameOf(e.by), e.by === client.id); if (!radio.hear(SAYS[e.kind]?.voice, { who: e.by, flag: SAYS[e.kind]?.turn === 'reply' ? -1 : e.n })) sound.radio(SAYS[e.kind]?.sound); } else if (e.type === EV.POINTS) hudBattle.earned(e, e.why === WHY.FLAG ? letter(e.who) : e.why === WHY.DEPOT ? (e.who ? 'cars and tanks' : 'helicopters') : e.why === WHY.GUN ? BASE_GUNS[e.who].name.toLowerCase() : nameOf(e.who)); else if (e.type === EV.FLAG) { hudBattle.flag(e, client.team); const line = e.team === client.team ? 'taken' : !e.team && e.by !== client.team ? 'lost' : ''; if (line ? !radio.hear(line, { flag: e.flag }) : !sound.speaks) sound.flag(e.team === client.team || (!e.team && e.by === client.team)); }
 }
 // ---- recoil: each shot throws the view up and a little aside; when it stops, what the player didn't pull down himself comes back ----
-const thrown = { up: 0, side: 0, owed: 0, at: 0, was: 0 }; let shake = 0;
-function kick(g) { const k = Math.PI / 180 * (client.s.prone ? 0.6 : 1), a = input.finger.aim || input.mouse.r || input.pad.aim ? 1 : 1.25; thrown.up += g.kick[0] * k * a * (0.85 + Math.random() * 0.3); thrown.side += (Math.random() * 2 - 1) * g.kick[1] * k * a; thrown.at = performance.now(); }
-function recoil(dt) {
-  const mineDown = Math.max(0, thrown.was - input.pitch); thrown.owed = Math.max(0, thrown.owed - mineDown); const f = 1 - Math.exp(-dt * 38), u = thrown.up * f, s = thrown.side * f; thrown.up -= u; thrown.side -= s; input.pitch = Math.min(1.35, input.pitch + u); input.yaw += s; thrown.owed += u;
-  if (performance.now() - thrown.at > 110 && thrown.owed > 0) { const back = thrown.owed * (1 - Math.exp(-dt * 7)); thrown.owed -= back; if (thrown.owed < 1e-4) thrown.owed = 0; input.pitch -= back; } thrown.was = input.pitch;
-}
+const thrown = recoilState(); let shake = 0;
+function kick(g) { kickView(thrown, input, client.s, g); }
 // closer (-1), back (1), or the next one round (0)
 function zoomTo(way) { const n = scopeOf(client.s).zoom.length, was = sights.step; sights.step = way ? Math.min(n - 1, Math.max(0, was - way)) : (was + 1) % n; if (sights.step !== was) sound.click('zoom'); }
 // the view through a sight moves with his hands; and the glass trails a little behind when he turns or fires
@@ -490,7 +492,7 @@ function pads(dt) {   // the gamepad: menus and maps while one is up, the soldie
     splitButton(button, !!pair, !!localMode(controllers()));
   }
   const root = over() ? $('#loading') : sheet(); input.blockGame = !!root; input.still = !!finalReport || !joined || client.waits || (root === $('#menu') && tabNow !== 'graphics') || root === $('#drop') || root === $('#leave') || (!!root && input.mode !== 'kbm');
-  if (pair) pair.poll(dt, !!root || !!finalReport || document.hidden);
+  if (pair) pair.poll(dt, !!root || !!finalReport || document.hidden, deathcam);
   else input.pollGamepad(dt, { menuKey: 'PadMenu' });
   if (keymap?.busy) { input.pressed.clear(); return; } if (input.consume('PadMenu') && joined) { if (root && !(client.waits && root === $('#drop'))) back(root); else if (root) openFrom(() => menu(true)); else menu(true); return; }
   foot(root); if (input.device !== 'pad') { onList = false; return; } const keys = Object.keys(KEYS).filter((k) => input.consume(k)).map((k) => KEYS[k]); if (!root) return;
@@ -659,7 +661,7 @@ function board(now) {
 }
 
 // ---- the frame ----
-const sight = new THREE.Frustum(), PV = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 3);
+const guestSight = new THREE.Frustum(), sight = new THREE.Frustum(), PV = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 3);
 let planeNow = null; const lean = { x: 0, z: 0, x0: 0, z0: 0, down: false }, was = { x: 0, z: 0, w: 0 }, eye = new THREE.Vector3(), focus = new THREE.Vector3(); let acc = 0, last = performance.now(), aim = 0, frames = 0, fpsAt = last, fps = 0, time = 0; const pace = new Pace(), chip = new ChipClock(renderer.getContext());
 function size() {
   const pixels = mobile?.pixels ?? (matchMedia('(pointer: coarse)').matches ? 1.15e6 : 2.3e6);
@@ -795,7 +797,7 @@ const phases = mobile ? new Float32Array(6) : null;
 function turn(now) {
   const timing = phases && watching.length && client.map && !document.hidden;
   const begin = timing ? performance.now() : 0;
-  const raw = now - last, dt = Math.min(0.1, raw / 1000); last = now; time += dt; pads(dt); recoil(dt); steady(dt); acc = Math.min(acc + dt, 0.2);
+  const raw = now - last, dt = Math.min(0.1, raw / 1000); last = now; time += dt; pads(dt); settleView(thrown, input, dt); steady(dt); acc = Math.min(acc + dt, 0.2);
   for (; acc >= 1 / TICK_RATE; acc -= 1 / TICK_RATE) {
     pair?.tick();
     if (client.input(laid(input.tick()))) input.orders.sent();
@@ -830,10 +832,18 @@ function turn(now) {
   const inside = !!inCar && client.alive; if (inside !== glide.in) { glide.in = inside; glide.from.copy(glide.last || camera.position); glide.t = glide.from.distanceTo(camera.position) < (inCar?.kind ? 24 : 12) ? 0 : 1; } if (glide.t < 1) { if (inside) { glide.from.x += s.vx * dt; glide.from.y += s.vy * dt; glide.from.z += s.vz * dt; } glide.t = Math.min(1, glide.t + dt / 0.7); const e = glide.t * glide.t * (3 - 2 * glide.t); camera.position.lerpVectors(glide.from, camera.position, e); } (glide.last ??= new THREE.Vector3()).copy(camera.position);
   descend(s,now);
   const foe = watchFoe(s, dt);
+  if (pair) {
+    pair.position(camera, dt, watchFoe);
+    guestSight.setFromProjectionMatrix(PV.multiplyMatrices(pair.camera.projectionMatrix, pair.camera.matrixWorldInverse));
+  }
   mine.helped = client.helped > 0 && s.hp === 0; const at = kneeling; kneeling = []; if (client.alive && helps(s)) kneeling.push(s); const tended = (o) => isDown(o) && at.some((k) => Math.hypot(k.x - o.x, k.z - o.z) < 1.1 && (!o.team || k.team === o.team || k === s && client.team === o.team));
   const here = new Set(), bodies = client.alive ? [s] : []; s.id = client.id; client.nearDown = false; input.lying = client.charges.filter((q) => q.kind === BREACH && q.owner === client.id).length; camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const zoomed = Math.tan(31 * Math.PI / 180) / Math.tan(camera.fov * Math.PI / 360); for (const o of client.others()) { here.add(o.id); let v = others.get(o.id); if (!v) others.set(o.id, (v = new SoldierView(assets, world.people))); v.wear(o.team, o.kit); const beside = !!o.ride && o.ride === s.ride && client.alive && !!inCar?.shut || !!(o.ride && rides[o.ride - 1]?.hides?.(o.seat)); if (beside || v.tucked) { v.group.visible = !beside; v.tucked = beside; } if (o.ride && rides[o.ride - 1]?.c) v.sit(o, rides[o.ride - 1], camera.position, dt); else if (o.air) { if (o.air === 3 && !v.hang && v.fly) sound.canopy(o.x, o.y, o.z); v.aloft(o, dt, world.map, camera.position, null, plane); } else if (!Q.off.soldiers) { ball.center.set(o.x, o.y + 1, o.z); const local = pair?.guest.alive && o.id === pair.guest.id && !pair.guest.s.ride && !pair.guest.s.air;
-      const eye = local ? pair.camera.position : camera.position;
-      const step = v.due(o, dt, eye, local || sight.intersectsSphere(ball), zoomed, pace.busy);
+      const guestSees = pair?.guest.alive && guestSight.intersectsSphere(ball);
+      const hostSees = sight.intersectsSphere(ball);
+      const closer = local || guestSees && (!hostSees ||
+        ball.center.distanceToSquared(pair.camera.position) * zoomed ** 2 < ball.center.distanceToSquared(camera.position) * pair.zoom ** 2);
+      const eye = closer ? pair.camera.position : camera.position;
+      const step = v.due(o, dt, eye, local || guestSees || hostSees, closer ? pair.zoom : zoomed, pace.busy);
       if (step) v.update(local ? pair.guest.s : o, step, world.map, eye, local ? pair.guest.offset : undefined); } if (o.air !== 3) v.hang = null; bodies.push(o);
     const n = v.shots === undefined ? 0 : (o.shots - v.shots) & 255; v.shots = o.shots;
     if (n && n<4 && client.team && o.team===client.team && !$('#drop').hidden) again.activityAt(o,true);
@@ -864,7 +874,7 @@ function turn(now) {
   chip.begin();
   if (pair) pair.hud.hidden = tactical || !!sheet() || !!finalReport;
   if (tactical) drawOverhead();
-  else if (pair) pair.draw(renderer, world, camera);
+  else if (pair) pair.draw(renderer, world, camera, dt, fight, deathcam, sighted, scoped, sway, mine, others.get(pair.guest.id));
   else world.render(renderer, camera);
   chip.end();
   if ((tactical || client.alive || pair && client.waits && client.map) && !over()) document.body.classList.remove('loading');

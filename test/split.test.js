@@ -79,3 +79,24 @@ test('split-screen stop remains available without a connected controller', () =>
   assert.equal(button.disabled, false);
   assert.equal(button.nextElementSibling.hidden, true);
 });
+
+import { recoilState, kickView, settleView } from '../public/js/scope.js';
+
+test('a guest shot only moves the guest camera', () => {
+  const view = () => ({ pitch: 0, yaw: 0, pad: { aim: true }, finger: {}, mouse: {} });
+  const first = view(), guest = view(), a = recoilState(), b = recoilState();
+  kickView(b, guest, { prone: false }, { kick: [1, 0] });
+  settleView(a, first, 1 / 60);
+  settleView(b, guest, 1 / 60);
+  assert.equal(first.pitch, 0);
+  assert.ok(guest.pitch > 0);
+  assert.equal(a.owed, 0);
+});
+
+test('the split renderer prepares guest visibility only between passes', () => {
+  const order = [];
+  const renderer = { shadowMap: {}, info: { render: { calls: 0, triangles: 0 } },
+    setViewport() {}, render(_, camera) { order.push(camera); } };
+  renderPair(renderer, {}, 'host', 'guest', 'vertical', 900, 600, () => order.push('prepare'));
+  assert.deepEqual(order, ['host', 'prepare', 'guest']);
+});

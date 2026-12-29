@@ -100,8 +100,8 @@ export class LocalCombat {
     const held = s.weapon === RECON ? 'Binoculars' : s.weapon === CHARGE ? GADGETS[gadget]?.name :
       s.weapon === TOOL ? tool?.name : gun?.name;
     const gear = gadget ? GADGETS[gadget].name + ' ' + (gadget > 1 ? carried(s, gadget) : s.wait ? '…' : '1') : tool?.name;
-    const cooldown = s.wait ? ' ' + Math.ceil(s.wait / TICK_RATE) + 's' : '';
-    set(this.equipment, [held || 'Hands', 'Grenades ' + s.nades, gear && gear + cooldown].filter(Boolean).join('   ·   '));
+    const cooldown = s.wait && !s.packs ? ' ' + Math.ceil(s.wait / TICK_RATE) + 's' : '';
+    set(this.equipment, [held || 'Hands', 'Grenades ' + s.nades, 'Smoke ' + s.smokes, tool?.holds ? tool.name + ' ' + s.packs : gear && gear + cooldown].filter(Boolean).join('   ·   '));
     const help = s.hp > 0 && !s.ride && people.some(o => o.team === c.team && !o.dead && isDown(o) && toFallen(o, s.x, s.z) < REACH);
     const action = s.dead ? '' : !s.hp ? 'Hold to give up' : isDown(s) ? 'Get up' : help ? 'Revive · ' + helpTime(s) + 's' :
       s.air ? '' : s.ride ? 'Get out' : s.man ? 'Leave gun' : gunBy(c.map, s) ? 'Use gun' :

@@ -199,6 +199,7 @@ export class LocalPair {
     const hostVisible = mine.group.visible, guestVisible = other?.group.visible;
     try {
       renderPair(renderer, world.scene, firstCamera, camera, 'vertical', innerWidth, innerHeight, () => {
+        world.shroud(camera.position);
         if (this.first.alive && (sighted || scoped)) mine.group.visible = true;
         if (other && (this.second.through || this.second.binocular)) other.group.visible = false;
       });

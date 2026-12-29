@@ -1,6 +1,7 @@
 // The buttons on a touch screen. The stick and looking around are the engine's (setupTouch); this adds what a finger
 // can press. Fire also looks around while held, so one thumb can do both.
 import { CMD } from '../../shared/sim.js';
+import { HELD } from './controls.js';
 
 const svg = (d, fill = '') => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/>${fill ? `<path class="f" d="${fill}"/>` : ''}</svg>`;
 export const ICONS = {
@@ -14,7 +15,7 @@ export const ICONS = {
 };
 // (what they say, also on the controls screen)
 export const TEXT = { sprint: 'Run', breath: 'Steady', seat: 'Seat', stow: 'Stow', last: 'Last', zoom: 'Zoom' };
-export const NAMES = { sprint: 'Sprint', breath: 'Hold breath', seat: 'Next seat', stow: 'Put away weapon', last: 'Last weapon', zoom: 'Change scope zoom', fire: 'Fire', aim: 'Aim', jump: 'Jump, hold to vault', crouch: 'Crouch, hold to lie down', reload: 'Reload', grenade: 'Throw a grenade', menu: 'Menu', map: 'Map', use: 'Use', talk: 'Request help or select a squad flag. Hold to answer' };
+export const NAMES = { sprint: 'Sprint', breath: 'Hold breath', seat: 'Next seat', stow: 'Put away weapon', last: 'Last weapon', zoom: 'Change scope zoom', fire: 'Fire', aim: 'Aim', jump: 'Jump, hold to vault', crouch: 'Crouch, hold to lie down', reload: 'Reload', grenade: 'Throw a grenade, hold for smoke', menu: 'Menu', map: 'Map', use: 'Use', talk: 'Request help or select a squad flag. Hold to answer' };
 const HOLD = ['fire', 'aim', 'sprint', 'breath', 'jump', 'use', 'talk'];
 
 export function touchButtons(root, input, { menu }) {
@@ -22,11 +23,11 @@ export function touchButtons(root, input, { menu }) {
     seat: () => input.do('turn', 1), stow: () => input.do('take', 0), last: () => input.do('last'), zoom: () => input.do('zoom', 0), crouch: () => input.do('crouch'), reload: () => input.do('cmd', CMD.RELOAD), grenade: () => input.do('cmd', CMD.GRENADE),
     menu, map: () => input.do('map'), use: () => input.do('cmd', CMD.USE),
   };
-  const text = TEXT, names = NAMES, all = {};
+  const text = TEXT, names = NAMES, all = {}; let hold = 0;   // (the grenade button: let go soon a grenade, held a smoke grenade)
   for (const k in names) {
     const b = (all[k] = document.createElement('button')); b.type = 'button'; b.className = `t ${k}`; b.setAttribute('aria-label', names[k]); b.innerHTML = ICONS[k] || text[k] || ''; root.append(b); b.classList.toggle('order', k === 'talk'); if (['use', 'talk', 'breath', 'seat', 'zoom'].includes(k)) b.hidden = true;
-    b.addEventListener('touchstart', (e) => { e.preventDefault(); b.classList.add('down'); if (HOLD.includes(k)) input.finger[k] = true; else if (k !== 'menu' && k !== 'map') act[k](); if (k === 'crouch') input.finger.low = true; if (k === 'use') act.use(); if (k === 'fire' || k === 'aim' || k === 'talk') input.startTouchLook({ changedTouches: e.targetTouches }); }, { passive: false });
-    const up = (e) => { b.classList.remove('down'); if (k === 'crouch') input.finger.low = false; if (HOLD.includes(k)) input.finger[k] = false; if (k === 'talk' && e.type === 'touchcancel') input.talk.drop(); else if (e.type === 'touchend' && (k === 'menu' || k === 'map')) act[k](); };   // (a menu opens as the finger leaves: it shouldn't land on something in it)
+    b.addEventListener('touchstart', (e) => { e.preventDefault(); b.classList.add('down'); if (HOLD.includes(k)) input.finger[k] = true; else if (k === 'grenade') hold = setTimeout(() => { hold = 0; input.do('cmd', CMD.SMOKE); }, HELD); else if (k !== 'menu' && k !== 'map') act[k](); if (k === 'crouch') input.finger.low = true; if (k === 'use') act.use(); if (k === 'fire' || k === 'aim' || k === 'talk') input.startTouchLook({ changedTouches: e.targetTouches }); }, { passive: false });
+    const up = (e) => { b.classList.remove('down'); if (k === 'grenade' && hold) { clearTimeout(hold); hold = 0; if (e.type === 'touchend') act.grenade(); } if (k === 'crouch') input.finger.low = false; if (HOLD.includes(k)) input.finger[k] = false; if (k === 'talk' && e.type === 'touchcancel') input.talk.drop(); else if (e.type === 'touchend' && (k === 'menu' || k === 'map')) act[k](); };   // (a menu opens as the finger leaves: it shouldn't land on something in it)
     b.addEventListener('touchend', (e) => { e.preventDefault(); up(e); }); b.addEventListener('touchcancel', up); b.addEventListener('contextmenu', (e) => e.preventDefault());
   }
   all.grenade.onclick = act.grenade;

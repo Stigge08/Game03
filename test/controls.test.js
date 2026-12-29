@@ -115,14 +115,14 @@ test('the soldier, the help and the hints follow the player\u2019s own keys', ()
   assert.equal(c.cap('forward'), 'I'); assert.deepEqual(helpFor('kbm', 'xbox', '', map).find((r) => r[0] === 'Move')[1], ['I', 'A', 'S', 'D']); map.clear('reload', 0); assert.equal(c.cap('reload'), 'no key'); assert.equal(keyName('Semicolon'), ';');
   did.length = 0; map.setPad('grenade', 0); let now = [], old = []; const pad = (...on) => { old = now; now = on; c.padGame({}, (i) => now.includes(i), (i) => now.includes(i) && !old.includes(i)); }; pad(); did.length = 0; pad(0); pad(0, map.pad.tool); pad(0); pad(); assert.deepEqual(did, ['take 0'], 'held with another button it is no grenade'); pad(0); pad(); assert.deepEqual(did, ['take 0', `cmd ${CMD.GRENADE}`]);
 });
-test('on a gamepad one button goes between the two weapons used last, one takes the tool or the binoculars out and away, and the cross down puts the sentry gun down', () => {
+test('on a gamepad one button goes between the two weapons used last, one takes the tool or the binoculars out and away or throws a pack, and the cross down puts the sentry gun down', () => {
   const make = (kit) => { const map = new Bindings(), s = newSoldier(kit), o = new Orders(s), zooms = [], c = Object.assign(Object.create(Controls.prototype), { map, enabled: true, still: false, device: 'pad', orders: o, on: (n) => zooms.push(n), latches: {}, pad: {}, talk: new Talk(), preferences: { pad: {} } }); let old = [];
     const poll = (...on) => { c.padGame({}, (i) => on.includes(i), (i) => on.includes(i) && !old.includes(i)); old = on; }; poll(); o.reset(); play(o, s, 150); return { s, o, c, map, zooms, press: (b, n = 150) => { poll(b); poll(); play(o, s, n); return s.weapon; } }; };
   const Y = 3, RS = 11, DOWN = 13, LEFT = 14, UP = 12, RIGHT = 15;
   for (const [kit, gear] of [[0, 4], [1, 4], [2, 4], [3, 5], [4, 4]]) {
     const p = make(kit); assert.equal(p.s.weapon, 1); assert.equal(p.press(Y), 2, 'the pistol at first'); assert.equal(p.press(Y), 1); if (kit === 0) assert.deepEqual([p.press(DOWN), p.press(DOWN), p.press(DOWN), p.press(Y)], [10, 1, 10, 1], 'the pack, away, the pack; and Y to the gun'); else if (kit === 3) assert.deepEqual([p.press(DOWN), p.press(DOWN)], [10, 1], 'the bomb, and away'); else assert.equal(p.press(DOWN, 1), 1, 'nothing changes hands'); assert.equal(p.s.wait > 0, kit === 4, 'the sentry gun, for the Engineer alone');
-    assert.equal(p.press(RS), gear || 1); assert.equal(p.press(RS), 1, 'and away again'); if (kit !== 3) { assert.equal(p.press(RIGHT), 3); assert.equal(p.press(Y), 1); assert.equal(p.press(Y), 3, 'the launcher was used last, not the pistol'); }
-    else { p.press(UP); p.press(LEFT); } const [a, b] = p.o.arms; p.press(RS); assert.equal(p.press(Y), gear ? a : b, 'from the pack to the weapon before it'); assert.equal(p.press(Y), gear ? b : a, 'a pack is no weapon');
+    if (kit === 1 || kit === 2) { p.press(RS); assert.equal(p.s.packs, 1, 'a pack is thrown'); assert.equal(p.s.weapon, 1, 'and the gun stays in his hand'); } else { assert.equal(p.press(RS), gear); assert.equal(p.press(RS), 1, 'and away again'); } if (kit !== 3) { assert.equal(p.press(RIGHT), 3); assert.equal(p.press(Y), 1); assert.equal(p.press(Y), 3, 'the launcher was used last, not the pistol'); }
+    else { p.press(UP); p.press(LEFT); } const [a, b] = p.o.arms; p.press(RS); const swaps = kit === 1 || kit === 2; assert.equal(p.press(Y), !swaps ? a : b, 'from the pack to the weapon before it'); assert.equal(p.press(Y), !swaps ? b : a, 'a pack is no weapon');
     p.press(LEFT); p.press(Y, 1); p.press(Y); assert.equal(p.s.weapon, 1, 'pressed twice at once'); p.s.ride = 1; p.c.padGame({}, () => false, () => false); p.c.do('swap'); assert.equal(p.o.cmd, CMD.NEXT_SEAT); p.o.cmd = 0; p.c.do('gear'); assert.equal(p.o.cmd, 0);
   }
   for (const aim of [false, true]) { const q = make(3); q.press(RS); assert.equal(q.s.call, 1); const push = (b) => { q.s.aim = aim; q.press(b, 2); assert.equal(q.o.want ?? q.s.weapon, 5, 'no weapon taken'); return q.s.call; };
@@ -156,4 +156,10 @@ test('both helicopters answer to the same keys, triggers and sticks, with rocket
 });
 test('the height meter: whole metres, level when nearly still, and red when it comes down too hard', () => {
   assert.deepEqual(reading(41.6, 0.2), { metres: 42, climb: 0, danger: false }); assert.equal(reading(-0.1, 0).metres, 0); assert.equal(reading(100, -8).danger, false); assert.equal(reading(12, -8).danger, true); assert.equal(reading(3, -2).danger, false); assert.equal(reading(50, 0.45).climb, 1);
+});
+
+test('lying down, a pack is thrown as he lies; a grenade gets him up first', () => {
+  const s = { ...newSoldier(1), kit: 1, weapon: 1, packs: 2, prone: true, crouch: true }, o = new Orders(s); o.prone = o.crouch = true; o.held = 1; o.want = null;
+  o.cmd = CMD.DROP_PACK; const i = o.input({ mx: 0, mz: 0 }); assert.equal(i.cmd, CMD.DROP_PACK); assert.ok(i.buttons & BTN.PRONE);
+  o.cmd = CMD.GRENADE; const j = o.input({ mx: 0, mz: 0 }); assert.equal(j.cmd, 0); assert.ok(!(j.buttons & BTN.PRONE));
 });

@@ -85,8 +85,12 @@ export const CLIPS = [
   { name: 'reload_prone_shell_start', dur: 0.73, slot: 3 },
   { name: 'reload_prone_shell_load', dur: 1.13, slot: 3, marks: { round_take: 0, round_in: 0.6 } },
   { name: 'reload_prone_shell_end', dur: 1.27, slot: 3, marks: { pump_back: 0.62, pump_forward: 0.82 } },
+  // (made: no clip of the workbench's yet. `as`: played as that one; without it the pose is made in code, render/soldier.js)
+  { name: 'smoke_throw', made: true, as: 'grenade_throw', dur: 2.1, upper: true, marks: { grenade_spawn: 0.45, grenade_pin: 0.76, grenade_release: 1.22 } },
+  { name: 'pack_throw', made: true, dur: 0.95, upper: true, marks: { pack_take: 0.26, pack_release: 0.55 } },   // (with the left hand; what the right one holds stays there)
 ];
 export const ID = Object.fromEntries(CLIPS.map((c, i) => [c.name, i + 1]));
+export const throws = (id) => id !== 0 && (id === ID.grenade_throw || id === ID.smoke_throw);   // (a hand grenade of either kind)
 export const clipOf = (id) => CLIPS[id - 1] || null;
 // What the hands can hold, by number: 0 nothing, 1 medium (rifle), 2 light (pistol), 3 heavy (launcher), 4 the tool, 5 the binoculars.
 // A 0 below is a clip that doesn't exist yet: that slot changes hands at once or can't be aimed.

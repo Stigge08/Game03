@@ -18,7 +18,7 @@ const total = (p, entry) => ({
   awards:Object.values(entry.earned).reduce((s,n) => s+n,0)
 });
 
-export function compare(root, ranked, report, me, selected) {
+export function compare(root, ranked, report, me, selected, seats = null) {
   const rows = [me, selected].filter((id,i) => (!i || id !== me) && report.players.has(id))
     .map((id) => {
       const index = ranked.findIndex((p) => p.id === id), p = ranked[index];
@@ -28,7 +28,7 @@ export function compare(root, ranked, report, me, selected) {
   const keys = [...Object.keys(caption), ...Object.keys(labels).filter((k) => !(k in caption) && rows.some((r) => r.values[k]))];
   root.replaceChildren();
   rows.forEach(({p,rank,values,earned}, i) => {
-    const title = (p.id === me ? 'Your report · ' : 'Compared with · ') + p.name + ' · #' + rank;
+    const title = (seats?.includes(p.id) ? 'P' + (seats.indexOf(p.id) + 1) + ' report · ' : p.id === me ? 'Your report · ' : 'Compared with · ') + p.name + ' · #' + rank;
     const card = node('recap',title), grid = node('metrics');
     const other = rows[1-i];
     for (const k of keys) {

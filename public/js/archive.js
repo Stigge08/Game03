@@ -4,7 +4,9 @@ import { results } from './results.js';
 import { Focus, PadKeys } from './focus.js';
 
 function openReport() {
-  const saved = JSON.parse(localStorage.getItem('game03.lastReport'));
+  const guest = new URLSearchParams(location.search).has('guest');
+  const saved = JSON.parse(localStorage.getItem(guest ? 'game03.guest.lastReport' : 'game03.lastReport'));
+  if (guest) saved.focusGuest = true;
   const { team, me, battle, squad, leaders } = saved;
   const people = new Map(saved.people), report = { players:new Map(saved.players), leaders };
   const board = document.querySelector('#board');

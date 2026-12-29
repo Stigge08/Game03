@@ -348,11 +348,13 @@ export class SoldierView {
     if (s.hold && car.hold) { if (this.sat !== undefined) { this.mixer.stopAllAction(); for (const q of [this.low, this.up, this.hands]) { q.on.clear(); q.id = 0; } this.rise_(); } return this.aloft(s, dt, car.world.map, eye, null, car); }   // (on his feet in a transport helicopter)
     if (car.kind) return this.aboard(s, car, eye);
     if (s.act !== ID.vehicle_enter_driver) this.leap = null; else if (this.leap || s.seat || (this.sat === undefined && (s.actT > 30 || s.ox || s.oz))) return this.hop(s, car, eye, dt);
-    if (s.seat === 0) return this.atWheel(s, car, eye, dt); if (this.sat === 'wheel' || this.sat === 'hop') this.rise_(); this.seatIn(s, car, eye);
+    if (s.seat === 0) return this.atWheel(s, car, eye, dt); if (this.sat === 'wheel' || this.sat === 'hop') this.rise_(); this.crew = null; this.seatIn(s, car, eye);
+    // at the gun on the roof: he turns with it, and his hands stay on it however it is tipped
+    if (s.weapon === HATCH && !car.burnt) { this.crew = car; car.man(s, this.group); this.held = s.weapon; if (this.lod < 3 && !s.dead) { this.group.updateMatrixWorld(true); for (const q of ['l', 'r']) this.reach(q, car.hand(q, new THREE.Vector3())); } }
   }
   seatIn(s, car, eye) {
     this.still = false; this.limp?.restore(); this.limp?.free(); this.limp = null; const G = this.group, P = car.A.poses[s.seat]; G.position.copy(car.group.position); G.quaternion.copy(car.group.quaternion); this.lastY = null; this.lift = 0; this.lie.k = 0; this.dead = s.dead; this.aimW = 0; this.held = 0; this.act = 0;
-    const away = G.position.distanceTo(eye) / this.zoom * Q.soldiers; this.setLod(this.level(away)); if (this.sat === s.seat) { this.drawn.follow(); return; } this.sat = s.seat;
+    const away = G.position.distanceTo(eye) / this.zoom * Q.soldiers; this.setLod(this.level(away)); if (this.armed) { for (let i = this.armed.length - 1; i >= 0; i--) this.armed[i].b.quaternion.copy(this.armed[i].q); this.armed = null; } if (this.sat === s.seat) { this.drawn.follow(); return; } this.sat = s.seat;
     this.mixer.stopAllAction(); for (const q of [this.low, this.up, this.hands]) { q.on.clear(); q.id = 0; } for (const p of this.spine) p.set = false; for (const [n, q] of P.bones) this.bones[n]?.quaternion.copy(q); this.pelvis ??= this.bones.pelvis.position.clone(); this.bones.pelvis.position.copy(P.pelvis);
     this.items.forEach((it, i) => { if (it) { this.put(it, 'stow'); it.o.visible = i === 2; } }); this.stock(s, 0, {}, true); this.drawn.follow();   // (long weapons would stick through the seat and the roof)
   }

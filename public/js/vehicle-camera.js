@@ -9,15 +9,26 @@ import { houseHit } from '/shared/houses.js';
 import { heading } from '/shared/car.js';
 import { EYE as OVER, HOLD, KIND as LIFTS, doorAim, floorAt as deckAt, pivot } from '/shared/transport.js';
 import { hatchAim, CANNON, HATCH, KIND as TANKS, breech, mans, onTurret } from '/shared/tank.js';
+import { roofAim, sightLine } from '/shared/roofgun.js';
 import { NOSE, SIGHT, gunAim, placeOn } from '/shared/heli.js';
 import { toHit } from './tankhud.js';
 
+const ROOF_EYE = -0.16;   // m behind what the gun tips on: near enough that the shield doesn't fill the picture
 export function vehicleCamera(client, input, camera) {
   const chase = { y: null, yaw: 0, idle: 0, in: 0 };
   const eye = new THREE.Vector3(), focus = new THREE.Vector3(), v3 = new THREE.Vector3();
   const state = { hidden: false, visible: true, aim: 0, shake: 0 };
   let rides, time, map, shake, aim;
+  // At the gun on a car's roof: over its sights, closer while aiming. It rises there from wherever the view was
+  const roof = { on: false, k: 1, zoom: 0, from: new THREE.Vector3() };
+  function lookRoof(s, car, dt) {
+    if (!roof.on) { roof.on = true; roof.zoom = 0; roof.k = chase.in === s.ride && chase.d !== undefined ? 0 : 1; roof.from.copy(camera.position).sub(car.group.position); if (chase.in !== s.ride) { input.yaw = heading(car.c); input.pitch = -0.03; } } chase.in = s.ride; chase.idle = 0; chase.yaw = input.yaw;
+    const c = car.c, [Y, P] = ([input.yaw, input.pitch] = roofAim(c, input.yaw, input.pitch)), k = Math.cos(P), dx = Math.sin(Y) * k, dy = Math.sin(P), dz = Math.cos(Y) * k, jolt = shake * 0.011; shake *= Math.exp(-dt * 7); roof.zoom = lerp(roof.zoom, input.held.aim ? 1 : 0, 1 - Math.exp(-dt * 13)); aim = roof.zoom; roof.k = Math.min(1, roof.k + dt / 0.35);
+    eye.set(...sightLine(c, Y, P, ROOF_EYE)); if (roof.k < 1) { const e = roof.k * roof.k * (3 - 2 * roof.k); focus.copy(roof.from).add(car.group.position); eye.lerpVectors(focus, eye, e); } state.visible = roof.k < 0.6; chase.d = 1.2; chase.y = null;
+    camera.position.copy(eye); camera.lookAt(eye.x + dx + Math.sin(time * 61) * jolt, eye.y + dy + Math.sin(time * 73) * jolt, eye.z + dz); const f = lerp(64, 38, roof.zoom); if (Math.abs(f - camera.fov) > 0.05) { camera.fov = roof.k < 1 ? lerp(camera.fov, f, 1 - Math.exp(-dt * 12)) : f; camera.updateProjectionMatrix(); }
+  }
   function lookCar(s, car, dt) {
+    if (s.weapon === HATCH && !s.act) return lookRoof(s, car, dt); roof.on = false;
     const g = car.group.position, h = heading(car.c), v = car.speed; if (chase.in !== s.ride) { chase.in = s.ride; chase.y = null; chase.idle = s.act ? 0 : 9; if (!s.act) { input.yaw = h; input.pitch = -0.05; } } if (Math.abs(wrapAngle(input.yaw - chase.yaw)) > 1e-4) chase.idle = 0; else chase.idle += dt;
     if (chase.idle > 1.1 && v > 2.5) { const k = 1 - Math.exp(-dt * 2.6); input.yaw += wrapAngle(h - input.yaw) * k; input.pitch += (-0.05 - input.pitch) * k * 0.6; } chase.yaw = input.yaw;
     chase.y = chase.y === null || Math.abs(chase.y - g.y) > 3 ? g.y : lerp(chase.y, g.y, 1 - Math.exp(-dt * 11)); const y = input.yaw, p = clamp(input.pitch - 0.13, -1.2, 0.6), fx = Math.sin(y) * Math.cos(p), fy = Math.sin(p), fz = Math.cos(y) * Math.cos(p), dist = 6.6 + Math.min(1.6, Math.abs(v) * 0.05); focus.set(g.x, chase.y + 2.05, g.z); let d = dist;
@@ -101,7 +112,8 @@ export function vehicleCamera(client, input, camera) {
     state.visible = true;
     if (car?.kind !== LIFTS) lift.in = 0;
     if (car?.c) views[car.kind || 0](s, car, dt);
-    else chase.in = 0;
+    else { chase.in = 0; roof.on = false; }
+    const near = roof.on ? 0.04 : 0.1; if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }   // (his eye is close over the gun)
     state.aim = aim;
     state.shake = shake;
     state.range = gunner.range;

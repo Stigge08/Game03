@@ -46,6 +46,9 @@ const THINGS = {
   } },
   range: { group: 'Explosives range', name: 'Set up or reset range', does: (t, p, l) => t.range(p, l) },
   car: { group: 'Vehicles', name: 'Patrol car', does: (t, p, l) => t.car(p, l) },
+  roof: { group: 'Roof gun', name: 'I am at the gun on a car’s roof', does: (t, p, l) => t.roof(p, l) },
+  roofDrive: { group: 'Roof gun', name: 'The same, and a bot drives', does: (t, p, l) => t.roof(p, l, true) },
+  convoy: { group: 'Roof gun', name: 'Four full cars close together', does: (t, p, l) => t.convoy(p, l) },
   repair: { group: 'Vehicles', name: 'Repair the car I look at', does: (t, p, l) => t.with(p, l, (c) => { c.hp = 100; c.by = null; c.doom = c.dent = 0; if (!upright(c) || (c.kind && !c.hp)) stand(t.map, c, c.x, c.z, heading(c)); return YES('Repaired'); }) },
   wreck: { group: 'Vehicles', name: 'Blow up the vehicle I look at', does: (t, p, l) => t.with(p, l, (c) => { if (c.hp <= 0) return NO('It is a wreck already'); t.game.garage.hurt(c, 100, p); return YES('Blown up'); }) },
   yieldDriver: { group: 'Vehicles', name: 'Take the wheel · Bot moves to passenger seat', does: (t,p,l) => t.yieldCar(p,l,1) },
@@ -436,6 +439,18 @@ export class Testing {
       if ([-2.2, 0, 2.2].some((a) => treeAt(map, x + sin * a, z + cos * a, 1.3)) || map.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 5.8)) continue; const c = newCar(map, x, z, yaw); if (!upright(c)) continue;
       c.idle = c.alone = 0; c.put = true; map.cars.push(c); this.own++; this.order.push('car'); return YES(`Patrol car, ${map.cars.length} of ${MOST_CARS}`); }
     return NO('No room in front of you');
+  }
+  // a car with him at the gun on its roof; driven: a bot of his side at the wheel, who goes where bots go
+  roof(p, l, driven = false) {
+    const { map, game } = this, { s } = p; if (s.ride || s.hp <= 0) return NO('On your feet, please'); if (driven) this.bring(p, true); const q = driven && [...game.players.values()].filter((o) => o !== p && o.team === p.team && this.fit(o) && !o.s.ride).sort((a, b) => Math.hypot(a.s.x - s.x, a.s.z - s.z) - Math.hypot(b.s.x - s.x, b.s.z - s.z))[0]; if (driven && !q) return NO('No bot of your side is on foot just now'); const a = this.car(p, l); if (!a.ok) return a;
+    for (const [o, seat] of [[p, 4], ...(q ? [[q, 0]] : [])]) { game.garage.out(o); Object.assign(o.s, { next: 0, act: 0, actT: 0, crouch: false, prone: false }); sit(map, o.s, { car: map.cars.length, seat }); } if (q) { q.bot.free = true; Object.assign(q.bot, { in: null, trip: null, foe: null, way: null }); }
+    return YES(q ? `${q.name} drives, you have the gun` : 'You have the gun');
+  }
+  // four cars side by side with five in each, or as many bots of his side as there are: what they cost to draw
+  convoy(p, l) {
+    const { map, game } = this, { s } = p; if (s.ride || s.hp <= 0) return NO('On your feet, please'); if (map.cars.length + 4 > MOST_CARS) return NO('Too many vehicles: take some away first'); let n = 0; const from = map.cars.length;
+    for (let k = 0; k < 4; k++) { const side = (k - 1.5) * 5.9, at = { s: { ...s, ride: 0, x: s.x + Math.cos(l.yaw) * side, z: s.z - Math.sin(l.yaw) * side } }; if (this.car(at, l).ok) n++; } if (!n) return NO('No room in front of you'); const all = () => [...game.players.values()].filter((o) => o !== p && o.team === p.team && this.fit(o) && !o.s.ride && !o.target), b = game.battle; if (b?.rest === 'away') while (all().length < n * 5 && game.players.size < 32) b.bots.add(p.team).bot.called = true;
+    const crew = all(); for (let i = 0; i < n * 5 && crew.length; i++) { const q = crew.pop(); game.garage.out(q); Object.assign(q.s, { next: 0, act: 0, actT: 0, crouch: false, prone: false }); q.bot.calm = game.tick + 60 * TICK_RATE; q.bot.in = q.bot.trip = null; sit(map, q.s, { car: from + 1 + (i % n), seat: (i / n | 0) === 1 ? 4 : (i / n | 0) > 1 ? (i / n | 0) - 1 : 0 }); } return YES(`${n} cars, ${Math.min(n * 5, map.cars.slice(from).reduce((a, c) => a + c.seats.filter(Boolean).length, 0))} people in them`);
   }
   // a helicopter: standing ahead; up: in the air there, seat: with him in it. One without a pilot keeps its place (hold, garage.js)
   heli(p, { yaw }, { up = 0, seat = -1, d = 14, kind = 1, crew = 0 } = {}) {

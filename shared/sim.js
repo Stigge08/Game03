@@ -22,6 +22,7 @@ import { KINDS as BASE_GUNS, besideGuns, gunBullet, gunBy, limit } from './empla
 import { CHARGE, carried, chargeOf, press } from './charges.js';
 import { HELI, NOSE, PODS, gunAim } from './heli.js';
 import { TANK, hatchAim, kick, layGun, mans } from './tank.js';
+import { SEAT as ROOF_SEAT, roofAim } from './roofgun.js';
 import { KIND as LIFT, CREW as HELD, atHand, doorAim, walk } from './transport.js';
 import { HOP, atDoor, besides, canStep, carHit, change, drive, heading, hop, hopping, leave, ride, seatFor, sit, slips, speedOf, upRamp } from './car.js';
 
@@ -414,6 +415,11 @@ function riding(map, s, input, shot) {
   if (!s.act && input.cmd >= CMD.NEXT_SEAT && input.cmd <= CMD.SEAT + 4) change(map, s, input.cmd - CMD.SEAT);
   const ready = !s.act || (s.act === ID.vehicle_enter_driver && s.actT > (hops ? HOP.wheel : clipOf(s.act).marks.door_latch * TICK_RATE));   // (off he goes as soon as the door is shut)
   if (s.seat === 0) { drive(map, c, ready ? { mx: input.mx, mz: input.mz, hand: !!(input.buttons & BTN.JUMP) } : { mx: 0, mz: 0, hand: !hops || Math.abs(speedOf(c)) < 1 }); c.horn = ready && !!(input.buttons & BTN.FIRE); c.idle = 0; }
+  // in the ring on the roof: the machine gun, which gets hot. It turns as fast as he does
+  if (s.seat === ROOF_SEAT && !s.act) {
+    const gun = gunOf(s), fire = !!(input.buttons & BTN.FIRE); if (s.cool) s.cool--; if (!fire || s.up) s.heat = Math.max(0, s.heat - gun.cools); [s.aimYaw, s.aimPitch] = roofAim(c, input.yaw, input.pitch); ride(map, s);
+    if (fire && !s.cool && !s.up && c.hp > 0) { s.cool = gun.every; s.shots = (s.shots + 1) & 65535; s.heat = Math.min(HOT, s.heat + (gun.warms || 0)); const b = shot && bulletOf(map, s, s.shots, true); if (b) shot(b, s); } if (s.heat >= HOT) s.up = 1; else if (s.heat < 25) s.up = 0; return settle(s);
+  }
   ride(map, s); settle(s);
 }
 // At a gun of the base: he stands where he took it, and it points where he looks, as far as it turns

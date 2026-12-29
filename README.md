@@ -86,6 +86,8 @@ In a tank (each side has one by its base; a lost one comes back after a minute a
 | Look through the sight | Right mouse button | LT |
 | Change seat: driver, gunner, commander | 1–3, or Q for the next | Y |
 
+The patrol car has a machine gun on its roof: whoever stands in the ring (seat 5) turns all round with it, 25° up and 10° down. It gets hot, he can be shot there, and bots use it.
+
 The driver aims and fires the main gun too until somebody sits as gunner. The commander stands in the hatch with a machine gun and can be shot there; the gun turns until it meets the open lid behind him. One shell from the main gun destroys a car or a helicopter. The tank drives straight through wooden houses; stone ones stop it and only lose a piece of the wall. The ring shows where the shell goes now; the turret needs a moment to follow you. Bullets do nothing to it but shoot off its radar, grenades little; rockets hurt it, most from behind, and nothing saves it from a charge that goes off beneath it. It pushes through walls, slowly, and houses come down. Stay away from the enemy's base with a tank or a helicopter: after eight seconds there it starts to take damage. G (the grenade button on a gamepad) throws smoke that hides the tank from bots and base guns for about ten seconds; it is ready again after 25. Bullets do nothing to a tank: you hear a ping and are told what does.
 
 In a helicopter (each side has one by its base; walk up to the cockpit and get in):
@@ -241,7 +243,7 @@ It can't measure frame rates. For those, run `npm run dev` and open http://local
 For GPU stress tests, use Node 22 and Chrome on the target machine with other graphics work closed. The tests use Valley, full resolution, 32 scripted soldiers and the real GPU. Run one command at a time.
 
 - `npm run bench:bases` runs each fort for 30 seconds. Base 1 has morning snow and Base 2 has a night storm. Each fight includes the base props, emplacements, depots and lamp system. Smoke and a recon flare start at ticks 120 and 870, and the second tank becomes a wreck at tick 240. Use `npm run bench:bases -- 600 2` for ten minutes at Base 2. In a visible browser use `/bench.html?base=2&hour=23&weather=storm&war=1`.
-  Three more scenes run after the bases: everyone and four cars close together (`?crowd=0.35`), a wood on fire by streetlight in a night storm (`?at=1,118&fire=120&street&hour=23&weather=storm`) and split screen (`?split=vertical&timed`). One alone: `npm run bench:bases -- 30 3` (1 and 2 are the bases, 3 to 5 these). The scripted fight also throws packs and smoke grenades.
+  Three more scenes run after the bases: everyone and four cars close together (`?crowd=0.35`), a wood on fire by streetlight in a night storm (`?at=1,118&fire=120&street&hour=23&weather=storm`) and split screen (`?split=vertical&timed`). One alone: `npm run bench:bases -- 30 3` (1 and 2 are the bases, 3 to 5 these, 6 is four cars side by side with five people in each, `?full`). The scripted fight also throws packs and smoke grenades.
 - `npm run bench:village` makes the server collapse the civilian buildings within 70 m of spawn together. Chrome replays the recorded messages once during a 30-second fight. The village figures cover 360 frames from the collapse. A late frame took more than 20 ms. The server timing covers destruction and message encoding alone. The client timing includes decoding, collision updates and debris simulation. Rendering contributes to the overall frame times.
 
 These are scripted loads. The server's connected-player test remains part of `npm run bench`.

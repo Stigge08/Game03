@@ -9,6 +9,8 @@ import { houseHit } from '/shared/houses.js';
 import { carHit } from '/shared/car.js';
 import { MAG, SPARE } from '/shared/weapons.js';
 import { renderPair } from './render/split.js';
+import { vehicleCamera } from './vehicle-camera.js';
+import { LocalVehicles } from './local-vehicles.js';
 import { LocalCombat } from './local-combat.js';
 
 // Keep the normal action bindings, latches and tick logic. Only this player's
@@ -88,6 +90,8 @@ export class LocalPair {
       new LocalDeploy(this.hud.children[1], this.guest, this.pad, 2)];
     this.host = new LocalCombat(this.hud.children[0], first, controls);
     this.second = new LocalCombat(this.hud.children[1], this.guest, this.pad);
+    this.vehicle = vehicleCamera(this.guest, this.pad, this.camera);
+    this.instruments = [...this.hud.children].map(section => new LocalVehicles(section));
     this.pad.on = (what, arg) => {
       if (what === 'zoom') this.second.zoom = (this.second.zoom + 1) % (this.second.scope?.zoom.length || 1);
       if (what === 'order' && arg === SAY.SPOT) this.guest.say(arg);
@@ -147,25 +151,37 @@ export class LocalPair {
     }
     this.playing = playing;
     pad.still = blocked || guestPicker || !this.two;
-    pad.adsAmount = guest.s.aim ? 1 : 0;
+    pad.pilots = !!(guest.map?.cars?.[guest.s.ride - 1]?.kind & 1);
+    pad.adsAmount = guest.s.ride ? this.vehicle.state.aim : guest.s.aim ? 1 : 0;
     readPad(pad, this.two, dt, pad.still);
     this.second.aim(dt);
     guest.frame(dt);
     pad.endFrame();
   }
   tick() {
-    if (this.guest.input(this.pad.tick())) this.pad.orders.sent();
+    if (this.guest.input(this.vehicle.laid(this.pad.tick()))) this.pad.orders.sent();
   }
-  position(firstCamera, dt, watch) {
+  position(firstCamera, dt, watch, rides, time, hostState) {
     const { guest, camera, pad } = this;
     const s = guest.s;
-    if (guest.alive && guest.map && guest.hash === this.first.hash) {
+    const ready = guest.alive && guest.map && guest.hash === this.first.hash;
+    this.hostState = hostState;
+    this.hostRide = this.first.alive && rides[this.first.s.ride - 1];
+    this.guestRide = ready && rides[s.ride - 1];
+    if (camera.aspect !== firstCamera.aspect) {
+      camera.aspect = firstCamera.aspect;
+      camera.updateProjectionMatrix();
+    }
+    const driving = this.vehicle.look(this.guestRide, rides, dt, time);
+    if (this.guestRide?.c) {
+      pad.opt.adsLook = { pad: driving.aim ? .72 : .55 };
+    } else if (ready) {
       const a = pad.yaw, p = pad.pitch, side = s.side;
       const x = s.x + guest.offset[0] - Math.cos(a) * side;
       const y = s.y + guest.offset[1] + s.eye;
       const z = s.z + guest.offset[2] + Math.sin(a) * side;
       const dx = Math.sin(a) * Math.cos(p), dy = Math.sin(p), dz = Math.cos(a) * Math.cos(p);
-      let d = s.ride ? 7 : this.second.through || this.second.binocular ? .05 : s.aim ? 1.6 : 3.3;
+      let d = this.second.through || this.second.binocular ? .05 : s.aim ? 1.6 : 3.3;
       for (const hit of [houseHit, carHit]) {
         if (s.ride && hit === carHit) continue;
         const wall = hit(guest.map, x, y, z, -dx * d, -dy * d, -dz * d);
@@ -186,6 +202,8 @@ export class LocalPair {
     const { guest, camera } = this;
     this.host.update(firstCamera, dt, fight.nades, world.nightNow, sighted, scoped, sway, deathcam);
     this.second.update(camera, dt, fight.nades, world.nightNow, this.second.through, this.second.binocular, this.second.sway, this.second.deathcam);
+    this.instruments[0].update(this.first, this.controls, firstCamera, this.hostRide, this.hostState, dt);
+    this.instruments[1].update(guest, this.pad, camera, this.guestRide, this.vehicle.state, dt);
     this.labels.forEach((label, i) => {
       const c = i ? guest : this.first, player = c.s, k = player.weapon;
       const missing = i ? !this.two : this.twoPads && !this.one;
@@ -197,13 +215,22 @@ export class LocalPair {
     });
     world.prepareFrame(renderer, firstCamera);
     const hostVisible = mine.group.visible, guestVisible = other?.group.visible;
+    const hostHull = this.hostState.hidden && this.hostRide?.group;
+    const guestHull = this.vehicle.state.hidden && this.guestRide?.group;
+    const hostWas = hostHull?.visible, guestWas = guestHull?.visible;
     try {
+      if (hostHull) hostHull.visible = false;
       renderPair(renderer, world.scene, firstCamera, camera, 'vertical', innerWidth, innerHeight, () => {
         world.shroud(camera.position);
-        if (this.first.alive && (sighted || scoped)) mine.group.visible = true;
+        if (hostHull) hostHull.visible = hostWas;
+        if (guestHull) guestHull.visible = false;
+        if (this.first.alive && (sighted || scoped || this.hostRide?.kind & 1)) mine.group.visible = true;
+        if (other && this.guestRide && !this.vehicle.state.visible) other.group.visible = false;
         if (other && (this.second.through || this.second.binocular)) other.group.visible = false;
       });
     } finally {
+      if (hostHull) hostHull.visible = hostWas;
+      if (guestHull) guestHull.visible = guestWas;
       mine.group.visible = hostVisible;
       if (other) other.group.visible = guestVisible;
     }

@@ -1,7 +1,7 @@
 // Where the trees stand, worked out from the finished land: the server and every browser plant the same woods, so nothing
 // about them is sent. Only sums that every JavaScript engine rounds alike are used here (no sin, cos or hypot). A soldier
 // walks round the trunks, bullets stop in them, and whoever falls among them lies against them.
-import { hash2, valueNoise } from '../fieldkit/core/math.js';
+import { clamp, hash2, valueNoise } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from './terrain.js';
 
 // the spruces of assets/trees/spruce (its manifest: height, the trunk's radius, the crown's); test/trees.test.js compares
@@ -77,4 +77,14 @@ export function trunkHit(map, ax, ay, az, dx, dy, dz) {
     if (tx < tz) { from = tx; tx += ex; i += sx; } else { from = tz; tz += ez; j += sz; }
   }
   return best;
+}
+// How much of someone shows between the branches, 0 to 1. Measured from the models at the height of a body: kinds a and b
+// are green to the ground and hide all that is within a metre of the trunk, less and less out to 2.4 m; c is a bare trunk.
+// From s to q, d metres apart, at the heights y0 and y1. Bots see by it, and the aim help of gamepads.
+export function branches(map, s, q, d, y0, y1) {
+  const T = map.trees; if (!T || d < 2) return 1; const u = (q.x - s.x) / d, v = (q.z - s.z) / d, met = new Set(); let show = 1;
+  for (let l = 3; l < d + 3 && show >= 0.3; l += 6) for (const k of near(map, s.x + u * l, s.z + v * l, 4.5)) {
+    if (met.has(k)) continue; met.add(k); const x = T.x[k] - s.x, z = T.z[k] - s.z, on = x * u + z * v; if (on < 2.2 || on > d + 0.3) continue; const size = T.scale[k], off = Math.abs(x * v - z * u) / size, up = y0 + (y1 - y0) * on / d - T.y[k]; if (off > 2.4 || up > KINDS[T.kind[k]].tall * size * 0.6) continue;
+    show *= 1 - (T.kind[k] === 2 ? (off < 0.7 ? 0.12 : 0) : 0.95 * clamp((2.4 - off) / 1.4, 0, 1));
+  } return show;
 }

@@ -1,9 +1,9 @@
 // The hour and the weather, worked out from the match's own clock (seconds since the server started) and nothing else,
 // so every player sees the same without a message being sent. For the look and the sound only: a soldier's movement
 // (sim.js) must not read it, since two computers may round it differently.
-const DAY = 26 * 60, NIGHT = 11 * 60, RISE = 5.5, SET = 20.5, START = 9;   // seconds of play; the hours the sun rises and sets, and the hour a match begins
+const RISE = 5.5, SET = 20.5, START = 9, LIGHT = 0.7;   // the hours the sun rises and sets, and the hour a match begins; how much of a day and night is day
+export const DAYS = [24, 48, 96], DAY = DAYS[0];   // minutes of play for a day and a night: what the commander may choose, and what it is otherwise
 const SPELL = 4 * 60, CHANGE = 70;   // how long a kind of weather lasts, and takes to become the next
-export const CYCLE = DAY + NIGHT;
 
 // cloud: how much of the sky; rain 0..1; haze: how thick, 1 as on a fair day; wind: 0 still, 1 a gale; storm: lightning; snow 0..1
 export const KINDS = {
@@ -27,10 +27,11 @@ const AFTER = {   // what may follow what
 export const hash = (n) => { n = Math.imul(n ^ (n >>> 16), 0x45d9f3b) >>> 0; n = Math.imul(n ^ (n >>> 16), 0x45d9f3b) >>> 0; return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-export function hourAt(t) {
-  const dayT = (START - RISE) / (SET - RISE) * DAY; t = ((t + dayT) % CYCLE + CYCLE) % CYCLE;
-  return t < DAY ? RISE + t / DAY * (SET - RISE) : (SET + (t - DAY) / NIGHT * (24 - SET + RISE)) % 24;
-}
+// how far into its day and night the clock is, 0 to 1 from one sunrise to the next. minutes: how long both take; lag: seconds put on the clock (lagFor)
+const into = (t, minutes, lag) => { const k = (t + lag) / (minutes * 60) + (START - RISE) / (SET - RISE) * LIGHT; return k - Math.floor(k); };
+export function hourAt(t, minutes = DAY, lag = 0) { const k = into(t, minutes, lag); return k < LIGHT ? RISE + k / LIGHT * (SET - RISE) : (SET + (k - LIGHT) / (1 - LIGHT) * (24 - SET + RISE)) % 24; }
+// the lag with which days of `next` minutes go on from the very hour it is at t
+export const lagFor = (t, minutes, lag, next) => { const k = into(t, minutes, lag) - into(t, next, 0); return (k - Math.floor(k)) * next * 60; };
 const chain = ['fair'];   // (each spell's kind follows from the one before)
 export function spell(i) { i = Math.max(0, i); while (chain.length <= i) { const n = chain.length, o = AFTER[chain[n - 1]]; chain.push(o[Math.floor(hash(n * 7919 + 5) * o.length)]); } return chain[i]; }
 export function kindAt(t) {

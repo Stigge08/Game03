@@ -1,11 +1,15 @@
 import { AUTO_TIME, ENV_FADE, WEATHER, matchWeatherAt } from '../shared/commander.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CYCLE, KINDS, hourAt, kindAt, moonAt, recent, spell, sunAt, weatherAt } from '../shared/weather.js';
+import { DAYS, KINDS, hourAt, kindAt, lagFor, moonAt, recent, spell, sunAt, weatherAt } from '../shared/weather.js';
 
 test('the hours go round without a jump, and the sun or the moon is always up', () => {
-  for (let t = 0, was = hourAt(0); t < CYCLE * 2; t += 2) { const h = hourAt(t), d = (h - was + 24) % 24; assert.ok(h >= 0 && h < 24 && d < 0.1, `${t}: ${was} to ${h}`); was = h; assert.ok(Math.max(sunAt(h)[1], moonAt(h)[1]) >= -1e-9, `dark at ${h}`); }
+  for (const n of DAYS) for (let t = 0, was = hourAt(0, n); t < n * 120; t += 2) { const h = hourAt(t, n), d = (h - was + 24) % 24; assert.ok(h >= 0 && h < 24 && d < 0.1, `${t}: ${was} to ${h}`); was = h; assert.ok(Math.max(sunAt(h)[1], moonAt(h)[1]) >= -1e-9, `dark at ${h}`); }
   assert.ok(sunAt(12)[1] > 0.6 && sunAt(0)[1] < 0 && moonAt(1)[1] > 0.5 && moonAt(12)[1] < 0);
+});
+test('a day takes as long as was chosen, begins at nine, and a new length goes on from the same hour', () => {
+  for (const n of DAYS) { assert.ok(Math.abs(hourAt(0, n) - 9) < 1e-9); assert.ok(Math.abs(hourAt(n * 60 + 100, n) - hourAt(100, n)) < 1e-6); let light = 0; for (let t = 0; t < n * 60; t++) if (sunAt(hourAt(t, n))[1] > 0) light++; assert.ok(Math.abs(light / n / 60 - 0.7) < 0.01); }
+  for (const t of [0, 333, 5000, 86400]) for (const a of DAYS) for (const b of DAYS) { const lag = lagFor(t, a, 77, b); assert.ok(Math.abs(hourAt(t, b, lag) - hourAt(t, a, 77)) < 1e-6, `${t}: ${a} to ${b}`); }
 });
 test('the weather changes slowly, stays within its limits and only rains from clouds', () => {
   const seen = new Set(); let was = kindAt(0);

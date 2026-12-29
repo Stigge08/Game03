@@ -2,7 +2,7 @@
 // the touch screen that says what everything does, the choices that go with it, and the list where a key or button is changed.
 // What is set is kept at once (bindings.js, input-settings.js); in the game it holds from that moment.
 import { ACTION, CTRL, GROUPS, keyName, learnLayout, padName, save } from './bindings.js';
-import { INPUT_MODES, preferenceKey, preferences } from './input-settings.js';
+import { INPUT_MODES, STEPS, helpStep, keepHelp, preferenceKey, preferences } from './input-settings.js';
 import { ICONS, NAMES, TEXT } from './touch.js';
 import { HINTS, hintsOn } from './focus.js';
 
@@ -13,8 +13,8 @@ const MOUSE = ['Mouse0', 'Mouse2', 'WheelUp', 'WheelDown', 'Mouse1', 'Mouse3', '
 const PAD_ART = `<svg viewBox="0 0 220 150" aria-hidden="true"><path class="body" d="M62 26h96c26 0 40 22 47 58 6 32-1 52-17 52-17 0-24-22-40-28H72c-16 6-23 28-40 28-16 0-23-20-17-52 7-36 21-58 47-58z"/><path d="M52 24c2-10 8-14 20-14h12v14M168 24c-2-10-8-14-20-14h-12v14"/><circle cx="66" cy="52" r="14"/><circle cx="66" cy="52" r="7"/><circle cx="134" cy="86" r="14"/><circle cx="134" cy="86" r="7"/><path d="M80 78h10v9h9v10h-9v9H80v-9h-9V87h9z"/><circle cx="156" cy="38" r="6"/><circle cx="170" cy="52" r="6"/><circle cx="156" cy="66" r="6"/><circle cx="142" cy="52" r="6"/><path d="M94 50h8M118 50h8"/></svg>`;
 
 // root: an empty element. map: Bindings; input: the game's Controls, if it runs. mode: 'kbm', 'pad' or 'touch' to begin with; style: whose
-// gamepad; test: can things be put down for testing here? ctrl(): 'on', 'full' or '' (Controls.ctrl)
-export function controlsScreen(root, { map, input = null, mode = 'kbm', style = 'xbox', test = false, ctrl = () => 'on', onHints = () => {} }) {
+// gamepad; second(): the controls of the other player in split screen; test: can things be put down for testing here? ctrl(): 'on', 'full' or '' (Controls.ctrl)
+export function controlsScreen(root, { map, input = null, mode = 'kbm', style = 'xbox', test = false, ctrl = () => 'on', onHints = () => {}, second = () => null }) {
   root.classList.add('cs'); let tab = mode, wait = null, freed = 0, lit = null; const own = input?.preferences ?? preferences(), groups = GROUPS.filter(([g]) => test || g !== 'Testing'), rows = [];
   const tabs = el('div', 'tabs'), art = el('div', 'art'), picks = el('div', 'picks'), say = el('p', 'said'), list = el('div', 'groups'), foot = el('div', 'foot'), again = button('', ''); say.setAttribute('role', 'status'); foot.append(again); root.replaceChildren(tabs, art, picks, say, list, foot);
   for (const { device, label } of INPUT_MODES) { const b = button('', label); b.dataset.tab = device; b.onclick = () => { stop(); tab = device; draw(); }; tabs.append(b); }
@@ -33,9 +33,10 @@ export function controlsScreen(root, { map, input = null, mode = 'kbm', style = 
   // ---- the choices ----
   function choose() {
     picks.replaceChildren(); const speed = el('label', 'pick', 'Look speed '), out = el('output'), bar = el('input'); bar.type = 'range'; bar.min = 0.2; bar.max = 3; bar.step = 0.05; bar.value = input ? input.sens : get('game03.sens', 1); out.textContent = Number(bar.value).toFixed(2); bar.oninput = () => { out.textContent = Number(bar.value).toFixed(2); put('game03.sens', bar.value); if (input) input.sens = Number(bar.value); }; speed.append(out, bar); picks.append(speed);
-    const pair = (label, options, now, set) => { const d = el('div', 'pick'); d.setAttribute('role', 'group'); d.setAttribute('aria-label', label); d.append(el('span', '', label)); const show = (v) => { for (const b of d.querySelectorAll('button')) { b.setAttribute('aria-pressed', b.textContent === v); b.classList.toggle('on', b.textContent === v); } }; for (const o of options) { const b = button('', o); b.onclick = () => { set(o); show(o); }; d.append(b); } show(now); picks.append(d); };
+    const pair = (label, options, now, set) => { const d = el('div', options.length > 2 ? 'pick three' : 'pick'); d.setAttribute('role', 'group'); d.setAttribute('aria-label', label); d.append(el('span', '', label)); const show = (v) => { for (const b of d.querySelectorAll('button')) { b.setAttribute('aria-pressed', b.textContent === v); b.classList.toggle('on', b.textContent === v); } }; for (const o of options) { const b = button('', o); b.onclick = () => { set(o); show(o); }; d.append(b); } show(now); picks.append(d); };
     pair('Look up by', ['Pushing up', 'Pushing down'], (input ? input.invertY : get('game03.invert', '0') === '1') ? 'Pushing down' : 'Pushing up', (v) => { const on = v === 'Pushing down'; put('game03.invert', on ? '1' : '0'); if (input) input.invertY = on; });
     for (const [a, label] of [['aim', 'Aim'], ['sprint', 'Sprint']]) pair(label, ['Hold', 'Toggle'], own[tab][a] ? 'Toggle' : 'Hold', (v) => { own[tab][a] = v === 'Toggle'; put(preferenceKey(tab, a), v); input?.clearActions(); });
+    if (tab === 'pad') for (const [q, guest] of [[input, false], [second(), true]]) if (q || !guest) pair(guest ? 'Aim help, player 2' : 'Aim help', STEPS.map((s) => s.name), STEPS[helpStep(guest)].name, (v) => { const k = STEPS.findIndex((s) => s.name === v); keepHelp(k, guest); if (q?.aimHelp) q.aimHelp.step = k; });
     pair('Button hints', ['On', 'Off'], hintsOn() ? 'On' : 'Off', (v) => { put(HINTS, v === 'On' ? '1' : '0'); onHints(); });
   }
   // ---- the list ----

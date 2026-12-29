@@ -14,7 +14,7 @@ import { M, housesAt, toHouse, pushOut } from '../shared/houses.js';
 import { wayOut } from './nav.js';
 import { heightAt } from '../shared/terrain.js';
 import { ID } from '../shared/clips.js';
-import { KINDS, near, treeAt } from '../shared/trees.js';
+import { branches, near, treeAt } from '../shared/trees.js';
 import { LOBS, gunOf } from '../shared/weapons.js';
 import { CLASSES, classOf, gadgetOf, helpTime } from '../shared/classes.js';
 import { MEDPACK, isPack } from '../shared/packs.js';
@@ -319,15 +319,7 @@ export class Bots {
     const { game } = this, all = [...game.players.values()].filter((p) => p.alive && !p.target && !p.s.dead && p.s.hp > 0 && !p.s.air && !p.s.ride && (p.bot ? now - p.bot.heard > 20 : now - (p.shotAt ?? -99) > 20)); if (!all.length) return;
     for (const q of game.combat.bullets) { if (!q.by) continue; const dx = q.vx / TICK_RATE, dy = q.vy / TICK_RATE, dz = q.vz / TICK_RATE, l2 = dx * dx + dy * dy + dz * dz || 1; for (const p of all) { const s = p.s, x = s.x - q.x, z = s.z - q.z, y = s.y + 1.1 - q.y, k = clamp((x * dx + y * dy + z * dz) / l2, -1, 0); if ((x - dx * k) ** 2 + (y - dy * k) ** 2 + (z - dz * k) ** 2 > WHIZ * WHIZ || q.by === p || friends(q.by, p)) continue; p.shotAt = now; if (!p.bot || p.bot.heard === now) continue; p.bot.heard = now; this.shotAt(p, q.by, q.from || q.by.s, 0.65, now); } }
   }
-  // How much of someone shows between the branches, 0 to 1. Measured from the models at the height of a body: kinds a and b
-  // are green to the ground and hide all that is within a metre of the trunk, less and less out to 2.4 m; c is a bare trunk.
-  clear(map, s, q, d, y0, y1) {
-    const T = map.trees; if (!T || d < 2) return 1; const u = (q.x - s.x) / d, v = (q.z - s.z) / d, met = new Set(); let show = 1;
-    for (let l = 3; l < d + 3 && show >= 0.3; l += 6) for (const k of near(map, s.x + u * l, s.z + v * l, 4.5)) {
-      if (met.has(k)) continue; met.add(k); const x = T.x[k] - s.x, z = T.z[k] - s.z, on = x * u + z * v; if (on < 2.2 || on > d + 0.3) continue; const size = T.scale[k], off = Math.abs(x * v - z * u) / size, up = y0 + (y1 - y0) * on / d - T.y[k]; if (off > 2.4 || up > KINDS[T.kind[k]].tall * size * 0.6) continue;
-      show *= 1 - (T.kind[k] === 2 ? (off < 0.7 ? 0.12 : 0) : 0.95 * clamp((2.4 - off) / 1.4, 0, 1));
-    } return show;
-  }
+  clear(map, s, q, d, y0, y1) { return branches(map, s, q, d, y0, y1); }
   // the nearest place that what is at `from` can't see: behind a trunk, or wherever the land hides him
   cover(p, from) {
     const { map } = this.game.current, s = p.s, T = map.trees; let best = null, least = 15; const tries = []; if (T) for (const k of near(map, s.x, s.z, 13)) { const x = T.x[k] - from.x, z = T.z[k] - from.z, l = Math.hypot(x, z), out = T.r[k] + 0.55; if (l > 6) tries.push([T.x[k] + x / l * out, T.z[k] + z / l * out]); }

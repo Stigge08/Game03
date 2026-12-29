@@ -1,6 +1,7 @@
 // Match authority and ballots. Keep player objects in ballots so reused wire IDs cannot inherit votes.
 import { Writer } from '../fieldkit/wire/codec.js';
 import { COMMAND, WEATHER, LIMIT, CAPACITIES, AUTO_TIME, ENV_FIELDS, matchWeatherAt } from '../shared/commander.js';
+import { DAY, DAYS, lagFor } from '../shared/weather.js';
 import { LEVELS } from '../shared/squad.js';
 import { S } from '../shared/protocol.js';
 import { TICK_RATE } from '../shared/sim.js';
@@ -12,6 +13,8 @@ export class Commander {
     this.requests = new Set();
     this.weather = 0;
     this.minute = AUTO_TIME;
+    this.day = DAY;   // minutes a day and night take, and what is put on the clock so that a change makes no jump
+    this.lag = 0;
     this.capacity = game.battle?.size ?? LIMIT;
     this.bots = !!game.battle;
     this.vote = null;
@@ -38,6 +41,8 @@ export class Commander {
   reset() {
     this.weather = 0;
     this.minute = AUTO_TIME;
+    this.day = DAY;
+    this.lag = 0;
     this.from = null;
     this.at = 0;
     this.capacity = this.game.battle?.full ?? LIMIT;
@@ -80,8 +85,8 @@ export class Commander {
     const action = r.u8(), target = r.u8();
     if (action === COMMAND.OPTIONS && p === this.leader) {
       const battle = this.game.battle;
-      const level = r.u8(), bots = r.u8(), capacity = r.u8(), minute = r.u16();
-      if (WEATHER[target] === undefined || !LEVELS[level] || bots > 1 ||
+      const level = r.u8(), bots = r.u8(), capacity = r.u8(), minute = r.u16(), day = r.u8();
+      if (WEATHER[target] === undefined || !DAYS.includes(day) || !LEVELS[level] || bots > 1 ||
         !CAPACITIES.includes(capacity) || capacity < this.occupied || (minute >= 24 * 60 && minute !== AUTO_TIME)) return;
       if (target !== this.weather || minute !== this.minute) {
         const now = this.game.tick / TICK_RATE;
@@ -90,6 +95,10 @@ export class Commander {
         this.weather = target;
         this.minute = minute;
         this.game.fire.weather = null;
+      }
+      if (day !== this.day) {
+        this.lag = lagFor(this.game.tick / TICK_RATE, this.day, this.lag, day);
+        this.day = day;
       }
       const refill = capacity !== this.capacity || !!bots !== this.bots;
       this.capacity = capacity;
@@ -124,7 +133,7 @@ export class Commander {
   tell() {
     const { battle } = this.game, v = this.vote;
     const w = new Writer(128).u8(S.COMMANDER).u8(this.leader?.id || 0).u8(this.weather)
-      .u16(this.minute).u8(battle?.level ?? 1).u8(this.bots).u8(this.capacity).u8(this.occupied).u8(!!battle)
+      .u16(this.minute).u8(battle?.level ?? 1).u8(this.bots).u8(this.capacity).u8(this.occupied).u8(!!battle).u8(this.day).f64(this.lag)
       .u8(!!this.from);
     if (this.from) {
       w.f64(this.at);

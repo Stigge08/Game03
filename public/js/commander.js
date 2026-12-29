@@ -1,10 +1,11 @@
 import { AUTO_TIME, CAPACITIES, COMMAND, WEATHER, matchWeatherAt } from '../../shared/commander.js';
+import { DAYS } from '../../shared/weather.js';
 import { LEVELS } from '../../shared/squad.js';
 
 export function commanderPanel(root, client) {
   const find = (id) => root.querySelector('#' + id);
   const title = find('commanderName'), status = find('commanderVote');
-  const weather = find('matchWeather'), hour = find('matchHour'), players = find('matchPlayers');
+  const weather = find('matchWeather'), hour = find('matchHour'), players = find('matchPlayers'), day = find('matchDay');
   const difficulty = find('matchDifficulty'), bots = find('matchBots');
   const automatic = find('matchAuto'), clock = find('matchClock'), botStatus = find('matchBotsState');
   const candidate = find('commanderCandidate'), request = find('requestCommand'), transfer = find('transferCommand');
@@ -26,6 +27,7 @@ export function commanderPanel(root, client) {
       button.setAttribute('aria-pressed', String(i === level));
     }
   };
+  options(day, DAYS.map((n) => [`${n} minutes`, n]));
   options(players, CAPACITIES.map((n) => [String(n), n]));
   players.onchange = () => {
     if (players.selectedOptions[0]?.disabled) players.value = client.commander.capacity;
@@ -47,7 +49,7 @@ export function commanderPanel(root, client) {
 
   find('applyMatch').onclick = () => client.command(COMMAND.OPTIONS, +weather.value, {
     level, bots: bots.checked, capacity: +players.value,
-    minute: automatic.checked ? AUTO_TIME : hour.valueAsNumber,
+    minute: automatic.checked ? AUTO_TIME : hour.valueAsNumber, day: +day.value,
   });
   request.onclick = () => client.command(request.dataset.requested === 'yes' ? COMMAND.CANCEL : COMMAND.REQUEST);
   transfer.onclick = () => client.command(COMMAND.TRANSFER, +candidate.value);
@@ -87,12 +89,13 @@ export function commanderPanel(root, client) {
       automatic.checked = s.minute === AUTO_TIME;
       if (!automatic.checked) hour.value = s.minute;
       showTime();
+      day.value = s.day;
       players.value = s.capacity;
       level = s.level;
       bots.checked = s.bots;
       for (const option of players.options) option.disabled = Number(option.value) < s.occupied;
       find('applyMatch').hidden = !leader;
-      weather.disabled = hour.disabled = automatic.disabled = players.disabled = !leader;
+      weather.disabled = hour.disabled = automatic.disabled = day.disabled = players.disabled = !leader;
       bots.disabled = !leader || !s.battle;
       showBots();
       request.hidden = leader;

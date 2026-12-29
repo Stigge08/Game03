@@ -125,3 +125,48 @@ test('the driver can bail while reversing quickly and the car keeps rolling', ()
   assert.equal(c.vz, -12);
   assert.ok(Math.abs(human.s.x - c.x) > BOX.side);
 });
+
+import { seatFor, seatsOf } from '../shared/car.js';
+import { newTank } from '../shared/tank.js';
+import { newHeli } from '../shared/heli.js';
+
+test('boarding humans take the controls and bots move or exit when full', () => {
+  for (const kind of [0,1,2,3]) for (const full of [false,true]) {
+    const {m,add}=match();
+    const c=m.cars[0]=kind===0 ? newCar(m,10,0,0) : kind===2 ? newTank(m,10,0,0) : newHeli(m,10,0,0,kind);
+    const human=add('Human',12,kind===3 ? 3.6 : kind===1 ? 2 : 0), bot=add('Driver',10,0);
+    bot.bot={};
+    sit(m,bot.s,{car:1,seat:0});
+    if (full) for(let k=1;k<seatsOf(c).length;k++) sit(m,add('Passenger'+k,10,0).s,{car:1,seat:k});
+    const others=c.seats.slice(1);
+    assert.deepEqual(seatFor(m,human.s),{car:1,seat:0},'kind '+kind);
+    step(m,human.s,{...idle,cmd:CMD.USE});
+    assert.equal(c.seats[0],human.id);
+    assert.equal(human.s.ride,1);
+    assert.equal(bot.s.ride,full ? 0 : 1);
+    if(full) {
+      assert.deepEqual(c.seats.slice(1),others);
+      assert.ok(bot.bot.noCar>0);
+      assert.equal(seatFor(m,add('Late',human.s.x,human.s.z).s),null);
+    } else assert.equal(c.seats[bot.s.seat],bot.id);
+  }
+});
+
+test('a human driver stays in control when a full car yields a passenger seat', () => {
+  const {m,c,add}=match();
+  const driver=add('Human',10,0), rider=add('Boarding',12,0);
+  sit(m,driver.s,{car:1,seat:0});
+  const bots=SEATS.slice(1).map((_,k)=>{
+    const p=add('Passenger'+k,10,0);
+    p.bot={};
+    sit(m,p.s,{car:1,seat:k+1});
+    return p;
+  });
+  const teammate=add('Another bot',12,0);
+  teammate.bot={};
+  assert.equal(seatFor(m,teammate.s),null);
+  step(m,rider.s,{...idle,cmd:CMD.USE});
+  assert.equal(c.seats[0],driver.id);
+  assert.equal(c.seats[rider.s.seat],rider.id);
+  assert.equal(bots.filter(p=>!p.s.ride).length,1);
+});

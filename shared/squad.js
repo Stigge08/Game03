@@ -30,7 +30,7 @@ export const FIELD_MESSAGES = {
   [SAY.MEDIC]: 'I need some healing!', [SAY.AMMO]: 'Get me some ammo!', [SAY.RIDE]: 'I need a ride!',
   [SAY.SPOTTED]: 'Enemy spotted on the minimap', [SAY.MISS]: 'No enemy in sight',
   [SAY.HELP]: 'Aim at a medic, support soldier, friendly car or flag', [SAY.BUSY]: 'Teammate unavailable',
-  [SAY.AUTO]: 'Flashlight automatic · On after sunset', [SAY.OFF]: 'Flashlight off', [SAY.BROKEN]: 'Flashlight destroyed · Replaced on respawn',
+  [SAY.AUTO]: 'Flashlight automatic · On after sunset', [SAY.OFF]: 'Lights out, go stealth!', [SAY.BROKEN]: 'Flashlight destroyed · Replaced on respawn',
 };
 export const SAYS = {
   [SAY.ATTACK]: { turn: 'order', text: 'Attack {flag}', sound: 'order', voice: 'attack', mark: 'goal', wait: 0.5, loud: true },

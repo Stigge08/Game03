@@ -53,7 +53,7 @@ test('a destroyed streetlight removes exposure, stays out for late joiners and r
   assert.ok(bots.exposure(s)>1.3);
   shootLights(map,s.x,s.y+1,s.z,f.x,f.y,f.z,1);
   assert.ok(f.broken && !streets[1].broken);
-  assert.equal(bots.exposure(s),1);
+  assert.ok(bots.exposure(s)<.5);
   const remote=load();
   tellFixtures(remote,readFixtures(new Reader(writeFixtures(new Writer(128),map).bytes())));
   assert.ok(fixtures(remote).streets[0].broken);

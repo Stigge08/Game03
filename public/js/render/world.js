@@ -1,3 +1,4 @@
+import { BeamGrid } from './beam-grid.js';
 import { isDown } from '/shared/sim.js';
 // The scene round the map: sky, sun, land, water and the test course. Shared by the game and the editor.
 import * as THREE from 'three';
@@ -337,9 +338,11 @@ export class World {
     if (!broken) { best.lamps[1].getWorldPosition(B2); B1.add(B2).multiplyScalar(0.5); }
     SHADE.beamDir.value.set(0, best.kind & 1 ? -0.45 : -0.035, 1).applyQuaternion(best.group.quaternion).normalize(); B.set(B1.x, B1.y, B1.z, (broken ? 1.2 : 2.4) * SHADE.night.value);
   }
-  // Bound the lighting work per pixel to our cone and the nearest other one.
-  // All other active lamps still show a directional glare.
-  flashlights(bodies, eye, focus) {
+  // Keep the two closest-detail beams sharp. All other nearby lights share
+  // a volume, with lens glare visible out to 100 m.
+  flashlights(bodies, eye, focus, camera) {
+    this.beams ??= new BeamGrid(SHADE);
+    this.beams.begin(eye,camera);
     SHADE.torchAt.value.w = SHADE.otherAt.value.w = 0;
     if (SHADE.sunDir.value.y > 0) return;
     let nearest = 40;
@@ -358,9 +361,17 @@ export class World {
         this.sparks.puff(x,y,z,.24+d*.008,.7*k,.67*k,.58*k,0,0,1);
       }
       const own = s === focus;
-      if (!own && d >= nearest) continue;
-      if (!own) nearest = d;
-      (own ? SHADE.torchAt : SHADE.otherAt).value.set(x,y,z,own ? 1.5 : 1.1);
+      if (!own) {
+        if (d>=40) continue;
+        const at=SHADE.otherAt.value, dir=SHADE.otherDir.value;
+        if (d>=nearest) {
+          this.beams.add(lampOrigin,lampAxis,1.1*Math.min(1,(40-d)/5));
+          continue;
+        }
+        if (at.w) this.beams.add(at,dir);
+        nearest=d;
+      }
+      (own ? SHADE.torchAt : SHADE.otherAt).value.set(x,y,z,own ? 1.5 : 1.1*Math.min(1,(40-d)/5));
       (own ? SHADE.torchDir : SHADE.otherDir).value.set(dx,dy,dz);
     }
   }
@@ -369,7 +380,7 @@ export class World {
     const { map } = this, w = this.air.update(clock, time); if (this.air.jump) { this.air.jump = false; this.jumped = true; } this.land.shadows.update(w.hour, SHADE.lamp.value.y, this.land.compact ? 1 : 2); this.scene.fog.density = this.thick * this.air.haze; SHADE.murk.value = Math.max(0, this.thick * this.air.haze * 120 - 0.09) * 0.8;
     const off = Q.off; if (!off.water) this.spray.update(time, bodies, camera.position);
     if (!off.grass) this.grass?.update(camera, time, bodies);
-    if (!off.weather) this.rain.update(time, this.map.half); this.land.tread(camera, focus, bodies); this.sparks.begin(); this.flashlights(bodies, camera.position, focus); if (this.front) { if (!off.weather) this.front.update(clock, camera.position, w, this.scene.fog.density); if (!off.life) this.life.update(time, 0, camera.position, bodies, w); } this.fight?.draw(this.sparks); for (const v of this.cars || []) v.c && !v.secret && v.glare(this.sparks, camera.position); this.lamplight?.glares(this.sparks, camera.position); this.lamplight?.street.project(this.map, this.lamplight.streets, camera.position, bodies); this.sparks.end(this.scene.fog.density);
+    if (!off.weather) this.rain.update(time, this.map.half); this.land.tread(camera, focus, bodies); this.sparks.begin(); this.flashlights(bodies, camera.position, focus, camera); if (this.front) { if (!off.weather) this.front.update(clock, camera.position, w, this.scene.fog.density); if (!off.life) this.life.update(time, 0, camera.position, bodies, w); } this.fight?.draw(this.sparks); for (const v of this.cars || []) v.c && !v.secret && v.glare(this.sparks, camera.position); this.lamplight?.glares(this.sparks, camera.position); this.lamplight?.street.project(this.map, this.lamplight.streets, camera.position, bodies); this.sparks.end(this.scene.fog.density);
     this.land.update(camera.position); this.water.mat.uniforms.thick.value = this.far.thick.value = this.scene.fog.density; this.water.mat.uniforms.time.value = time;
     this.sun.color.setRGB(...this.air.lampPower); this.open.color.setRGB(...this.air.amb); this.open.groundColor.setRGB(...this.air.land);
     const s = this.reach * 2 / this.sun.shadow.mapSize.x * 4, x = Math.round(focus.x / s) * s, z = Math.round(focus.z / s) * s, y = Math.round(focus.y / s) * s;   // (moved in whole steps: still shadows don't crawl)
@@ -379,5 +390,5 @@ export class World {
   step(x, z, dir, side, speed, s) { if (this.map.houses && s) { const h = heightAt(this.map, x, z), f = floorAt(this.map, x, z, s.y + 0.3, h); if (f > h) return this.onStep?.(x, z, speed, 'rock', s, f); } const t = this.land.tracks; if (!t) return; if (Q.prints && !Q.off.prints && !Q.off.land) t.add(x, z, dir, 0, 1); const on = this.under(x, z); this.life.kick(x, heightAt(this.map, x, z), z, speed, on); this.onStep?.(x, z, speed, on, s); }
   under(x, z) { const m = this.map, y = heightAt(m, x, z), w = waterAt(m, x, z), k = Math.round((z + m.half) / CELL) * m.n + Math.round((x + m.half) / CELL); if (w !== null && w > y + 0.03) return 'water'; if (this.land.wet[k] < 0.7) return 'sand'; if (SHADE.lying.value > 0.35 || y > 116) return 'snow'; return this.land.N[k * 3 + 1] < 0.8 || y > 80 ? 'rock' : SHADE.wet.value > 0.4 ? 'mud' : 'grass'; }
   get nightNow() { return SHADE.night.value; }
-  render(renderer, camera) { if (!Q.off.sky) { this.clouds.update(renderer, this.jumped); this.jumped = false; } if (!Q.off.weather) this.rain.shelter.update(renderer, camera, this.houses, SHADE.rain.value > 0.01 || SHADE.flakes.value > 0.01); renderer.render(this.scene, camera); }
+  render(renderer, camera) { this.beams?.render(renderer); if (!Q.off.sky) { this.clouds.update(renderer, this.jumped); this.jumped = false; } if (!Q.off.weather) this.rain.shelter.update(renderer, camera, this.houses, SHADE.rain.value > 0.01 || SHADE.flakes.value > 0.01); renderer.render(this.scene, camera); }
 }

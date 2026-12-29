@@ -8,7 +8,7 @@ import { portrait } from './render/podium.js';
 
 import { node, compare, distinctions, rain } from './report.js';
 
-export function results(client, renderer, assets, map, saved = null, soloTesting = false) {
+export function results(client, renderer, assets, map, saved = null, soloTesting = false, guest = null) {
   const board = document.querySelector('#board'), section = document.createElement('section');
   section.id = 'results';
   board.querySelector('.boardTop').after(section);
@@ -19,11 +19,18 @@ export function results(client, renderer, assets, map, saved = null, soloTesting
   section.append(cards);
   const pictures = saved?.pictures || {};
   const data = { version:2, people:[...people], players:[...report.players], leaders:report.leaders, team, me, battle:client.battle, squad:client.squad, pictures };
+  const second = saved?.guest ?? guest?.id;
+  const duo = second !== me && people.has(second) && report.players.has(second) && report.players.has(me);
+  const seats = duo ? [me, second] : null;
+  if (duo) data.guest = second;
   function save() {
     if (soloTesting) return;
-    try { localStorage.setItem('game03.lastReport',JSON.stringify(data)); }
-    catch {
-      try { localStorage.setItem('game03.lastReport',JSON.stringify({...data,pictures:{}})); } catch { /* storage disabled */ }
+    const payload = JSON.stringify(data);
+    for (const key of duo ? ['game03.lastReport','game03.guest.lastReport'] : ['game03.lastReport']) {
+      try { localStorage.setItem(key,payload); }
+      catch {
+        try { localStorage.setItem(key,JSON.stringify({...data,pictures:{}})); } catch { /* storage disabled */ }
+      }
     }
   }
   const personal = node('personal');
@@ -36,16 +43,35 @@ export function results(client, renderer, assets, map, saved = null, soloTesting
   jump.onclick = () => board.querySelector('.halves').scrollIntoView({block:'start'});
   board.querySelector('.boardTools').append(jump);
   const choose = (id) => {
-    compare(personal,ranked,report,me,id);
+    compare(personal,ranked,report,focus,id,seats);
     personal.scrollIntoView({block:'center'});
   };
   board.comparePlayer = choose;
-  compare(personal,ranked,report,me,me);
+  let focus = me;
+  const tabs = node('seatReports');
+  if (duo) {
+    for (const id of seats) {
+      const button = document.createElement('button');
+      button.textContent = (id === me ? 'P1 · ' : 'P2 · ') + people.get(id).name;
+      button.onclick = () => select(id);
+      tabs.append(button);
+    }
+  }
   const honours = distinctions(ranked,report,choose,squadIds);
   board.querySelector('#leaders').after(personal,honours);
   const progress = node('roundProgress');
   progress.setAttribute('role', 'status');
+  if (duo) personal.before(tabs);
   personal.after(progress);
+  function select(id) {
+    focus = id;
+    const other = duo ? (id === me ? second : me) : me;
+    compare(personal,ranked,report,focus,other,seats);
+    [...tabs.children].forEach((button,i) => button.setAttribute('aria-pressed',String(seats[i] === id)));
+    progress.replaceChildren();
+    progress.classList.remove('promotion');
+    showProgress(id === me ? data.progress : data.guestProgress);
+  }
   function showProgress(result) {
     if (!result) return;
     progress.append(node('xp', result.text));
@@ -57,14 +83,19 @@ export function results(client, renderer, assets, map, saved = null, soloTesting
       progress.append(badge);
     }
   }
-  if (saved) showProgress(saved.progress);
-  else if (soloTesting) showProgress({ text: 'Solo testing · Career progress is off' });
-  else loadProgress().then(result => {
-    if (!result || !progress.isConnected) return;
-    data.progress = result;
-    showProgress(result);
-    save();
-  }).catch(() => {}); // The scoreboard remains available if career storage is offline.
+  if (saved) {
+    data.progress = saved.progress;
+    data.guestProgress = saved.guestProgress;
+  } else if (soloTesting) data.progress = { text: 'Solo testing · Career progress is off' };
+  select(duo && saved?.focusGuest ? second : me);
+  if (!saved && !soloTesting) for (const id of seats || [me]) {
+    loadProgress(id === me ? 'game03.player' : 'game03.guest.player').then(result => {
+      if (!result || !progress.isConnected) return;
+      data[id === me ? 'progress' : 'guestProgress'] = result;
+      if (id === focus) showProgress(result);
+      save();
+    }).catch(() => {});
+  } // The scoreboard remains available if career storage is offline.
   const layer = !saved && rain(mine?.earned,mine?.unlocks);
   if (!saved) {
     save();
@@ -169,6 +200,7 @@ export function results(client, renderer, assets, map, saved = null, soloTesting
     reveal();
     board.comparePlayer = null;
     if (layer) layer.remove();
+    tabs.remove();
     progress.remove();
     personal.remove();
     honours.remove();
@@ -178,8 +210,8 @@ export function results(client, renderer, assets, map, saved = null, soloTesting
   }};
 }
 
-async function loadProgress() {
-  const key = localStorage.getItem('game03.player');
+async function loadProgress(storageKey) {
+  const key = localStorage.getItem(storageKey);
   if (!key) return;
   const response = await fetch('/api/profile', { headers: { Authorization: 'Bearer ' + key } });
   if (!response.ok) return;

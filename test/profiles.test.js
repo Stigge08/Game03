@@ -127,3 +127,22 @@ test('server board isolates private data, ignores test rounds and refreshes afte
   await db.record(a,{...match,id:3,at:'2026-01-02',ribbons:{0:1}});
   assert.deepEqual((await db.read(a)).ribbonInfo[0],{first:'2026-01-01',last:'2026-01-02',best:3});
 });
+
+test('local teammates retain independent scores, awards and XP from the same match', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'game03-pair-'));
+  t.after(() => rm(dir, { recursive:true, force:true }));
+  const profiles = new Profiles(dir, error => assert.fail(error));
+  const player = { key:'a'.repeat(32), name:'Rook', played:true, team:1, score:50, kills:0, falls:0,
+    stats:{}, awards:{ earned:{} } };
+  const guest = { ...player, key:'b'.repeat(32), name:'Rook-Guest', score:450, awards:{ earned:{ 0:1 } } };
+  const game = { profiles, current:{ map:{ meta:{ name:'Valley' } } }, players:new Map([[1,player],[2,guest]]) };
+  recordBattle({ game, kept:new Map(), roundId:'shared-round', winner:1, tickets:[0,80,0] });
+  await profiles.pending;
+  const [a,b] = await Promise.all([profiles.read(player.key), profiles.read(guest.key)]);
+  assert.equal(a.name, player.name);
+  assert.equal(b.name, guest.name);
+  assert.equal(a.history[0].id, b.history[0].id);
+  assert.equal(b.history[0].xp - a.history[0].xp, 400);
+  assert.equal(a.ribbons[0] || 0, 0);
+  assert.equal(b.ribbons[0], 1);
+});

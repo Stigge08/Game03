@@ -37,13 +37,13 @@ export function collection(earned, limit = Infinity) {
 // Adapted from sittzon/gridline f28df3a public/js/hud.js medalTick.
 // Queue changes to personal totals, keeping the crosshair clear.
 export class AwardFeed {
-  constructor() {
+  constructor(root = document.body) {
     this.queue = [];
     this.node = document.createElement('div');
-    this.node.id = 'awardFeed';
+    this.node.className = 'awardFeed';
     this.node.setAttribute('role','status');
     this.node.hidden = true;
-    document.body.append(this.node);
+    root.append(this.node);
   }
   tick(now, player, sound, finished = false) {
     if (!player || finished) {

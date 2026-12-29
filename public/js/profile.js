@@ -56,17 +56,18 @@ function facts(root, pairs) {
 function medal(root, g, size = 48) {
   add(root,'span').innerHTML = medalSvg(g.art,size,g.id);
 }
-async function request(path) {
-  const key = localStorage.getItem('game03.player');
+async function request(path, storageKey) {
+  const key = localStorage.getItem(storageKey);
   const res = await fetch('/api/' + path,{ headers:key ? { Authorization:'Bearer ' + key } : {} });
   if (!res.ok) throw Error(path);
   return res.json();
 }
-export async function showProfile(root) {
+export async function showProfile(root, guest = false) {
+  const storageKey = guest ? 'game03.guest.player' : 'game03.player';
   root.textContent = 'Loading service record…';
   let p;
   try {
-    p = localStorage.getItem('game03.player') ? await request('profile') : {};
+    p = localStorage.getItem(storageKey) ? await request('profile', storageKey) : {};
   } catch {
     root.textContent = 'Career data is temporarily unavailable.';
     return;
@@ -74,11 +75,18 @@ export async function showProfile(root) {
   p = { matches:0, wins:0, totals:{}, ribbons:{}, classes:{}, records:{}, history:[], ...p };
   const rank = career(p);
   root.replaceChildren();
+  if (localStorage.getItem('game03.guest.player')) {
+    const seats = add(root,'nav','','serviceTabs');
+    seats.setAttribute('aria-label','Local player');
+    for (const [i,label] of ['P1 · Host','P2 · Guest'].entries()) {
+      button(seats,label,()=>showProfile(root,!!i)).setAttribute('aria-pressed',String(guest === !!i));
+    }
+  }
   const head = add(root,'div','','serviceHead');
   const insignia = add(head,'div','','rankBadge');
   add(insignia,'strong',rank.level);
   const identity = add(head,'div');
-  add(identity,'h2',localStorage.getItem('game03.name') || p.name || 'Soldier');
+  add(identity,'h2',guest ? p.name || 'Guest' : localStorage.getItem('game03.name') || p.name || 'Soldier');
   add(identity,'small',rank.rank);
   const level = add(head,'div','','serviceLevel');
   const maxed = rank.level === 250;
@@ -93,13 +101,13 @@ export async function showProfile(root) {
   function open(i) {
     [...nav.children].forEach((el,j)=>el.setAttribute('aria-pressed',String(i===j)));
     panel.replaceChildren();
-    views[i](add(panel,'div'),p,rank);
+    views[i](add(panel,'div'),p,rank,storageKey);
   }
   tabs.forEach((name,i)=>button(nav,name,()=>open(i)));
   open(0);
 }
 
-function overview(root,p,rank) {
+function overview(root,p,rank,storageKey) {
   const favourite = Object.entries(p.classes).filter(([,s])=>s.ticks).sort((a,b)=>b[1].ticks-a[1].ticks)[0];
   facts(root,[['Time played',duration(p.totals.seconds)],['Favourite class',favourite ? CLASSES[favourite[0]].name : '—'],
     ['Ribbons',Object.values(p.ribbons).reduce((a,b)=>a+b,0)]]);
@@ -131,7 +139,10 @@ function overview(root,p,rank) {
     line.title = g.description;
   }
   add(root,'h3','Latest match report');
-  if (localStorage.getItem('game03.lastReport')) button(root,'Open last match report').dataset.action = 'report';
+  const guest = storageKey === 'game03.guest.player';
+  if (guest && localStorage.getItem('game03.guest.lastReport')) {
+    button(root,'Open last match report',()=>location.assign('/play.html?report&guest'));
+  } else if (!guest && localStorage.getItem('game03.lastReport')) button(root,'Open last match report').dataset.action = 'report';
   if (!p.history.length) add(root,'p','No matches saved yet.');
   for (const [i,m] of p.history.entries()) {
     if (i===1) add(root,'h3','Earlier matches');
@@ -247,11 +258,11 @@ function records(root,p) {
     add(card,'div',record ? record.map+' · '+date(record.at) : 'No record yet');
   }
 }
-async function leaderboard(root) {
+async function leaderboard(root, profile, rank, storageKey) {
   add(root,'h3','Server leaderboard · All time');
   const status = add(root,'p','Loading standings…');
   let rows;
-  try { rows = await request('leaderboard'); }
+  try { rows = await request('leaderboard', storageKey); }
   catch { status.textContent = 'Standings are temporarily unavailable.'; return; }
   if (!rows.length) { status.textContent = 'No regular matches recorded on this server yet.'; return; }
   const sorts = { XP:r=>r.xp, Score:r=>r.score, Wins:r=>r.wins, 'Win rate':r=>r.wins/r.matches,

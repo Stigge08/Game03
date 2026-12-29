@@ -627,6 +627,7 @@ enterRound.onclick = () => {
   clearReport();
   from = null;
   if (!client.alive) client.land(null);
+  if (pair && !pair.guest.alive) pair.guest.land(null);
   fresh = true;
   input.orders.reset();
   show('#board', false);
@@ -635,7 +636,8 @@ function board(now) {
   const b = client.battle;
   if (finalReport && (!joined || !b || finalReport.me !== client.id)) clearReport();
   if (joined && client.team && b?.winner && client.statistics && client.last && !finalReport) {
-    finalReport = results(client,renderer,assets,world.map,null,soloTesting);
+    finalReport = results(client,renderer,assets,world.map,null,soloTesting,pair?.guest);
+    pair?.guest.review();
     client.review();
     wish = null;
     diedAt = -1;
@@ -804,7 +806,13 @@ function turn(now) {
     once('dropSide', client.battle && client.team ? `You fight for the ${SIDES[client.team]}. ` : '', (t) => { $('#dropSide').textContent = t; });
     once('dropText', client.battle ? 'Select a base, held flag or squadmate, then confirm your spawn. ' : 'Choose where you want to land. ', (t) => { $('#dropText').textContent = t; });
     once('dropping', wish ? 'Dropping in…' : client.waits || s.dead ? 'Choose where to drop in' : s.hp === 0 ? 'You are down' : 'Drop in somewhere else', (t) => { $('#dropTitle').textContent = t; }); once('home', client.waits, (w) => { spawnButton.hidden = false; $('#drop .close').hidden = w; $('#drop .nokeys').hidden = w; }); }
-  awards.tick(now, client.statistics?.players.get(client.id), sound, !!client.battle?.winner || !!finalReport);
+  const finished = !!client.battle?.winner || !!finalReport;
+  if (pair) {
+    awards.tick(now, null, sound, true);
+    pair.feeds[0].tick(now, client.statistics?.players.get(client.id), sound, finished);
+    const guest = pair.guest;
+    pair.feeds[1].tick(now, guest.statistics?.players.get(guest.id), sound, finished);
+  } else awards.tick(now, client.statistics?.players.get(client.id), sound, finished);
   board(now);
   const actors = timing ? performance.now() : 0;
   const tactical = !$('#drop').hidden;

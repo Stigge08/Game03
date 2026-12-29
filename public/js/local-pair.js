@@ -1,3 +1,4 @@
+import { AwardFeed } from './awards.js';
 import { sendSquad } from './teamwork.js';
 import { LocalDeploy } from './local-deploy.js';
 import { controllers, assignSeats } from './local-seats.js';
@@ -85,6 +86,7 @@ export class LocalPair {
     this.hud.hidden = true;
     this.hud.innerHTML = '<section><strong></strong></section>'.repeat(2);
     document.body.append(this.hud);
+    this.feeds = [...this.hud.children].map(section => new AwardFeed(section));
     this.labels = this.hud.querySelectorAll('strong');
     this.deploy = [new LocalDeploy(this.hud.children[0], first, controls, 1),
       new LocalDeploy(this.hud.children[1], this.guest, this.pad, 2)];

@@ -217,3 +217,4 @@ fieldkit/ assets/   from other repos  vendor/  Three.js and Rapier, made by npm 
 - vehicle-camera.js provides chase, transport, pilot and gunner views for both single and split play. local-vehicles.js mounts separate instruments per viewport. local-ride.js merges guest driver and gunner predictions into the render list only.
 - teamwork.js routes squad actions using the sending client and aim. Each LocalCombat owns its SquadHud, and LocalDeploy offers squadmate spawns according to server state.
 - Split-screen uses one AwardFeed per viewport. The shared results screen compares both players and reads each career separately. The guest keeps its own last report across later solo matches.
+- Split rendering shares world matrices across cameras. Between passes only visibility and fog may change. Each half projects objective markers with its own camera.

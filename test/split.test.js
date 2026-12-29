@@ -100,3 +100,21 @@ test('the split renderer prepares guest visibility only between passes', () => {
   renderPair(renderer, {}, 'host', 'guest', 'vertical', 900, 600, () => order.push('prepare'));
   assert.deepEqual(order, ['host', 'prepare', 'guest']);
 });
+
+test('both cameras use one world transform pass, even when guest rendering fails', () => {
+  for (const enabled of [true, false]) {
+    const scene = { matrixWorldAutoUpdate: enabled };
+    let updates = 0;
+    const renderer = {
+      shadowMap: {}, info: { render: { calls: 0, triangles: 0 } },
+      setViewport() {},
+      render(world, camera) {
+        if (world.matrixWorldAutoUpdate) updates++;
+        if (camera === 'guest') throw Error('interrupted');
+      },
+    };
+    assert.throws(() => renderPair(renderer, scene, 'host', 'guest', 'vertical', 900, 600), /interrupted/);
+    assert.equal(updates, Number(enabled));
+    assert.equal(scene.matrixWorldAutoUpdate, enabled);
+  }
+});

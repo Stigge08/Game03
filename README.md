@@ -28,8 +28,9 @@ The maps everyone plays are in `maps/official/`. The editor opens them but saves
 | Move, look | WASD, mouse | Left stick, right stick | Left thumb, drag on the right |
 | Fire, aim | Left, right mouse button | RT, LT | Buttons; drag on Fire to look too |
 | Your class's gun, pistol, launcher | 1, 2, 3 or the wheel | D-pad left, up, right | The bar at the bottom |
-| Medpack (Medic) or ammo pack (Support) | 4 drops it immediately and keeps your weapon ready | Right stick to equip, fire to place | Tap the slot to drop |
+| Medpack (Medic) or ammo pack (Support): thrown ahead with the left hand | 4 | Press the right stick | Tap the slot |
 | Grenade | G | LB | A button |
+| Smoke grenade | J | Hold LB | Hold the grenade button |
 | Binoculars (Recon) | 5 or B | Press the right stick, and again to put them away | The bar |
 | Repair tool (Engineer): hold fire on a vehicle or a broken wall | 4 | Press the right stick, and again to put it away | The bar |
 | Sentry gun (Engineer) | V | D-pad down | The bar |
@@ -105,6 +106,8 @@ Young trees fall when the car hits them fast enough; big ones stop it.
 
 The class guns fire as long as you hold, except Recon's long rifle; it, the pistol and the launcher fire once a press. Grenades go off 3.2 seconds after leaving the hand. The grenade launcher holds three shells and three more are carried: each shot pumps the next one in, and they are loaded one by one, so a shot in the middle of it is possible. It fires in an arc and goes off where it lands: it hurts people, opens small holes in houses and needs four or five hits for a car. The rocket launcher is loaded again after every shot, in just under four seconds. Both can be fired and loaded lying down. Two rockets destroy a car; under 30% it burns, and soon blows up with everyone in it. Your own blasts hurt you too.
 
+**Smoke grenades.** Medic carries two, everyone else one; more come from an ammo pack, a flag or a new life. It goes off 1.7 seconds after leaving the hand, and for about ten seconds nobody sees through the cloud: not people, bots, sentry guns or the guns of a base. Bots throw one when they help somebody up under fire, or are badly hurt in the open. What you carry hangs on your body, and everyone can see how much you have left.
+
 On dry ground, rockets, burning wrecks and some grenades set the grass and trees alight. The fire runs with the wind, hurts whoever stands in it (about 10 a second) and cars too, burns through thin trees, and dies in rain or snow. The grass is back after five minutes.
 
 ## Classes
@@ -123,7 +126,7 @@ Everyone also has the pistol and grenades, and can help others up.
 
 **Grenade warning** — A marker points toward the most urgent live hand grenade within 9 m. The ring shrinks as the fuse burns and pulses red in the final 1.2 seconds. Move away from the marker.
 
-**Packs** help everyone of your side within 4 m, bots too. A medpack gives 12 health a second, from one second after you were last hit, 400 in all. An ammo pack gives a magazine for each gun every 1.25 s, and every third time a round for the launcher, a grenade, and a breach pack or proximity bomb; what you see flying to you is just what you get. You can put one down every 20 seconds and have one lying at a time. A sign hangs over a pack you have use for.
+**Packs** help everyone of your side within 4 m, bots too. A medpack gives 12 health a second, from one second after you were last hit, 400 in all. An ammo pack gives a magazine for each gun every 1.25 s, and every third time a round for the launcher, a grenade, and a breach pack or proximity bomb; what you see flying to you is just what you get. You carry two, seen on your back, and get one more every 30 seconds; two can lie at a time. You throw them with the left hand, so your weapon stays in the right one. A sign hangs over a pack you have use for.
 
 **Repairs.** Only the Engineer repairs. Hold the tool on a car or helicopter, or on a broken wall: it is marked in a colour that goes from red over yellow to green as it gets whole, with the percentage below, and in a wall you also see the piece that comes next. Walls are built up slowly, piece by piece, from what still stands. A house that has come down stays down, and so does a wreck.
 

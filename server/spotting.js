@@ -7,6 +7,7 @@ import { meet, shoulder } from '../shared/bullets.js';
 import { friends } from '../shared/battle.js';
 import { TICK_RATE } from '../shared/sim.js';
 import { hid } from './bots.js';
+import { veiled } from '../shared/smoke.js';
 
 // EVERY: ticks between two looks; LOOKS: how many in a row it takes; SEEN, HEARD: for how long; EARS: how far a shot gives one away (m)
 export const EVERY = 10, LOOKS = 2, SEEN = 4 * TICK_RATE, HEARD = 2.5 * TICK_RATE, EARS = 70;
@@ -34,7 +35,7 @@ export class Spotting {
   }
   // he fired: whoever of the other side is near knows where
   hear(p) { for (const q of this.players.values()) if (q !== p && up(q) && !friends(p, q) && Math.hypot(q.s.x - p.s.x, q.s.z - p.s.z) < EARS) return this.tell(p, HEARD); }
-  // whom a person has his crosshair on, or null. As the bots do (see in bots.js): not through hills, houses or thick branches
+  // whom a person has his crosshair on, or null. As the bots do (see in bots.js): not through hills, houses, smoke or thick branches
   sees(p) {
     const { map } = this.battle.game.current, s = p.s, [x, y, z] = shoulder(s), c = Math.cos(s.aimPitch), ax = Math.sin(s.aimYaw) * c, ay = Math.sin(s.aimPitch), az = Math.cos(s.aimYaw) * c, far = s.aim ? ZOOMED : FAR, list = [];
     for (const q of this.players.values()) {
@@ -42,6 +43,6 @@ export class Spotting {
       if (on <= 0 || d > (m.prone && hid(m, map) ? IN_GRASS : far) || (on / d < NARROW && Math.sqrt(Math.max(0, d * d - on * on)) > WIDTH)) continue; list.push([d, q, h]);
     }
     list.sort((a, b) => a[0] - b[0]);
-    for (const [d, q, h] of list.slice(0, 3)) { const m = q.s, hit = meet(map, x, y, z, m.x, m.y + h, m.z); if ((!hit || (m.ride && hit.what === 'metal')) && this.battle.bots.clear(map, { x, z }, m, d, y, m.y + h) >= 0.3) return q; } return null;
+    for (const [d, q, h] of list.slice(0, 3)) { const m = q.s, hit = meet(map, x, y, z, m.x, m.y + h, m.z); if ((!hit || (m.ride && hit.what === 'metal')) && !veiled(map.smokes, this.battle.game.tick, x, y, z, m.x, m.y + h, m.z) && this.battle.bots.clear(map, { x, z }, m, d, y, m.y + h) >= 0.3) return q; } return null;
   }
 }

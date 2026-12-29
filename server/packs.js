@@ -2,7 +2,7 @@ import { supply } from './awards.js';
 import { count } from './statistics.js';
 // The packs that lie about (shared/packs.js): who gets what from them, and when they are gone. Those a military base has of its own
 // (fort.js) lie there for good: one that is used up is back a while later.
-import { MEDPACK, PACKS, inReach } from '../shared/packs.js';
+import { HAS, MEDPACK, PACKS, inReach } from '../shared/packs.js';
 import { TICK_RATE, groundAt } from '../shared/sim.js';
 import { MAG, SPARE, gunIn } from '../shared/weapons.js';
 import { classOf, gadgetOf } from '../shared/classes.js';
@@ -20,9 +20,9 @@ export class Packs {
     const { map } = this.game.current, bases = this.game.battle?.bases; if (!bases) return;
     this.own = fortsOf(map).flatMap((f) => { const team = bases.findIndex((b) => fortAt({ meta: { forts: [[f.x, f.z, 0]] } }, b)) + 1, y = heightAt(map, f.x, f.z) + 1; return yard(f).packs.map((q) => ({ kind: q.kind, x: q.x, y: groundAt(map, q.x, q.z, y), z: q.z, by: { id: 0, bot: true, team }, team, till: Infinity, given: 0, left: PACKS[q.kind].holds, own: true, back: 0 })); }); this.own.forEach((q, i) => { q.id = OWN + i; }); this.list.push(...this.own);
   }
-  // each has one lying at a time: the last
+  // each has HAS lying at a time: the last ones
   drop(p, b) {
-    const now = this.game.tick; this.list = this.list.filter((q) => q.by !== p); const id = this.next; this.next = this.next % (OWN - 1) + 1;
+    const now = this.game.tick; const mine = this.list.filter((q) => q.by === p); if (mine.length >= HAS) this.list.splice(this.list.indexOf(mine[0]), 1); const id = this.next; this.next = this.next % (OWN - 1) + 1;
     this.list.push({ id, kit: p.s.kit, kind: b.pack, x: b.x, y: b.y, z: b.z, by: p, team: p.team || 0, left: PACKS[b.pack].holds, till: now + PACKS[b.pack].lasts * TICK_RATE, given: 0 });
   }
   // may p have of it: his own, or one of his side's
@@ -43,7 +43,7 @@ export class Packs {
   fill(p, n) {
     const { s } = p, C = classOf(s); let some = false;
     for (const k of [1, 2, 3]) { const g = gunIn(s, k); if (!g) continue; const most = k === 3 ? C.rockets : g.spare, has = s[SPARE[k]]; if (has >= most) continue; some = true; if (k < 3 || n % FULLER === 0) s[SPARE[k]] = Math.min(most, has + g.mag); }
-    if (s.nades < C.nades) { some = true; if (n % FULLER === 0) s.nades++; } if (gadgetOf(s) > 1 && s.laid > 0) { some = true; if (n % FULLER === 0) s.laid--; } return some;
+    if (s.nades < C.nades) { some = true; if (n % FULLER === 0) s.nades++; } if (s.smokes < C.smokes) { some = true; if (n % FULLER === 0) s.smokes++; } if (gadgetOf(s) > 1 && s.laid > 0) { some = true; if (n % FULLER === 0) s.laid--; } return some;
   }
   given(q, p, k, why) { if (p === q.by || !this.game.battle || this.game.battle.winner || q.own) return;
     count(q.by, why === WHY.HEALED ? 'healed' : 'supplies', 1, q.kit);

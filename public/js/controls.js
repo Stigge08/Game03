@@ -16,17 +16,18 @@ import { preferences } from './input-settings.js';
 import { scopeOf } from './scope.js';
 
 // what can be taken in hand, in the wheel's order (numbers: shared/clips.js)
+export const HELD = 320;   // ms from which a button counts as held (the grenade's: smoke)
 export const SLOTS = [{ slot: 1, name: 'Rifle', act: 'rifle' }, { slot: 2, name: 'Pistol', act: 'pistol' }, { slot: 3, name: 'Launcher', act: 'launcher' }, { slot: 4, name: 'Tool', act: 'tool' }, { slot: 5, name: 'Binoculars', act: 'binoculars' }];
 // what an action sets off as its key goes down (bindings.js says which key; the others are asked for while they are held)
 const DOES = {
-  rifle: ['take', 1], pistol: ['take', 2], launcher: ['take', 3], tool: ['take', 4], binoculars: ['take', 5], gadget: ['gadget'], stow: ['take', 0], last: ['last'], next: ['turn', 1], prev: ['turn', -1], reload: ['cmd', CMD.RELOAD], grenade: ['cmd', CMD.GRENADE], use: ['cmd', CMD.USE], crouch: ['crouch'], lie: ['lie'],
+  rifle: ['take', 1], pistol: ['take', 2], launcher: ['take', 3], tool: ['take', 4], binoculars: ['take', 5], gadget: ['gadget'], stow: ['take', 0], last: ['last'], next: ['turn', 1], prev: ['turn', -1], reload: ['cmd', CMD.RELOAD], grenade: ['cmd', CMD.GRENADE], smoke: ['cmd', CMD.SMOKE], use: ['cmd', CMD.USE], crouch: ['crouch'], lie: ['lie'],
   flashlight: ['order', SAY.LIGHT], down: ['cmd', CMD.DOWN], map: ['map'], weather: ['weather'], help: ['help'], test: ['test'], graphics: ['graphics'],
 };
 // for the help: what, on the keyboard and mouse, on a gamepad. @name is the key or button of that action, @name+ all its keys
 const HELP = [
   ['Move', ['@forward', '@left', '@back', '@right'], ['Left stick']], ['Look', ['Mouse'], ['Right stick']], ['Fire', ['@fire'], ['@fire']], ['Aim', ['@aim'], ['@aim']],
-  ['Change weapon', ['@prev', '@next']], ['Your class’s gun, pistol, launcher', ['@rifle', '@pistol', '@launcher'], ['@rifle', '@pistol', '@launcher']], ['Medic / Support: quick drop pack (pad: equip)', ['@tool'], ['@tool']], ['With a pack in hand: put it down', ['@fire'], ['@fire']], ['Engineer: repair tool', ['@tool'], ['@tool']], ['With it: hold it on a vehicle or a hole in a wall', ['@fire'], ['@fire']], ['Engineer: put the sentry gun down', ['@gadget'], ['@gadget']], ['Assault: breach pack. Again: put it away', ['@gadget'], ['@gadget']], ['With it: change between pack and detonator', ['@aim'], ['@aim']], ['Recon: proximity bomb. Again: put it away', ['@gadget'], ['@gadget']], ['With one of them: stick it there, or set the packs off', ['@fire'], ['@fire']], ['As Recon: binoculars, to call in fire', ['@binoculars+'], ['@binoculars']], ['With them: look through, mark a spot', ['@aim', '@fire'], ['@aim', '@fire']], ['With them: tank, artillery or plane', ['@next', '@reload'], ['↑', '↓']], ['Long rifle, aiming: closer or back', ['@prev', '@next'], ['@last']], ['Long rifle, aiming: hold your breath', ['@sprint'], ['@sprint']], ['Last weapon', ['@last'], ['@last']], ['Put away', ['@stow'], ['@grenade', '@tool']],
-  ['Reload', ['@reload'], ['@use']], ['Throw a grenade', ['@grenade'], ['@grenade']], ['Use, get in or out, hold to help someone up', ['@use'], ['@use']],
+  ['Change weapon', ['@prev', '@next']], ['Your class’s gun, pistol, launcher', ['@rifle', '@pistol', '@launcher'], ['@rifle', '@pistol', '@launcher']], ['Medic / Support: throw a pack', ['@tool'], ['@tool']], ['Engineer: repair tool', ['@tool'], ['@tool']], ['With it: hold it on a vehicle or a hole in a wall', ['@fire'], ['@fire']], ['Engineer: put the sentry gun down', ['@gadget'], ['@gadget']], ['Assault: breach pack. Again: put it away', ['@gadget'], ['@gadget']], ['With it: change between pack and detonator', ['@aim'], ['@aim']], ['Recon: proximity bomb. Again: put it away', ['@gadget'], ['@gadget']], ['With one of them: stick it there, or set the packs off', ['@fire'], ['@fire']], ['As Recon: binoculars, to call in fire', ['@binoculars+'], ['@binoculars']], ['With them: look through, mark a spot', ['@aim', '@fire'], ['@aim', '@fire']], ['With them: tank, artillery or plane', ['@next', '@reload'], ['↑', '↓']], ['Long rifle, aiming: closer or back', ['@prev', '@next'], ['@last']], ['Long rifle, aiming: hold your breath', ['@sprint'], ['@sprint']], ['Last weapon', ['@last'], ['@last']], ['Put away', ['@stow'], ['@grenade', '@tool']],
+  ['Reload', ['@reload'], ['@use']], ['Throw a grenade', ['@grenade'], ['@grenade']], ['Throw a smoke grenade (pad: hold)', ['@smoke'], ['@grenade']], ['Use, get in or out, hold to help someone up', ['@use'], ['@use']],
   ['Automatic night flashlight on or off', ['@flashlight']], ['Spot through binoculars', ['@use'], ['@use']],
   ['Aim at a friendly medic, support soldier or car to request help', ['@talk'], ['@talk']],
   ['Your squad: send it to the flag you look at, or suggest it', ['@talk'], ['@talk']], ['Answer your squad: Confirm or Negative', ['Hold @talk'], ['@talk', 'hold']],
@@ -102,7 +103,7 @@ export class Orders {
     if (h.jump && !this.jumped && this.crouch) { this.crouch = this.prone = false; this.spent = true; } this.jumped = h.jump; if (!h.jump && !duck) this.spent = false;
     if (this.s.ride) { this.rode = true; this.want = null; this.crouch = this.prone = false; } else if (this.rode) { this.rode = false; this.want = this.held || null; }   // (out again: what he held before)
     const has = this.s.ride ? 0 : this.s.weapon; if (has && has !== this.held) { if (this.held) this.prev = this.held; this.held = has; if (has <= 3) this.arms = [has, this.arms.find((k) => k !== has)]; }
-    if (this.cmd && this.s.prone && this.cmd !== CMD.RELOAD) { this.later = this.cmd; this.cmd = 0; this.rise(); } if (this.later && !this.s.prone) { this.cmd = this.later; this.later = 0; }   // (what he can't do lying down: up first)
+    if (this.cmd && this.s.prone && this.cmd !== CMD.RELOAD && this.cmd !== CMD.DROP_PACK) { this.later = this.cmd; this.cmd = 0; this.rise(); } if (this.later && !this.s.prone) { this.cmd = this.later; this.later = 0; }   // (what he can't do lying down: up first)
     this.lying = h.lying ?? 1; this.runsOut();
     let cmd = this.cmd;   // a choice of weapon waits until the hands are free, and the latest choice counts
     if (!cmd && this.want !== null) { if (canTake(this.s, this.want)) cmd = this.want === CHARGE ? CMD.GADGET : CMD.HANDS + this.want; else if (isDown(this.s) || this.s.weapon === this.want) this.want = null; }
@@ -164,17 +165,11 @@ export class Controls extends InputDevices {
     return this.preferences[this.mode][name] ? this.latches[name] : down;
   }
   do(name, arg) {
-    const o = this.orders; if (!['take', 'turn', 'last', 'swap', 'gear', 'gadget', 'call', 'cmd', 'crouch', 'lie'].includes(name)) return this.on(name, arg); if (this.still) return; if (this.orders.s.ride) { if (name === 'take' && arg) o.cmd = CMD.SEAT + arg - 1; else if (name === 'turn' || name === 'last' || name === 'swap') o.cmd = CMD.NEXT_SEAT; else if (name === 'cmd' && (arg === CMD.USE || arg === CMD.GRENADE)) o.cmd = arg; else if (name === 'gadget') o.cmd = CMD.GADGET; return; } const s = o.s; if (name === 'call') { const n = CALLS.length - 1; if (!s.flare) o.cmd = CMD.CALL + (s.call - 1 + arg + n) % n + 1; return; } if (s.weapon === RECON && !s.next && !s.flare) {   // the binoculars: what the flare will ask for
+    const o = this.orders; if (!['take', 'turn', 'last', 'swap', 'gear', 'gadget', 'call', 'cmd', 'crouch', 'lie'].includes(name)) return this.on(name, arg); if (this.still) return; if (this.orders.s.ride) { if (name === 'take' && arg) o.cmd = CMD.SEAT + arg - 1; else if (name === 'turn' || name === 'last' || name === 'swap') o.cmd = CMD.NEXT_SEAT; else if (name === 'cmd' && (arg === CMD.USE || arg === CMD.GRENADE || arg === CMD.SMOKE)) o.cmd = arg === CMD.SMOKE ? CMD.GRENADE : arg; else if (name === 'gadget') o.cmd = CMD.GADGET; return; } const s = o.s; if (name === 'call') { const n = CALLS.length - 1; if (!s.flare) o.cmd = CMD.CALL + (s.call - 1 + arg + n) % n + 1; return; } if (s.weapon === RECON && !s.next && !s.flare) {   // the binoculars: what the flare will ask for
       if (s.aim && name === 'cmd' && arg === CMD.USE) return this.on('order', SAY.SPOT);
       const n = CALLS.length - 1, turn = name === 'cmd' && arg === CMD.RELOAD && this.device !== 'pad' ? 1 : name === 'turn' && s.aim ? arg : 0; if (turn) { o.cmd = CMD.CALL + (s.call - 1 + turn + n) % n + 1; return; } if (name === 'take' && s.aim && arg && arg <= n) { o.cmd = CMD.CALL + arg; return; } }
     if (((name === 'turn') || (name === 'swap') || (name === 'take' && arg === 1)) && s.weapon === 1 && s.aim && s.buttons & BTN.AIM && !s.air && scopeOf(s).zoom.length > 1) return this.on('zoom', name === 'take' || this.device === 'pad' ? 0 : arg);   // (aiming: closer or back, not another weapon)
-    if (name === 'take' && arg === TOOL && isPack(classOf(s).tool)) {
-      if (!s.wait && !s.air && !isDown(s)) {
-        o.cmd = CMD.DROP_PACK;
-        if (!s.weapon || s.weapon === TOOL) o.take(o.arms[0]);
-      }
-      return;
-    }
+    if ((name === 'gear' || (name === 'take' && arg === TOOL)) && isPack(classOf(s).tool)) { if (s.packs && !s.air && !isDown(s)) o.cmd = CMD.DROP_PACK; return; }   // (thrown at once, whatever is in his hands)
     if (name === 'cmd' && arg === CMD.USE && this.helping) return;   // (E beside someone down helps him up, by holding)
     if (name === 'gadget') { if (!gadgetOf(s) || s.hp <= 0 || s.dead || s.air) return; if (gadgetOf(s) === 1 || (!carried(s, gadgetOf(s)) && !(gadgetOf(s) === BREACH && this.lying))) this.on('gadget'); }   // (main.js says why not, if there is no room for it)
     if (name === 'cmd') o.cmd = arg; else if (name === 'crouch' || name === 'lie') { if (name === 'lie') o.lie(); else o.low(); this.latches.sprint = false; } else o[name](arg);
@@ -206,15 +201,15 @@ export class Controls extends InputDevices {
     for (const [k, i] of [['jump', m.jump], ['fire', m.fire], ['aim', m.aim], ['use', m.use], ['low', m.crouch], ['talk', m.talk], ['horn', m.tool], ['sprint', m.sprint]]) {
       p[k] = b(i) && (p[k] || edge(i));
     }
-    if (edge(m.grenade)) p.grenade = true;
+    if (edge(m.grenade)) { p.grenade = true; p.since = performance.now(); }   // (let go soon: a grenade; held: a smoke grenade)
     if (held && edge(m.tool)) {
       p.grenade = false;
       this.do('take', 0);
     } else if (!ride && edge(m.tool)) this.do('gear');
     if (edge(m.last)) this.do('swap'); if (edge(m.gadget)) this.do('gadget');
-    if (!held && p.grenade) {
+    if (p.grenade && (!held || performance.now() - p.since > HELD)) {
       p.grenade = false;
-      this.do('cmd', CMD.GRENADE);
+      this.do('cmd', held ? CMD.SMOKE : CMD.GRENADE);
     }
     if (glass) { const d = edge0(13) || edge0(15) ? 1 : edge0(12) || edge0(14) ? -1 : 0; if (d) this.do('call', d); }
     if (edge(m.crouch)) this.do('crouch');

@@ -13,10 +13,11 @@ import { burning } from '../shared/fire.js';
 import { M, housesAt, toHouse, pushOut } from '../shared/houses.js';
 import { wayOut } from './nav.js';
 import { heightAt } from '../shared/terrain.js';
+import { ID } from '../shared/clips.js';
 import { KINDS, near, treeAt } from '../shared/trees.js';
 import { LOBS, gunOf } from '../shared/weapons.js';
 import { CLASSES, classOf, gadgetOf, helpTime } from '../shared/classes.js';
-import { MEDPACK, TOOL, isPack } from '../shared/packs.js';
+import { MEDPACK, isPack } from '../shared/packs.js';
 import { CHARGE, NEAR, carried } from '../shared/charges.js';
 import { glassUp, shines } from '../shared/glint.js';
 import { MATE, SQUAD } from '../shared/squad.js';
@@ -111,17 +112,13 @@ export class Bots {
         this.game.players.get(caller.id) !== caller || caller.team !== p.team || !m.hp || m.dead || m.ride || m.air) return null;
     const i = this.idle(p);
     if (ride) return map.cars?.[ride - 1]?.seats[0] === p.id ? i : null;
-    if (s.wait) return null;
+    const had = (b.request.had ??= s.packs); if (s.act === ID.pack_throw) return i; if (s.packs < had || !s.packs) return null;
     const x = m.x - s.x, z = m.z - s.z;
     i.yaw = b.yaw = Math.atan2(x, z);
     i.pitch = b.pitch = 0;
     if (Math.hypot(x, z) > 2.5 || Math.abs(s.y - m.y) > 2) this.walk(p, i, [x, z], true, now, map);
-    else this.dropPack(s, i, now);
+    else if (!s.act && !s.next) i.cmd = CMD.DROP_PACK;
     return i;
-  }
-  dropPack(s, i, now) {
-    if (s.weapon !== TOOL) { if (!s.act && !s.next) i.cmd = CMD.HANDS + TOOL; }
-    else if (now % 10 < 5) i.buttons |= BTN.FIRE;
   }
   // where he drops in again: with those who are out on an order; with his leader if that is a person, by the plane or at the squad's flag
   back(p, now) { const sent = this.battle.squads.party(p); if (sent) return sent.first && this.battle.squads.state(sent.first) === MATE.READY ? { mate: sent.first.id } : this.battle.flags[sent.flag]; const lead = this.battle.squads.guide(p); if (lead?.alive && !lead.s.dead) return this.battle.squads.state(lead) === MATE.READY ? { mate: lead.id } : { x: lead.s.x, z: lead.s.z }; return !lead && this.flies(now) ? { plane: true } : this.battle.flags[this.goal(p)]; }
@@ -181,7 +178,11 @@ export class Bots {
     if (b.moving && Math.hypot(s.x - b.px, s.z - b.pz) < 0.12) { if (++b.stuck > 4) { if (!(Math.hypot(s.x - b.jx, s.z - b.jz) < 3)) { b.jams = 0; b.jx = s.x; b.jz = s.z; } b.dodge = (this.luck() < 0.5 ? -1 : 1) * (b.jams++ < 2 ? 1.6 : 0.4 + this.luck() * 2.7);   // (still there after two tries: any way at all, as out of a hole in a stream bed)
       b.dodgeTill = now + 45; b.stuck = 0; b.hop = true; } } else b.stuck = 0; b.px = s.x; b.pz = s.z;
     // a grenade at someone who has gone behind something
-    if (b.seen && !b.foe && s.nades && !b.throwing && s.weapon === 1 && !s.act && now - b.seen.at > 50 && now - b.seen.at < 260 && this.luck() < 0.14) { const d = Math.hypot(b.seen.x - s.x, b.seen.z - s.z); if (d > 11 && d < 27 && ![...game.players.values()].some((q) => friends(p, q) && q.alive && Math.hypot(q.s.x - b.seen.x, q.s.z - b.seen.z) < 9)) { b.throwing = now + 75; b.lob = [Math.atan2(b.seen.x - s.x, b.seen.z - s.z), clamp(Math.asin(Math.min(1, GRAVITY * d / 272)) / 2 - 0.16 + Math.atan2(b.seen.y - s.y, d) * 0.8, -0.6, 0.7)]; b.cast = false; } }
+    if (b.seen && !b.foe && s.nades && !b.throwing && s.weapon === 1 && !s.act && now - b.seen.at > 50 && now - b.seen.at < 260 && this.luck() < 0.14) { const d = Math.hypot(b.seen.x - s.x, b.seen.z - s.z); if (d > 11 && d < 27 && ![...game.players.values()].some((q) => friends(p, q) && q.alive && Math.hypot(q.s.x - b.seen.x, q.s.z - b.seen.z) < 9)) { b.throwing = now + 75; b.lob = [Math.atan2(b.seen.x - s.x, b.seen.z - s.z), clamp(Math.asin(Math.min(1, GRAVITY * d / 272)) / 2 - 0.16 + Math.atan2(b.seen.y - s.y, d) * 0.8, -0.6, 0.7)]; b.cast = b.hides = false; } }
+    // smoke: between them and one of ours whom he is about to help up, or himself when he is badly hurt out in the open
+    if (s.smokes && !b.throwing && !b.run && s.weapon === 1 && !s.act && (b.aid || (s.hp < 45 && now < b.under))) {
+      const from = b.foe ? b.foe.s : b.seen && now - b.seen.at < 240 ? b.seen : null, at = b.aid ? b.aid.s : s; if (from && this.luck() < 0.3) { const l = Math.hypot(from.x - at.x, from.z - at.z), k = (b.aid ? 4 : 8) / (l || 1), x = at.x + (from.x - at.x) * k, z = at.z + (from.z - at.z) * k, d = Math.hypot(x - s.x, z - s.z);
+        if (l > 20 && d > 5 && d < 26 && !veiled(map.smokes, now + 60, s.x, s.y + 1.4, s.z, from.x, from.y + 1.2, from.z)) { b.throwing = now + 75; b.lob = [Math.atan2(x - s.x, z - s.z), clamp(Math.asin(Math.min(1, GRAVITY * d / 272)) / 2 - 0.16 + Math.atan2(heightAt(map, x, z) - s.y, d) * 0.8, -0.6, 0.7)]; b.cast = false; b.hides = true; } } }
   }
   // the grenade launcher: at someone who has gone behind something, or at several together
   shells(p, now) {
@@ -191,7 +192,7 @@ export class Bots {
   }
   // the medic's and Support's packs: put down when he or someone of ours close by needs it, people first of all
   gives(p, now) {
-    const b = p.bot, s = p.s, { tool } = classOf(s), { packs } = this.game; if (!isPack(tool) || s.wait || b.hand || b.run || b.aid || b.shell || b.rocket || b.calling || s.weapon !== 1 || s.act || (b.foe && b.far < 45 && !b.cover) || packs.near(p, tool, 9)) return;
+    const b = p.bot, s = p.s, { tool } = classOf(s), { packs } = this.game; if (!isPack(tool) || !s.packs || b.hand || b.run || b.aid || b.shell || b.rocket || b.calling || s.weapon !== 1 || s.act || (b.foe && b.far < 45 && !b.cover) || packs.near(p, tool, 9)) return;
     for (const q of this.game.players.values()) if ((q === p || friends(p, q)) && Math.hypot(q.s.x - s.x, q.s.z - s.z) < 7 && Math.abs(q.s.y - s.y) < 2 && packs.need(q, tool) > (q.bot ? 0.4 : 0.2)) { b.hand = now + 4 * TICK_RATE; return; }
   }
   // Recon lays a proximity bomb where he holds a flag, with nobody there to shoot at
@@ -335,8 +336,8 @@ export class Bots {
       const q = b.stare.who.s; if (now > b.stare.till || q.dead || !b.stare.who.alive || s.hp < 60) b.stare = null; else { const [x, y, z] = shoulder(s); this.turn(b, Math.atan2(q.x - x, q.z - z), Math.atan2(q.y + 1.3 - y, Math.hypot(q.x - x, q.z - z)), 0.1); i.yaw = b.yaw; i.pitch = b.pitch; i.buttons = BTN.AIM; if (s.weapon !== 1 && !s.act && !s.next) i.cmd = CMD.HANDS + 1; return i; }
     }
     if (b.lay) { if (now > b.lay || carried(s, NEAR) < 1 || b.run || foe) b.lay = 0; else { i.pitch = -0.9; if (s.weapon !== CHARGE) { if (!s.act && !s.next) i.cmd = CMD.GADGET; } else if (now % 20 < 5) { i.buttons |= BTN.FIRE; if (s.cool) b.lay = 0; } else if (s.cool) b.lay = 0; return i; } }
-    if (b.hand) {   // a pack: in hand, down, and the gun again (which comes by itself)
-      if (now > b.hand || s.wait || b.run) b.hand = 0; else { this.dropPack(s, i, now); return i; }
+    if (b.hand) {   // a pack for whoever needs it
+      if (now > b.hand || s.act === ID.pack_throw || !s.packs || b.run) b.hand = 0; else { if (!s.act && !s.next) i.cmd = CMD.DROP_PACK; return i; }
     }
     if (b.shell) {   // the grenade launcher, in an arc to where he saw them
       const M = b.shell; if (now > M.till || b.run || s.mag3 + s.spare3 < M.had || (foe && b.far < 20)) { b.shell = null; b.shelled = now + (10 + this.luck() * 14) * TICK_RATE; }
@@ -347,7 +348,7 @@ export class Bots {
       }
     }
     if (!s.act && !s.next && s.weapon !== slot) i.cmd = CMD.HANDS + slot;
-    if (b.throwing) { if (now > b.throwing) b.throwing = 0; else { this.turn(b, b.lob[0], b.lob[1], 0.14); i.yaw = b.yaw; i.pitch = b.pitch; if (!b.cast && Math.abs(wrapAngle(b.lob[0] - b.yaw)) < 0.04) { i.cmd = CMD.GRENADE; b.cast = true; } if (!b.run) return i; } }
+    if (b.throwing) { if (now > b.throwing) b.throwing = 0; else { this.turn(b, b.lob[0], b.lob[1], 0.14); i.yaw = b.yaw; i.pitch = b.pitch; if (!b.cast && Math.abs(wrapAngle(b.lob[0] - b.yaw)) < 0.04) { i.cmd = b.hides ? CMD.SMOKE : CMD.GRENADE; b.cast = true; } if (!b.run) return i; } }
     if (b.run) { go = b.run; fast = true; } else if (b.aid) { const q = b.aid.s, d = toFallen(q, s.x, s.z); if (q.hp > 0 || q.dead) b.aid = null; else if (d < REACH - 0.35) { i.buttons |= BTN.USE; look = [Math.atan2(q.x - s.x, q.z - s.z), -0.6]; } else { go = [q.x + Math.sin(q.yaw) * 0.9 - s.x, q.z + Math.cos(q.yaw) * 0.9 - s.z]; fast = d > 5; } }
     else if (b.cover) { const x = b.cover[0] - s.x, z = b.cover[1] - s.z; if (x * x + z * z > 0.12) { go = [x, z]; fast = x * x + z * z > 2; } else { i.buttons |= BTN.CROUCH; if (s.weapon === 1 && s.mag < classOf(s).gun.mag * 0.6 && !s.act) i.cmd = CMD.RELOAD; } }
     else if (b.trip) { const q = this.motor.approach(p, now); if (q === true) { if (!s.act || s.weapon) i.cmd = CMD.USE; i.yaw = b.yaw; return i; } go = q; fast = true; }

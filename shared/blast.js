@@ -30,6 +30,7 @@ export const FUSE = 3.2, THROW = 16.5;
 // Give a little warning outside the damage radius, including for airborne throws.
 export const WARN_RANGE = BLASTS[BOOM.grenade].reach + 1.6;
 export function nearGrenade(s,g) {
+  if (g.smoke) return false;
   const dy = Math.max(0, Math.abs(g.y-s.y-.85)-.85);
   return g.t < FUSE && (g.x-s.x)**2 + (g.z-s.z)**2 + dy*dy < WARN_RANGE**2;
 }

@@ -138,7 +138,7 @@ export class Squads {
         const { q, kind } = target;
         p.requestUntil = now + 2 * TICK_RATE;
         if (q.bot) {
-          if (q.bot.request || (!q.s.ride && q.s.wait)) return reply(SAY.BUSY);
+          if (q.bot.request || (!q.s.ride && !q.s.packs)) return reply(SAY.BUSY);
           q.bot.request = { caller: p, ride: q.s.ride, kit: q.s.kit, until: now + 12 * TICK_RATE };
         } else writeSaid(q.events.push(), kind, p.id, q.id);
         return writeSaid(p.events.push(), kind, p.id, q.id);

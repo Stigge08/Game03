@@ -126,7 +126,7 @@ const THINGS = {
   sights: { group: 'Scopes', name: 'Every gun through its sight, or as it is', air: true, does: () => ({ ok: true, said: 'Sights', sights: true }) },
   full: { group: 'Classes', name: 'Full ammunition', air: true, does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); restock(p.s); return YES('All full'); } },
   t_hurt: { group: 'Class tools', name: 'Hurt me: 30 health left', does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); p.s.hp = 30; p.hurtAt = t.game.tick; return YES('30 left'); } },
-  t_empty: { group: 'Class tools', name: 'Take my spare rounds and grenades', does: (t, p) => { Object.assign(p.s, { spare: 0, spare2: 0, spare3: 0, nades: 0, laid: 3 }); return YES('Only what is loaded'); } },
+  t_empty: { group: 'Class tools', name: 'Take my spare rounds and grenades', does: (t, p) => { Object.assign(p.s, { spare: 0, spare2: 0, spare3: 0, nades: 0, smokes: 0, laid: 3 }); return YES('Only what is loaded'); } },
   request_medic: { group: 'Class tools', name: 'Field request · Call a medic for healing', does: (t, p, l) => t.helper(p, 1, l) },
   request_ammo: { group: 'Class tools', name: 'Field request · Call Support for ammo', does: (t, p, l) => t.helper(p, 2, l) },
   t_mate: { group: 'Class tools', name: 'I am hurt: a medic of ours comes', does: (t, p) => t.helper(p, 1) },
@@ -143,6 +143,10 @@ const THINGS = {
   t_hole: { group: 'Engineer', name: 'A hole in the nearest wall', does: (t, p) => t.hole(p) },
   launch: { group: 'Launchers', name: 'Both launchers: four soldiers fire, load and lie down', does: (t, p, l) => t.lineup(p, l, 'launch') },
   t_lobs: { group: 'Launchers', name: 'An enemy fires a grenade launcher at me', does: (t, p, l) => t.lobbed(p, l) },
+  g_show: { group: 'Packs and grenades', name: 'Four soldiers throw all they carry', does: (t, p, l) => t.lineup(p, l, 'throw') },
+  g_fill: { group: 'Packs and grenades', name: 'Fill my packs, grenades and smoke', air: true, does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); restock(p.s); return YES('All full'); } },
+  g_foes: { group: 'Packs and grenades', name: 'Smoke 12 m ahead, and three enemies behind it', does: (t, p, l) => { const x = p.s.x + Math.sin(l.yaw) * 12, z = p.s.z + Math.cos(l.yaw) * 12; t.game.screens.pop({ x, y: heightAt(t.map, x, z), z }); return t.foes(p, l); } },
+  g_near: { group: 'Packs and grenades', name: 'Smoke around me', does: (t, p) => { t.game.screens.pop(p.s); return YES('It lasts 11 seconds'); } },
   t_glint: { group: 'Class tools', name: 'An enemy Recon far off aims at me', does: (t, p, l) => t.glint(p, l) },
   r_guns: { group: 'Effects', name: 'Our base loses two guns: what the radio says (four times till all are gone)', air: true, does: (t, p) => { const l = (t.map.guns || []).filter((g) => g.team === p.team && g.hp > 0); if (!l.length) return NO(t.map.guns ? 'All gone: make them whole again under Base guns' : 'No military base on this map'); for (const g of [l[0], l.find((q) => q.kind !== l[0].kind) || l[1]]) if (g) t.game.guns.hurt(g, g.hp, null); return YES(`${Math.max(0, l.length - 2)} left`); } },
   flares: { group: 'Effects', name: 'Flares of all four colours, 20 to 300 m ahead', does: (t, p, l) => t.flares(p, l) },
@@ -656,7 +660,7 @@ export class Testing {
   // every class of both sides beside each other, facing him, in the order of CLASSES: side 1 and side 2 of each in turn. Only to look at, as the models are
   lineup(p, { yaw }, act) {
     const old = this.laid.filter((m) => m.model.kind === 'soldier').map((m) => m.id); this.laid = this.laid.filter((m) => !old.includes(m.id)); this.order = this.order.filter((q) => !old.includes(q.line?.[0])); if (this.laid.length + CLASSES.length * 2 > MOST_MODELS) return NO(`${MOST_MODELS} models is the most`);
-    const { map } = this, { s } = p, fx = Math.sin(yaw), fz = Math.cos(yaw), line = [], show = act === 'launch' ? [[0, 1], [2, 1], [1, 2], [4, 2]] : null; CLASSES.forEach((c, kit) => { for (const side of [1, 2]) { const k = show?.findIndex((q) => q[0] === kit && q[1] === side); if (k === -1) continue; const n = show ? (k - 1.5) * 1.3 : kit * 2 + side - 0.5 - CLASSES.length, d = show ? 5 : 7, a = n * 1.15 + Math.sign(n) * 0.35, x = s.x + fx * d - fz * a, z = s.z + fz * d + fx * a; if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 2) continue; const id = this.next++; line.push(id); this.laid.push({ id, name: `${c.name}, side ${side}`, model: { kind: 'soldier', team: side, kit, act }, x, z, yaw: yaw + Math.PI }); } });
+    const { map } = this, { s } = p, fx = Math.sin(yaw), fz = Math.cos(yaw), line = [], show = { launch: [[0, 1], [2, 1], [1, 2], [4, 2]], throw: [[1, 1], [2, 1], [1, 2], [2, 2]] }[act]; CLASSES.forEach((c, kit) => { for (const side of [1, 2]) { const k = show?.findIndex((q) => q[0] === kit && q[1] === side); if (k === -1) continue; const n = show ? (k - 1.5) * 1.3 : kit * 2 + side - 0.5 - CLASSES.length, d = show ? 5 : 7, a = n * 1.15 + Math.sign(n) * 0.35, x = s.x + fx * d - fz * a, z = s.z + fz * d + fx * a; if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 2) continue; const id = this.next++; line.push(id); this.laid.push({ id, name: `${c.name}, side ${side}`, model: { kind: 'soldier', team: side, kit, act }, x, z, yaw: yaw + Math.PI }); } });
     if (!line.length) return NO('That is outside the map'); this.order.push({ line }); return YES(show ? 'Two of each side' : 'Each class twice: side 1, then side 2');
   }
   // takes away the last n things put down, cars and models alike

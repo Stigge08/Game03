@@ -119,6 +119,7 @@ function callField(team = 1) {
 for (const kit of [1, 2]) test('field call brings a real pack from kit ' + kit, () => {
   const { p, q, b, run } = callField();
   q.kit = q.s.kit = kit;
+  q.s.packs = 2;
   p.s.hp = 30;
   p.s.spare = 0;
   b.squads.say(p, SAY.CONTEXT);

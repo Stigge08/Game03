@@ -25,6 +25,7 @@ import { Front } from './front.js';
 import { Life } from './life.js';
 import { farAt, farMountains } from './far.js';
 import { PRESSED, TRACKS, Tracks, softGround } from './tracks.js';
+const GREY = new THREE.Vector3();
 
 // a mesh with this material is drawn into shadows and nowhere else
 export const SHADOW_ONLY = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, visible: false });
@@ -377,14 +378,22 @@ export class World {
   }
   // bodies: who stands in the grass. time: this page's own, for what moves; clock: the match's, for the hour and the weather
   update(camera, focus, time, bodies = [focus], clock = time) {
-    const { map } = this, w = this.air.update(clock, time); if (this.air.jump) { this.air.jump = false; this.jumped = true; } this.land.shadows.update(w.hour, SHADE.lamp.value.y, this.land.compact ? 1 : 2); this.scene.fog.density = this.thick * this.air.haze; SHADE.murk.value = Math.max(0, this.thick * this.air.haze * 120 - 0.09) * 0.8;
+    const { map } = this, w = this.air.update(clock, time); if (this.air.jump) { this.air.jump = false; this.jumped = true; } this.land.shadows.update(w.hour, SHADE.lamp.value.y, this.land.compact ? 1 : 2); this.shroud(camera.position, true);
     const off = Q.off; if (!off.water) this.spray.update(time, bodies, camera.position);
     if (!off.grass) this.grass?.update(camera, time, bodies);
     if (!off.weather) this.rain.update(time, this.map.half); this.land.tread(camera, focus, bodies); this.sparks.begin(); this.flashlights(bodies, camera.position, focus, camera); if (this.front) { if (!off.weather) this.front.update(clock, camera.position, w, this.scene.fog.density); if (!off.life) this.life.update(time, 0, camera.position, bodies, w); } this.fight?.draw(this.sparks); for (const v of this.cars || []) v.c && !v.secret && v.glare(this.sparks, camera.position); this.lamplight?.glares(this.sparks, camera.position); this.lamplight?.street.project(this.map, this.lamplight.streets, camera.position, bodies); this.sparks.end(this.scene.fog.density);
-    this.land.update(camera.position); this.water.mat.uniforms.thick.value = this.far.thick.value = this.scene.fog.density; this.water.mat.uniforms.time.value = time;
+    this.land.update(camera.position); this.water.mat.uniforms.time.value = time;
     this.sun.color.setRGB(...this.air.lampPower); this.open.color.setRGB(...this.air.amb); this.open.groundColor.setRGB(...this.air.land);
     const s = this.reach * 2 / this.sun.shadow.mapSize.x * 4, x = Math.round(focus.x / s) * s, z = Math.round(focus.z / s) * s, y = Math.round(focus.y / s) * s;   // (moved in whole steps: still shadows don't crawl)
     this.sun.target.position.set(x, y, z); this.sun.position.set(x, y, z).addScaledVector(SHADE.lamp.value, 130); SHADE.shadowed.value.set(x, z, off.shadows ? 0 : this.reach); if (!off.trees) this.trees?.update(camera, this.sun.target.position, off.shadows ? -1e6 : this.reach, SHADE.lamp.value); if (!off.houses) this.houses.update(camera, this.sun.target.position, off.shadows ? -1e6 : this.reach);
+  }
+  // The air as seen from here: the weather's haze, and inside a smoke screen a mist so thick that nothing shows a few metres
+  // off. Only numbers the shaders read anyway, so it costs nothing, and puffs left out close to the eye are not missed.
+  shroud(eye, anew) {
+    const S = SHADE, N = this.clean ||= { air: new THREE.Vector3(), glow: new THREE.Vector3() }; if (anew) { N.air.copy(S.airCol.value); N.glow.copy(S.glowCol.value); N.thick = this.thick * this.air.haze; N.murk = Math.max(0, N.thick * 120 - 0.09) * 0.8; }
+    const k = Q.off.films ? 0 : this.fight?.within(eye) || 0, L = S.bright.value, d = N.thick + 0.14 * k * k * Math.exp(Math.max(-20, eye.y) / 120);
+    S.airCol.value.copy(N.air); S.glowCol.value.copy(N.glow); if (k) { S.airCol.value.lerp(GREY.copy(L).multiplyScalar(0.56), Math.min(1, k * 3)); S.glowCol.value.lerp(GREY.multiplyScalar(1.12), Math.min(1, k * 3)); }
+    S.murk.value = N.murk + 3 * k * k; this.scene.fog.density = this.water.mat.uniforms.thick.value = this.far.thick.value = this.sparks.uniforms.thick.value = d;
   }
   // a foot came down (soldier.js)
   step(x, z, dir, side, speed, s) { if (this.map.houses && s) { const h = heightAt(this.map, x, z), f = floorAt(this.map, x, z, s.y + 0.3, h); if (f > h) return this.onStep?.(x, z, speed, 'rock', s, f); } const t = this.land.tracks; if (!t) return; if (Q.prints && !Q.off.prints && !Q.off.land) t.add(x, z, dir, 0, 1); const on = this.under(x, z); this.life.kick(x, heightAt(this.map, x, z), z, speed, on); this.onStep?.(x, z, speed, on, s); }

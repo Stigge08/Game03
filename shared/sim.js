@@ -2,7 +2,7 @@
 // predicts). Same state and inputs, same result; everything a step reads is in the snapshot's own part (protocol.js).
 // The soldier faces +Z at yaw 0 and a growing yaw turns it left, as the asset contract has it.
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
-import { CLIPS, ID, clipOf, DRAW, STOW, RELOADS, AFTER, loadedAt, reloads, shells, AIM } from './clips.js';
+import { CLIPS, ID, clipOf, DRAW, STOW, RELOADS, AFTER, loadedAt, reloads, shells, throws, AIM } from './clips.js';
 import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { GUNS, HOT, MAG, SPARE, gunIn, gunOf, rateOf } from './weapons.js';
@@ -15,7 +15,7 @@ import { nearbyLights, switchAt } from './lights.js';
 import { AIR, sky } from './sky.js';
 import { eyeOf, lying, roomToLie } from './prone.js';
 import { CALLS, LOWERED, RAISED, RECON, flareOf, spotted } from './strike.js';
-import { DETONATOR, PACKS, TOOL, TOOL_WAIT, isPack, packOf } from './packs.js';
+import { DETONATOR, HAS, TOOL, TOOL_WAIT, isPack, packOf, restock as more } from './packs.js';
 import { REPAIRS, STROKE } from './repair.js';
 import { besideSentries, sentryOf, sentryWait } from './sentry.js';
 import { KINDS as BASE_GUNS, besideGuns, gunBullet, gunBy, limit } from './emplacement.js';
@@ -31,7 +31,7 @@ export const BTN = { JUMP: 1, SPRINT: 2, WALK: 4, CROUCH: 8, AIM: 16, FIRE: 32, 
 // what an input can ask for once: 1..CLIPS.length plays that clip (the test panel), or one of these
 // HANDS + n: take slot n of clips.js in hand (0: put everything away). USE: whatever there is to do here: get up, get in, get out.
 // SEAT + n: move to seat n of the car (car.js), NEXT_SEAT: to the next seat a rider can take. GADGET: puts down what his class has for it (gadget in classes.js). CALL + n: what the next flare asks for (strike.js)
-export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113, SEAT: 120, NEXT_SEAT: 119, RECON: 105, GADGET: 114, DROP_PACK: 115, CALL: 130 };
+export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113, SEAT: 120, NEXT_SEAT: 119, RECON: 105, GADGET: 114, DROP_PACK: 115, SMOKE: 116, CALL: 130 };
 export const MOVE = {
   walk: 1.4062, hip: 2.3, run: 3.92, sprint: 5.87, crouch: 0.838, stairs: 2.8,   // m/s
   aside: 1.1,   // sideways or backwards with the sights up
@@ -47,13 +47,13 @@ const EYE = { stand: 1.58, crouch: 1.12, down: 0.7, hip: 0.42, aim: 0.66 }, RAIS
 export function newSoldier(kit = 0) {   // kit: his class (classes.js)
   const C = CLASSES[kit]; return { kit, lightOff: false, lightBroken: false, helmet: C.helmet, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aimYaw: 0, aimPitch: 0, grounded: true, crouch: false, prone: false, aim: false, buttons: 0,
     weapon: 0, next: 0, launched: false, knockback: 0, act: 0, actT: 0, hit: 0, hitN: 0, ex: 0, ey: 0, ez: 0, ox: 0, oz: 0,
-    eye: EYE.stand, side: EYE.hip, hp: 100, dead: false, mag: C.gun.mag, spare: C.gun.spare, mag2: GUNS[2].mag, spare2: GUNS[2].spare, mag3: GUNS[C.launcher]?.mag || 0, spare3: C.rockets, nades: C.nades, pull: 0, cool: 0, heat: 0, up: 0, ready: 0, shots: 0, aid: 0, grab: 0, ride: 0, seat: 0, man: 0,   // man: which gun of a base he is at, counted from 1 (emplacement.js); ride: which car he sits in, counted from 1
-    air: 0, leg: 0, call: 1, flare: 0, wait: 0, laid: 0 };   // air: in the plane, falling, under a parachute (sky.js). call: what a flare asks for, flare: ticks since he began to fire one, wait: ticks until the next (strike.js), or until he can put down another pack (packs.js); laid: how many breach packs or proximity bombs he has used (charges.js)
+    eye: EYE.stand, side: EYE.hip, hp: 100, dead: false, mag: C.gun.mag, spare: C.gun.spare, mag2: GUNS[2].mag, spare2: GUNS[2].spare, mag3: GUNS[C.launcher]?.mag || 0, spare3: C.rockets, nades: C.nades, smokes: C.smokes, packs: isPack(C.tool) ? HAS : 0, lob: 0, pull: 0, cool: 0, heat: 0, up: 0, ready: 0, shots: 0, aid: 0, grab: 0, ride: 0, seat: 0, man: 0,   // man: which gun of a base he is at, counted from 1 (emplacement.js); ride: which car he sits in, counted from 1
+    air: 0, leg: 0, call: 1, flare: 0, wait: 0, laid: 0 };   // air: in the plane, falling, under a parachute (sky.js). call: what a flare asks for, flare: ticks since he began to fire one, wait: ticks until the next (strike.js), or until he has another pack (packs.js), of which he carries `packs`; lob: the grenade he throws is a smoke grenade (smokes: how many he has); laid: how many breach packs or proximity bombs he has used (charges.js)
 }
 export function spawnSoldier(s, map, offset = [0, 0], from = map.meta.spawn) {
   const x = from.x + offset[0], z = from.z + offset[1];
   const c = s.ride && map.cars?.[s.ride - 1]; if (c && c.seats[s.seat] === s.id) c.seats[s.seat] = 0;
-  Object.assign(s, newSoldier(s.kit), { x: Math.fround(x), z: Math.fround(z), hitN: s.hitN, shots: s.shots, wait: s.wait, call: s.call }); s.y = Math.fround(groundAt(map, x, z, from.y ?? 1e4));   // (from.y: under a roof)
+  Object.assign(s, newSoldier(s.kit), { x: Math.fround(x), z: Math.fround(z), hitN: s.hitN, shots: s.shots, wait: isPack(classOf(s).tool) ? 0 : s.wait, call: s.call }); s.y = Math.fround(groundAt(map, x, z, from.y ?? 1e4));   // (from.y: under a roof)
 }
 
 // Where a soldier dropped at (x, z) lands: there, or the nearest place to stand (not a cliff, deep water, a tree, the test
@@ -163,11 +163,12 @@ function emptied(s) {
   const swap = changingGun(s);
   s.weapon = 0;
   if (s.aid) return;
-  if (s.next > THROW) begin(s, ID.grenade_throw);
+  if (s.next > THROW) begin(s, throwing(s));
   else if (swap) begin(s, DRAW[s.next]);
   else if (s.next) takeOut(s, s.next);
 }
-function grenade(s) { if (stowing(s)) { if (s.next <= THROW) s.next = THROW + (s.next || s.weapon); } else if (s.weapon) { s.next = THROW + s.weapon; putAway(s); } else begin(s, ID.grenade_throw); }
+const throwing = (s) => (s.lob ? ID.smoke_throw : ID.grenade_throw);
+function grenade(s, smoke) { if (s.next > THROW) return; s.lob = smoke ? 1 : 0; if (stowing(s)) { if (s.next <= THROW) s.next = THROW + (s.next || s.weapon); } else if (s.weapon) { s.next = THROW + s.weapon; putAway(s); } else begin(s, throwing(s)); }
 // (what he had, or was about to have, in his hands: kept while he lies there, so that he has it when he is up again)
 const kept = (s) => (s.weapon ? 0 : s.next > THROW ? s.next : s.act && DRAW.includes(s.act) ? THROW + clipOf(s.act).slot : 0);
 const rearm = (s) => { if (s.next > THROW && !s.weapon) takeOut(s, s.next - THROW); };
@@ -179,11 +180,11 @@ function fill(s, w, most = 255) { const n = Math.min(most, gunIn(s, w).mag - s[M
 // Another class where he stands, with all it carries and its gun in his hands (only for testing: in a match that waits for
 // the next drop). What his hands were doing is called off; what his body is doing (a jump, a vault, getting up, a car, the
 // air) goes on, and the gun comes out after it.
-const LOAD = ['mag', 'spare', 'mag2', 'spare2', 'mag3', 'spare3', 'nades', 'wait', 'laid'];
+const LOAD = ['mag', 'spare', 'mag2', 'spare2', 'mag3', 'spare3', 'nades', 'smokes', 'packs', 'wait', 'laid'];
 export const restock = (s) => { const n = newSoldier(s.kit); for (const k of LOAD) s[k] = n[k]; };   // (all full again)
 export function outfit(s, kit) {
   s.kit = kit; s.helmet = CLASSES[kit].helmet; restock(s); s.pull = s.cool = s.heat = s.up = s.ready = s.flare = 0; const c = clipOf(s.act), out = !!s.air || !!s.ride;
-  if (!out && (swaps(s.act) || reloading(s) || s.act === ID.grenade_throw)) begin(s, 0);
+  if (!out && (swaps(s.act) || reloading(s) || throws(s.act) || s.act === ID.pack_throw)) begin(s, 0);
   if (out ? s.next > THROW : c && !s.weapon && !c.soft && !c.upper) s.next = THROW + 1; else if (!out) { s.weapon = 1; s.next = 0; }
 }
 // way: which way he falls (null: forward), or the nearest to it with room. He lies along his yaw, hips LIE metres ahead of
@@ -256,16 +257,17 @@ function command(map, s, cmd, shot) {
   if (isDown(s)) return;
   if (cmd === CMD.DOWN) { s.next = 0; s.crouch = s.prone = false; return begin(s, ID.downed); }
   if (cmd === CMD.DROP_PACK) {
-    if (s.hp > 0 && !s.dead && isPack(classOf(s).tool) && !s.wait && !s.aid && s.grounded && !s.air && !busy(s) && !s.next) dropPack(map,s,shot);
+    if (s.hp > 0 && !s.dead && s.packs > 0 && !s.aid && !s.flare && s.grounded && !s.air && !busy(s) && !s.next) begin(s, ID.pack_throw);
     return;
   }
   if (cmd === CMD.GADGET && gadgetOf(s) === 1) { const at = !s.wait && !s.aid && s.grounded && !busy(s) && sentryOf(map, s); if (at) { s.wait = sentryWait(); shot?.(at, s); } return; }
   if (s.prone) { if (cmd === CMD.RELOAD && !s.act) reload(s); return; }   // (for all else he gets up first: controls.js)
   if (cmd >= CMD.HANDS && cmd <= CMD.RECON) return take(s, cmd - CMD.HANDS); if (cmd === CMD.GADGET) return take(s, CHARGE);
   if (cmd > CMD.CALL && cmd < CMD.CALL + CALLS.length) { if (!s.flare) s.call = cmd - CMD.CALL; return; } if (s.flare) return;
-  if (!s.grounded || (busy(s) && !(cmd === CMD.GRENADE && (reloading(s) || stowing(s))))) return;
+  if (!s.grounded || (busy(s) && !((cmd === CMD.GRENADE || cmd === CMD.SMOKE) && (reloading(s) || stowing(s))))) return;
   if (cmd === CMD.RELOAD) reload(s);
-  else if (cmd === CMD.GRENADE && s.nades > 0) grenade(s);
+  else if (cmd === CMD.GRENADE && s.nades > 0) grenade(s, false);
+  else if (cmd === CMD.SMOKE && s.smokes > 0) grenade(s, true);
 }
 function play(map, s, id) {   // the test panel: any clip, with whatever it needs put in place first
   const c = CLIPS[id - 1]; if (c.car) return;
@@ -282,7 +284,7 @@ function finish(map, s, c) {
   else if (DRAW.includes(id)) { s.weapon = c.slot; s.next = 0; }
   else if (STOW.includes(id)) emptied(s);
   else if (AFTER[id] && gunOf(s)) onward(s, id);
-  else if (id === ID.grenade_throw) rearm(s);
+  else if (throws(id)) rearm(s);
   else if (id === ID.prone_to_crouch && s.prone) { s.prone = false; s.crouch = true; }
   else if (id === ID.downed_recover) begin(s, ID.downed_wave);
   else if (id === ID.revive_other_enter) begin(s, s.aid ? ID.revive_other_loop : ID.revive_other_exit);   // (nobody there: the test panel)
@@ -317,7 +319,7 @@ function beside(map, s, q) {
 function helping(map, s, input) {
   const held = !!(input.buttons & BTN.USE);
   if (!s.aid) {
-    const c = clipOf(s.act); if (!held || !s.grounded || s.prone || s.hp <= 0 || s.flare || (c && !c.soft && !c.upper) || (s.act && s.act === ID.grenade_throw)) return input; const q = toHelp(map, s); if (!q) return input;
+    const c = clipOf(s.act); if (!held || !s.grounded || s.prone || s.hp <= 0 || s.flare || (c && !c.soft && !c.upper) || throws(s.act) || s.act === ID.pack_throw) return input; const q = toHelp(map, s); if (!q) return input;
     [s.ex, s.ez] = beside(map, s, q); [s.ox, s.oz] = hipsOf(q); s.aid = 1; s.crouch = s.aim = false; s.ready = 0;
     if (stowing(s)) { if (s.next <= THROW) s.next = THROW + (s.next || s.weapon); } else { s.next = kept(s) || (s.weapon && THROW + s.weapon); if (s.weapon) putAway(s); else begin(s, 0); }
   } else if (!held || !map.people?.().some((q) => { if (!q.down) return false; const [x, z] = hipsOf(q); return Math.hypot(x - s.ox, z - s.oz) < 0.8; })) { letGo(s); return input; }
@@ -399,8 +401,9 @@ function manning(map, s, input, shot) {
   if (fire && !s.cool && !s.up) { s.cool = G.every; s.heat = Math.min(HOT, s.heat + (G.warms || 0)); if (shot) { const b = gunBullet(g, input.seq & 65535, s.aimYaw, s.aimPitch); b.base = s.man; shot(b, s); } } if (s.heat >= HOT) s.up = 1; else if (s.heat < 25) s.up = 0; settle(s);
 }
 export function step(map, s, input, shot) {
+  if (s.wait || s.packs < HAS) more(s, classOf(s).tool);
   if (s.man) { if (map.guns?.[s.man - 1]?.hp > 0 && s.hp > 0 && !s.dead && !s.ride && !s.air) return manning(map, s, input, shot); s.man = s.up = 0; s.heat = 0; }
-  if (s.wait) s.wait--; if (s.air) { s.aid = 0; return sky(map, s, input); }
+  if (s.air) { s.aid = 0; return sky(map, s, input); }
   if (s.ride) { if (map.cars?.[s.ride - 1]) return riding(map, s, input, shot); s.ride = 0; } s.hold = false; if (clipOf(s.act)?.car) begin(s, 0);
   if (map.cars?.length && s.grounded && s.hp > 0 && !s.dead && !s.prone && !s.aid && !isDown(s) && !getsUp(s) && !clipOf(s.act)?.travel && upRamp(map, s)) { Object.assign(s, { next: 0, act: 0, actT: 0, ready: 0, eye: EYE.stand, side: EYE.hip, grab: 0, flare: 0, crouch: false, aim: false, buttons: input.buttons }); return settle(s); }
   const pressed = input.buttons & ~s.buttons; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch;
@@ -417,7 +420,7 @@ export function step(map, s, input, shot) {
   const sy = Math.sin(input.yaw), cy = Math.cos(input.yaw), dx = sy * mz - cy * mx, dz = cy * mz + sy * mx;
 
   if (c) {
-    const pace = swaps(s.act) ? (changingGun(s) ? GUN_SWAP : QUICK) : s.act === ID.grenade_throw ? QUICK : 1;
+    const pace = swaps(s.act) ? (changingGun(s) ? GUN_SWAP : QUICK) : throws(s.act) ? QUICK : 1;
     s.actT = s.actT >= 65000 ? 600 : s.actT + pace;
     const rate = rateOf(s), end = Math.round(c.dur / rate * TICK_RATE);
     if (c.travel) {
@@ -428,7 +431,8 @@ export function step(map, s, input, shot) {
     }
     if (c.hold) { if (s.actT > end + 90 && !s.dead) { turnOver(map, s); if (s.weapon) { s.next = THROW + s.weapon; s.weapon = 0; } begin(s, ID.downed_recover); } }   // lies there a moment, then sits up and waves for help
     else if (s.act === ID.jump_start && s.actT === Math.round(c.marks.takeoff * TICK_RATE)) { s.vy = MOVE.jump; s.grounded = false; }
-    if (reloading(s) && gunOf(s) && s.actT === Math.round(loadedAt(c) / rate * TICK_RATE)) fill(s, s.weapon, shells(s.act) ? 1 : 255); if (s.act === ID.grenade_throw && s.nades > 0) { const at = Math.round(c.marks.grenade_release * TICK_RATE); if (s.actT >= at && s.actT < at + QUICK) { s.nades--; shot?.(grenadeOf(map, s), s); } }   // (full once the magazine is in)
+    if (reloading(s) && gunOf(s) && s.actT === Math.round(loadedAt(c) / rate * TICK_RATE)) fill(s, s.weapon, shells(s.act) ? 1 : 255); if (s.act === ID.pack_throw && s.packs > 0 && s.actT === Math.round(c.marks.pack_release * TICK_RATE)) { const { tool } = classOf(s); s.packs--; if (!s.wait) s.wait = TOOL_WAIT(tool); shot?.(packOf(map, s, tool), s); }
+    if (throws(s.act) && s[s.lob ? 'smokes' : 'nades'] > 0) { const at = Math.round(c.marks.grenade_release * TICK_RATE); if (s.actT >= at && s.actT < at + QUICK) { s[s.lob ? 'smokes' : 'nades']--; const g = grenadeOf(map, s); if (s.lob) g.smoke = true; shot?.(g, s); } }   // (full once the magazine is in)
     if (s.act === ID.revive_other_exit && s.actT > end * UP_BY && (wants || trigger || sights)) s.actT = end;   // (in a hurry: off he goes as soon as he is on his feet)
     if (getsUp(s) && s.actT >= UP_KNEE && (wants || trigger || sights)) s.actT = end;
     if (s.act === ID.revive_other_exit) giveRoom(map, s);
@@ -493,11 +497,11 @@ export function step(map, s, input, shot) {
       let to = Math.atan2(s.vx, s.vz); if (s.aim) { const off = wrapAngle(to - s.aimYaw), a = Math.abs(off); if (a > (s.crouch ? 1.75 : 2.1)) to += Math.PI; else if (a > 1.05 && !s.crouch) to -= Math.sign(off) * Math.PI / 2; }
       s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(to - s.yaw), -0.16, 0.16));
     } else if (s.aim && !s.act && !s.crouch) { const off = wrapAngle(s.aimYaw - s.yaw); if (Math.abs(off) > 1.2) begin(s, off > 0 ? ID.turn_l_90 : ID.turn_r_90); }
-    else if (s.act === ID.grenade_throw || s.flare || (trigger && (s.weapon === CHARGE || (s.weapon === TOOL && classOf(s).tool === REPAIRS)))) s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(s.aimYaw - s.yaw), -0.14, 0.14));
+    else if (throws(s.act) || s.act === ID.pack_throw || s.flare || (trigger && (s.weapon === CHARGE || (s.weapon === TOOL && classOf(s).tool === REPAIRS)))) s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(s.aimYaw - s.yaw), -0.14, 0.14));
     else if (s.aim && s.crouch) s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(s.aimYaw - s.yaw), -0.06, 0.06));
   }
   settle(s);
-  if (s.weapon === RECON) return mark(map, s, shot); if (s.weapon === CHARGE) return stick(map, s, shot); if (s.weapon === TOOL) return classOf(s).tool === DETONATOR ? detonate(s, shot) : classOf(s).tool === REPAIRS ? repair(s, shot, trigger) : lay(map, s, shot);
+  if (s.weapon === RECON) return mark(map, s, shot); if (s.weapon === CHARGE) return stick(map, s, shot); if (s.weapon === TOOL) return classOf(s).tool === DETONATOR ? detonate(s, shot) : classOf(s).tool === REPAIRS ? repair(s, shot, trigger) : undefined;
   shoot(map, s, shot, trigger, sights);
 }
 // shooting, from where this tick has brought him
@@ -518,13 +522,6 @@ function repair(s, shot, trigger) { if (!trigger || s.cool || s.act || s.next ||
 function stick(map, s, shot) { if (!s.pull || s.cool || s.act || s.next) return; const kind = gadgetOf(s); s.pull = 0; if (!press(map, s, kind, s.grounded && !s.aid, shot)) return; s.cool = 18; }
 // the detonator: every breach pack of his that lies ready (server/charges.js)
 function detonate(s, shot) { if (!s.pull || s.cool || s.act || s.next) return; s.pull = 0; s.cool = 24; s.shots = (s.shots + 1) & 65535; shot?.({ setOff: true }, s); }
-// Quick drop leaves the current gun in hand. A pack held manually still uses fire.
-function dropPack(map,s,shot) {
-  const kind = classOf(s).tool;
-  s.wait = TOOL_WAIT(kind);
-  shot?.(packOf(map,s,kind),s);
-}
-function lay(map, s, shot) { const kind = classOf(s).tool; if (!PACKS[kind] || !s.pull || s.wait || s.act || s.next || !s.grounded) return; s.pull = 0; dropPack(map,s,shot); take(s, 1); }
 export { AIR };
 const F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'ex', 'ey', 'ez', 'ox', 'oz', 'eye', 'side'];
 export function settle(s) { for (const k of F) s[k] = Math.fround(s[k]); }   // as the snapshot carries them

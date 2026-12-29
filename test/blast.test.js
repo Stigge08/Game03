@@ -75,7 +75,7 @@ test('a blast fells thin trees beside it, and thick ones only right at the trunk
   const { g, m } = match(), T = (m.trees = { n: 2, x: [2, -2], y: [0, 0], z: [0, 0], scale: [0.7, 1], turn: [0, 0], kind: [0, 0], r: [0.14, 0.28], down: new Map(), w: 128, cells: new Map([[64 * 128 + 64, [0]], [64 * 128 + 63, [1]], [63 * 128 + 64, [0]], [63 * 128 + 63, [1]]]) }); g.combat.blast(BOOM.rocket, 0, 0.3, 0, null); assert.deepEqual([...T.down.keys()], [0]); assert.ok(Math.sin(T.down.get(0) / 128 * Math.PI) > 0.9, 'away from it');
 });
 test('what is told of it survives the wire', () => {
-  const w = new Writer(200); writeThrown(w, 3, { x: 1.5, y: 2, z: -3, vx: 4, vy: 5, vz: -16 }); writeBlast(w, 2, 7, 10, 1, -20); const r = new Reader(w.bytes()); assert.deepEqual(readEvent(r), { type: EV.THROWN, id: 3, x: 1.5, y: 2, z: -3, vx: 4, vy: 5, vz: -16 }); assert.deepEqual(readEvent(r), { type: EV.BLAST, kind: 2, by: 7, x: 10, y: 1, z: -20 });
+  const w = new Writer(200); writeThrown(w, 3, { x: 1.5, y: 2, z: -3, vx: 4, vy: 5, vz: -16, smoke: false }); writeBlast(w, 2, 7, 10, 1, -20); const r = new Reader(w.bytes()); assert.deepEqual(readEvent(r), { type: EV.THROWN, id: 3, x: 1.5, y: 2, z: -3, vx: 4, vy: 5, vz: -16, smoke: false }); assert.deepEqual(readEvent(r), { type: EV.BLAST, kind: 2, by: 7, x: 10, y: 1, z: -20 });
   const s = Object.assign(newSoldier(), { mag2: 3, spare2: 44, mag3: 0, spare3: 2, nades: 1, pull: 9 }), v = new Writer(300); writeSelf(v, { id: 1, s, lastSeq: 1, alive: true }); const o = readSelf(new Reader(v.bytes())).s; for (const k of ['mag2', 'spare2', 'mag3', 'spare3', 'nades', 'pull']) assert.equal(o[k], s[k]);
 });
 test('either launcher fells the tree it hits', () => {

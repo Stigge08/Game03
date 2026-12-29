@@ -221,6 +221,7 @@ export class LocalPair {
     try {
       if (hostHull) hostHull.visible = false;
       renderPair(renderer, world.scene, firstCamera, camera, 'vertical', innerWidth, innerHeight, () => {
+        world.shroud(camera.position);
         if (hostHull) hostHull.visible = hostWas;
         if (guestHull) guestHull.visible = false;
         if (this.first.alive && (sighted || scoped || this.hostRide?.kind & 1)) mine.group.visible = true;

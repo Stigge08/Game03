@@ -11,6 +11,7 @@ import { groundAt } from '/shared/sim.js';
 import { waterAt } from '/shared/terrain.js';
 import { json, models } from './load.js';
 import { SHADE, lit } from './light.js';
+import { vehicle } from './detail.js';
 import { Q } from './quality.js';
 import { seated } from './seats.js';
 import { SHADOW_ONLY } from './world.js';
@@ -61,7 +62,7 @@ export class TankView {
   }
   update(c, dt, eye, off = null) {
     const g = this.group, [x, y, z] = toWorld(c, [0, 0, 0]); g.position.set(x + (off?.[0] || 0), y + (off?.[1] || 0), z + (off?.[2] || 0)); g.quaternion.set(c.qx, c.qy, c.qz, c.qw).normalize(); this.c = c; this.lands(dt, x, y, z);
-    this.char((c.hp ?? 100) <= 0, eye); if (this.burnt) { this.speed = 0; this.belts.forEach((b) => { b.v = 0; }); this.wreck.update(g, dt, eye); return; } const away = g.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away * Q.soldiers > NEXT[l] * (l < this.lod ? 0.93 : 1)) l++; if (l !== this.lod) { this.lod = l; this.levels.forEach((q, i) => { for (const o of q) o.visible = i === l && !this.shut; }); } for (const o of this.shade) o.visible = away < FARTHEST;
+    this.char((c.hp ?? 100) <= 0, eye); if (this.burnt) { this.speed = 0; this.belts.forEach((b) => { b.v = 0; }); this.wreck.update(g, dt, eye); return; } const away = g.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away * Q.soldiers > NEXT[l] * (l < this.lod ? 0.93 : 1)) l++; l = vehicle(this, l, away); if (l !== this.lod) { this.lod = l; this.levels.forEach((q, i) => { for (const o of q) o.visible = i === l && !this.shut; }); } for (const o of this.shade) o.visible = away < FARTHEST;
     this.radar(!!c.radar, dt, eye); const f = v2.set(0, 0, 1).applyQuaternion(g.quaternion), v = (this.speed = f.x * c.vx + f.y * c.vy + f.z * c.vz), h = Math.atan2(f.x, f.z); this.turning += ((this.was === undefined || !dt ? 0 : clamp(wrapAngle(h - this.was) / dt, -1.5, 1.5)) - this.turning) * Math.min(1, dt * 16); this.was = h;
     if (this.seats) for (const i of [0, 1, 2]) if (!c.seats[i] !== !this.seats[i]) this.doors[i] = i === 2 ? 0 : 1.6; this.seats = [...c.seats]; this.held = Math.max(0, (this.held || 0) - dt); if (!this.held) { const k = Math.exp(-dt * 3); this.mg[0] *= k; this.mg[1] *= k; }
     this.quiet = Math.abs(v) > 0.02 || Math.abs(this.turning) > 0.004 || this.back || c.seats.some(Boolean) || this.doors.some(Boolean) || this.open.some(Boolean) || !c.down ? 0 : this.quiet + dt; for (const b of this.belts) b.v = v - this.turning * 1.42 * b.t.side; if (this.quiet > 5 || (away > 420 && !this.back)) return;   // (standing empty: as it was)

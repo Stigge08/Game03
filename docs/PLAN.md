@@ -43,6 +43,10 @@ Soldiers far away (measured on the M1, 31 soldiers at the distances of a real ba
 
 With day, night, weather, the detailed mountains and the war at its fullest: five minutes in snow on 2026-12-23 held 60 fps from the first minute to the last, with no late frames (2020x1138, Chrome 159; graphics chip 11.4 ms, 15.4 in the slowest 1%, of the 16.7 there are; at most 593 draw calls and 1,123,222 triangles). In 8-second runs the chip took 9.9 ms in fair weather, 11.0 in a storm or a rainy night and 11.7 in a blizzard. The war is about 0.1 of that. `/bench.html?hour=9&weather=snow&war=1` tests one of them. The ten-minute run is still to be done.
 
+Steady 60 (2026-12-29, 2018x1139). A match that ran at 60 fell to 29-57 after a while. Not the fire that burned just then (0.4 ms), but a chip that grew warm: the same picture 14.5 ms cold, 17 to 22 warm. What was done: at most four people and one vehicle at their finest (a crowd with four cars 2.41 -> 1.80 million triangles, 17.6 -> 15.2 ms); less sharp at once when three pictures in thirty are late, without the 70-100 ms stop each such change had (13.8 -> 11.3 ms at 80%); the sign over a pack warmed while loading (it stopped the game for 0.6 s). Matches on the M1 Air after about 40 minutes of measuring: night storm 0 late of 1,851, clear day 1 of 1,605, at full sharpness. Scripted, warm: crowd 59 fps at 72% sharpness, split screen 59 at 85%.
+
+Tried and dropped: night light worked out at the corners of the blades (grass 2.1 -> 2.9 ms), leaving out what the torches don't reach (nothing gained), cheaper light on the land (0.2 ms).
+
 ## Next, in this order
 
 Decided by the owner on 2026-12-23. Each on its own branch.
@@ -128,6 +132,8 @@ The ground now skips grass cells with four dry corners in the cleared texture. I
 The Testing tab opens on Quick access. The shooting range supports single or grouped infantry, a house, a tank, a patrol car, a helicopter or a mixed line at 10, 25, 50, 100 or 200 m. All in front of me keeps the original staggered explosives layout. Infantry can patrol without shooting. P resets the range, keeping the selected class. The 16 redundant shortcuts are retired. Start-screen Testing uses a separate local session with its own map state and no career writes. Enter open field skips the barracks and starts without Conquest or a full roster. The regular simulation pauses during solo testing if nobody is connected to it.
 
 ## Known gaps
+
+- A crowd with four cars on a warm M1 Air holds 59 fps only at about 72% sharpness: seen beside full sharpness, distant edges are softer. Not run since the change: ten minutes on end, and base 1 (base 2 in a night storm: 60 fps for 30 s, 0.06% late).
 
 - Desktop split screen in Testing supports two live infantry players side by side with individual class and spawn selection, minimaps and activation and stopping from Play or the pause menu. Controller loss keeps both sessions alive. The scripted benchmark remains separate. Shadows, lighting, sound and distant detail still favour player one. Menus are shared. Independent infantry HUDs, weapon optics and death cameras are available. Each seat has its own vehicle camera and instruments. Each half shows its own squad, orders, requests and replies. Both players can deploy on eligible squadmates. Both cameras reuse one world transform pass. Each viewport has its own tickets, capture progress, objective markers and live awards. Both players stay out of combat while reviewing the shared scorecard. Switch between their reports, saved matches and service records. The guest profile is shared by guests using this browser.
 

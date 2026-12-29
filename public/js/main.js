@@ -84,6 +84,7 @@ import { ChargeView } from './render/charges.js';
 import { AMMO, DETONATOR, MEDPACK, PACKS, TOOL, inReach } from '/shared/packs.js';
 import { glassAt, shines } from '/shared/glint.js';
 import { ChipClock, Pace } from './render/pace.js';
+import { Part } from './render/part.js';
 import { warm } from './render/warm.js';
 import { Auto, Q, choose, readChoice } from './render/quality.js';
 import { LagLog } from './laglog.js';
@@ -666,10 +667,12 @@ function board(now) {
 // ---- the frame ----
 const guestSight = new THREE.Frustum(), sight = new THREE.Frustum(), PV = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 3);
 let planeNow = null; const lean = { x: 0, z: 0, x0: 0, z0: 0, down: false }, was = { x: 0, z: 0, w: 0 }, eye = new THREE.Vector3(), focus = new THREE.Vector3(); let acc = 0, last = performance.now(), aim = 0, frames = 0, fpsAt = last, fps = 0, time = 0; const pace = new Pace(), chip = new ChipClock(renderer.getContext());
+const part = new Part(renderer); let drawn = '';
 function size() {
   const pixels = mobile?.pixels ?? (matchMedia('(pointer: coarse)').matches ? 1.15e6 : 2.3e6);
   const p = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, Math.sqrt(pixels / (innerWidth * innerHeight * p * p)));
-  renderer.setDrawingBufferSize(innerWidth, innerHeight, p * k * (Q.sharp || pace.scale));
+  const whole = [innerWidth, innerHeight, p * k * (Q.sharp || 1)]; if (drawn !== `${whole}`) { drawn = `${whole}`; renderer.setDrawingBufferSize(...whole); }
+  part.set(Q.sharp ? 1 : pace.scale, innerWidth, innerHeight);   // (part.js: the pace never changes the canvas itself)
   camera.aspect = innerWidth / innerHeight / (pair ? 2 : 1); camera.updateProjectionMatrix();
 }
 addEventListener('resize', size); size();

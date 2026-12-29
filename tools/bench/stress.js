@@ -5,9 +5,10 @@ import { fork } from 'node:child_process';
 import { withChrome, within } from './chrome.js';
 
 const seconds = Number(process.argv[2] ?? 30);
-const cases = ['base=1&hour=9&weather=snow', 'base=2&hour=23&weather=storm'];
+// both bases; everyone and four cars close together; a wood on fire by lamplight in a night storm; split screen
+const cases = ['base=1&hour=9&weather=snow', 'base=2&hour=23&weather=storm', 'crowd=0.35', 'at=1,118&fire=120&street&hour=23&weather=storm', 'split=vertical&timed'];
 const selected = process.argv[3] === 'village' ? ['village'] : process.argv[3] === undefined ? cases : [cases[Number(process.argv[3]) - 1]];
-if (![30, 300, 600].includes(seconds) || !selected[0]) throw new Error('Expected duration (30, 300 or 600 seconds) and optional scenario (1, 2 or village)');
+if (![30, 300, 600].includes(seconds) || !selected[0]) throw new Error('Expected duration (30, 300 or 600 seconds) and optional scenario (1 to 5, or village)');
 const child = fork(new URL('./server-child.js', import.meta.url), { env: { ...process.env, MAP: 'valley' } });
 let port;
 child.on('message', (m) => { port = m.port; });

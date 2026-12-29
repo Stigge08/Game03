@@ -8,6 +8,7 @@ import { BOX, CAR, SEATS, skids, toWorld } from '/shared/car.js';
 import { heightAt, waterAt } from '/shared/terrain.js';
 import { json, models } from './load.js';
 import { SHADE, lit } from './light.js';
+import { vehicle } from './detail.js';
 import { NAMES, seated } from './seats.js';
 import { SHADOW_ONLY } from './world.js';
 import { Wreck, loadWreck } from './wreck.js';
@@ -45,7 +46,7 @@ export class CarView {
   update(c, dt, eye, off = null) {
     const g = this.group, [x, y, z] = toWorld(c, [0, 0, 0]); g.position.set(x + (off?.[0] || 0), y + (off?.[1] || 0), z + (off?.[2] || 0)); g.quaternion.set(c.qx, c.qy, c.qz, c.qw).normalize(); this.c = c;
     this.char((c.hp ?? 100) <= 0, eye); if (this.burnt) { this.speed = 0; this.wreck.update(g, dt, eye); return; }
-    const away = g.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away * Q.soldiers > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; if (l !== this.lod) { this.lod = l; this.levels.forEach((q, i) => { for (const o of q) o.visible = i === l; }); } for (const o of this.shade) o.visible = away < 90;
+    const away = g.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away * Q.soldiers > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; l = vehicle(this, l, away); if (l !== this.lod) { this.lod = l; this.levels.forEach((q, i) => { for (const o of q) o.visible = i === l; }); } for (const o of this.shade) o.visible = away < 90;
     v1.set(c.vx, c.vy, c.vz); const f = v2.set(0, 0, 1).applyQuaternion(g.quaternion).dot(v1); this.speed = f; const moving = v1.lengthSq() > 0.004;
     // someone gets in or out: his door swings open and shut
     if (this.seats) c.seats.forEach((id, i) => { if (i < 4 && !!id !== !!this.seats[i] && !(this.hush[i] > 0)) this.doors[i] = 1.1; if (id !== this.seats[i]) this.quiet = 0; }); this.seats = [...c.seats];

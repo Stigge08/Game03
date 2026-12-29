@@ -1,3 +1,6 @@
+import { SquadHud } from './squadhud.js';
+import { FIELD_MESSAGES } from '/shared/squad.js';
+import { fieldLabel } from './teamwork.js';
 import { BattleHud } from './battlehud.js';
 import { FightHud } from './fighthud.js';
 import { DeathCam, DEATHCAM } from './deathcam.js';
@@ -35,10 +38,33 @@ export class LocalCombat {
     section.append(this.root);
     this.fight = new FightHud(this.root, this.root);
     this.markers = new BattleHud(this.root);
+    this.nameOf = id => client.last?.players.get(id)?.name || 'Someone';
+    this.kitOf = id => client.last?.players.get(id)?.kit ?? 0;
+    this.notice = document.createElement('div');
+    this.notice.className = 'local-call';
+    this.notice.hidden = true;
+    this.root.append(this.notice);
+    this.squad = new SquadHud(this.root, (text, seconds) => this.say(text, seconds));
+    const stack = document.createElement('div');
+    stack.className = 'local-status';
+    stack.append(this.squad.box, this.equipment);
+    this.root.append(stack);
     this.markers.widthScale = 0.5;
+  }
+  say(text, seconds) {
+    this.notice.textContent = text;
+    this.notice.hidden = false;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => { this.notice.hidden = true; }, seconds * 1000);
   }
   event(e) {
     const { client: c, fight } = this;
+    if (e.type === EV.SAID) {
+      if (FIELD_MESSAGES[e.kind]) {
+        const label = fieldLabel(e, c, this.nameOf);
+        this.say(label + FIELD_MESSAGES[e.kind], label ? 4.5 : 2);
+      } else this.squad.heard(e, this.nameOf(e.by), e.by === c.id);
+    }
     if (e.type === EV.HIT) fight.hit(e.flags, !!c.team && c.last?.players.get(e.id)?.team === c.team);
     if (e.type === EV.HURT) fight.hurt(e);
     if (e.type === EV.GLANCE) fight.glance();
@@ -79,6 +105,8 @@ export class LocalCombat {
     const { client: c, input, root, fight } = this, s = c.s;
     root.hidden = !c.alive || !c.map;
     if (root.hidden) return;
+    this.squad.answers(c.squad && !s.dead ? input.talk.pick : -1);
+    this.squad.update(c.squad, c.id, this.nameOf, input.cap('talk', 'Squad'), this.kitOf, c.team);
     const people = [...c.others()], scope = scopeOf(s), gun = s.ride ? null : gunOf(s);
     this.people = people;
     const aiming = s.hp > 0 && s.aim && !!(s.buttons & BTN.AIM);

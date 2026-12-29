@@ -1,3 +1,4 @@
+import { sendSquad, fieldLabel } from './teamwork.js';
 import { controllers, localMode, guestName, splitButton } from './local-seats.js';
 import { LocalPair } from './local-pair.js';
 import { results } from './results.js';
@@ -47,8 +48,8 @@ import { treeAt } from '/shared/trees.js';
 import { FightHud } from './fighthud.js';
 import { BattleHud, whose } from './battlehud.js';
 import { SquadHud, SquadList } from './squadhud.js';
-import { FIELD_MESSAGES, SAY, SAYS, firstChoice, whyNot } from '/shared/squad.js';
-import { SIDES, WHY, facing, inZone, drops, letter, toFace } from '/shared/battle.js';
+import { FIELD_MESSAGES, SAYS, firstChoice, whyNot } from '/shared/squad.js';
+import { SIDES, WHY, facing, drops, letter, toFace } from '/shared/battle.js';
 import { Fight } from './render/fight.js';
 import { BLASTS, BOOM } from '/shared/blast.js';
 import { GUNS, LOBS, MAG, SPARE, gunIn, gunOf, secondsIn, spreadOf } from '/shared/weapons.js';
@@ -156,7 +157,7 @@ const client = new Client({
   onShot: (b, s) => { if (b.sentry) return; if (b.setOff) { sound.click(ready(client.map, s) ? 'zoom' : 'dry'); return; } if (b.charge) { sound.stick(b.x, b.y, b.z, true); return; } if (b.mend) { fight?.mend(world.map, s, true); return; } if (b.pack) { sound.click('in'); return; } if (b.flare) { fight?.strikes.flare(b, client.team, client.battle?.bases[client.team - 1]); return; } if (b.nade) { fight?.nade(b, true, client.id); return; } if (b.base) { fight?.shot(b, posts.one(b.base - 1), true, client.id); kick(GUNS[b.gun]); shake = Math.min(1.2, shake + (b.gun === 17 ? 0.9 : 0.12)); return; } fight?.shot(b, mine, true, client.id); kick(gunOf(s)); }, onEvent: happened,
   onStatus: (s) => { if (!joined) return; say(s === 'open' ? '' : 'Connection lost. Reconnecting…'); if (!world) loading(s !== 'reconnecting' ? 'Connecting to the match…' : 'The server can’t be reached. Trying again…'); },
 });
-const input = new Controls(canvas, client.s, (what, arg) => ({ map: () => dropMap($('#drop').hidden), weather: () => quick('graphics', '#sky'), graphics: () => quick('graphics', '#graphics'), help: () => help($('#keys').hidden), lost: () => { say('The gamepad is gone. Mouse and keyboard work.'); setTimeout(() => say(''), 5000); if (joined && !sheet()) menu(true); }, order: () => sendSquad(arg), zoom: () => zoomTo(arg), gadget: () => { const { s } = client, g = CLASSES[s.kit].gadget, why = g > 1 ? noMore(g) : s.wait ? `The next sentry gun in ${Math.ceil(s.wait / TICK_RATE)} s` : sentryOf(world.map, s) ? '' : 'No room for the sentry gun here'; if (why) { sentryWhy = why; noRoom = performance.now() + 1600; } sound.click(why ? 'dry' : 'in'); }, test: () => { if (!sheet() && client.alive) tests?.(); } })[what]?.());
+const input = new Controls(canvas, client.s, (what, arg) => ({ map: () => dropMap($('#drop').hidden), weather: () => quick('graphics', '#sky'), graphics: () => quick('graphics', '#graphics'), help: () => help($('#keys').hidden), lost: () => { say('The gamepad is gone. Mouse and keyboard work.'); setTimeout(() => say(''), 5000); if (joined && !sheet()) menu(true); }, order: () => !sheet() && sendSquad(client, input, arg), zoom: () => zoomTo(arg), gadget: () => { const { s } = client, g = CLASSES[s.kit].gadget, why = g > 1 ? noMore(g) : s.wait ? `The next sentry gun in ${Math.ceil(s.wait / TICK_RATE)} s` : sentryOf(world.map, s) ? '' : 'No room for the sentry gun here'; if (why) { sentryWhy = why; noRoom = performance.now() + 1600; } sound.click(why ? 'dry' : 'in'); }, test: () => { if (!sheet() && client.alive) tests?.(); } })[what]?.());
 const splitMode = new URLSearchParams(location.search).get('split');
 let pair = !mobile && !soloTesting && ['pads', 'keyboard'].includes(splitMode)
   ? new LocalPair(client, input, camera, splitMode === 'pads') : null;
@@ -372,17 +373,13 @@ function land(p) {
 let noticeTimer;
 function fieldMessage(e) {
   const box = $('#field-message');
-  const label = e.kind === SAY.OFF ? (e.by === client.id ? 'You · ' : `${nameOf(e.by)} · `) : e.n === 255 ? '' : e.by === client.id ? `To ${nameOf(e.n)} · ` : `${nameOf(e.by)} · `;
+  const label = fieldLabel(e, client, nameOf);
+  if (pair) { if (label) sound.radio('idea'); return; }
   box.textContent = label + FIELD_MESSAGES[e.kind];
   box.hidden = false;
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => { box.hidden = true; }, label ? 4500 : 2000);
   if (label) sound.radio('idea');
-}
-function sendSquad(what) {
-  const q = client.squad, b = client.battle, s = client.s; if (!q || !b || !client.alive || sheet()) return; if (what !== SAY.POINT) { client.say(what); return; }
-  let best = -1, least = 0.45; b.flags.forEach((f, i) => { const off = Math.abs(wrapAngle(Math.atan2(f.x - s.x, f.z - s.z) - input.yaw)); if (!inZone(f, s) && off < least) { least = off; best = i; } }); const at = b.flags.findIndex((f) => inZone(f, s)); if (at >= 0 && least > 0.2) best = at;
-  client.say(SAY.CONTEXT, best < 0 ? 255 : best);
 }
 // his helmet on or off, as the server says; just shot off, it flies
 function bareheaded(v, s, here) {

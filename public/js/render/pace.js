@@ -9,11 +9,12 @@ export class Pace {
   frame(ms) {
     this.time += ms / 1000; if (ms > 250) { this.list.length = 0; return false; }   // (the page was away)
     this.list.push(ms); if (this.list.length < WINDOW) return false;
-    const l = this.list.sort((a, b) => a - b).slice(0, WINDOW * 0.9), avg = l.reduce((a, b) => a + b, 0) / l.length; this.list = [];   // (without the few slowest: one hitch says nothing about points)
+    const late = this.list.filter((v) => v > 25).length, l = this.list.sort((a, b) => a - b).slice(0, WINDOW * 0.9), avg = l.reduce((a, b) => a + b, 0) / l.length; this.list = [];   // (without the few slowest: one hitch says nothing about points)
     if (this.skip) { this.skip = false; return false; }   // (making the new picture took time itself)
     // A picture that takes a little too long waits for the screen's next turn: one in five at 33 ms leaves the average fine.
-    // When the graphics chip is the reason, a few points fewer bring them all back in time.
-    if (avg <= LATE && this.gpu > 15 && this.time >= this.hold && l.filter((v) => v > 25).length >= 3) { this.good = 0; this.busy = false; if (this.time - this.raised < 4) this.rest = Math.min(120, this.rest * 2); return this.to(Math.max(LEAST, this.scale * 0.92)); }
+    // When the graphics chip is the reason, a few points fewer bring them all back in time. Three in half a second are no
+    // hitch: a chip without a fan has grown warm and slower, and will not get faster by waiting.
+    if (avg <= LATE && this.gpu > 15 && this.time >= this.hold && late >= 3) { this.good = 0; this.busy = false; if (this.time - this.raised < 4) this.rest = Math.min(120, this.rest * 2); return this.to(Math.max(LEAST, this.scale * 0.92)); }
     if (avg > LATE) {
       this.good = 0; if (this.time < this.hold) return false;
       if (this.gpu !== null) { this.busy = this.gpu < 12; if (this.busy) return false; }

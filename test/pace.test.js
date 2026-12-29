@@ -18,3 +18,7 @@ test('some frames that just miss the screen, with a loaded graphics chip: a litt
   const p = new Pace(); let n = 0; for (let i = 0; i < 3000; i++) { const need = 17.6 * p.scale ** 2, miss = need > 16.7 && n++ % 5 === 0; p.gpu = need > 16.7 ? 33 : need; p.frame(miss ? 33.4 : 16.7); } assert.ok(p.scale < 0.98 && p.scale > 0.85, `${p.scale}`);
   const q = new Pace(); q.gpu = 9; for (let i = 0; i < 3000; i++) q.frame(i % 5 ? 16.7 : 33.4); assert.equal(q.scale, 1, 'not when the chip has time left');
 });
+test('a chip grown warm, one picture in eight late: it reacts within two seconds; two late ones in half a second change nothing', () => {
+  const p = new Pace(); p.gpu = 33; let at = 0; for (let i = 0; i < 240 && !at; i++) { p.frame(i % 8 ? 16.7 : 33.4); if (p.scale < 1) at = i; } assert.ok(at > 0 && at < 120, `after ${at} pictures`);
+  const q = new Pace(); q.gpu = 16; for (let i = 0; i < 900; i++) q.frame(i % 30 < 2 ? 33.4 : 16.7); assert.equal(q.scale, 1);
+});

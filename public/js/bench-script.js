@@ -31,6 +31,8 @@ export function orders(i, tick) {
   if (leg === 3) { o.mz = 0; o.buttons = BTN.CROUCH; }
   if (leg === 4 && at === 5) o.cmd = CMD.RELOAD;
   if (leg === 5 && at === 5) o.cmd = CMD.GRENADE;
+  if (leg === 1 && at === 5) o.cmd = CMD.DROP_PACK;   // (who has one)
+  if (leg === 4 && at === 140 && i % 6 === 0) o.cmd = CMD.SMOKE;
   if (leg === 6 && at === 40) o.buttons = BTN.JUMP;
   if (leg === 6) { if (at === 60) o.cmd = CMD.GADGET; if (at > 120 && at < 125) o.buttons = BTN.FIRE; if (at === 130) o.cmd = CMD.MEDIUM; }   // the class's own: a sentry gun, a breach pack, a proximity bomb
   if (leg === 7) { o.mz = 0; o.buttons = BTN.AIM | (at % 60 > 20 ? BTN.FIRE : 0); if (at % 30 === 0) o.cmd = 23 + (at / 30) % 4; }   // stands, aiming, being hit

@@ -19,6 +19,7 @@ import { only, common, joinPieces, joinSkins, simpler, weaponLevels, simplifierR
 import { helmetOf } from './helmets.js';
 import { ARMS, OUTFITS, outfitOf } from './outfits.js';
 import { lit } from './light.js';
+import { person } from './detail.js';
 import { json, models } from './load.js';
 import { SHADOW_ONLY } from './world.js';
 import { rackOf } from './rack.js';
@@ -269,7 +270,7 @@ export class SoldierView {
   muzzle(v, b) { if (this.crew) return this.crew.muzzle(this.held, v, b); const it = this.items[this.held]; return it?.muzzle && it.at === 'hand' ? it.muzzle.getWorldPosition(v).add(this.moved) : null; }
   grip(v) { const it = this.items[this.held]; (it.eject || it.o).getWorldPosition(v).add(this.moved); if (!it.eject) v.y += 0.06; return v; }   // (where the cases fly out)
   recoil() { if (this.crew) return this.crew.fired(this.held); this.push = Math.min(2.4, (this.push || 0) + (this.held === 3 ? 0.9 : this.held === 2 ? 1.3 : 1)); if (this.held === 3) { this.shot = { id: FIRED[CLASSES[this.class]?.launcher === LOBS ? 1 : 0][this.flat > 0.5 ? 1 : 0], t: 0 }; this.items[3].loaded = false; } }   // (a launcher's kick is in its clip)
-  level(away) { let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; return l; }   // (a little nearer to go back, so it doesn't flicker between two)
+  level(away) { let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; return person(this, l, away); }   // (a little nearer to go back, so it doesn't flicker between two)
   setLod(l) {
     if (l === this.lod) return; this.lod = l; for (const o of this.near) o.visible = l === 0; this.far.forEach((o, i) => { o.visible = l > 0; if (l) o.geometry = (this.bare ? this.body.far[i].bare : this.body.far[i].lods)[l]; });
     this.shade.geometry = (this.bare ? this.body.shadeBare : this.body.shade)[l];

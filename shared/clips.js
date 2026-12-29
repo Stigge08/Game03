@@ -1,4 +1,4 @@
-// Every clip of animations.male_operator 1.5.0, in a fixed order: a clip's number (its index + 1) is its action id on
+// Every clip of animations.male_operator 1.6.0, in a fixed order: a clip's number (its index + 1) is its action id on
 // the wire. Durations come from the GLB, the rest from its manifest; test/clips.test.js checks this table against both,
 // so a new asset version that changes something fails a test instead of drifting.
 //   dur     seconds                        loop    repeats until something ends it
@@ -68,14 +68,37 @@ export const CLIPS = [
   { name: 'prone_to_crouch', dur: 1.33, marks: { hand_l_down: 0.24, foot_l_down: 1.05 } },
   { name: 'reload_prone_medium', dur: 2.7, slot: 1, marks: { mag_out: 0.5, mag_in: 2.05 } },
   { name: 'downed_get_up', dur: 2.4, rate: 1.4, marks: { hand_l_down: 0.36, knee_down: 1.2, foot_l_down: 1.98, foot_r_down: 2.14 } },
+  { name: 'fire_heavy', dur: 0.9, upper: true, slot: 3 },
+  { name: 'reload_heavy', dur: 4.7, upper: true, slot: 3, marks: { attach_hand_l: 0.58, breech_open: 1.02, rocket_take: 1.66, rocket_in: 2.42, rocket_home: 2.98, breech_shut: 3.42, attach_grip: 3.8 } },
+  { name: 'fire_pump', dur: 1, upper: true, slot: 3, marks: { pump_back: 0.5, pump_forward: 0.7 } },
+  { name: 'reload_shell_start', dur: 0.67, upper: true, slot: 3 },
+  { name: 'reload_shell_load', dur: 0.9, upper: true, slot: 3, marks: { round_take: 0, round_in: 0.46 } },
+  { name: 'reload_shell_end', dur: 1.17, upper: true, slot: 3, marks: { pump_back: 0.56, pump_forward: 0.76 } },
+  { name: 'prone_idle_heavy', dur: 4, loop: true, soft: true },
+  { name: 'aim_prone_heavy', dur: 3, loop: true, soft: true },
+  { name: 'prone_crawl_heavy', dur: 1, loop: true, soft: true, ref: 0.5, marks: { elbow_r_down: 0, elbow_l_down: 0.5 } },
+  { name: 'crouch_to_prone_heavy', dur: 1.4, marks: { hand_l_down: 0.4, prone_down: 1.06 } },
+  { name: 'prone_to_crouch_heavy', dur: 1.33, marks: { hand_l_down: 0.24, foot_l_down: 1.05 } },
+  { name: 'fire_prone_heavy', dur: 0.77, slot: 3 },
+  { name: 'reload_prone_heavy', dur: 4.8, slot: 3, marks: { attach_hand_l: 0.46, breech_open: 1.02, rocket_take: 1.74, rocket_in: 2.52, rocket_home: 3.08, breech_shut: 3.52, attach_grip: 4.2 } },
+  { name: 'fire_prone_pump', dur: 0.97, slot: 3, marks: { pump_back: 0.5, pump_forward: 0.7 } },
+  { name: 'reload_prone_shell_start', dur: 0.73, slot: 3 },
+  { name: 'reload_prone_shell_load', dur: 1.13, slot: 3, marks: { round_take: 0, round_in: 0.6 } },
+  { name: 'reload_prone_shell_end', dur: 1.27, slot: 3, marks: { pump_back: 0.62, pump_forward: 0.82 } },
 ];
 export const ID = Object.fromEntries(CLIPS.map((c, i) => [c.name, i + 1]));
 export const clipOf = (id) => CLIPS[id - 1] || null;
 // What the hands can hold, by number: 0 nothing, 1 medium (rifle), 2 light (pistol), 3 heavy (launcher), 4 the tool, 5 the binoculars.
-// A 0 below is a clip that doesn't exist yet: that slot changes hands at once, can't be aimed or isn't reloaded.
+// A 0 below is a clip that doesn't exist yet: that slot changes hands at once or can't be aimed.
 export const DRAW = [0, ID.draw_medium, ID.draw_light, ID.draw_heavy, 0, 0];
 export const STOW = [0, ID.stow_medium, ID.stow_light, ID.stow_heavy, 0, 0];
-export const RELOAD = [0, ID.reload_medium, ID.reload_light, 0, 0, 0];
-export const reloads = (id) => !!id && (RELOAD.includes(id) || id === ID.reload_prone_medium);
+// Reloading: how each kind begins, on his feet and lying down (a gun's `loads` in weapons.js; 0: only on his feet). Shells go in one
+// by one: AFTER says which clip follows which, and a round is in at ROUND_IN of the middle one (sim.js)
+export const RELOADS = { magazine: [ID.reload_medium, ID.reload_prone_medium], pistol: [ID.reload_light, 0], rocket: [ID.reload_heavy, ID.reload_prone_heavy], shells: [ID.reload_shell_start, ID.reload_prone_shell_start] };
+export const AFTER = { [ID.reload_shell_start]: ID.reload_shell_load, [ID.reload_shell_load]: ID.reload_shell_end, [ID.reload_prone_shell_start]: ID.reload_prone_shell_load, [ID.reload_prone_shell_load]: ID.reload_prone_shell_end };
+const SHELLS = new Set([...Object.keys(AFTER), ...Object.values(AFTER)].map(Number)), ALL = new Set([...Object.values(RELOADS).flat(), ...SHELLS].filter(Boolean));
+export const reloads = (id) => ALL.has(id), shells = (id) => SHELLS.has(id);
+// when what he loads is in the gun, in the clip's own seconds (undefined: not in this clip)
+export const loadedAt = (c) => c.marks?.mag_in ?? c.marks?.rocket_home ?? c.marks?.round_in;
 export const CARRY = [0, ID.ready_medium, ID.ready_light, ID.aim_heavy, 0, 0];   // in hand, but not aimed
 export const AIM = [0, ID.aim_medium, ID.aim_light, ID.aim_heavy, 0, 0];

@@ -1,9 +1,9 @@
-// Lying on the front with the rifle: where there is room for it, getting down and up, crawling, aiming. `prone` is set from
+// Lying on the front with the rifle or the launcher: where there is room for it, getting down and up, crawling, aiming. `prone` is set from
 // the moment he begins to go down until he is up in a crouch again (and `crouch` with it all that time). His origin is on the
 // ground under the hips; he lies along his yaw, head first, tilted as the ground is.
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from './terrain.js';
-import { ID, clipOf } from './clips.js';
+import { ID, clipOf, reloads } from './clips.js';
 import { BTN, DT, MOVE, collide, groundAt } from './sim.js';
 import { topAt as floorAt } from './houses.js';
 
@@ -52,7 +52,7 @@ export function lying(map, s, input, dx, dz, wants, trigger, sights) {
   } else {
     if (!(input.buttons & BTN.PRONE)) { s.act = ID.prone_to_crouch; s.actT = 0; s.aim = false; s.up = 0; s.vx = s.vz = 0; }
     else {
-      const busy = !!c && act === ID.reload_prone_medium; if (!busy && s.act) s.act = s.actT = 0; const goes = wants && !busy && !trigger && !sights, look = wrapAngle(s.aimYaw - s.yaw), [rise] = slopes(map, s), tilt = Math.atan(rise * Math.cos(look));
+      const busy = !!c && reloads(act); if (!busy && s.act) s.act = s.actT = 0; const goes = wants && !busy && !trigger && !sights, look = wrapAngle(s.aimYaw - s.yaw), [rise] = slopes(map, s), tilt = Math.atan(rise * Math.cos(look));
       // where to turn: crawling, the way he goes (backwards with the feet first); else after his eyes, once they are far enough aside
       let to = null, way = 1; if (goes) { to = Math.atan2(dx, dz); if (Math.abs(wrapAngle(to - s.aimYaw)) > 2) { to += Math.PI; way = -1; } } else if (!busy && Math.abs(look) > (sights || s.ready > 0 ? PRONE.aimed : PRONE.free)) to = s.aimYaw;
       const from = { x: s.x, z: s.z, yaw: s.yaw }, off = to === null ? 0 : wrapAngle(to - s.yaw), yaw = wrapAngle(s.yaw + clamp(off, -PRONE.turn, PRONE.turn)); let stuck = null; const free = (x, z, y) => fits(map, s, x, z, y, from) || (stuck ??= !fits(map, s, s.x, s.z, s.yaw, from)); if (yaw !== s.yaw && free(s.x, s.z, yaw)) s.yaw = yaw;

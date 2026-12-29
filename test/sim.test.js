@@ -79,8 +79,8 @@ test('launcher reload, grenade preparation and standalone draws keep their origi
   assert.equal(s.act, ID.stow_medium);
   run(m, s, 1);
   assert.equal(s.act, ID.grenade_throw);
-  const launcher = Object.assign(at(7.5, 0), { weapon: 3, mag3: 0 });
-  run(m, launcher, 121, { cmd: CMD.RELOAD });
+  const launcher = Object.assign(at(7.5, 0), { kit: 2, weapon: 3, mag3: 0 });
+  run(m, launcher, 142, { cmd: CMD.RELOAD });
   assert.equal(launcher.mag3, 0);
   run(m, launcher, 1);
   assert.equal(launcher.mag3, 1);

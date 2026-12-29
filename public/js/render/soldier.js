@@ -4,7 +4,7 @@
 import { REPAIRS } from '/shared/repair.js';
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { CLIPS, ID, clipOf, AIM, CARRY, DRAW, STOW } from '/shared/clips.js';
+import { CLIPS, ID, clipOf, AIM, CARRY, DRAW, STOW, shells } from '/shared/clips.js';
 import { DOORSTEP, HOP, SEATS, hopDoor, hopPath } from '/shared/car.js';
 import { mirrored } from './mirror.js';
 import { slopes } from '/shared/prone.js';
@@ -29,11 +29,15 @@ import { RECON } from '/shared/strike.js';
 import { HATCH } from '/shared/tank.js';
 import { DETONATOR, TOOL } from '/shared/packs.js';
 import { CHARGE, CHARGES } from '/shared/charges.js';
-import { classOf, gadgetOf } from '/shared/classes.js';
+import { CLASSES, classOf, gadgetOf } from '/shared/classes.js';
 import { LOBS, secondsIn } from '/shared/weapons.js';
 
-const CHARS = '/assets/characters/', MOVES = '/assets/animations/male_operator/', WEAPONS = [...new Set(['rifle_generic', 'pistol_generic', 'launcher_generic', 'grenade_generic', ...ARMS])];   // (the first four: what lies in slots 1 to 4 of the first class; the clips are made for these)
-const MOVING = ['magazine'];   // the parts of a weapon that move on their own (add the slide here when it does)
+const CHARS = '/assets/characters/', MOVES = '/assets/animations/male_operator/', WEAPONS = [...new Set(['rifle_generic', 'pistol_generic', 'launcher_generic', 'grenade_generic', 'grenadier_generic', ...ARMS])];   // (the first four: what lies in slots 1 to 4 of the first class; the clips are made for these)
+// the parts of a weapon that move on their own. All but the magazine go as the clip's manifest says (`tracks`, SoldierView.work)
+const MOVING = { launcher_generic: ['breech', 'rocket'], grenadier_generic: ['pump', 'bolt', 'lifter', 'round'] }, MAGAZINE = ['magazine'];
+// the clips a rocket launcher on the shoulder has of its own, lying down; and what is played over the arms as a launcher fires
+const HEAVY = { [ID.prone_idle]: ID.prone_idle_heavy, [ID.aim_prone_medium]: ID.aim_prone_heavy, [ID.prone_crawl]: ID.prone_crawl_heavy, [ID.crouch_to_prone]: ID.crouch_to_prone_heavy, [ID.prone_to_crouch]: ID.prone_to_crouch_heavy };
+const FIRED = [[ID.fire_heavy, ID.fire_prone_heavy], [ID.fire_pump, ID.fire_prone_pump]];
 
 // levels of detail: 0 the near model, 1 the far one, 2 and 3 made from it; NEXT: metres to where each following one takes over
 const NEXT = [11, 24, 48], FAR = 3;   // (from level FAR on the fingers are part of the hand, closed as round a rifle: thirty bones fewer to work out, for three quarters of all soldiers in a battle)
@@ -42,7 +46,7 @@ export async function loadSoldierAssets(renderer, compact = false) {
   await simplifierReady; const L = models(renderer);
   // The one the clips and the vehicles go by is the first; the others are drawn on its bones
   const load = async (name) => { const dir = `${CHARS}${name}/`, m = await json(dir + 'manifest.json'), [doll, detail, lod1] = await Promise.all([json(dir + m.files.ragdoll), ...m.files.lods.map((l, i) => compact && i === 0 ? null : L.loadAsync(dir + l.file))]); return { name, m, doll, lod0: (detail ?? lod1).scene, lod1: lod1.scene }; };   // (both exports carry the same skeleton and attachments: with `compact` the smaller one is used up close too)
-  const [people, [moves, anims], weapons] = await Promise.all([Promise.all(OUTFITS.map(load)), json(MOVES + 'manifest.json').then(async (q) => [q, await L.loadAsync(MOVES + q.files.animations)]), Promise.all(WEAPONS.map(async (w) => { const wm = await json(`/assets/weapons/${w}/manifest.json`), g = await L.loadAsync(`/assets/weapons/${w}/${wm.files.model}`); const whole = g.scene.getObjectByName('lens_rear') ? g.scene.clone(true) : null; return { name: w, id: wm.id, whole, scene: joinPieces(g.scene, MOVING) }; }))]);
+  const [people, [moves, anims], weapons] = await Promise.all([Promise.all(OUTFITS.map(load)), json(MOVES + 'manifest.json').then(async (q) => [q, await L.loadAsync(MOVES + q.files.animations)]), Promise.all(WEAPONS.map(async (w) => { const wm = await json(`/assets/weapons/${w}/manifest.json`), g = await L.loadAsync(`/assets/weapons/${w}/${wm.files.model}`); const whole = g.scene.getObjectByName('lens_rear') ? g.scene.clone(true) : null; return { name: w, id: wm.id, whole, scene: joinPieces(g.scene, MOVING[w] || MAGAZINE) }; }))]);
   const { m, lod0 } = people[0];
   // each clip split at the waist, so the legs can walk while the arms reload, and the fingers by themselves
   const upper = new Set(); lod0.getObjectByName('spine_01').traverse((o) => upper.add(o.name));
@@ -55,8 +59,11 @@ export async function loadSoldierAssets(renderer, compact = false) {
   let first = null; people[0].lod1.traverse((o) => { if (o.isSkinnedMesh) first ??= o; }); const rig = common(first.skeleton), fist = fingersIn(lod0, clips[CARRY[1] - 1].grip), bodies = Object.fromEntries(people.map((p) => [p.name, bodyOf(p, rig, fist)]));
   const doors = Object.fromEntries(moves.clips.filter((c) => c.vehicle?.doorTrack).map((c) => [ID[c.name], c.vehicle.doorTrack]));
   // the guns of the classes hang where the rifle does; how each lies against the clothes the outfit says (stowFit)
-  const held = weapons.map((w) => ({ id: w.id, scene: w.scene, whole: w.whole, pair: m.pairings.find((p) => p.with === w.id) || m.pairings.find((p) => p.with === weapons[0].id) }));
-  return { m, doors, physics: null, lod0, bodies, rig, gear, clips, weapons: [null, ...held.slice(0, 4)], arms: ARMS.map((n) => held[WEAPONS.indexOf(n)]) };
+  const held = weapons.map((w) => ({ id: w.id, scene: w.scene, whole: w.whole, parts: MOVING[w.name], pair: m.pairings.find((p) => p.with === w.id) || m.pairings.find((p) => p.with === weapons[0].id) }));
+  // both launchers hang over the gun, where there is room beside it: the grenade launcher too, though it is held as a rifle
+  const thrower = held[WEAPONS.indexOf('grenadier_generic')], launchers = { 3: held[2], [LOBS]: { ...thrower, pair: held[2].pair } };
+  const tracks = Object.fromEntries(moves.clips.filter((c) => c.nodeTracks).map((c) => [ID[c.name], { nodes: c.nodeTracks, item: c.handItem || null }]));
+  return { m, doors, tracks, launchers, physics: null, lod0, bodies, rig, gear, clips, weapons: [null, ...held.slice(0, 4)], arms: ARMS.map((n) => held[WEAPONS.indexOf(n)]) };
 }
 // One character made ready: one mesh a material, for near by and far off, and a shape of its own for the shadow. Each comes
 // twice: as he is, and `bare`, without his helmet and with the hair that was under it. They share their points, so that is nearly free
@@ -91,7 +98,10 @@ function closed(g, rig, fist) {
 }
 
 const MIRROR = CLIPS.length + 1;   // getting in, seen in a mirror: a clip of the picture's own, after those of the table
-const HANDS = [['attach_hand', 'hand'], ['attach_stow', 'stow'], ['attach_hand_l', 'left'], ['attach_hand_r', 'right']];
+const HANDS = [['attach_hand', 'hand'], ['attach_stow', 'stow'], ['attach_hand_l', 'left'], ['attach_hand_r', 'right'], ['attach_grip', 'hand']];
+// a [seconds, value] track of a weapon's part (asset contract, section 6): held outside its keys, eased between them
+const trackAt = (keys, t) => { if (!keys) return 0; let i = 0; while (i < keys.length && keys[i][0] <= t) i++; if (!i) return keys[0][1]; if (i === keys.length) return keys[i - 1][1]; const [a, x] = keys[i - 1], [b, y] = keys[i], k = (t - a) / (b - a); return x + (y - x) * k * k * (3 - 2 * k); };
+const shows = (keys, t) => { let v = keys[0][1]; for (const [at, on] of keys) if (at <= t) v = on; return v > 0; };
 // One half of the body: which clip it plays, crossfading from the last.
 class Layer {
   constructor(mixer, clips, half) { this.mixer = mixer; this.clips = clips; this.half = half; this.on = new Map(); this.id = 0; }
@@ -195,9 +205,10 @@ export class SoldierView {
   skin(g, m) { const o = new THREE.SkinnedMesh(g, m); o.bind(this.skeleton, new THREE.Matrix4()); this.root.add(o); return o; }
   // the clothes of his side and the gun of his class (outfits.js). Asked at every picture; something is done only when they change
   wear(team, kit) {
-    if (this.side === team && this.class === kit) return; this.side = team; this.class = kit; const { A } = this, body = A.bodies[outfitOf(team, kit)], gun = A.arms[kit] || A.arms[0], old = this.items[1]; if (body !== this.body) this.clothe(body);
-    if (old.id !== gun.id) { const it = (this.items[1] = this.item(gun)); this.put(it, old.at === 'hand' ? 'hand' : 'stow'); it.o.visible = old.o.visible; this.load(old, false); old.o.removeFromParent(); }
-    if (old.id !== gun.id || !this.drawn) { this.drawn?.free(); const gear = []; this.root.traverse((o) => { const lods = A.gear.get(o.geometry); if (lods) gear.push({ o, lods }); }); this.drawn = rackOf(this.scene).add(this, gear, SHADOW_ONLY); this.root.updateMatrixWorld(true); this.drawn.follow(); }
+    if (this.side === team && this.class === kit) return; this.side = team; this.class = kit; const { A } = this, body = A.bodies[outfitOf(team, kit)], gun = A.arms[kit] || A.arms[0], other = this.items[1].id !== gun.id; if (body !== this.body) this.clothe(body);
+    const change = (k, w) => { const old = this.items[k]; if (old.id === w.id) return false; const it = (this.items[k] = this.item(w)); this.put(it, old.at === 'hand' ? 'hand' : 'stow'); it.o.visible = old.o.visible; this.load(old, false); this.work(old, 0, 0); old.o.removeFromParent(); return true; };
+    const L = CLASSES[kit]?.launcher, over = L ? change(3, A.launchers[L]) : false; this.items[3].loaded = true; this.shot = null; change(1, gun);
+    if (other || over || !this.drawn) { this.drawn?.free(); const gear = []; this.root.traverse((o) => { const lods = A.gear.get(o.geometry); if (lods) gear.push({ o, lods }); }); this.drawn = rackOf(this.scene).add(this, gear, SHADOW_ONLY); this.root.updateMatrixWorld(true); this.drawn.follow(); }
     for (const it of this.items) { const f = it && body.fit[it.id], o = f?.over?.[gun.id] || f; if (!it) continue; it.rest = o ? { p: new THREE.Vector3(...o.position), q: new THREE.Quaternion(...o.quaternion) } : null; if (it.at === 'stow') this.tuck(it); }   // (over: the launcher lies over the gun)
   }
   // another character on the same bones, where the last one was
@@ -207,8 +218,18 @@ export class SoldierView {
   }
   // a weapon for him to carry; eject: where the empty cases leave it
   item(w) {
-    const o = w.scene.clone(true), mag = o.getObjectByName('magazine') || null, it = { id: w.id, o, pair: w.pair, at: '', w: 1, rest: null, mag, home: mag?.parent, local: mag ? { p: mag.position.clone(), q: mag.quaternion.clone(), s: mag.scale.clone() } : null, magOut: false, muzzle: o.getObjectByName('muzzle'), eject: o.getObjectByName('eject') };
-    this.put(it, 'stow'); o.traverse((q) => { if (q !== o && q !== mag) { q.updateMatrix(); q.matrixAutoUpdate = false; } }); return it;
+    const o = w.scene.clone(true), mag = o.getObjectByName('magazine') || null, it = { id: w.id, o, pair: w.pair, at: '', w: 1, rest: null, mag, home: mag?.parent, local: mag ? { p: mag.position.clone(), q: mag.quaternion.clone(), s: mag.scale.clone() } : null, magOut: false, loaded: true, parts: null, muzzle: o.getObjectByName('muzzle'), eject: o.getObjectByName('eject') };
+    if (w.parts) it.parts = w.parts.map((n) => { const q = o.getObjectByName(n); return { n, o: q, home: q.parent, p: q.position.clone(), q: q.quaternion.clone() }; });
+    this.put(it, 'stow'); o.traverse((q) => { if (q !== o && q !== mag && !it.parts?.some((f) => f.o === q)) { q.updateMatrix(); q.matrixAutoUpdate = false; } }); if (it.parts) this.work(it, 0, 0); return it;
+  }
+  // A launcher's moving parts, as clip id has them at t; without one they rest. The rocket shows while one is loaded, a round only on its way in
+  work(it, id, t) {
+    const T = this.A.tracks[id]; if (!it.parts) return; if (!T && !it.worked) { for (const f of it.parts) if (f.n === 'rocket') f.o.visible = it.loaded; else if (f.n === 'round') f.o.visible = false; return; } it.worked = !!T;
+    for (const { n, o, home, p, q } of it.parts) {
+      const K = T?.nodes[n], H = T?.item?.node === n && t >= T.item.from && t < T.item.to ? T.item : null, to = H ? this.bones[H.socket] : home; if (o.parent !== to) to.add(o); o.scale.setScalar(1);
+      if (H) { o.position.fromArray(H.position); o.quaternion.fromArray(H.quaternion); } else { o.position.copy(p); o.position.z += trackAt(K?.along, t); o.position.y += trackAt(K?.up, t); o.quaternion.copy(q); if (K?.turnDeg) o.quaternion.multiply(q1.setFromAxisAngle(v2.set(1, 0, 0), trackAt(K.turnDeg, t) * Math.PI / 180)); }
+      const on = K?.visible ? shows(K.visible, t) : null; if (n === 'rocket' && on !== null) it.loaded = on; o.visible = on ?? (n === 'rocket' ? it.loaded : n !== 'round');
+    }
   }
   // the magazine in his left hand, or back in the gun
   load(it, out) { if (!it.mag || out === it.magOut) return; it.magOut = out; if (out) { this.group.updateMatrixWorld(true); this.bones.socket_hand_l.attach(it.mag); } else { it.home.add(it.mag); it.mag.position.copy(it.local.p); it.mag.quaternion.copy(it.local.q); it.mag.scale.copy(it.local.s); } }
@@ -246,7 +267,7 @@ export class SoldierView {
   }
   muzzle(v, b) { if (this.crew) return this.crew.muzzle(this.held, v, b); const it = this.items[this.held]; return it?.muzzle && it.at === 'hand' ? it.muzzle.getWorldPosition(v).add(this.moved) : null; }
   grip(v) { const it = this.items[this.held]; (it.eject || it.o).getWorldPosition(v).add(this.moved); if (!it.eject) v.y += 0.06; return v; }   // (where the cases fly out)
-  recoil() { if (this.crew) return this.crew.fired(this.held); this.push = Math.min(2.4, (this.push || 0) + (this.held === 3 ? 2.2 : this.held === 2 ? 1.3 : 1)); }
+  recoil() { if (this.crew) return this.crew.fired(this.held); this.push = Math.min(2.4, (this.push || 0) + (this.held === 3 ? 0.9 : this.held === 2 ? 1.3 : 1)); if (this.held === 3) { this.shot = { id: FIRED[CLASSES[this.class]?.launcher === LOBS ? 1 : 0][this.flat > 0.5 ? 1 : 0], t: 0 }; this.items[3].loaded = false; } }   // (a launcher's kick is in its clip)
   level(away) { let l = 0; while (l < NEXT.length && away > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; return l; }   // (a little nearer to go back, so it doesn't flicker between two)
   setLod(l) {
     if (l === this.lod) return; this.lod = l; for (const o of this.near) o.visible = l === 0; this.far.forEach((o, i) => { o.visible = l > 0; if (l) o.geometry = (this.bare ? this.body.far[i].bare : this.body.far[i].lods)[l]; });
@@ -260,10 +281,9 @@ export class SoldierView {
   put(it, at) {   // hand: in the right hand, by the grip; left, right: that hand carries it, as it was; stow: in its place on the body
     if (it.at === at) return; it.at = at; const B = this.bones;
     if (at === 'left' || at === 'right') { this.group.updateMatrixWorld(true); B[at === 'left' ? 'socket_hand_l' : 'socket_hand_r'].attach(it.o); return; }
-    B[at === 'hand' ? it.pair.handSocket : it.pair.stowSockets[0]].add(it.o); it.o.position.set(0, 0, 0); it.o.quaternion.identity(); it.o.scale.setScalar(it.size || 1); if (at === 'stow') { it.w = 1; this.tuck(it); }
+    B[at === 'hand' ? it.pair.handSocket : it.pair.stowSockets[0]].add(it.o); it.o.position.set(0, 0, 0); it.o.quaternion.identity(); it.o.scale.setScalar(1); if (at === 'stow') { it.w = 1; this.tuck(it); }
   }
-  // the launcher of his class: none, the rocket launcher, or the grenade launcher, which is the same model made shorter until it has its own
-  arm(s) { const it = this.items[3], L = classOf(s).launcher, size = L === LOBS ? 0.62 : 1; it.o.visible = L > 0; if (it.size !== size) { it.size = size; it.o.scale.setScalar(size); } }
+  arm(s) { this.items[3].o.visible = classOf(s).launcher > 0; }   // (Recon has no launcher)
   // his weapon goes on his back as he sits up: from where it lay to its place there, not in one jump
   slide(it) { this.group.updateMatrixWorld(true); it.slide = { p: it.o.getWorldPosition(new THREE.Vector3()), q: it.o.getWorldQuaternion(new THREE.Quaternion()), t: 0 }; }
   slid(it, dt) { const S = it.slide; if (it.at !== 'stow' || (S.t += dt / 0.45) >= 1) { it.slide = null; if (it.at === 'stow') this.tuck(it); return; } const e = S.t * S.t * (3 - 2 * S.t), P = it.o.parent; P.updateWorldMatrix(true, false); P.getWorldQuaternion(q1).invert(); v2.copy(S.p); P.worldToLocal(v2); q1.multiply(S.q); this.tuck(it); it.o.position.lerpVectors(v2, v3.copy(it.o.position), e); it.o.quaternion.slerpQuaternions(q1, q2.copy(it.o.quaternion), e); }
@@ -271,12 +291,13 @@ export class SoldierView {
     const c = clipOf(s.act), M = c?.marks || {}; this.arm(s);
     for (let k = 1; k <= 3; k++) {
       let at = s.weapon === k && s.act !== ID.grenade_throw ? 'hand' : 'stow';
-      if (s.act && (s.act === DRAW[k] || s.act === STOW[k])) { at = s.act === DRAW[k] ? 'stow' : 'hand'; let last = -1; for (const [n, to] of HANDS) if (M[n] <= t && M[n] > last) { last = M[n]; at = to; } }   // (the last marker passed)
+      if (s.act && (s.act === DRAW[k] || s.act === STOW[k] || (k === 3 && M.attach_grip))) { at = s.act === DRAW[k] ? 'stow' : 'hand'; let last = -1; for (const [n, to] of HANDS) if (M[n] <= t && M[n] > last) { last = M[n]; at = to; } }   // (the last marker passed)
       const it = this.items[k]; if (this.began && s.act === ID.downed_recover && it.at === 'hand' && at === 'stow') this.slide(it); this.put(it, at); if (it.slide) this.slid(it, dt);
       else if (it.rest && at === 'stow') { const w = s.act === DRAW[k] ? Math.min(it.w, 1 - clamp(t / Math.min(...HANDS.map(([n]) => M[n] ?? 9)), 0, 1)) : s.act === STOW[k] ? clamp((t - M.attach_stow) / FADE, 0, 1) : Math.min(1, it.w + dt / FADE); if (w !== it.w) { it.w = w; this.tuck(it); } }
       const out = !!it.mag && c?.slot === k && M.mag_out !== undefined && t >= M.mag_out && t < M.mag_in;
       this.load(it, out);
     }
+    const L = this.items[3], own = c?.slot === 3 && this.A.tracks[s.act] ? s.act : 0; if (s.mag3 !== undefined && !own) L.loaded = s.mag3 > 0; this.work(L, own || this.shot?.id || 0, own ? t : this.shot?.t || 0);
     const g = this.items[4], th = s.act === ID.grenade_throw;  g.o.visible = !(th && t >= M.grenade_release); this.put(g, th && t >= M.grenade_spawn && t < M.grenade_release ? 'hand' : 'stow');
   }
 
@@ -370,13 +391,14 @@ export class SoldierView {
     const away = this.group.position.distanceTo(eye) / this.zoom * Q.soldiers; this.setLod(this.level(away));
 
     // ---- which clips ----
+    const slung = s.weapon === 3 && classOf(s).launcher !== LOBS, lain = (id) => (slung && HEAVY[id]) || id; if (this.shot && ((this.shot.t += dt) >= CLIPS[this.shot.id - 1].dur || s.act || s.weapon !== 3 || (this.shot.id === FIRED[slung ? 0 : 1][1]) !== !!s.prone)) this.shot = null;
     const back = v > 0.2 && s.vx * Math.sin(s.yaw) + s.vz * Math.cos(s.yaw) < -0.1 ? -1 : 1, cut = (prev?.travel || prev?.turn) && started ? 0 : null;
     this.air = s.grounded ? 0 : (this.air || 0) + dt; const full = c && !c.upper; let low, lo = {};
     if (full && this.helped && (s.act === ID.downed_wave || (s.act === ID.downed_recover && t > ELBOW))) { low = ID.downed_recover; lo = { time: ELBOW, fade: 0.35 }; }   // (someone is at work on him: no more waving)
-    else if (full) { low = s.act; lo = c.loop ? {} : { time: t, fade: s.act === ID.downed_recover ? 0.4 : s.act === ID.revive_other_enter || s.act === ID.revive_other_exit ? 0.2 : s.act === ID.downed_get_up ? 0.25 : 0.14 }; }
+    else if (full) { low = lain(s.act); lo = c.loop ? {} : { time: t, fade: s.act === ID.downed_recover ? 0.4 : s.act === ID.revive_other_enter || s.act === ID.revive_other_exit ? 0.2 : s.act === ID.downed_get_up ? 0.25 : 0.14 }; }
     else if (this.air > 0.12 || (this.air && this.low.id === ID.fall)) low = ID.fall;
     else if (s.prone) {   // (all of him by one clip: his arms carry him, too)
-      const turn = dt > 0 ? wrapAngle(s.yaw - (this.faced ?? s.yaw)) / dt : 0; this.turning = (this.turning || 0) + (Math.abs(turn) - (this.turning || 0)) * (1 - Math.exp(-dt * 9)); const crawls = v > 0.1 || (this.turning > 0.35 && !s.aim); low = s.aim ? ID.aim_prone_medium : crawls ? ID.prone_crawl : ID.prone_idle; if (crawls) lo.rate = v > 0.1 ? back * v / CLIPS[low - 1].ref : 0.9; lo.fade = 0.22;
+      const turn = dt > 0 ? wrapAngle(s.yaw - (this.faced ?? s.yaw)) / dt : 0; this.turning = (this.turning || 0) + (Math.abs(turn) - (this.turning || 0)) * (1 - Math.exp(-dt * 9)); const crawls = v > 0.1 || (this.turning > 0.35 && !s.aim); low = s.aim ? ID.aim_prone_medium : crawls ? ID.prone_crawl : ID.prone_idle; if (crawls) lo.rate = v > 0.1 ? back * v / CLIPS[low - 1].ref : 0.9; lo.fade = 0.22; low = lain(low); if (this.shot) { low = this.shot.id; lo = { time: this.shot.t, fade: 0.08 }; }
     }
     else if (s.crouch) { low = v > 0.12 ? ID.crouch_walk : ID.crouch_idle; lo.rate = v > 0.12 ? back * v / CLIPS[low - 1].ref : 1; }
     else if (on && v < BRISK) {   // one tread per step, so either foot may begin: the one the walk is on
@@ -393,16 +415,16 @@ export class SoldierView {
     }
     else low = ID.idle;
     let up = low, uo = { ...lo }; if (on && low === on.id && v <= 0.12) { up = ID.idle; uo = {}; }
-    if (c?.turn && s.aim && AIM[s.weapon]) { up = AIM[s.weapon]; uo = {}; }
-    else if (c?.upper) { up = s.act; uo = c.loop ? {} : { time: t }; }
-    else if (!full && !s.prone && AIM[s.weapon] && low !== ID.fall) { up = (s.aim ? AIM : CARRY)[s.weapon]; uo = {}; }
+    if (c?.turn && s.aim && AIM[s.weapon]) { up = AIM[s.weapon === 3 && !slung ? 1 : s.weapon]; uo = {}; }
+    else if (c?.upper) { up = s.act; uo = c.loop ? {} : { time: t }; if (shells(s.act) && shells(this.act)) uo.fade = 0.04; }
+    else if (!full && !s.prone && AIM[s.weapon] && low !== ID.fall) { up = (s.aim ? AIM : CARRY)[s.weapon === 3 && !slung ? 1 : s.weapon]; uo = {}; if (this.shot) { up = this.shot.id; uo = { time: this.shot.t, fade: 0.08 }; } }
     if (cut !== null || this.limp || anew) lo.fade = uo.fade = cut ?? 0;   // (from limp, the ragdoll does the easing)
     if (started && !c?.hold && (this.act === ID.downed_wave || this.act === ID.downed_recover) && !isDown(s) && s.act !== ID.downed_get_up && !this.limp) this.gets = 0.45; if (started && this.act === ID.downed_get_up) this.gets = 0.4; if (this.gets > 0) { this.gets -= dt; lo.fade = uo.fade = 0.4; }   // (on his feet from the ground: not in a jump, whatever he does next)
     this.low.play(low, lo); this.up.play(up, uo); this.grasp(up, uo, dt); this.low.blend(dt); this.up.blend(dt);
     if (this.hitN === null) this.hitN = s.hitN; if (s.hitN !== this.hitN) { this.hitN = s.hitN; const id = hitClip(s.hit); if (id) { const a = this.mixer.clipAction(this.A.clips[id - 1].add, undefined, THREE.AdditiveAnimationBlendMode); a.setLoop(THREE.LoopOnce, 1); a.reset().play(); } }
     if (this.A.rustle && !started && (s.act === ID.revive_other_enter || s.act === ID.revive_other_loop)) { const m = s.act === ID.revive_other_enter ? KNEE : 0.5 + Math.floor(t / 0.8) * 0.8; if (t >= m && this.heard < m) this.A.rustle(s, s.act === ID.revive_other_enter); this.heard = t; } else if (this.A.rustle && !started && s.act === ID.downed_get_up) { for (const m of UPS) if (t >= m && this.heard < m) this.A.rustle(s, false); this.heard = t; } else this.heard = t;   // (a knee on the ground, hands at work; a hand and a knee as he gets up)
     this.began = started; this.act = s.act; this.faced = s.yaw;
-    if (this.A.rustle && s.prone) { const down = s.act === ID.crouch_to_prone && t >= 1.06, half = low === ID.prone_crawl ? Math.floor(this.low.phase() * 2) : -1; if ((down && !this.landed) || (half >= 0 && half !== this.elbow)) this.A.rustle(s, down); this.landed = down; this.elbow = half; }   // (his chest on the ground, an elbow at a time)
+    if (this.A.rustle && s.prone) { const down = s.act === ID.crouch_to_prone && t >= 1.06, half = low === ID.prone_crawl || low === ID.prone_crawl_heavy ? Math.floor(this.low.phase() * 2) : -1; if ((down && !this.landed) || (half >= 0 && half !== this.elbow)) this.A.rustle(s, down); this.landed = down; this.elbow = half; }   // (his chest on the ground, an elbow at a time)
 
     for (const p of this.spine) if (p.set) { p.b.quaternion.copy(p.q); p.set = false; }   // (the mixer writes only what changed: take last frame's twist out first)
     this.unbend(); if (this.legs) for (const { b, q } of this.legs) b.quaternion.copy(q); this.legs = null; this.limp?.restore(); this.mixer.update(dt); if (this.limp) { this.aimW = 0; if (!this.limp.apply(s, dt, map, s.act === ID.downed)) this.limp = null; }

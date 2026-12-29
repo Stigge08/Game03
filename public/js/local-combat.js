@@ -11,7 +11,7 @@ import { CLASSES, GADGETS, helpTime } from '/shared/classes.js';
 import { CHARGE, carried } from '/shared/charges.js';
 import { PACKS, TOOL } from '/shared/packs.js';
 import { RECON, spotted } from '/shared/strike.js';
-import { BTN, REACH, TICK_RATE, isDown, toFallen } from '/shared/sim.js';
+import { BTN, REACH, TICK_RATE, isDown, armed, sits, toFallen } from '/shared/sim.js';
 import { reloads } from '/shared/clips.js';
 import { MAG, SPARE, gunOf, spreadOf } from '/shared/weapons.js';
 import { NOBODY, gunBy } from '/shared/emplacement.js';
@@ -111,7 +111,7 @@ export class LocalCombat {
     this.squad.update(c.squad, c.id, this.nameOf, input.cap('talk', 'Squad'), this.kitOf, c.team);
     const people = [...c.others()], scope = scopeOf(s), gun = s.ride ? null : gunOf(s);
     this.people = people;
-    const aiming = s.hp > 0 && s.aim && !!(s.buttons & BTN.AIM);
+    const aiming = (s.hp > 0 || armed(s)) && s.aim && !!(s.buttons & BTN.AIM);
     const watching = deathcam.watching;
     this.glass.hidden = !binocular || watching;
     root.classList.toggle('local-optics', sighted || binocular);
@@ -125,7 +125,7 @@ export class LocalCombat {
       scope: scope.reticle && aiming ? scope : null, fov: camera.fov, trail: { x: 0, y: 0 },
       breath: sway.left, holds: sway.held, tips: sighted && scope.breath ? input.cap('sprint') + ' Hold breath   ·   ' + input.cap(input.mode === 'pad' ? 'last' : 'next') + ' Zoom' : '',
       gap: gun ? Math.tan(spreadOf(gun, s, aiming)) * innerHeight / 2 / Math.tan(camera.fov * Math.PI / 360) + 5 : 0,
-      yaw: input.yaw, blood: c.blood, helped: c.helped, helping: s.hp > 0, dead: s.dead, hold: use, dt });
+      yaw: input.yaw, blood: c.blood, helped: c.helped, helping: s.hp > 0, dead: s.dead, hold: use, draw: s.hp === 0 && sits(s) && !armed(s) && s.mag2 + s.spare2 > 0 ? input.cap('fire', 'Fire') : '', dt });
     const kit = CLASSES[s.kit], gadget = kit.gadget, tool = PACKS[kit.tool];
     const held = s.weapon === RECON ? 'Binoculars' : s.weapon === CHARGE ? GADGETS[gadget]?.name :
       s.weapon === TOOL ? tool?.name : gun?.name;

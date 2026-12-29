@@ -5,14 +5,14 @@ import { contribute } from './statistics.js';
 import { AIR } from '../shared/sky.js';
 import { meet, shoulder } from '../shared/bullets.js';
 import { friends } from '../shared/battle.js';
-import { TICK_RATE } from '../shared/sim.js';
+import { TICK_RATE, fights } from '../shared/sim.js';
 import { hid } from './bots.js';
 import { veiled } from '../shared/smoke.js';
 
 // EVERY: ticks between two looks; LOOKS: how many in a row it takes; SEEN, HEARD: for how long; EARS: how far a shot gives one away (m)
 export const EVERY = 10, LOOKS = 2, SEEN = 4 * TICK_RATE, HEARD = 2.5 * TICK_RATE, EARS = 70;
 const FAR = 150, ZOOMED = 260, IN_GRASS = 25, WIDTH = 1.6, NARROW = Math.cos(0.035);   // (m; how far beside someone the crosshair may be, and at least 2 degrees)
-const up = (p) => p.alive && !p.target && !p.s.dead && p.s.hp > 0, there = (p) => up(p) && p.s.air !== AIR.RIDE;
+const up = (p) => p.alive && !p.target && !p.s.dead && p.s.hp > 0, there = (p) => p.alive && !p.target && fights(p.s) && p.s.air !== AIR.RIDE;
 export class Spotting {
   constructor(battle) { this.battle = battle; }
   get players() { return this.battle.game.players; }

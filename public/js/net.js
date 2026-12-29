@@ -30,7 +30,7 @@ class Net extends Connection {
   readWelcome(r) { return { id: r.u8(), tick: r.u32(), token: r.str() }; }
   ackMessage(t) { return new Writer(5).u8(C.ACK).u32(t).bytes(); }
   pingMessage() { return new Writer(9).u8(C.PING).f64(performance.now()).bytes(); }
-  message(type, r) { if (type === S.STATS) this.h.stats(readStats(r)); else if (type === S.MAP) this.h.map(r.str(), r.str()); else if (type === S.COMMANDER) this.h.commander(r); else if (type === S.HOUSES) this.h.houses(unpackHouses(r.u.subarray(r.o))); else if (type === S.BREAK) { const o = { house: r.u8(), why: r.u8(), x: r.pos(), y: r.pos(), z: r.pos(), list: [] }; for (let n = r.u8(); n > 0; n--) { const b = r.u8(), st = r.u8(); o.list.push([b, st & 3, st & 128 ? r.u32() : 0]); } this.h.broke(o); } else if (type === S.EVENTS) { r.u32(); for (let n = r.u16(); n > 0; n--) this.h.event(readEvent(r)); } else if (type === S.KICK) { this.h.kicked?.(r.str()); this.fail(); } }
+  message(type, r) { if (type === S.SIDE) this.h.side(r.u8(), r.u8(), r.u8()); else if (type === S.STATS) this.h.stats(readStats(r)); else if (type === S.MAP) this.h.map(r.str(), r.str()); else if (type === S.COMMANDER) this.h.commander(r); else if (type === S.HOUSES) this.h.houses(unpackHouses(r.u.subarray(r.o))); else if (type === S.BREAK) { const o = { house: r.u8(), why: r.u8(), x: r.pos(), y: r.pos(), z: r.pos(), list: [] }; for (let n = r.u8(); n > 0; n--) { const b = r.u8(), st = r.u8(); o.list.push([b, st & 3, st & 128 ? r.u32() : 0]); } this.h.broke(o); } else if (type === S.EVENTS) { r.u32(); for (let n = r.u16(); n > 0; n--) this.h.event(readEvent(r)); } else if (type === S.KICK) { this.h.kicked?.(r.str()); this.fail(); } }
 }
 export class Client {
   // onMap(hash, name): load that map, then call ready(hash, map)
@@ -45,6 +45,7 @@ export class Client {
     this.s = newSoldier(); this.map = null; this.alive = false; this.id = 0; this.seq = 0; this.offset = [0, 0, 0]; this.pending = new InputQueue(180); this.last = null; this.hash = null; this.place = null; this.waits = false;   // waits: joined, but he hasn't chosen yet where to drop in; place: where to drop in when the map is ready (null: at its spawn)
     this.guest = guest;
     this.net = new Net({
+      side: (why, a, b) => this.sided(why, a, b),
       stats: (data) => { this.statistics = data; },
       welcome: (w) => { this.id = this.s.id = w.id; this.seq = 0; this.alive = false; this.pending.clear(); },
       commander: (r) => {
@@ -73,7 +74,7 @@ export class Client {
   ready(hash, map) { this.hash = hash; this.map = map; if (this.built) { setHouses(map, this.built); this.onHouses?.(); } if (this.waits) return; this.net.send(writePlace(new Writer(32).u8(C.READY).str(hash).u8(this.kit), this.place).bytes()); this.place = null; }
   review() { this.net.send(new Writer(1).u8(C.REVIEW).bytes()); }
   // the first time: he has chosen
-  land(place) { this.waits = false; this.place = place; if (this.map) this.ready(this.hash, this.map); }
+  land(place) { this.waits = false; this.landed = true; this.place = place; if (this.map) this.ready(this.hash, this.map); }
   drop(place) { if (this.alive) this.net.send(writePlace(new Writer(8).u8(C.DROP).u8(this.kit), place).bytes()); }
   input(raw) {   // once a tick
     if (!this.alive || !this.map || this.net.state !== 'open') return false;
@@ -87,6 +88,9 @@ export class Client {
     this.net.send(w.bytes());
   }
   joinSquad(k) { this.net.send(new Writer(2).u8(C.SQUAD).u8(k).bytes()); }   // (would rather be in that one, 0 to 7: the server decides)
+  chooseSide(team) { this.asked = team; this.refused = null; this.net.send(new Writer(2).u8(C.SIDE).u8(team).bytes()); }   // (1 or 2, or 0: by chance)
+  // the server's answer: taken out of the field, he chooses anew where to drop in
+  sided(why, a, b) { this.refused = why ? { why, a, b, at: performance.now() } : null; if (!why && b && !this.waits) { this.waits = true; this.alive = false; this.pending.clear(); } this.onSide?.(why); }
   seen() { return Math.max(0, this.net.serverTick() - this.net.interpDelay()); }   // the tick the others are drawn at
   snapshot(r) {
     const tick = r.u32(), me = readSelf(r), players = readPlayers(r), cars = readCars(r), down = readDown(r), fire = readFire(r), battle = readBattle(r); this.packs = readPacks(r); this.sentries = readSentries(r); this.charges = readCharges(r); const guns = readGuns(r), dark = readDark(r), damage = readFixtures(r); this.depotHealth = readDepotHealth(r); if (this.map) { const was = !this.lit; this.lit = true; for (const h of tellDark(this.map, dark)) if (!was) this.onSwitch?.(h); tellFixtures(this.map, damage, was ? null : this.onLamp); tellGuns(this.map, guns); this.map.sentries = this.sentries; this.map.charges = this.charges; } this.mends = me.mends; this.last = { tick, players, cars, down, battle }; this.battle = battle; this.team = this.s.team = players.get(this.id)?.team || 0; this.net.pushSnapshot(this.last);

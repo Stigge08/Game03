@@ -115,6 +115,7 @@ export class Game {
     else if (type === C.ORDER) this.battle?.squads.say(p, r.u8(), r.u8());
     else if (type === C.COMMAND) this.commander.message(p, r);
     else if (type === C.SQUAD) this.battle?.squads.change(p, r.u8());
+    else if (type === C.SIDE && this.battle && !this.solo) p.conn.send(new Writer(4).u8(S.SIDE).raw(Uint8Array.from(this.battle.squads.cross(p, r.u8()))).bytes());
     else if (type === C.DROP && p.alive && (!p.s.air || p.s.dead) && this.tick - p.dropAt >= TICK_RATE / 2 && (p.s.dead ? this.tick - p.deadAt >= WAIT : p.s.hp > 0 && this.tick - p.hurtAt > CALM)) { p.kit = kitFrom(r.u8()); this.spawn(p, readPlace(r)); }   // (alive too, for trying the map, but not to get out of a fight)
   }
   connect(conn) {

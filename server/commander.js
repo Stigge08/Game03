@@ -136,6 +136,6 @@ export class Commander {
       w.u8(p.id).str(p.name).u8((this.requests.has(p) ? 1 : 0) | (v?.yes.has(p) ? 2 : 0));
     }
     const message = w.bytes();
-    for (const p of this.people) p.conn.send(message);
+    for (const p of this.people) p.conn?.send(message);   // (made-up people of the testing list have none)
   }
 }

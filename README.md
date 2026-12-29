@@ -55,6 +55,8 @@ Everything can be done with a gamepad alone: the cross or left stick moves, A ch
 
 **Esc** (Menu on a gamepad) opens the menu: Game, Commander, Controls, Graphics, Sound, and Testing with `npm run dev`. **Exit to main menu** gives your place to a bot at once. If you come back to the same battle you get your side and score again. **Quit game** on the start screen closes an installed game; an ordinary browser tab you have to close yourself.
 
+**Your side:** the map you drop in on lets you choose the Iron Division, the Rebels or chance when you join, and change later (at most once a minute). A bot takes your old place and your score goes with you. People who join are always put together, in the same squad while it has room, against the bots. Without bots in the match the sides are kept even instead. In split screen each player changes with Use (X on a gamepad) while choosing where to drop in.
+
 In a car:
 
 | | Keyboard and mouse | Gamepad |

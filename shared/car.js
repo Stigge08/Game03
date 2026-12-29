@@ -19,6 +19,10 @@ import { fell, lying, near, over, toBreak, treeAt } from './trees.js';
 // Made to be fun before real: grip is more than such a car has, and lean (how much of the tyres' sideways pull tips the
 // body) keeps it on its wheels all the same. slick: what is left of the grip of a wheel locked by the handbrake
 export const CAR = { mass: 3400, cog: 0.9, unsprung: 90, rideHz: 1.5, bumpDamp: 0.38, reboundDamp: 0.7, tyre: 450000, grip: 1.15, lean: 0.55, slick: 0.62, force: 17500, climb: 0.75, power: 195000, brake: 1.02, engineBrake: 0.06, top: 31, wheelbase: 3.3, r: 0.49, bump: 0.1, droop: 0.14, steerMax: 34 * Math.PI / 180, wheels: [[0.95, 0.49, 1.65], [-0.95, 0.49, 1.65], [0.95, 0.49, -1.65], [-0.95, 0.49, -1.65]] };
+// A tyre is whole, flat or off, two bits for each wheel in c.tyres. How high the middle of the wheel then stands (the model's own
+// measures), how much of the grip is left, and how hard it is to roll (of the load on it)
+export const TYRE = { WHOLE: 0, FLAT: 1, OFF: 2, r: [CAR.r, 0.38, 0.302], grip: [1, 0.7, 0.45], drag: [0.018, 0.16, 0.3] };
+export const tyre = (c, i) => (c.tyres || 0) >> i * 2 & 3, setTyre = (c, i, to) => { c.tyres = (c.tyres || 0) & ~(3 << i * 2) | to << i * 2; c.still = 0; };
 // at: the hips of who sits there; door: where he gets in and out (x, z)
 export const SEATS = [{ name: 'driver', at: [0.5, 0.95, -0.1], door: [1.75, 0.23] }, { name: 'passenger', at: [-0.5, 0.95, -0.1], door: [-1.75, 0.23] }, { name: 'rear left', at: [0.6, 0.95, -0.88], door: [1.75, -0.69] }, { name: 'rear right', at: [-0.6, 0.95, -0.88], door: [-1.75, -0.69] }, { name: 'gunner', at: [0, 1.61, -0.55], door: [0, -3.3] }];
 // What differs between the kinds of vehicle in map.cars (c.kind: 0 or nothing a car, 1 a helicopter, heli.js, 2 a tank, tank.js, 3 a transport helicopter, transport.js)
@@ -36,11 +40,11 @@ const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t
 
 // x, y, z: the middle of the mass; q: how it is turned; v: its speed; w: its spin; steer: the front wheels' angle; a wheel's
 // h: the height of its middle, u: how fast that moves, o: how fast it turns; still: ticks it has stood; hand: handbrake
-export const EXACT = ['x', 'y', 'z', 'qx', 'qy', 'qz', 'qw', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz', 'steer', 'h0', 'h1', 'h2', 'h3', 'u0', 'u1', 'u2', 'u3', 'o0', 'o1', 'o2', 'o3', 'still'];
+export const EXACT = ['x', 'y', 'z', 'qx', 'qy', 'qz', 'qw', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz', 'steer', 'h0', 'h1', 'h2', 'h3', 'u0', 'u1', 'u2', 'u3', 'o0', 'o1', 'o2', 'o3', 'still', 'tyres'];
 const settle = (c) => { for (const k of EXACT) c[k] = Math.fround(c[k]); return c; };
-export function newCar(map, x, z, yaw) { const c = { seats: [0, 0, 0, 0, 0], home: { x, z, yaw }, hand: false, horn: false, hp: 100, hit: 0, load: [1, 1, 1, 1] }; return stand(map, c, x, z, yaw); }
+export function newCar(map, x, z, yaw) { const c = { seats: [0, 0, 0, 0, 0], home: { x, z, yaw }, hand: false, horn: false, hp: 100, hit: 0, tyres: 0, load: [1, 1, 1, 1] }; return stand(map, c, x, z, yaw); }
 export function stand(map, c, x, z, yaw) { if (c.kind) return (c.kind === 2 ? park : land)(map, c, x, z, yaw);   // on its wheels, as the ground lies (under a roof, not on it)
-  const s = Math.sin(yaw), k = Math.cos(yaw), from = heightAt(map, x, z) + 1, p = CAR.wheels.map(([a, , b]) => { const X = x + k * a + s * b, Z = z - s * a + k * b; return [X, contact(map, X, Z, s, k, from) - CAR.r, Z]; });
+  const s = Math.sin(yaw), k = Math.cos(yaw), from = heightAt(map, x, z) + 1, p = CAR.wheels.map(([a, , b], i) => { const X = x + k * a + s * b, Z = z - s * a + k * b; return [X, contact(map, X, Z, s, k, from, TYRE.r[tyre(c, i)]) - CAR.r, Z]; });
   const L = unit([0, 1, 2].map((i) => p[0][i] + p[2][i] - p[1][i] - p[3][i])), A = unit([0, 1, 2].map((i) => p[0][i] + p[1][i] - p[2][i] - p[3][i])), U = unit(cross(A, L)), F = unit(cross(L, U)), q = quat(L, U, F), y = (p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4;
   Object.assign(c, { x: x + U[0] * CAR.cog, y: y + U[1] * CAR.cog, z: z + U[2] * CAR.cog, qx: q[0], qy: q[1], qz: q[2], qw: q[3], vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, steer: 0, still: 0, o0: 0, o1: 0, o2: 0, o3: 0, u0: 0, u1: 0, u2: 0, u3: 0 });
   axes(c); CAR.wheels.forEach((w, i) => { c[`h${i}`] = c.y + R[1] * w[0] + R[4] * (w[1] - CAR.cog) + R[7] * w[2]; }); settle(c); c.box = boxOf(c); return c;
@@ -68,7 +72,7 @@ export const upright = (c) => 1 - 2 * (c.qx * c.qx + c.qz * c.qz) > 0.35;
 
 let LOGS = [];   // felled trunks about the car being driven
 // How high a wheel's middle rests at (x, z): the tyre rolled over the ground, so a step lifts it early
-function contact(map, x, z, s, k, y) { let best = -1e9; for (let i = -3; i <= 3; i++) { const d = i / 3 * CAR.r * 0.92, h = groundAt(map, x + s * d, z + k * d, y) + (LOGS.length ? over(LOGS, x + s * d, z + k * d) : 0) + Math.sqrt(CAR.r * CAR.r - d * d); if (h > best) best = h; } return best; }
+function contact(map, x, z, s, k, y, r = CAR.r) { let best = -1e9; for (let i = -3; i <= 3; i++) { const d = i / 3 * r * 0.92, h = groundAt(map, x + s * d, z + k * d, y) + (LOGS.length ? over(LOGS, x + s * d, z + k * d) : 0) + Math.sqrt(r * r - d * d); if (h > best) best = h; } return best; }
 
 // ---- one tick ----
 // i: { mx, mz } as walking (left and right steer, ahead and back drive), hand: the handbrake; null: nobody drives
@@ -95,34 +99,34 @@ function sub(map, c, throttle, brake, steer, hand) {
   let fx = 0, fy = -(m - 4 * CAR.unsprung) * G, fz = 0, mx = 0, my = 0, mz = 0, down = 0; const way = Math.sign(throttle), up = clamp(way * R[7] / l, 0, 1), low = CAR.climb * m * G * up * (1 - smooth(up, 0.75, 0.95)), engine = (throttle * CAR.force + way * Math.min(1, Math.abs(throttle) / 0.7) * low) * Math.min(1, CAR.power / Math.max(3, Math.abs(v)) / (CAR.force + low)) * Math.max(0, 1 - (Math.abs(v) / (v * throttle < 0 ? 99 : throttle < 0 ? 6 : CAR.top)) ** 4);
   const push = (ax, ay, az, X, Y, Z) => { fx += X; fy += Y; fz += Z; mx += ay * Z - az * Y; my += az * X - ax * Z; mz += ax * Y - ay * X; };
   for (let i = 0; i < 4; i++) {
-    const [a, b0, d] = CAR.wheels[i], b = b0 - CAR.cog, ax = R[0] * a + ux * b + R[6] * d, ay = R[1] * a + uy * b + R[7] * d, az = R[2] * a + uz * b + R[8] * d, rest = c.y + ay, pv = c.vy + c.wz * ax - c.wx * az, H1 = `h${i}`, U1 = `u${i}`, front = i < 2;
+    const [a, b0, d] = CAR.wheels[i], b = b0 - CAR.cog, ax = R[0] * a + ux * b + R[6] * d, ay = R[1] * a + uy * b + R[7] * d, az = R[2] * a + uz * b + R[8] * d, rest = c.y + ay, pv = c.vy + c.wz * ax - c.wx * az, H1 = `h${i}`, U1 = `u${i}`, front = i < 2, worn = tyre(c, i), r = TYRE.r[worn];
     if (uy < 0.4) { FEET[i].on = false; c[H1] = rest - CAR.droop * uy; c[U1] = pv; c.load[i] = 0; continue; }   // on its side: the wheels hang, the body takes the ground
     let h = c[H1], u = c[U1]; const low = rest - (CAR.droop + 0.03) * uy, high = rest + (CAR.bump + 0.05) * uy; if (h < low) { h = low; u = Math.max(u, pv); } else if (h > high) { h = high; u = Math.min(u, pv); }
     const t = (h - rest) / uy, td = (u - pv) / uy; let fs = K * (t + SAG) + CC * (td > 0 ? CAR.bumpDamp / (1 + td * 0.35) : CAR.reboundDamp * (1 + Math.min(1.2, 2.2 * Math.max(0, -td - 0.25)))) * td; const over = t - CAR.bump * 0.7, under = t + CAR.droop * 0.92;
     if (over > 0) fs += (K * 3 * over + 2.5e7 * over * over) * (0.12 + 0.88 * smooth(td, -0.25, 0.05)) + 9000 * Math.max(0, td); if (under < 0) fs += K * 14 * under + 4000 * Math.min(0, td);
-    const ack = front && Math.abs(c.steer) > 1e-4 ? Math.atan(1 / (1 / Math.tan(c.steer) - a / CAR.wheelbase)) : 0, sa = Math.sin(ack), ca = Math.cos(ack), wx = sy * ca + cy * sa, wz = cy * ca - sy * sa, px = c.x + ax + ux * t, pz = c.z + az + uz * t, gy = contact(map, px, pz, wx, wz, h - CAR.r), D = gy - h, flat = Math.max(0, D - 0.025), back = 1 - 0.85 * smooth(u, 0, 0.3);
+    const ack = front && Math.abs(c.steer) > 1e-4 ? Math.atan(1 / (1 / Math.tan(c.steer) - a / CAR.wheelbase)) : 0, sa = Math.sin(ack), ca = Math.cos(ack), wx = sy * ca + cy * sa, wz = cy * ca - sy * sa, px = c.x + ax + ux * t, pz = c.z + az + uz * t, gy = contact(map, px, pz, wx, wz, h - r, r), D = gy - h, flat = Math.max(0, D - 0.025), back = 1 - 0.85 * smooth(u, 0, 0.3);
     const load = Math.max(0, CAR.tyre * (D - flat + flat * back + SINK) - (D > 0 ? 2600 : 900) * u); c.load[i] = load; if (load > 0) down++; u += ((load - fs * uy) / CAR.unsprung - G) * H; c[U1] = u; c[H1] = h + u * H; push(ax, ay, az, ux * fs, uy * fs, uz * fs);
-    const f = FEET[i]; f.on = true; f.h = h; f.ax = ax; f.az = az; f.px = px; f.pz = pz; f.wx = wx; f.wz = wz; f.cap = CAR.grip * load * (front ? 1 : 1 - 0.2 * loose);
+    const f = FEET[i]; f.on = true; f.h = h; f.ax = ax; f.az = az; f.px = px; f.pz = pz; f.wx = wx; f.wz = wz; f.r = r; f.drag = TYRE.drag[worn]; f.cap = CAR.grip * TYRE.grip[worn] * load * (front ? 1 : 1 - 0.2 * loose);
   }
   // Each wheel gets a quarter of the pull. Crawling, what one can't bring to the ground (it hangs in the air, or slips) goes to
   // the others, as locked differentials do it; at speed not, or it would change how the car slides
   const each = Math.abs(engine) / 4, crawl = 1 - smooth(Math.abs(v), 5, 9); let lost = 0, room = 0; if (crawl > 0 && each > 0) for (const f of FEET) { const most = f.on ? f.cap * 0.95 : 0; lost += Math.max(0, each - most); room += Math.max(0, most - each); } const more = room > 0 ? Math.min(1, lost * crawl / room) : 0;
   for (let i = 0; i < 4; i++) {
-    const { on, h, ax, az, px, pz, wx, wz, cap } = FEET[i], O1 = `o${i}`, front = i < 2, load = c.load[i]; if (!on) continue; const pull = engine / 4 + Math.sign(engine) * Math.max(0, cap * 0.95 - each) * more;
+    const { on, h, ax, az, px, pz, wx, wz, cap, r, drag } = FEET[i], O1 = `o${i}`, front = i < 2, load = c.load[i]; if (!on) continue; const pull = engine / 4 + Math.sign(engine) * Math.max(0, cap * 0.95 - each) * more;
     // the tyre on the ground, by how it moves over it
-    const cyy = h - CAR.r - c.y, gx = c.vx + c.wy * az - c.wz * cyy, gz = c.vz + c.wx * cyy - c.wy * ax, vf = gx * wx + gz * wz, vs = gx * wz - gz * wx, locked = hand && !front; let F = pull - Math.tanh(vf * 3) * (load * 0.018 + 0.1125 * vf * vf);
+    const cyy = h - r - c.y, gx = c.vx + c.wy * az - c.wz * cyy, gz = c.vz + c.wx * cyy - c.wy * ax, vf = gx * wx + gz * wz, vs = gx * wz - gz * wx, locked = hand && !front; let F = pull - Math.tanh(vf * 3) * (load * drag + 0.1125 * vf * vf);
     F -= Math.tanh(vf * 3) * brake * CAR.brake * (front ? 1.05 : 0.8) * load; if (!throttle) F -= Math.tanh(vf * 1.5) * CAR.engineBrake * load; let S = -cap * (front ? 1 : 1.05) * Math.sin(1.3 * Math.atan((front ? 7 : 14) * Math.atan2(vs, Math.max(2, Math.abs(vf)))));
     if (locked) { const g = -cap * CAR.slick / Math.max(0.5, Math.hypot(vf, vs)); F = g * vf; S = g * vs; }   // (it drags against the way it moves, and holds nothing sideways)
     if (!throttle && load > 0 && Math.abs(v) < 0.5) { F = -CREEP * vf; S = -CREEP * vs; }   // (parked: each tyre holds)
     const all = Math.hypot(F, S); if (all > cap && all > 0) { F *= cap / all; S *= cap / all; }
     // (a step pushes back only so hard, land as steep as it is: or a cliff would throw the car up)
-    const e = 0.25; let nx = clamp((groundAt(map, px + e, pz, h - CAR.r) - groundAt(map, px - e, pz, h - CAR.r)) / (2 * e), -0.5, 0.5), nz = clamp((groundAt(map, px, pz + e, h - CAR.r) - groundAt(map, px, pz - e, h - CAR.r)) / (2 * e), -0.5, 0.5);
+    const e = 0.25; let nx = clamp((groundAt(map, px + e, pz, h - r) - groundAt(map, px - e, pz, h - r)) / (2 * e), -0.5, 0.5), nz = clamp((groundAt(map, px, pz + e, h - r) - groundAt(map, px, pz - e, h - r)) / (2 * e), -0.5, 0.5);
     if (Math.abs(nx) === 0.5 || Math.abs(nz) === 0.5) { nx = steep(nx, heightAt(map, px + e, pz) - heightAt(map, px - e, pz)); nz = steep(nz, heightAt(map, px, pz + e) - heightAt(map, px, pz - e)); }
     const X = wx * F + wz * S - load * past(nx, -ux / uy), Z = wz * F - wx * S - load * past(nz, -uz / uy), tip = (X * cy - Z * sy) * cyy * (1 - CAR.lean); push(ax, cyy, az, X, 0, Z); mx += sy * tip; mz += cy * tip;
-    c[O1] += ((locked ? 0 : vf / CAR.r) - c[O1]) * Math.min(1, H * (load > 100 ? 60 : 0.6));
+    c[O1] += ((locked ? 0 : vf / r) - c[O1]) * Math.min(1, H * (load > 100 ? 60 : 0.6));
   }
   // steadying: a nudge towards the turn asked for, as far as the grip allows (not with the handbrake)
-  if (!hand && v > 4) { const most = 0.85 * (1 - 0.5 * brake) * CAR.grip * G / v, turn = clamp(v * Math.tan(c.steer) / CAR.wheelbase, -most, most); my += (1 - 0.6 * loose) * down / 4 * clamp(45000 * (turn - c.wy), -14000, 14000); }
+  if (!hand && v > 4) { const most = 0.85 * (1 - 0.5 * brake) * CAR.grip * G / v, turn = clamp(v * Math.tan(c.steer) / CAR.wheelbase, -most, most); const firm = (TYRE.grip[tyre(c, 0)] + TYRE.grip[tyre(c, 1)] + TYRE.grip[tyre(c, 2)] + TYRE.grip[tyre(c, 3)]) / 4; my += firm * (1 - 0.6 * loose) * down / 4 * clamp(45000 * (turn - c.wy), -14000, 14000); }
   else if (v > 3 && Math.abs(c.wy) > 1.4) my -= down / 4 * 20000 * (c.wy - Math.sign(c.wy) * 1.4);   // (it swings round, but doesn't spin like a top)
   for (const [a, b, d] of HULL) {   // the body on the ground
     const ax = R[0] * a + ux * b + R[6] * d, ay = R[1] * a + uy * b + R[7] * d, az = R[2] * a + uz * b + R[8] * d, deep = heightAt(map, c.x + ax, c.z + az) - c.y - ay; if (deep <= 0) continue;
@@ -185,7 +189,7 @@ function hit(c, rx, rz, nx, nz, depth, bounce, other, B, O) {
 
 // ---- as soldiers and bullets meet it ----
 // Taken from what everyone is told of the car (protocol.js), so the server and the browsers have the same box.
-export function boxOf(c) { const o = { kind: c.kind || 0, burnt: c.hp <= 0, gy: c.gy || 0, radar: !!c.radar, ramp: c.ramp ?? 0, x: c.x, y: c.y, z: c.z, r: axes(c, new Float64Array(9)), sin: 0, cos: 1 }, l = Math.hypot(o.r[6], o.r[8]) || 1; o.sin = o.r[6] / l; o.cos = o.r[8] / l; return o; }
+export function boxOf(c) { const o = { kind: c.kind || 0, burnt: c.hp <= 0, gy: c.gy || 0, radar: !!c.radar, ramp: c.ramp ?? 0, tyres: c.tyres || 0, x: c.x, y: c.y, z: c.z, r: axes(c, new Float64Array(9)), sin: 0, cos: 1 }, l = Math.hypot(o.r[6], o.r[8]) || 1; o.sin = o.r[6] / l; o.cos = o.r[8] / l; return o; }
 export function besides(map, s, x, z, tall, R0) {   // a standing circle moved out of the cars
   for (const c of map.cars || []) {
     if (flies(c)) { [x, z] = aside(c.box, s, x, z, tall, R0); continue; }
@@ -204,15 +208,18 @@ function aside(b, s, x, z, tall, R0) {   // out of a helicopter's body, tail and
 }
 // Bullets stop in the lower body, the pillars' line of the roof and the engine; through the windows they go in.
 const PLATES = [[-1.08, 0.45, -2.65, 1.08, 1.22, 2.6], [-0.95, 1.88, -1.5, 0.95, 1.97, 0.45]];
+// and at the wheels, by what is left of each
+const TYRES = CAR.wheels.map(([x, y, z], i) => TYRE.r.map((r) => { const R = r * 0.9; return Object.assign([Math.min(x * 0.84, x * 1.17), y - R, z - R, Math.max(x * 0.84, x * 1.17), y + R, z + R], { wheel: i }); }));
+const PLATED = new Map(), carPlates = (b) => { if (b.burnt) return PLATES; let p = PLATED.get(b.tyres); if (!p) PLATED.set(b.tyres, (p = [...PLATES, ...TYRES.map((t, i) => t[tyre(b, i)])])); return p; };
 // what of it is solid, in groups that turn together: [how far round, plates]
-const platesOf = (b) => (b.kind === 2 && b.burnt ? [[0, TANK_HULL], [OFF, FALLEN]] : b.kind === 2 ? [[0, TANK_HULL], [b.gy, TURRET], ...(b.radar ? [[b.gy, RADAR]] : [])] : [[0, b.kind === LIFT ? liftPlates(b) : b.kind ? HELI_PLATES : PLATES]]);
+const platesOf = (b) => (b.kind === 2 && b.burnt ? [[0, TANK_HULL], [OFF, FALLEN]] : b.kind === 2 ? [[0, TANK_HULL], [b.gy, TURRET], ...(b.radar ? [[b.gy, RADAR]] : [])] : [[0, b.kind === LIFT ? liftPlates(b) : b.kind ? HELI_PLATES : carPlates(b)]]);
 const turn = (v, g) => { if (!g) return v; const s = Math.sin(g), k = Math.cos(g); return [v[0] * k + v[2] * s, v[1], v[2] * k - v[0] * s]; }, world = (r, v) => [0, 1, 2].map((i) => r[i] * v[0] + r[i + 3] * v[1] + r[i + 6] * v[2]);
 export function carHit(map, ax, ay, az, dx, dy, dz) {
   let best = null; for (const c of map.cars || []) {
     const b = c.box, r = b.r, ox = ax - b.x, oy = ay - b.y, oz = az - b.z, l2 = dx * dx + dy * dy + dz * dz || 1e-9, m = clamp(-(ox * dx + oy * dy + oz * dz) / l2, 0, 1); if ((ox + dx * m) ** 2 + (oy + dy * m) ** 2 + (oz + dz * m) ** 2 > (c.kind === LIFT ? 130 : c.kind ? 90 : 10)) continue;
     const o0 = [0, 3, 6].map((i) => r[i] * ox + r[i + 1] * oy + r[i + 2] * oz), d0 = [0, 3, 6].map((i) => r[i] * dx + r[i + 1] * dy + r[i + 2] * dz); o0[1] += cogOf(c);
     for (const [g, plates] of platesOf(b)) { const [o, d] = [turn(o0, -g), turn(d0, -g)]; for (const p of plates) { let t0 = 0, t1 = 1, axis = -1, sign = 0; for (let i = 0; i < 3 && t0 <= t1; i++) { if (Math.abs(d[i]) < 1e-9) { if (o[i] < p[i] || o[i] > p[i + 3]) t1 = -1; continue; } let u = (p[i] - o[i]) / d[i], v = (p[i + 3] - o[i]) / d[i]; if (u > v) [u, v] = [v, u]; if (u > t0) { t0 = u; axis = i; sign = -Math.sign(d[i]); } t1 = Math.min(t1, v); }
-      if (t0 > t1 || axis < 0 || (best && t0 >= best.t)) continue; const n = world(r, turn([0, 1, 2].map((i) => (i === axis ? sign : 0)), g)); best = { t: t0, x: ax + dx * t0, y: ay + dy * t0, z: az + dz * t0, nx: n[0], ny: n[1], nz: n[2], what: 'metal', of: c, radar: plates === RADAR }; } }
+      if (t0 > t1 || axis < 0 || (best && t0 >= best.t)) continue; const n = world(r, turn([0, 1, 2].map((i) => (i === axis ? sign : 0)), g)); best = { t: t0, x: ax + dx * t0, y: ay + dy * t0, z: az + dz * t0, nx: n[0], ny: n[1], nz: n[2], what: 'metal', of: c, radar: plates === RADAR, wheel: p.wheel }; } }
   }
   return best;
 }
@@ -422,7 +429,7 @@ export function parked(map) {
 
 // ---- as it is told to everyone (protocol.js) ----
 const near64 = (v) => Math.round(v * 64) / 64, nearQ = (v) => Math.round(v * 32767) / 32767;
-export const asTold = (c) => boxOf({ kind: c.kind, hp: c.hp, gy: c.gy, radar: c.radar, ramp: c.ramp === undefined ? 0 : Math.round(c.ramp * 255) / 255, x: near64(c.x), y: near64(c.y), z: near64(c.z), qx: nearQ(c.qx), qy: nearQ(c.qy), qz: nearQ(c.qz), qw: nearQ(c.qw) });
+export const asTold = (c) => boxOf({ kind: c.kind, hp: c.hp, gy: c.gy, radar: c.radar, ramp: c.ramp === undefined ? 0 : Math.round(c.ramp * 255) / 255, tyres: c.tyres, x: near64(c.x), y: near64(c.y), z: near64(c.z), qx: nearQ(c.qx), qy: nearQ(c.qy), qz: nearQ(c.qz), qw: nearQ(c.qw) });
 const restOf = (c, i, m) => c.y + m[1] * CAR.wheels[i][0] + m[4] * (CAR.wheels[i][1] - CAR.cog) + m[7] * CAR.wheels[i][2];
 export function travels(c) { if (c.kind) return [0, 0, 0, 0]; axes(c, T); return CAR.wheels.map((_, i) => clamp((c[`h${i}`] - restOf(c, i, T)) / Math.max(0.3, T[4]), -CAR.droop, CAR.bump)); }
 // What was told, made ready for drive(): good enough to begin with, until the server's exact numbers come

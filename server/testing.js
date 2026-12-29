@@ -4,7 +4,8 @@
 // A car is a car like any other: anyone can drive it, bots too, and it burns and comes back where it was put down.
 import { TARGETS, DISTANCES } from '../shared/range.js';
 import { BLASTS, BOOM } from '../shared/blast.js';
-import { heading, leave, newCar, sit, stand, upright, toWorld as onCar } from '../shared/car.js';
+import { newTyres } from './tyres.js';
+import { CAR, TYRE, setTyre, tyre, heading, leave, newCar, sit, stand, upright, toWorld as onCar } from '../shared/car.js';
 import { CREW, KIND as LIFT } from '../shared/transport.js';
 import { aloft, newHeli } from '../shared/heli.js';
 import { newTank, onHull } from '../shared/tank.js';
@@ -48,8 +49,12 @@ const THINGS = {
   car: { group: 'Vehicles', name: 'Patrol car', does: (t, p, l) => t.car(p, l) },
   roof: { group: 'Roof gun', name: 'I am at the gun on a car’s roof', does: (t, p, l) => t.roof(p, l) },
   roofDrive: { group: 'Roof gun', name: 'The same, and a bot drives', does: (t, p, l) => t.roof(p, l, true) },
+  flat: { group: 'Tyres', name: 'Next tyre flat: the car I look at, or sit in', does: (t, p, l) => t.puncture(p, l, TYRE.FLAT) },
+  bare: { group: 'Tyres', name: 'Next tyre off: the car I look at, or sit in', does: (t, p, l) => t.puncture(p, l, TYRE.OFF) },
+  whole: { group: 'Tyres', name: 'Four whole tyres again', does: (t, p, l) => t.with(p, l, (c) => { if (c.kind || c.hp <= 0) return NO('Not a car'); newTyres(c); c.still = 0; return YES('Four whole tyres'); }) },
+  mendTyre: { group: 'Tyres', name: 'I am an Engineer; a car with bad tyres ahead', does: (t, p, l) => { const a = t.car(p, l); if (!a.ok) return a; const c = t.map.cars.at(-1); setTyre(c, 0, TYRE.FLAT); setTyre(c, 3, TYRE.OFF); return t.as(p, ENGINEER); } },
   convoy: { group: 'Roof gun', name: 'Four full cars close together', does: (t, p, l) => t.convoy(p, l) },
-  repair: { group: 'Vehicles', name: 'Repair the car I look at', does: (t, p, l) => t.with(p, l, (c) => { c.hp = 100; c.by = null; c.doom = c.dent = 0; if (!upright(c) || (c.kind && !c.hp)) stand(t.map, c, c.x, c.z, heading(c)); return YES('Repaired'); }) },
+  repair: { group: 'Vehicles', name: 'Repair the car I look at', does: (t, p, l) => t.with(p, l, (c) => { c.hp = 100; newTyres(c); c.by = null; c.doom = c.dent = 0; if (!upright(c) || (c.kind && !c.hp)) stand(t.map, c, c.x, c.z, heading(c)); return YES('Repaired'); }) },
   wreck: { group: 'Vehicles', name: 'Blow up the vehicle I look at', does: (t, p, l) => t.with(p, l, (c) => { if (c.hp <= 0) return NO('It is a wreck already'); t.game.garage.hurt(c, 100, p); return YES('Blown up'); }) },
   yieldDriver: { group: 'Vehicles', name: 'Take the wheel · Bot moves to passenger seat', does: (t,p,l) => t.yieldCar(p,l,1) },
   yieldFull: { group: 'Vehicles', name: 'Take the wheel · Full car, bot gets out', does: (t,p,l) => t.yieldCar(p,l,5) },
@@ -446,6 +451,8 @@ export class Testing {
     for (const [o, seat] of [[p, 4], ...(q ? [[q, 0]] : [])]) { game.garage.out(o); Object.assign(o.s, { next: 0, act: 0, actT: 0, crouch: false, prone: false }); sit(map, o.s, { car: map.cars.length, seat }); } if (q) { q.bot.free = true; Object.assign(q.bot, { in: null, trip: null, foe: null, way: null }); }
     return YES(q ? `${q.name} drives, you have the gun` : 'You have the gun');
   }
+  // left front, right front, left rear, right rear: the first that is better than that
+  puncture(p, l, to) { return this.with(p, l, (c) => { if (c.kind || c.hp <= 0) return NO('Not a car'); const i = CAR.wheels.findIndex((_, k) => tyre(c, k) < to); if (i < 0) return NO('None left'); setTyre(c, i, to); return YES(`${['Left front', 'Right front', 'Left rear', 'Right rear'][i]}: ${to === TYRE.OFF ? 'off' : 'flat'}`); }); }
   // four cars side by side with five in each, or as many bots of his side as there are: what they cost to draw
   convoy(p, l) {
     const { map, game } = this, { s } = p; if (s.ride || s.hp <= 0) return NO('On your feet, please'); if (map.cars.length + 4 > MOST_CARS) return NO('Too many vehicles: take some away first'); let n = 0; const from = map.cars.length;

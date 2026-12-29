@@ -47,7 +47,7 @@ export class LocalVehicles {
     this.tank.update(s, car.kind === TANK || (!car.kind && s.weapon === HATCH && !s.act) ? car : null, { map, to, bases: c.battle?.bases, team: c.team,
       sighted: state.hidden, range: state.range, dt, key: input.cap('grenade'), loaded: () => {} });
     const seats = seatsOf(car), name = seats[s.seat]?.name || 'Passenger';
-    const text = name + '   ·   ' + Math.round(car.hp) + '% hull   ·   ' +
+    const text = name + '   ·   ' + Math.round(car.hp) + '% hull   ·   ' + (car.tyres ? 'Bad tyre   ·   ' : '') +
       (car.fills ? 'Refuelling' : Math.round(car.fuel ?? 100) + '% fuel') + '   ·   ' + Math.round(Math.abs(view.speed || 0) * 3.6) + ' km/h';
     if (this.seat.textContent !== text) this.seat.textContent = text;
     const change = seats.some((_, i) => i !== s.seat && (!car.seats[i] || map.isBot?.(car.seats[i])));

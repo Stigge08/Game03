@@ -7,8 +7,8 @@ import { GONE, M, bit, gridOf, kindOf, outOf, partsOf, placed, toHouse } from '.
 // REACH: metres from his shoulder; STROKE: ticks between two sparks, each of which mends a little; WIDE: how far beside the line a hole may be
 export const REPAIRS = 3, REACH = 3.6, STROKE = 10, WIDE = 0.95;
 // what the server tells him of it: nothing there; a piece is on its way; a vehicle; nothing is broken here; burnt out; the house has
-// come down, or is about to; somebody stands in the way; nothing would carry it
-export const AT = { NOTHING: 0, PIECE: 1, CAR: 2, WHOLE: 3, WRECK: 4, FALLEN: 5, BLOCKED: 6, LOOSE: 7 };
+// come down, or is about to; somebody stands in the way; nothing would carry it; a car's tyre (n: which)
+export const AT = { NOTHING: 0, PIECE: 1, CAR: 2, WHOLE: 3, WRECK: 4, FALLEN: 5, BLOCKED: 6, LOOSE: 7, TYRE: 8 };
 const boxOf = (parts) => parts.reduce((o, p) => ({ x0: Math.min(o.x0, p.x0), x1: Math.max(o.x1, p.x1), z0: Math.min(o.z0, p.z0), z1: Math.max(o.z1, p.z1), y0: Math.min(o.y0, p.b0, p.b1), y1: Math.max(o.y1, p.t0, p.t1) }), { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, y0: 1e9, y1: -1e9 });
 // piece c of block n (-1: the block has none and goes as a whole) as a box in the house's own frame
 export function pieceBox(h, n, c) { const b = h.b[n], g = gridOf(b, h.m); return boxOf(c < 0 || !g ? partsOf({ ...b, st: 0, m: 0 }, h.m).filter((p) => !p.show).map((p) => placed(h, b, p)) : [placed(h, b, g.cells[c])]); }

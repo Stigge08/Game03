@@ -39,6 +39,7 @@ const CHARS = '/assets/characters/', MOVES = '/assets/animations/male_operator/'
 const MOVING = { launcher_generic: ['breech', 'rocket'], grenadier_generic: ['pump', 'bolt', 'lifter', 'round'] }, MAGAZINE = ['magazine'];
 // the clips a rocket launcher on the shoulder has of its own, lying down; and what is played over the arms as a launcher fires
 const HEAVY = { [ID.prone_idle]: ID.prone_idle_heavy, [ID.aim_prone_medium]: ID.aim_prone_heavy, [ID.prone_crawl]: ID.prone_crawl_heavy, [ID.crouch_to_prone]: ID.crouch_to_prone_heavy, [ID.prone_to_crouch]: ID.prone_to_crouch_heavy };
+const ON_SHOULDER = new Set([ID.aim_heavy, ID.draw_heavy, ID.stow_heavy, ID.fire_heavy, ID.reload_heavy]);   // made on hips that stand straight, see `upright`
 const FIRED = [[ID.fire_heavy, ID.fire_prone_heavy], [ID.fire_pump, ID.fire_prone_pump]];
 
 // levels of detail: 0 the near model, 1 the far one, 2 and 3 made from it; NEXT: metres to where each following one takes over
@@ -65,7 +66,8 @@ export async function loadSoldierAssets(renderer, compact = false) {
   // both launchers hang over the gun, where there is room beside it: the grenade launcher too, though it is held as a rifle
   const thrower = held[WEAPONS.indexOf('grenadier_generic')], launchers = { 3: held[2], [LOBS]: { ...thrower, pair: held[2].pair } };
   const tracks = Object.fromEntries(moves.clips.filter((c) => c.nodeTracks).map((c) => [ID[c.name], { nodes: c.nodeTracks, item: c.handItem || null }]));
-  return { m, doors, tracks, launchers, physics: null, lod0, bodies, rig, gear, clips, weapons: [null, ...held.slice(0, 4)], arms: ARMS.map((n) => held[WEAPONS.indexOf(n)]) };
+  const hips = clips[ID.aim_heavy - 1].low.tracks.find((q) => q.name === 'pelvis.quaternion'), heavyHips = hips ? new THREE.Quaternion().fromArray(hips.values, 0) : null;
+  return { m, doors, heavyHips, tracks, launchers, physics: null, lod0, bodies, rig, gear, clips, weapons: [null, ...held.slice(0, 4)], arms: ARMS.map((n) => held[WEAPONS.indexOf(n)]) };
 }
 // One character made ready: one mesh a material, for near by and far off, and a shape of its own for the shadow. Each comes
 // twice: as he is, and `bare`, without his helmet and with the hair that was under it. They share their points, so that is nearly free
@@ -457,7 +459,7 @@ export class SoldierView {
 
     for (const p of this.spine) if (p.set) { p.b.quaternion.copy(p.q); p.set = false; }   // (the mixer writes only what changed: take last frame's twist out first)
     if (this.armed) { for (let i = this.armed.length - 1; i >= 0; i--) this.armed[i].b.quaternion.copy(this.armed[i].q); this.armed = null; } this.unbend(); if (this.legs) for (const { b, q } of this.legs) b.quaternion.copy(q); this.legs = null; this.limp?.restore(); this.mixer.update(dt); if (this.limp) { this.aimW = 0; if (!this.limp.apply(s, dt, map, s.act === ID.downed)) this.limp = null; }
-    this.carry(s, t, dt); this.point(s, dt); this.recon(s, dt); this.arms(s, dt); this.lastStand(s, dt); this.climb(on && v >= BRISK && !full ? on : null, dt); if (!this.limp && !s.air && !s.prone && this.lod < 3 && this.A.step) this.feet(s, dt, map); this.drawn.follow();
+    this.upright(ON_SHOULDER.has(up) && !full && !s.prone && !this.limp, dt); this.carry(s, t, dt); this.point(s, dt); this.recon(s, dt); this.arms(s, dt); this.lastStand(s, dt); this.climb(on && v >= BRISK && !full ? on : null, dt); if (!this.limp && !s.air && !s.prone && this.lod < 3 && this.A.step) this.feet(s, dt, map); this.drawn.follow();
     const F = this.posed; F.x = s.x; F.y = s.y; F.z = s.z; F.held = !!(c?.travel || this.limp || L.k > 0 || mode);
   }
   // ---- poses made here (poses.js), over whatever clip plays ----
@@ -514,10 +516,19 @@ export class SoldierView {
       const on = s.grounded && high < 0.17 && v < Math.max(0.5, Math.hypot(s.vx, s.vz) * 0.35); if (on && !f.down && moved) { f.px = v2.x; f.pz = v2.z; let dir = this.group.rotation.y; if (f.t) { f.t.getWorldPosition(v3); if (Math.hypot(v3.x - v2.x, v3.z - v2.z) > 0.03) dir = Math.atan2(v3.x - v2.x, v3.z - v2.z); } this.A.step(v2.x + Math.sin(dir) * 0.07, v2.z + Math.cos(dir) * 0.07, dir, f.side, Math.hypot(s.vx, s.vz), s); } f.down = on || (f.down && high < 0.2);
     }
   }
+  // The rocket launcher on the shoulder: its clips give only the upper body, and the hips below lean as the legs' clip has them (idle by
+  // 15 degrees), which would tip the tube up. The spine takes that lean out again, so chest, shoulder and tube lie as they were made.
+  upright(on, dt) {
+    this.uprightW = clamp((this.uprightW || 0) + (on ? dt : -dt) / 0.25, 0, 1); const p = this.bones.pelvis, made = this.A.heavyHips; if (!this.uprightW || !p || !made || (!on && this.limp)) return;
+    const yaw = this.group.rotation.y, w = this.uprightW; p.parent.updateWorldMatrix(true, false); p.parent.getWorldQuaternion(q1); q2.copy(q1).multiply(p.quaternion).multiply(q3.copy(made).invert()).multiply(q1.invert());
+    const lean = Math.asin(clamp(v3.set(Math.sin(yaw), 0, Math.cos(yaw)).applyQuaternion(q2).y, -1, 1)); this.keep();
+    this.twist(v2.set(-Math.cos(yaw), 0, Math.sin(yaw)), -lean * w * w * (3 - 2 * w));
+  }
+  keep() { for (const p of this.spine) if (!p.set) { p.q.copy(p.b.quaternion); p.set = true; } }   // (as the clips left it, to be put back before the next picture)
   // Aiming: the spine turns until the weapon points where the player looks, whatever the legs are doing.
   point(s, dt) {
     this.aimW = clamp(this.aimW + (s.aim ? dt / 0.09 : -dt / 0.2), 0, 1); this.held = s.weapon; this.lastAim = s.aimYaw; if (isDown(s)) this.aimW = 0; const push = (this.push = (this.push || 0) * Math.exp(-dt * 20)); const it = this.items[s.weapon]; if (this.aimW <= 0 || !it?.muzzle || it.at !== 'hand') return;
-    for (const p of this.spine) { p.q.copy(p.b.quaternion); p.set = true; }
+    this.keep();
     it.o.updateWorldMatrix(true, false); const m = it.muzzle.position; it.o.position.copy(m).multiplyScalar(-0.05 * push); barrelAxis(it, v3);
     const e = this.aimW * (3 - 2 * this.aimW) * this.aimW, yaw = wrapAngle(s.aimYaw - Math.atan2(v3.x, v3.z)) * e, pitch = (s.aimPitch + push * 0.022 - Math.asin(clamp(v3.y, -1, 1))) * e;
     this.twist(UP, clamp(yaw, -2.2, 2.2)); this.twist(v2.set(-Math.cos(s.aimYaw), 0, Math.sin(s.aimYaw)), clamp(pitch, s.prone ? -0.17 : -1.2, 1.2));
@@ -527,7 +538,7 @@ export class SoldierView {
   lastStand(s, dt) {
     const on = armed(s) && !this.limp && this.items[2].at === 'hand', ease = (v, to, k) => v + (to - v) * (1 - Math.exp(-dt * k)); this.drawnW = on ? ease(this.drawnW || 0, 1, 9) : 0; this.raised = on ? ease(this.raised || 0, s.aim ? 1 : 0, 13) : 0; if (!on || this.lod > 2) return;
     const w = this.drawnW, k = this.raised, B = this.bones, it = this.items[2], off = clamp(wrapAngle(s.aimYaw - s.yaw), -1.3, 1.3), yaw = s.yaw + off * lerp(0.4, 1, k), pitch = lerp(-0.75, clamp(s.aimPitch, -0.6, 1.2) + (this.push || 0) * 0.05, k), c = Math.cos(pitch);
-    for (const p of this.spine) { p.q.copy(p.b.quaternion); p.set = true; } this.twist(UP, off * 0.45 * w * lerp(0.4, 1, k)); this.twist(v2.set(Math.cos(s.yaw), 0, -Math.sin(s.yaw)), 0.34 * w * k); this.group.updateMatrixWorld(true);
+    this.keep(); this.twist(UP, off * 0.45 * w * lerp(0.4, 1, k)); this.twist(v2.set(Math.cos(s.yaw), 0, -Math.sin(s.yaw)), 0.34 * w * k); this.group.updateMatrixWorld(true);
     const to = new THREE.Vector3(Math.sin(yaw) * c, Math.sin(pitch), Math.cos(yaw) * c), palm = B.socket_hand_r.getWorldPosition(new THREE.Vector3()), out = B.upperarm_r.getWorldPosition(new THREE.Vector3()).addScaledVector(to, lerp(0.4, 0.56, k) - (this.push || 0) * 0.05); out.y += 0.2 * k * c; this.reach('r', out.lerp(palm, 1 - w));
     barrelAxis(it, v3, v4); q3.setFromUnitVectors(v3, to); v4.applyQuaternion(q3); v5.copy(UP).addScaledVector(to, -to.y).normalize(); q4.setFromUnitVectors(v4, v5).multiply(q3); turnBy(B.hand_r, q3.identity().slerp(q4, w));
   }

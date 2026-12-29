@@ -215,3 +215,4 @@ fieldkit/ assets/   from other repos  vendor/  Three.js and Rapier, made by npm 
 - local-deploy.js handles class and spawn selection independently for each half. local-seats.js detects standard controllers for desktop guest drop-in. The server permits the -Guest suffix after the full 16-character host name.
 - local-combat.js mounts the infantry HUD and markers inside each split viewport. Shared rendering uses both cameras for soldier detail. Keep scope, recoil and death camera state per player.
 - vehicle-camera.js provides chase, transport, pilot and gunner views for both single and split play. local-vehicles.js mounts separate instruments per viewport. local-ride.js merges guest driver and gunner predictions into the render list only.
+- teamwork.js routes squad actions using the sending client and aim. Each LocalCombat owns its SquadHud, and LocalDeploy offers squadmate spawns according to server state.

@@ -1,4 +1,4 @@
-import { SAY } from '/shared/squad.js';
+import { sendSquad } from './teamwork.js';
 import { LocalDeploy } from './local-deploy.js';
 import { controllers, assignSeats } from './local-seats.js';
 import { Minimap } from './minimap.js';
@@ -94,7 +94,7 @@ export class LocalPair {
     this.instruments = [...this.hud.children].map(section => new LocalVehicles(section));
     this.pad.on = (what, arg) => {
       if (what === 'zoom') this.second.zoom = (this.second.zoom + 1) % (this.second.scope?.zoom.length || 1);
-      if (what === 'order' && arg === SAY.SPOT) this.guest.say(arg);
+      if (what === 'order') sendSquad(this.guest, this.pad, arg);
     };
     this.indices = [];
     this.leave = () => this.guest.leave(() => this.guest.close());

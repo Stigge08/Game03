@@ -588,3 +588,14 @@ body.archive { background:radial-gradient(ellipse at top,#344348,#081317); color
 #pairHUD section:has(.local-vehicles:not([hidden])) > strong { left:3%; bottom:3%; font-size:12px }
 #pairHUD .crew-hud .state { bottom:4%; width:min(190px,33%); margin-left:0; transform:translateX(-50%) }
 #pairHUD section:has(.local-vehicles:not([hidden])) .minimap { transform:scale(.62) }
+
+#pairHUD .local-status { position:absolute; left:5%; bottom:calc(5% + 45px); width:60%; display:flex; flex-direction:column; gap:5px; align-items:flex-start }
+#pairHUD .local-status .equipment { position:static; max-width:100% }
+#pairHUD .squad { position:relative; inset:auto; width:min(215px,90%); font-size:11px; padding:5px 8px; visibility:visible }
+#pairHUD .squad .mate { margin-top:2px }
+#pairHUD .squad :is(.name,.head) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#pairHUD .squad .said { font-size:12px; width:min(260px,43vw) }
+#pairHUD .reply { z-index:6; top:52% }
+#pairHUD .local-call { position:absolute; z-index:5; left:50%; transform:translateX(-50%); top:17%; width:max-content; max-width:76%; padding:6px 12px; background:#0b141ce6; color:var(--mate); font:600 13px/1.35 system-ui; text-align:center; border-left:2px solid currentColor }
+#pairHUD .watching :is(.squad,.local-call,.reply), #pairHUD .sighted .squad { display:none }
+@media (max-height:680px) { #pairHUD .squad .list { display:none } }

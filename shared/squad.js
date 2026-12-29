@@ -48,5 +48,12 @@ export function writeSquad(w, q) { w.u8(q ? q.no : 0); if (!q) return w; w.u8(q.
 export function readSquad(r) { const no = r.u8(); if (!no) return null; const q = { no, lead: r.u8(), flag: 0, picked: false, defend: false, ideas: 0, mates: [] }, f = r.u8(); q.flag = (f & 63) - 1; q.picked = f > 127; q.defend = !!(f & 64); q.ideas = r.u16(); for (let n = r.u8(); n > 0; n--) q.mates.push({ id: r.u8(), hp: r.u8(), state: r.u8() }); q.wait = r.u8(); q.open = r.u8(); q.side = []; for (let n = r.u8(); n > 0; n--) { const id = r.u8(), k = r.u8(); q.side.push({ id, squad: k & 7, bot: !!(k & 8), lead: !!(k & 16) }); } return q; }
 // how many people are in a squad: a bot's place is free to them
 export const taken = (q, squad) => q.side.filter((m) => m.squad === squad && !m.bot).length;
+// Changing side, from the map one drops in on. What the server answers (server/squads.js, `cross`), with one or two numbers; AGAIN: s before he may change once more
+export const SIDE = { DONE: 0, WAIT: 1, FIGHT: 2, OVER: 3, FULL: 4, UNEVEN: 5 }, AGAIN = 60;
+export function whyNoSide(why, a, b, name) {
+  if (why === SIDE.UNEVEN) return `Without bots the sides are kept even, and that would make it ${a} against ${b}.`;
+  if (why === SIDE.WAIT) return `You just changed side. You can change again in ${a} s.`;
+  return { [SIDE.FIGHT]: 'You can’t change side in the middle of a fight.', [SIDE.OVER]: 'The battle is over. Change side in the next one.', [SIDE.FULL]: `${name}: every place is taken.` }[why] || '';
+}
 // how good the enemy's bots are: chosen by whoever starts a match
 export const LEVELS = ['Easy', 'Normal', 'Hard'];

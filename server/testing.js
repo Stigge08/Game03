@@ -103,6 +103,10 @@ const THINGS = {
   killed: { group: 'Death camera', name: 'An enemy 40 m off kills me at once', does: (t, p, l) => t.shot(p, l, 40, { dead: true }) },
   driver: { group: 'Death camera', name: 'An enemy in a car shoots me down', does: (t, p, l) => t.shot(p, l, 40, { car: true }) },
   foedies: { group: 'Death camera', name: 'Then: that enemy dies', down: true, does: (t, p) => { const q = p.foe; if (!q || !q.alive || q.s.dead || t.game.players.get(q.id) !== q) return NO('They are gone already'); t.game.combat.die(q, 0); return YES(`${q.name} is dead`); } },
+  side_foe: { group: 'Changing side', name: 'A person joins the other side', air: true, down: true, does: (t, p) => t.company(p, other(p.team)) },
+  side_mate: { group: 'Changing side', name: 'A person joins my side', air: true, down: true, does: (t, p) => t.company(p, p.team) },
+  side_now: { group: 'Changing side', name: 'No wait before I change again', air: true, down: true, does: (t, p) => { p.sided = 0; return YES('Open the map and change side'); } },
+  side_gone: { group: 'Changing side', name: 'The made-up people leave', air: true, down: true, does: (t) => { const n = t.dismiss(); return n ? YES(`${n} left`) : NO('Nobody made up is here'); } },
   laststand: { group: 'Death camera', name: 'I am down, an enemy 12 m in front of me', does: (t, p, l) => t.lastStand(p, l, false) },
   foestand: { group: 'Death camera', name: 'An enemy down 12 m off draws a pistol on me', does: (t, p, l) => t.lastStand(p, l, true) },
   medic: { group: 'Death camera', name: 'Then: a medic helps me up', down: true, does: (t, p) => t.medic(p) },
@@ -493,6 +497,12 @@ export class Testing {
     const b = this.game.battle; if (b?.rest !== 'away') return; const team = mate ? p.team : other(p.team), here = () => [...b.bots.all()].filter((q) => (mate ? b.squads.mates(p, q) : q.team === team) && q.alive && !q.s.dead && q.s.hp > 0).length;
     for (let k = here(); k < n; k++) { const q = b.bots.add(team); q.bot.called = true; if (mate) q.squad = p.squad; }
   }
+  // made-up people, who only stand there: they count as people where the sides are kept even. They leave with whoever called them
+  company(p, team) {
+    const { game } = this, b = game.battle; if (!b || !team) return NO('Only in a battle'); if ((this.crowd ??= []).length >= 6) return NO('Six is the most'); const q = game.add(`Person ${this.crowd.length + 1}`, null); q.team = q.s.team = team; q.squad = Math.max(0, b.squads.sizes(team).people.findIndex((n) => n < SQUAD)); q.since = game.tick; b.clean(q); this.crowd.push(q); b.fill(); game.spawn(q, null); game.commander.people.add(q); game.commander.tell();
+    clearInterval(this.watch); this.watch = setInterval(() => { if (game.players.get(p.id) !== p) this.dismiss(); }, 1000); this.watch.unref?.(); return YES(`${q.name} is on ${team === p.team ? 'your' : 'the other'} side`);
+  }
+  dismiss() { clearInterval(this.watch); const n = this.crowd?.length || 0; for (const q of this.crowd || []) { this.game.garage.out(q); this.game.players.delete(q.id); this.game.commander.people.delete(q); } this.crowd = []; if (n) { this.game.battle?.fill(); this.game.commander.tell(); } return n; }
   // last stand: one of the two is down and sits up already; the other stands 12 m off (an enemy holds still, unless it is the one with the pistol)
   lastStand(p, { yaw }, theirs) {
     this.bring(p); const { map, game } = this, { s } = p; if (s.ride || s.air || s.hp <= 0) return NO('On your feet first'); const q = [...game.players.values()].find((o) => o.bot && !o.target && o.team && o.team !== p.team && o.alive && !o.s.dead && o.s.hp > 0); if (!q) return NO('No enemy is alive just now');

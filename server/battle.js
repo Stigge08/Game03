@@ -41,9 +41,9 @@ export class Battle {
   // how good the bots of a side are, as an index of LEVELS: the choice is for the enemy's; with people on both sides all bots are alike
   levelOf(team) { return this.count(other(team), false) ? this.level : 1; }
   // someone new: which squad, and so which side. Whoever was in this battle before (p.key, game.js) has his side and his score back
-  enlist(p) { const was = p.key ? this.kept.get(p.key) : null; this.squads.enlist(p, was); p.s.team = p.team; this.clean(p); if (was) { this.kept.delete(p.key); p.kills = was.kills; p.falls = was.falls; p.score = was.score; p.service = was.service; p.stats = was.stats; p.played = was.played; p.st = was.st; p.awards = was.awards; } }
+  enlist(p) { const was = p.key ? this.kept.get(p.key) : null; this.squads.enlist(p, was); p.s.team = p.team; this.clean(p); if (was) { this.kept.delete(p.key); p.kills = was.kills; p.falls = was.falls; p.score = was.score; p.service = was.service; p.stats = was.stats; p.played = was.played; p.st = was.st; p.awards = was.awards; p.sided = was.sided; } }
   // someone has left for good: what he had, until this battle is over
-  remember({ key, team, squad, kills, falls, score, stats, st, awards, name, played, service }) { if (!key || !team) return; this.kept.set(key, { team, squad, kills, falls, score, stats, st, awards, name, played, service }); if (this.kept.size > 256) this.kept.delete(this.kept.keys().next().value); }
+  remember({ key, sided, team, squad, kills, falls, score, stats, st, awards, name, played, service }) { if (!key || !team) return; this.kept.set(key, { sided, team, squad, kills, falls, score, stats, st, awards, name, played, service }); if (this.kept.size > 256) this.kept.delete(this.kept.keys().next().value); }
   // where p lands: near the place of his side's that is nearest to the one he asked for
   where(p, place) {
     const { map } = this.game.current, mate = place?.mate && this.game.players.get(place.mate); if (place?.mate) { if (this.squads.mates(p, mate)) { const state = this.squads.wait(p) ? -1 : this.squads.state(mate), at = state === MATE.SEAT ? this.squads.beside(mate,p) : state === MATE.READY && this.squads.behind(mate); if (at) return at; place = { x: mate.s.x, z: mate.s.z }; } else place = null; }   // (not safe by him any more: the nearest place that is ours)

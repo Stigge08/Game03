@@ -612,3 +612,11 @@ body.archive { background:radial-gradient(ellipse at top,#344348,#081317); color
 #pairHUD :is(.local-optics,.watching) :is(.battle,.zone,.pin) { display:none }
 #pairHUD .pin { opacity:.84 }
 #pairHUD .pin.nearAim { opacity:.15 }
+/* one's side, over the classes and squads beside the map */
+.sides { display:grid; gap:6px } .sides[hidden] { display:none }
+#drop .sides h2 { font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:var(--ink); margin:4px 0 0 }
+.sides .row { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px }
+.sides button { display:grid; padding:7px 8px; text-align:left; line-height:1.25; white-space:nowrap; font-size:13px } .sides button[hidden] { display:none }
+.sides button small { font-size:11.5px; opacity:.8 }
+#drop .sides button[aria-pressed=true] { border-color:var(--act); background:#e2a33b1a; box-shadow:inset 3px 0 var(--act); color:var(--act) }
+#drop .sides p { font-size:12.5px } #drop .sides p:empty { display:none } #drop .sides p.no, .local-deploy .side.no { color:#ff9d86 }

@@ -1,7 +1,7 @@
 import { track } from './service.js';
-// Who is in which squad (shared/squad.js), who leads it and which flag it goes for. People fill one squad after another,
-// in turn on either side, in the places of its bots; only they themselves can change that (change). The one who has been in it longest leads.
-import { MATE, SAY, SAYS, SETTLE, SQUAD } from '../shared/squad.js';
+// Who is in which squad (shared/squad.js), who leads it and which flag it goes for. People come together: they fill one squad after another
+// on the same side, in the places of its bots; only they themselves can change that (change). The one who has been in it longest leads.
+import { AGAIN, MATE, SAY, SAYS, SETTLE, SIDE, SQUAD } from '../shared/squad.js';
 import { AIR } from '../shared/sky.js';
 import { inZone, other } from '../shared/battle.js';
 import { writeSaid } from '../shared/protocol.js';
@@ -14,6 +14,7 @@ import { heightAt } from '../shared/terrain.js';
 import { upright } from '../shared/car.js';
 import { CREW } from '../shared/transport.js';
 import { BURNS } from './garage.js';
+import { CALM } from './combat.js';
 
 // The places tried beside a mate, best first: [metres behind him, how far round from straight behind (radians, + on his left)].
 // Just left of straight behind him he stands clear of the newcomer's own back; wider, and at last all round, where that is taken
@@ -42,7 +43,8 @@ export class Squads {
     }
     return Math.min(MOST, open);
   }
-  // someone new: into the squad of people that has room and is oldest, unless its side is already a squad of people ahead; none, and a new one begins on the side with fewer
+  // someone new: always among people, into their oldest squad with room; none has, and a new one begins on the side with most of them. A side of nothing but people is fine.
+  // Without bots there would be nobody to fight, so then the side with fewer people comes first
   // was: what he had when he left this battle, if he did: the same side again unless it is full of people, and the same squad if it has room
   enlist(p, was = null) {
     const sides = [1, 2];
@@ -50,9 +52,8 @@ export class Squads {
       team, squad, n, since: Math.min(...[...this.members({ team, squad })].filter((q) => !q.bot).map((q) => q.since)),
     }))).filter((q) => q.n);
     const people = (team) => begun.reduce((n, q) => n + (q.team === team ? q.n : 0), 0);
-    const open = sides.filter((team) => people(team) < Math.ceil(this.battle.size / 2));
-    const room = begun.filter((q) => open.includes(q.team) && q.n < SQUAD && people(q.team) - people(other(q.team)) < SQUAD)
-      .sort((a, b) => a.since - b.since)[0];
+    const { bots } = this.game.commander, less = (team) => people(team) - people(other(team)), free = sides.filter((team) => people(team) < Math.ceil(this.battle.size / 2)), open = bots || was ? free : free.filter((team) => less(team) <= 0 || free.length === 1);
+    const room = begun.filter((q) => open.includes(q.team) && q.n < SQUAD).sort((a, b) => a.since - b.since)[0];
     p.since = this.game.tick;
     if (was && open.includes(was.team)) {
       const mates = this.sizes(was.team).people;
@@ -62,8 +63,8 @@ export class Squads {
     }
     if (room) { p.team = room.team; p.squad = room.squad; return; }
     const { tickets } = this.battle;
-    const a = people(1) - people(2) || tickets[1] - tickets[2];
-    p.team = open.length === 1 ? open[0] : a ? (a < 0 ? 1 : 2) : this.battle.luck() < 0.5 ? 1 : 2;   // (all even: by chance)
+    const a = (bots ? less(2) : less(1)) || tickets[1] - tickets[2];
+    p.team = open.length === 1 ? open[0] : a ? (a < 0 ? 1 : 2) : this.battle.luck() < 0.5 ? 1 : 2;   // (the first one here, or all even: the side that is behind, else by chance)
     p.squad = Math.max(0, this.sizes(p.team).people.indexOf(0));
   }
   // p would rather be in another squad of his side. Whoever asks first has the last place. A bot there gives way and takes the place he
@@ -72,6 +73,23 @@ export class Squads {
     const { all, people } = this.sizes(p.team), now = this.game.tick; if (!p.team || p.bot || !(k < this.open) || k === p.squad || people[k] >= SQUAD || this.wait(p) || now - (p.changed ?? -99) < 20) return false;
     if (all[k] >= SQUAD) { let best = null, most = -1; for (const q of this.members({ team: p.team, squad: k })) { const v = !q.bot ? -1 : (q.s.dead ? 4 : 0) + (q.s.ride ? 0 : 2) + (q.s.hp > 0 ? 1 : 0); if (v > most) { most = v; best = q; } } if (!best) return false; best.squad = p.squad; best.bot.with = null; }
     const was = this.key(p); if (people[p.squad] <= 1) this.orders.delete(was); this.ideas.set(was, this.ideasOf(p).filter((o) => o.by !== p.id)); p.squad = k; p.since = p.changed = now; if (p.dropAt !== undefined) p.settled = now + SETTLE * TICK_RATE; return true;   // (the last person out takes the squad's flag with him; otherwise it stands until the next leader picks another)
+  }
+  // p would rather be on the other side (team 1 or 2), or anywhere (0, only before he has dropped in). A bot gives way there and another
+  // takes his place here (`fill`), so the sides stay as large; his score is his to keep. He may go where he
+  // likes, however many people are there already, as long as there is a place; without bots only if the people stay even. Gives [why not (SIDE), and two numbers for the text; DONE: his side, and 1 if he was taken out of the field]
+  cross(p, team) {
+    const { battle, game } = this, now = game.tick, s = p.s, out = !p.alive || s.dead, fresh = p.dropAt === undefined; if (!p.team || p.bot || !(team <= 2) || (!team && !fresh)) return [SIDE.DONE, p.team, 0];
+    if (battle.winner) return [SIDE.OVER, 0, 0]; if (team === p.team) return [SIDE.DONE, team, 0];
+    if (!out && (s.hp <= 0 || s.air || now - p.hurtAt <= CALM)) return [SIDE.FIGHT, 0, 0];
+    if (team) {
+      const others = [...game.players.values()].filter((q) => q !== p && q.team && !q.bot && !q.target), there = others.filter((q) => q.team === team).length + 1;
+      if (!fresh && now < (p.sided ?? 0)) return [SIDE.WAIT, Math.ceil((p.sided - now) / TICK_RATE), 0]; if (there > Math.ceil(battle.size / 2)) return [SIDE.FULL, 0, 0];
+      if (!game.commander.bots && there * 2 - others.length - 1 > 1) return [SIDE.UNEVEN, there, others.length + 1 - there];
+    }
+    if (this.sizes(p.team).people[p.squad] <= 1) this.orders.delete(this.key(p)); this.ideas.set(this.key(p), this.ideasOf(p).filter((o) => o.by !== p.id));
+    const was = p.team; game.garage.out(p); s.man = 0; p.alive = false; p.felledBy = null; p.team = 0; p.squad = undefined;
+    if (team) { p.team = team; p.since = now; const { people } = this.sizes(team), k = people.findIndex((n) => n > 0 && n < SQUAD); p.squad = k >= 0 ? k : Math.max(0, people.indexOf(0)); if (!fresh) p.sided = now + AGAIN * TICK_RATE; } else this.enlist(p);
+    s.team = p.team; if (p.team !== was) { battle.awake.delete(p); battle.fill(); } return [SIDE.DONE, p.team, 1];
   }
   // seconds until p can change again, or drop in beside a mate. Before he has dropped in at all there is nothing to wait for
   wait(p) { return Math.max(0, Math.ceil(((p.settled ?? 0) - this.game.tick) / TICK_RATE)); }

@@ -48,6 +48,7 @@ import { treeAt } from '/shared/trees.js';
 import { FightHud } from './fighthud.js';
 import { BattleHud, whose } from './battlehud.js';
 import { SquadHud, SquadList } from './squadhud.js';
+import { SidePicker } from './sides.js';
 import { FIELD_MESSAGES, SAYS, firstChoice, whyNot } from '/shared/squad.js';
 import { SIDES, WHY, facing, drops, letter, toFace } from '/shared/battle.js';
 import { Fight } from './render/fight.js';
@@ -256,7 +257,8 @@ $('#jump').onclick = () => land({ plane:true });
 // our side's squads, beside that map. The server decides; asked for says which one we wait to hear about
 const squadList = new SquadList((k) => { sound.click('pick'); client.joinSquad(k); }); const side = document.createElement('div'); side.className = 'side'; $('#drop').append(side);
 // the class he wants, beside the squads: kept for next time, and told to the server with each drop (net.js)
-const kitPicker = new KitPicker((k) => { sound.click('pick'); client.kit = k; localStorage.setItem('game03.kit', String(k)); }), kitOf = (id) => names()?.get(id)?.kit ?? 0; client.kit = CLASSES[Number(localStorage.getItem('game03.kit'))] ? Number(localStorage.getItem('game03.kit')) : 0; side.append(kitPicker.box, squadList.box);
+const kitPicker = new KitPicker((k) => { sound.click('pick'); client.kit = k; localStorage.setItem('game03.kit', String(k)); }), kitOf = (id) => names()?.get(id)?.kit ?? 0; client.kit = CLASSES[Number(localStorage.getItem('game03.kit'))] ? Number(localStorage.getItem('game03.kit')) : 0; const sidePicker = new SidePicker((k) => { sound.click('pick'); client.chooseSide(k); }); side.append(sidePicker.box, kitPicker.box, squadList.box);
+client.onSide = (why) => { if (why) sound.click('dry'); else { wish = null; diedAt = -1; input.orders.reset(); if (!pair && client.waits && $('#drop').hidden) dropMap(true); } };
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // mate: whom he asked to land by; looked: the view turned for him so far, null once it is his own
 const deployment = { pending:0, mate:0, looked:null, since:null, start:new THREE.Vector3(), rotation:new THREE.Quaternion() };
@@ -406,6 +408,7 @@ function steady(dt) {
 // whoever starts a match says how good the enemy's bots are: chosen on the launch page (menu.js)
 const level = Number(localStorage.getItem('game03.level') ?? 1);
 const helps = (o) => o.act === ID.revive_other_enter || o.act === ID.revive_other_loop; let kneeling = [];   // who is down on one knee beside someone
+let mapSide = 0;   // the side the open map was last shown for
 let fresh = false;   // just dropped in: nothing carries over from where the soldier was
 // ---- one thing open at a time: the menu, the drop map or a panel. The mouse is let go while it is, and taken back after ----
 const SHEETS = ['#menu', '#drop', '#clips', '#board', '#leave'], sheet = () => SHEETS.map($).find((e) => !e.hidden && !e.classList.contains('held')) || null;
@@ -805,7 +808,8 @@ function turn(now) {
   const matchHud = field ? null : client.battle;
   mine.wear(swapped ? 3 - (client.team || 1) : client.team, s.kit); bareheaded(mine, s, client.alive); helmets.update(dt); world.raise(matchHud, client.team, dt);
   if (!$('#drop').hidden) { again.battle(client.battle, client.team); again.people(client.waits ? null : s, bodies.filter((b) => b !== s && (!client.team || b.team === client.team)), client.team, client.squad); again.plane(P); once('fly', P.green ? 'Jump from the plane now' : `Jump from the plane, in ${Math.max(1, Math.ceil(P.wait))} s`, (t) => { $('#jump').textContent = t; }); $('#jump').disabled = s.air > 0 && !s.dead; squadList.update(client.battle && client.team ? client.squad : null, client.id, nameOf, kitOf, selection?.mate, selectMate, client.team);
-    updateSpawn(); kitPicker.update(client.kit, client.waits || s.dead ? -1 : s.kit, CLASSES.map((c, k) => client.squad?.mates.filter((m) => kitOf(m.id) === k).length || 0));
+    if (mapSide !== client.team) { mapSide = client.team; const base = client.battle?.bases[client.team - 1]; selection = null; suggested = true; openedAt = performance.now(); if (client.waits && base) again.show(world.map, base); }   // (the other side: another base, and nothing chosen there yet)
+    updateSpawn(); sidePicker.update(client, !client.landed); kitPicker.update(client.kit, client.waits || s.dead ? -1 : s.kit, CLASSES.map((c, k) => client.squad?.mates.filter((m) => kitOf(m.id) === k).length || 0));
     once('dropSide', client.battle && client.team ? `You fight for the ${SIDES[client.team]}. ` : '', (t) => { $('#dropSide').textContent = t; });
     once('dropText', client.battle ? 'Select a base, held flag or squadmate, then confirm your spawn. ' : 'Choose where you want to land. ', (t) => { $('#dropText').textContent = t; });
     once('dropping', wish ? 'Dropping in…' : client.waits || s.dead ? 'Choose where to drop in' : s.hp === 0 ? 'You are down' : 'Drop in somewhere else', (t) => { $('#dropTitle').textContent = t; }); once('home', client.waits, (w) => { spawnButton.hidden = false; $('#drop .close').hidden = w; $('#drop .nokeys').hidden = w; }); }

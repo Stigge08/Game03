@@ -232,7 +232,7 @@ With `npm run dev` the panel also has a switch for each part of the picture, to 
 
 ## Time and weather
 
-A day takes 26 minutes and a night 11, and the weather changes every few minutes, the same for everyone. Press **T** in the game to pick an hour or a kind of weather for yourself (it is in the menu under Graphics, with how much war goes on in the distance; 0% turns it off). How loud everything is, each kind of sound for itself, is under **Sound** in the menu and under Settings on the start screen.
+A day takes 17 minutes and a night 7 (the Game Commander may choose two or four times as long), and the weather changes every few minutes, the same for everyone. Press **T** in the game to pick an hour or a kind of weather for yourself (it is in the menu under Graphics, with how much war goes on in the distance; 0% turns it off). How loud everything is, each kind of sound for itself, is under **Sound** in the menu and under Settings on the start screen.
 
 ## Benchmark
 

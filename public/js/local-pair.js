@@ -1,4 +1,5 @@
 import { AwardFeed } from './awards.js';
+import { helpAim } from './aimhelp.js';
 import { sendSquad } from './teamwork.js';
 import { LocalDeploy } from './local-deploy.js';
 import { controllers, assignSeats } from './local-seats.js';
@@ -27,6 +28,7 @@ class GuestControls extends Controls {
 export function readPad(input, pad, dt, blocked) {
   input.gp.mx = input.gp.mz = 0;
   if (!pad || blocked) {
+    input.aimHelp?.drop();
     input.clearActions();
     input.gpPrev.length = 0;
     return;
@@ -36,7 +38,7 @@ export function readPad(input, pad, dt, blocked) {
     const v = pad.axes[i] || 0;
     return Math.abs(v) <= 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85;
   };
-  const x = axis(2), y = axis(3);
+  const x = axis(2), y = axis(3), { yaw, pitch } = input;
   const speed = input.opt.padLook * input.sens * dt * (1 - input.adsAmount * input.opt.adsLook.pad);
   input.gp.mx = axis(0);
   input.gp.mz = -axis(1);
@@ -44,12 +46,13 @@ export function readPad(input, pad, dt, blocked) {
   const held = i => !!pad.buttons[i]?.pressed;
   input.padGame(pad, held, i => held(i) && !input.gpPrev[i]);
   for (let i = 0; i < 17; i++) input.gpPrev[i] = held(i);
+  input.assist?.(dt, yaw, pitch);
 }
 
 // Fieldkit installs page-lifetime input listeners, so reuse the detached input.
 let guestInput;
 export class LocalPair {
-  constructor(first, controls, camera, twoPads) {
+  constructor(first, controls, camera, twoPads, smokes) {
     this.first = first;
     this.controls = controls;
     this.twoPads = twoPads;
@@ -94,6 +97,7 @@ export class LocalPair {
     this.second = new LocalCombat(this.hud.children[1], this.guest, this.pad);
     this.vehicle = vehicleCamera(this.guest, this.pad, this.camera);
     this.instruments = [...this.hud.children].map(section => new LocalVehicles(section));
+    helpAim(this.pad, this.guest, { guest: true, fov: () => this.camera.fov, smokes });
     this.pad.on = (what, arg) => {
       if (what === 'zoom') this.second.zoom = (this.second.zoom + 1) % (this.second.scope?.zoom.length || 1);
       if (what === 'order') sendSquad(this.guest, this.pad, arg);

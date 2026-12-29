@@ -12,6 +12,7 @@ import { Focus, HINTS, footOf, hintsOn, showFoot } from './focus.js';
 import { reloadForUpdate } from '/fieldkit/client/pwa.js';
 import { Controls, SLOTS, helpFor, holding } from './controls.js';
 import { controlsScreen } from './controls-screen.js';
+import { helpAim } from './aimhelp.js';
 import { touchButtons } from './touch.js';
 import { mobileProfile, mobileQuality } from './mobile.js';
 import { canFill, fill, installButton, stayAwake, worker } from './app.js';
@@ -162,7 +163,10 @@ const client = new Client({
 const input = new Controls(canvas, client.s, (what, arg) => ({ map: () => dropMap($('#drop').hidden), weather: () => quick('graphics', '#sky'), graphics: () => quick('graphics', '#graphics'), help: () => help($('#keys').hidden), lost: () => { say('The gamepad is gone. Mouse and keyboard work.'); setTimeout(() => say(''), 5000); if (joined && !sheet()) menu(true); }, order: () => !sheet() && sendSquad(client, input, arg), zoom: () => zoomTo(arg), gadget: () => { const { s } = client, g = CLASSES[s.kit].gadget, why = g > 1 ? noMore(g) : s.wait ? `The next sentry gun in ${Math.ceil(s.wait / TICK_RATE)} s` : sentryOf(world.map, s) ? '' : 'No room for the sentry gun here'; if (why) { sentryWhy = why; noRoom = performance.now() + 1600; } sound.click(why ? 'dry' : 'in'); }, test: () => { if (!sheet() && client.alive) tests?.(); } })[what]?.());
 const splitMode = new URLSearchParams(location.search).get('split');
 let pair = !mobile && !soloTesting && ['pads', 'keyboard'].includes(splitMode)
-  ? new LocalPair(client, input, camera, splitMode === 'pads') : null;
+  ? new LocalPair(client, input, camera, splitMode === 'pads', hanging) : null;
+helpAim(input, client, { fov: () => camera.fov, smokes: hanging });
+// the smoke that hangs, as shared/smoke.js asks for it, with its age counted from tick 0
+function hanging() { return (fight?.screens || []).map((q) => ({ at: -q.t * TICK_RATE, clouds: q.clouds })); }
 if (pair) document.body.classList.add('local-pair');
 
 const soldierAssets = loadSoldierAssets(renderer, !!mobile);
@@ -197,7 +201,7 @@ $('#addGuest').onclick = () => {
     return;
   }
   if (!mode) return;
-  pair = new LocalPair(client, input, camera, mode === 'pads');
+  pair = new LocalPair(client, input, camera, mode === 'pads', hanging);
   pair.maps(small);
   document.body.classList.add('local-pair');
   pair.guest.connect(guestName(client.net.name), level);
@@ -515,7 +519,7 @@ function leaveForMenu() {
   pair?.guest.leave(() => {});
   client.leave(() => location.assign('/'));
 }   // (the server gives the place to a bot at once: LEFT in server/game.js)
-function controls() { if (keymap) keymap.draw(input.mode, input.padStyle); else keymap = controlsScreen($('#keymap'), { map: input.map, input, mode: input.mode, style: input.padStyle, test: !!tests, ctrl: ctrlHelp, onHints: plain }); };
+function controls() { if (keymap) keymap.draw(input.mode, input.padStyle); else keymap = controlsScreen($('#keymap'), { map: input.map, input, mode: input.mode, style: input.padStyle, test: !!tests, ctrl: ctrlHelp, onHints: plain, second: () => pair?.pad }); };
 $('#resume').onclick = () => menu(false); $('#toMap').onclick = () => openFrom(() => dropMap(true)); $('#toBoard').onclick = () => openFrom(() => show('#board', true)); $('#toClips').onclick = () => openFrom(() => panel(true)); for (const b of document.querySelectorAll('.close')) b.onclick = () => back(b.closest('.panel'));
 $('#fill').hidden = !canFill(); $('#fill').onclick = fill; installButton($('#install'), $('#installNote'));
 document.addEventListener('visibilitychange', () => { if (joined) stayAwake(); });

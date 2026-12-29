@@ -50,7 +50,7 @@ export class Client {
       welcome: (w) => { this.id = this.s.id = w.id; this.seq = 0; this.alive = false; this.pending.clear(); },
       commander: (r) => {
         const state = { leader: r.u8(), weather: r.u8(), minute: r.u16(), level: r.u8(),
-          bots: !!r.u8(), capacity: r.u8(), occupied: r.u8(), battle: !!r.u8() };
+          bots: !!r.u8(), capacity: r.u8(), occupied: r.u8(), battle: !!r.u8(), day: r.u8(), lag: r.f64() };
         if (r.u8()) {
           state.at = r.f64();
           state.from = Object.fromEntries(ENV_FIELDS.map((field) => [field, r.f32()]));
@@ -84,7 +84,7 @@ export class Client {
   say(what, flag = 255) { if (this.alive) this.net.send(new Writer(3).u8(C.ORDER).u8(what).u8(flag).bytes()); }   // (to the squad: SAY in shared/squad.js, and the flag it is about)
   command(action, target = 0, settings) {
     const w = new Writer(8).u8(C.COMMAND).u8(action).u8(target);
-    if (settings) w.u8(settings.level).u8(settings.bots).u8(settings.capacity).u16(settings.minute);
+    if (settings) w.u8(settings.level).u8(settings.bots).u8(settings.capacity).u16(settings.minute).u8(settings.day);
     this.net.send(w.bytes());
   }
   joinSquad(k) { this.net.send(new Writer(2).u8(C.SQUAD).u8(k).bytes()); }   // (would rather be in that one, 0 to 7: the server decides)

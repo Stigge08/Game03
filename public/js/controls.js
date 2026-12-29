@@ -223,6 +223,8 @@ export class Controls extends InputDevices {
     this.device = 'pad';
     this.onDevice?.(this.device);
   }
+  // assist(dt, yaw, pitch): the aim help (aimhelp.js), told how he looked before the stick turned the view
+  pollGamepad(dt, more) { const { yaw, pitch } = this; super.pollGamepad(dt, more); this.assist?.(dt, yaw, pitch); }
   padGone() {
     if (this.device === 'pad' && this.hadPad) {
       this.clearActions();

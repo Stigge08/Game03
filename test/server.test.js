@@ -140,14 +140,14 @@ test('match settings, bot fill, capacity, and command succession are server-owne
   const id = (conn) => [...game.players.values()].find((p) => p.conn === conn).id;
   const send = (conn, kind, target = 0, settings) => {
     const w = new Writer().u8(C.COMMAND).u8(kind).u8(target);
-    if (settings) w.u8(settings.level).u8(settings.bots).u8(settings.capacity).u16(settings.minute);
+    if (settings) w.u8(settings.level).u8(settings.bots).u8(settings.capacity).u16(settings.minute).u8(settings.day);
     conn.emit('message', w.bytes(), true);
   };
   const countBots = () => [...game.battle.bots.all()].length;
   const a = join('Ada'), b = join('Bo'), c = join('Casey');
   assert.equal(authority.leader.id, id(a));
   const rain = WEATHER.indexOf('rain');
-  const settings = { level: 2, bots: true, capacity: 4, minute: 23 * 60 + 15 };
+  const settings = { level: 2, bots: true, capacity: 4, minute: 23 * 60 + 15, day: 48 };
   send(b, COMMAND.OPTIONS, rain, settings);
   assert.equal(authority.weather, 0);
   send(b, COMMAND.REQUEST);
@@ -155,6 +155,9 @@ test('match settings, bot fill, capacity, and command succession are server-owne
   assert.equal(authority.weather, rain);
   assert.equal(game.battle.level, 2);
   assert.equal(authority.capacity, 4);
+  assert.equal(authority.day, 48);
+  send(a, COMMAND.OPTIONS, rain, { ...settings, day: 25 });
+  assert.equal(authority.day, 48, 'only the lengths there are');
   assert.equal(countBots(), 1);
   assert.equal(matchWeatherAt(authority.at, authority).rain, authority.from.rain);
   assert.equal(matchWeatherAt(authority.at + ENV_FADE, authority).hour, 23.25);
@@ -184,8 +187,8 @@ test('when the last person has left for good, what the commander chose goes back
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const game = new Game({ hash: 'x', map: blankMap(512) }, { battle: 8, cars: false }), who = game.commander, rain = WEATHER.indexOf('rain');
   const join = (name) => { const conn = Object.assign(new EventEmitter(), { send() {}, close(code) { this.emit('close', code); } }); game.connect(conn); conn.emit('message', new Writer().u8(C.HELLO).u8(VERSION).str('').str(name).u8(1).str('').bytes(), true); return conn; };
-  const choose = (conn) => conn.emit('message', new Writer().u8(C.COMMAND).u8(COMMAND.OPTIONS).u8(rain).u8(2).u8(0).u8(4).u16(60).bytes(), true), bots = () => [...game.battle.bots.all()].length, people = () => [...game.players.values()].filter((p) => !p.bot).length;
-  const chosen = () => { assert.deepEqual([who.weather, who.minute, who.capacity, who.bots, game.battle.level, bots()], [rain, 60, 4, false, 2, 0]); }, normal = () => { assert.deepEqual([who.weather, who.minute, who.capacity, who.bots, game.battle.level, game.battle.size, bots(), people()], [0, AUTO_TIME, 8, true, 1, 8, 8, 0]); assert.equal(who.leader, undefined); assert.equal(who.vote, null); };
+  const choose = (conn) => conn.emit('message', new Writer().u8(C.COMMAND).u8(COMMAND.OPTIONS).u8(rain).u8(2).u8(0).u8(4).u16(60).u8(96).bytes(), true), bots = () => [...game.battle.bots.all()].length, people = () => [...game.players.values()].filter((p) => !p.bot).length;
+  const chosen = () => { assert.deepEqual([who.weather, who.minute, who.day, who.capacity, who.bots, game.battle.level, bots()], [rain, 60, 96, 4, false, 2, 0]); }, normal = () => { assert.deepEqual([who.weather, who.minute, who.day, who.capacity, who.bots, game.battle.level, game.battle.size, bots(), people()], [0, AUTO_TIME, 24, 8, true, 1, 8, 8, 0]); assert.equal(who.leader, undefined); assert.equal(who.vote, null); };
   const a = join('Ada'), b = join('Bo'); choose(a); chosen(); a.close(LEFT); chosen(); assert.equal(people(), 1, 'his place is free at once');   // someone is still there
   b.close(1006); chosen(); t.mock.timers.tick(9900); chosen(); assert.equal(people(), 1); t.mock.timers.tick(200); normal();   // a lost connection has ten seconds
   const c = join('Casey'); choose(c); chosen(); c.close(LEFT); normal();   // left by the menu: at once

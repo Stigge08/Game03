@@ -1,3 +1,4 @@
+import { controllers, localMode, guestName, splitButton } from './local-seats.js';
 import { LocalPair } from './local-pair.js';
 import { results } from './results.js';
 import { AwardFeed } from './awards.js';
@@ -120,7 +121,7 @@ async function useMap(hash) {
   if (!world) { world = new World(map, mobile ? { compact: true, cloudTile: 48, shadow: 512, reach: 22 } : undefined); world.soldierView = s => s.id === client.id ? mine : others.get(s.id); world.addTrees(assets.trees, antialias); world.front.level = soloTesting ? 0 : warLevel(); fight = new Fight(world, sound); fight.model = assets.weapons[4].scene; plane = new PlaneView(world.scene, assets); chutes = new Chutes(world.scene); packs = new PackView(world.scene, assets); sentries = new SentryView(world.scene, assets.guns); posts = new EmplacementView(world.scene, assets.guns); depots = new DepotView(world.scene); camp = new BaseView(world.scene); world.lamplight = lamps = new Lamps(world.scene); charges = new ChargeView(world.scene); mender = new Mender(world.scene); packs.arrives = (kind, slot) => { if (kind === MEDPACK) return hudFight.fed(true); sound.click('pick'); if (slot === client.s.weapon) hudFight.fed(false); const { b } = cells.get(slot); b.classList.remove('fed'); void b.offsetWidth; b.classList.add('fed'); }; helmets = new Helmets(world, assets, sound); world.sound = sound; assets.splash = (...a) => world.spray.splash(...a); assets.step = (...a) => world.step(...a); assets.rustle = (o, knee) => { const y = heightAt(world.map, o.x, o.z); if (knee) sound.step(o.x, o.z, 3, world.under(o.x, o.z), y); sound.rustle(o.x, y + 0.4, o.z, knee); }; world.front.on = world.life.on = (...a) => sound.happen(...a); world.onStep = (x, z, speed, on, s, y) => sound.step(x, z, speed, on, y ?? heightAt(world.map, x, z)); fight.blasts.lamp = plane.lamp; useGraphics(); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); chutes.clear(); helmets.clear(); sentries.clear(); }
   world.air.match = client.commander;
   camp.open(map); if (!client.built) lamps.set(map);   // (or it follows with the houses, onHouses)
-  small.open(map); physics(map); mine ??= new SoldierView(assets, world.people); mine.lastY = null; input.orders.reset(); getReady(); client.ready(hash, map); setTimeout(() => sound.spoken.load(), 1000); input.yaw = 0; input.pitch = 0; if (client.waits) { say(''); dropMap(true); }
+  small.open(map); physics(map); mine ??= new SoldierView(assets, world.people); mine.lastY = null; input.orders.reset(); getReady(); client.ready(hash, map); setTimeout(() => sound.spoken.load(), 1000); input.yaw = 0; input.pitch = 0; if (client.waits) { say(''); if (!pair) dropMap(true); }
 }
 // one of everything, drawn once before anyone sees it. Kept, but out of the scene: its shaders go when the last one using them does
 let spare = null, swapped = false; function getReady() {
@@ -155,7 +156,7 @@ const client = new Client({
 });
 const input = new Controls(canvas, client.s, (what, arg) => ({ map: () => dropMap($('#drop').hidden), weather: () => quick('graphics', '#sky'), graphics: () => quick('graphics', '#graphics'), help: () => help($('#keys').hidden), lost: () => { say('The gamepad is gone. Mouse and keyboard work.'); setTimeout(() => say(''), 5000); if (joined && !sheet()) menu(true); }, order: () => sendSquad(arg), zoom: () => zoomTo(arg), gadget: () => { const { s } = client, g = CLASSES[s.kit].gadget, why = g > 1 ? noMore(g) : s.wait ? `The next sentry gun in ${Math.ceil(s.wait / TICK_RATE)} s` : sentryOf(world.map, s) ? '' : 'No room for the sentry gun here'; if (why) { sentryWhy = why; noRoom = performance.now() + 1600; } sound.click(why ? 'dry' : 'in'); }, test: () => { if (!sheet() && client.alive) tests?.(); } })[what]?.());
 const splitMode = new URLSearchParams(location.search).get('split');
-const pair = !mobile && !soloTesting && ['pads', 'keyboard'].includes(splitMode)
+let pair = !mobile && !soloTesting && ['pads', 'keyboard'].includes(splitMode)
   ? new LocalPair(client, input, camera, splitMode === 'pads') : null;
 if (pair) document.body.classList.add('local-pair');
 
@@ -176,6 +177,28 @@ const hudBattle = new BattleHud($('#battle'), $('#board .halves')), hudSquad = n
 const inTank = (s) => { const c = s.ride && client.map?.cars?.[s.ride - 1]; return c?.kind === TANKS ? c : null; };   // crewed: he aims a gun of the vehicle he sits in
 const hudHeli = new HeliHud($('#heli')), hudTank = new TankHud($('#tank')), hudLift = new LiftHud($('#lift')), hudHigh = new HeightMeter($('#high')), crewed = (s) => s.ride > 0 && (s.weapon === NOSE || s.weapon === HATCH || (s.weapon === CANNON && !!inTank(s) && mans(inTank(s), s))), hudFight = new FightHud($('#fight')), names = () => client.last?.players, nameOf = (id) => names()?.get(id)?.name || 'Someone'; let hurtAt = -1e9, wish = null, wishAt = 0, diedAt = 0;
 const hudAir = new AirHud($('#aloft')), small = new Minimap($('#battle'));
+if (pair) pair.maps(small);
+$('#addGuest').onclick = () => {
+  const mode = localMode(controllers());
+  if (mobile || soloTesting || !joined) return;
+  if (pair) {
+    pair.stop();
+    pair = null;
+    document.body.classList.remove('local-pair');
+    history.replaceState(null, '', location.pathname);
+    size();
+    if (client.waits || client.s.dead) dropMap(true);
+    else menu(false);
+    return;
+  }
+  if (!mode) return;
+  pair = new LocalPair(client, input, camera, mode === 'pads');
+  pair.maps(small);
+  document.body.classList.add('local-pair');
+  pair.guest.connect(guestName(client.net.name), level);
+  size();
+  menu(false);
+};
 let selection = null, suggested = true, openedAt = 0;   // suggested: he hasn't chosen himself yet, so the best place is chosen for him (firstChoice)
 const again = new MapView($('#drop'), selectSpawn);
 const spawnButton = $('#home');
@@ -384,7 +407,7 @@ const helps = (o) => o.act === ID.revive_other_enter || o.act === ID.revive_othe
 let fresh = false;   // just dropped in: nothing carries over from where the soldier was
 // ---- one thing open at a time: the menu, the drop map or a panel. The mouse is let go while it is, and taken back after ----
 const SHEETS = ['#menu', '#drop', '#clips', '#board', '#leave'], sheet = () => SHEETS.map($).find((e) => !e.hidden && !e.classList.contains('held')) || null;
-function show(id, open) { if (open === !$(id).hidden) return false; if (!open && client.waits && client.map) { if (id === '#drop') return false; return show('#drop', true); }   // (he hasn't dropped in yet: back to the map)
+function show(id, open) { if (open === !$(id).hidden) return false; if (!open && !pair && client.waits && client.map) { if (id === '#drop') return false; return show('#drop', true); }   // (he hasn't dropped in yet: back to the map)
   for (const s of SHEETS) $(s).hidden = !(open && s === id); panesShown(); if (open) document.body.dataset.sheet = id.slice(1); else delete document.body.dataset.sheet; if (open) { document.exitPointerLock?.(); fingers.let(); input.clearActions(); } else { document.activeElement?.blur?.(); if (input.mode === 'kbm') input.requestLock(); } return true; }
 function dropMap(open) { if (open && !client.alive && !client.waits) return; if (show('#drop', open) && open) { const base = client.battle?.bases[client.team - 1]; selection = null; suggested = true; openedAt = performance.now(); again.show(world.map, client.waits ? base || world.map.meta.spawn : client.s); again.battle(client.battle, client.team); again.box.focus({ preventScroll: true }); } }
 // away from a sheet: from what the menu opened to ask or to set, back to the menu
@@ -419,7 +442,7 @@ addEventListener('keydown', (e) => {
 }, true);
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && joined && !input.locked && performance.now() - input.unlockedAt > 200) { if (sheet()) { if (client.waits && sheet() === $('#drop')) openFrom(() => menu(true)); else back(sheet()); } else menu(true); } });
 input.onLockChange = (on) => { if (!on && joined && !sheet() && document.hasFocus()) menu(true); };   // Esc gives the mouse back: that is the menu
-function enter() { if (joined) return; loading('Connecting to the match…'); joined = true; const n = (localStorage.getItem('game03.name') || '').trim() || 'Soldier'; playing(true); input.enabled = true; sound.init(); if (localStorage.getItem(FIGURES) === '1') loadGraphics(); if (launchTest && CLASSES[launchTest.kit]) client.kit = launchTest.kit; client.waits = !pair && !soloTesting && !new URLSearchParams(location.search).has('auto'); client.connect(n, level); if (pair) pair.guest.connect(n.slice(0, 10) + ' P2', level); stayAwake(); }
+function enter() { if (joined) return; loading('Connecting to the match…'); joined = true; const n = (localStorage.getItem('game03.name') || '').trim() || 'Soldier'; playing(true); input.enabled = true; sound.init(); if (localStorage.getItem(FIGURES) === '1') loadGraphics(); if (launchTest && CLASSES[launchTest.kit]) client.kit = launchTest.kit; client.waits = !!pair || !soloTesting && !new URLSearchParams(location.search).has('auto'); client.connect(n, level); if (pair) pair.guest.connect(guestName(n), level); stayAwake(); }
 function playing(on) { document.body.classList.toggle('playing', on); for (const id of ['#hud', '#dot', '#slots', '#fight', '#battle', '#aloft']) $(id).hidden = !on; help(false, false); }
 
 // ---- what is on the screen for each way of playing ----
@@ -461,6 +484,11 @@ function pads(dt) {   // the gamepad: menus and maps while one is up, the soldie
     input.connectPad(Array.from(navigator.getGamepads?.() || []).find((g) => g?.connected));
   }
   commander.tick();
+  if (!mobile && !soloTesting && !$('#menu').hidden) {
+    const button = $('#addGuest');
+    if (button.hidden) button.hidden = false;
+    splitButton(button, !!pair, !!localMode(controllers()));
+  }
   const root = over() ? $('#loading') : sheet(); input.blockGame = !!root; input.still = !!finalReport || !joined || client.waits || (root === $('#menu') && tabNow !== 'graphics') || root === $('#drop') || root === $('#leave') || (!!root && input.mode !== 'kbm');
   if (pair) pair.poll(dt, !!root || !!finalReport || document.hidden);
   else input.pollGamepad(dt, { menuKey: 'PadMenu' });
@@ -839,7 +867,7 @@ function turn(now) {
   else if (pair) pair.draw(renderer, world, camera);
   else world.render(renderer, camera);
   chip.end();
-  if ((tactical || client.alive) && !over()) document.body.classList.remove('loading');
+  if ((tactical || client.alive || pair && client.waits && client.map) && !over()) document.body.classList.remove('loading');
   if (timing) {
     phases[0] = simulated - begin;
     phases[1] = stepped - simulated;
@@ -848,6 +876,7 @@ function turn(now) {
     phases[4] = prepared - actors;
     phases[5] = performance.now() - prepared;
   }
+  pair?.updateMap(dt);
   small.update({ s, yaw: input.yaw, others: bodies.filter((o) => o !== s), b: matchHud, team: client.team, squad: client.squad, cars, sentries: [...client.sentries.filter(ourSentry), ...(world.map.guns || []).filter((g) => g.hp > 0 && client.team > 0 && g.team === client.team)], charges: charges.marks(ourSentry), shown: client.alive && !tactical && !deathcam.watching, dt });
   radio.watch(matchHud, client.team); if (world.map.guns && client.team && client.battle && !client.battle.winner) {   // (our home base: what it says is worked out here, from the guns and tanks everyone is told of)
     const side = sideOf(world.map), ours = depotsOf(world.map).filter((d) => side(d.base) === client.team).sort((a, b) => a.kind - b.kind); for (const [text, good, spoken] of radio.home(world.map.guns.filter((g) => g.team === client.team), ours.map(stock))) { hudBattle.tell(text, good ? 'us' : 'them'); if (!spoken) sound.radio(good ? 'yes' : 'no'); }
@@ -862,5 +891,5 @@ function turn(now) {
   frames++; if (now - fpsAt > 500) { fps = Math.round(frames * 1000 / (now - fpsAt)); frames = 0; fpsAt = now; const c = CLIPS[(s.act || mine.low.id) - 1]; $('#hud').textContent = `${fps} fps   ${Math.round(client.net.rtt)} ms   ${client.last?.players.size || 1} here\n${world.map.meta.name}   ${c ? c.name.replaceAll('_', ' ') : ''}\n${version}${sound.trouble ? `\n${sound.trouble}` : ''}`; }
 }
 device();
-export const G = { indoors: cutAway, get assets() { return assets; }, swap: () => (swapped = !swapped), get packs() { return packs; }, weather: (kind) => fix({ kind }), hour: (hour) => fix({ hour }), night: false, get lamps() { return lamps; }, phases, pair, client, input, renderer, camera, get world() { return world; }, get mine() { return mine; }, others, seen, sound, get fight() { return fight; }, get helmets() { return helmets; }, deathcam, small, sights, sway, get free() { return input.free; }, set free(v) { input.free = v; }, do: (c) => { input.orders.cmd = c; }, crouch: (v) => { input.orders.crouch = v; }, fps: () => fps, stairAt, pace, chip, choice, Q, get log() { return log; }, get version() { return version; } }; window.G3 = G;
+export const G = { indoors: cutAway, get assets() { return assets; }, swap: () => (swapped = !swapped), get packs() { return packs; }, weather: (kind) => fix({ kind }), hour: (hour) => fix({ hour }), night: false, get lamps() { return lamps; }, phases, get pair() { return pair; }, client, input, renderer, camera, get world() { return world; }, get mine() { return mine; }, others, seen, sound, get fight() { return fight; }, get helmets() { return helmets; }, deathcam, small, sights, sway, get free() { return input.free; }, set free(v) { input.free = v; }, do: (c) => { input.orders.cmd = c; }, crouch: (v) => { input.orders.crouch = v; }, fps: () => fps, stairAt, pace, chip, choice, Q, get log() { return log; }, get version() { return version; } }; window.G3 = G;
 requestAnimationFrame(frame);

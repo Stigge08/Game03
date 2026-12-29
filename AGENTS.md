@@ -211,3 +211,4 @@ fieldkit/ assets/   from other repos  vendor/  Three.js and Rapier, made by npm 
 - Update this file and `docs/PLAN.md` when the structure or the plan changes.
 
 - Desktop split screen uses public/js/local-pair.js for the guest client and controls, and public/js/render/split.js for two viewports sharing one scene. Keep player identities and reconnect tokens separate.
+- local-deploy.js handles class and spawn selection independently for each half. local-seats.js detects standard controllers for desktop guest drop-in. The server permits the -Guest suffix after the full 16-character host name.

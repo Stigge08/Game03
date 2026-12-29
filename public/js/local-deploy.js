@@ -1,0 +1,67 @@
+import { CLASSES } from '/shared/classes.js';
+import { drops, letter, SIDES } from '/shared/battle.js';
+import { kitIcon } from './kits.js';
+
+export class LocalDeploy {
+  constructor(root, client, input, number) {
+    this.client = client;
+    this.input = input;
+    this.number = number;
+    this.flag = -1;
+    this.previous = [];
+    this.panel = document.createElement('div');
+    this.panel.className = 'local-deploy';
+    this.panel.hidden = true;
+    this.panel.innerHTML = '<header></header><h2>Deploy</h2><nav></nav><p></p><b></b><footer></footer>';
+    root.append(this.panel);
+    this.cards = CLASSES.map((kit, k) => {
+      const card = document.createElement('span');
+      card.append(kitIcon(k), kit.name);
+      this.panel.querySelector('nav').append(card);
+      return card;
+    });
+  }
+  update(gamepad, keyboard, blocked) {
+    const { client: c, input, panel } = this;
+    const choosing = c.waits || c.alive && c.s.dead;
+    if (!choosing || c.battle?.winner) {
+      panel.hidden = true;
+      this.retry = 0;
+      this.previous = [];
+      return false;
+    }
+    const pad = i => !!gamepad?.buttons[i]?.pressed;
+    const keys = keyboard ? ['left', 'right', 'forward', 'back', 'jump'].map(k => input.down(k)) :
+      [pad(14), pad(15), pad(12), pad(13), pad(input.map.pad.jump)];
+    const edge = keys.map((down, i) => !blocked && down && !this.previous[i]);
+    this.previous = keys;
+    if (!c.map || !c.last || (c.battle && !c.team)) return true;
+    const b = c.battle;
+    const places = b ? drops(b, c.team) : [null];
+    const ids = places.map(p => p && !p.base ? b.flags.indexOf(p) : -1);
+    if (!ids.includes(this.flag)) { this.flag = -1; this.retry = 0; }
+    const move = Number(edge[1]) - Number(edge[0]), shift = Number(edge[3]) - Number(edge[2]);
+    if (move || shift) this.retry = 0;
+    c.kit = (c.kit + move + CLASSES.length) % CLASSES.length;
+    this.flag = ids[(ids.indexOf(this.flag) + shift + ids.length) % ids.length];
+    const kit = CLASSES[c.kit], place = places[ids.indexOf(this.flag)];
+    if (edge[4] || this.retry && performance.now() >= this.retry) {
+      if (c.waits) c.land(place);
+      else { c.drop(place); this.retry = performance.now() + 500; }
+      input.orders.reset();
+    }
+    panel.hidden = !c.waits && !c.s.dead;
+    const caption = keyboard ? input.cap('jump') : gamepad ? input.cap('jump') : '';
+    const signature = [c.team, c.kit, this.flag, ids.join(','), caption, !!this.retry, c.net.name].join('|');
+    if (this.signature !== signature) {
+      this.signature = signature;
+      panel.querySelector('header').textContent = 'P' + this.number + '   /   ' + c.net.name + '   ·   ' + (SIDES[c.team] || 'Training');
+      this.cards.forEach((card, k) => card.classList.toggle('selected', k === c.kit));
+      panel.querySelector('p').textContent = kit.gunName + '  ·  ' + kit.text;
+      panel.querySelector('b').textContent = '↕   ' + (this.flag === -1 ? 'Home base' : 'Objective ' + letter(this.flag)) + '   ·   ' + (ids.indexOf(this.flag) + 1) + ' / ' + ids.length;
+      panel.querySelector('footer').textContent = this.retry ? 'Waiting for redeployment…' : !caption ? 'Press a controller button to join' :
+        (keyboard ? input.cap('left') + '/' + input.cap('right') + ' Class    ' + input.cap('forward') + '/' + input.cap('back') + ' Spawn' : 'D-pad ← → Class    ↑ ↓ Spawn') + '    ' + caption + ' Deploy';
+    }
+    return true;
+  }
+}

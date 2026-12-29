@@ -127,7 +127,8 @@ export class Game {
         const r = new Reader(data);
         if (r.u8() !== C.HELLO) return conn.close(4001, 'expected hello');
         if (r.u8() !== VERSION) { conn.send(new Writer(32).u8(S.KICK).str('out of date').bytes()); return conn.close(4002, 'version'); }
-        const token = r.str(), name = r.str().replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 16) || 'Soldier', level = r.u8(), said = r.str(), key = /^[0-9a-f]{32}$/.test(said) ? said : '', all = [...this.players.values()];
+        const token = r.str(), clean = r.str().replace(/[^\p{L}\p{N} ._-]/gu, '').trim();
+        const name = clean.endsWith('-Guest') && clean.length <= 22 ? clean : clean.slice(0, 16) || 'Soldier', level = r.u8(), said = r.str(), key = /^[0-9a-f]{32}$/.test(said) ? said : '', all = [...this.players.values()];
         // the same page again (token), or the same player (key) whose place is still kept for ten seconds. A key someone is playing with counts for nothing: he gets a soldier of his own
         const known = key && all.find((q) => q.key === key); p = (token && all.find((q) => q.token === token)) || (known?.away ? known : null);
         if (p) { const old = p.conn; p.conn = conn; p.away = false; p.name = name; p.session = new SnapshotSession(conn, { types: TYPES, stats: this.stats }); p.alive = false; if (old && old !== conn) old.close(4003, 'resumed elsewhere'); }

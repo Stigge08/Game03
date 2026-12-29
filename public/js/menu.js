@@ -1,3 +1,4 @@
+import { controllers, localMode, splitButton } from './local-seats.js';
 import { showProfile } from './profile.js';
 // The launch page: who you are, your settings, the match that runs on this server and starting one. Play opens the game
 // itself (play.html, main.js), which reads the name, the settings and the difficulty from what is kept here.
@@ -134,7 +135,8 @@ function choices(label, options) {
     '</div>' + (planned ? `<div class="later">Coming later</div><div class="planned">${planned.map(value=>
       `<button disabled>${value}</button>`).join('')}</div>` : '') + '</fieldset>';
 }
-function play() { location.assign(PLAY); }
+let pairMode = null;
+function play() { location.assign(pairMode ? PLAY + '?split=' + pairMode : PLAY); }
 // A page may only close a window that was opened for it, as an installed game's is. Anywhere else the browser refuses without
 // saying so: then the game leaves the full screen and says that it is over, with a way back
 function quit() {
@@ -207,6 +209,13 @@ function act(action) {
   }
   if (action==='editor') return location.assign('/editor.html');
   if (action==='back') return close();
+  if (action==='pair') {
+    if (!mobileMenu) {
+      pairMode = pairMode ? null : localMode(controllers());
+      splitButton(pairButton, !!pairMode, !!localMode(controllers()));
+    }
+    return;
+  }
   if (action==='play') return play();
   if (action==='start') {
     level = LEVELS.indexOf(draft.Difficulty);
@@ -309,7 +318,11 @@ document.addEventListener('keydown', e => {
   hints();
 });
 document.addEventListener('keydown', e => { if (e.key==='Enter' && e.target===document.body && !$('#playPanel').hidden) act('play'); });
+const mobileMenu = mobileProfile(navigator, matchMedia('(pointer: coarse)').matches);
+const pairButton = $('[data-action="pair"]');
+pairButton.hidden = !!mobileMenu;
 function poll(now) {
+  if (!mobileMenu) splitButton(pairButton, !!pairMode, !!localMode(controllers()));
   const pad = Array.from(navigator.getGamepads?.() || []).find(p=>p?.connected), dt = Math.min(.1, (now - last) / 1000 || 0);
   last = now;
   if (pad) {

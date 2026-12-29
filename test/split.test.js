@@ -39,3 +39,43 @@ test('local players have independent persistent identities and reconnect tokens'
   assert.equal(secret(store, 'game03.guest.player'), guest);
   assert.notEqual(new Client().net.tokenKey, new Client({ guest: true }).net.tokenKey);
 });
+
+import { localMode, guestName } from '../public/js/local-seats.js';
+
+test('desktop drop-in needs a controller and reserves the second pad for the guest', () => {
+  assert.equal(localMode([]), null);
+  assert.equal(localMode([{}]), 'keyboard');
+  assert.equal(localMode([{}, {}]), 'pads');
+});
+
+test('guest names preserve a full host name and the Guest suffix', () => {
+  assert.equal(guestName('  Stigge08 '), 'Stigge08-Guest');
+  assert.equal(guestName('SixteenLettersAB'), 'SixteenLettersAB-Guest');
+  assert.equal(guestName('!!!'), 'Soldier-Guest');
+});
+
+import { assignSeats, splitButton } from '../public/js/local-seats.js';
+
+test('disconnecting a pad keeps the other player in their seat', () => {
+  const host = { index: 0 }, guest = { index: 1 }, returned = { index: 3 }, ids = [];
+  assert.deepEqual(assignSeats(ids, [host, guest], true), [host, guest]);
+  assert.deepEqual(assignSeats(ids, [guest], true), [undefined, guest]);
+  assert.deepEqual(assignSeats(ids, [guest, returned], true), [returned, guest]);
+  assert.deepEqual(assignSeats(ids, [returned], true), [returned, undefined]);
+  assert.deepEqual(assignSeats(ids, [host, returned], true), [returned, host]);
+  assert.equal(assignSeats([], [guest], false)[1], guest);
+});
+
+test('split-screen stop remains available without a connected controller', () => {
+  const button = { nextElementSibling: {} };
+  splitButton(button, false, false);
+  assert.equal(button.textContent, 'Activate 2-player splitscreen');
+  assert.equal(button.disabled, true);
+  assert.equal(button.nextElementSibling.hidden, false);
+  splitButton(button, false, true);
+  assert.equal(button.disabled, false);
+  splitButton(button, true, false);
+  assert.equal(button.textContent, 'Stop 2-player splitscreen');
+  assert.equal(button.disabled, false);
+  assert.equal(button.nextElementSibling.hidden, true);
+});

@@ -63,14 +63,16 @@ const KINDS = {
 // A soldier who stands there for show, in the clothes of a side and class: moved by the game's own rules from made-up keys, so he
 // takes his weapons out, reloads and lies down as anyone. act: 'hold', 'aim', 'back' or 'all', one after another
 const ACTS = [[2, 'hold'], [2.5, 'aim'], [4, 'reload'], [2.5, 'pistol'], [3, 'hold'], [3, 'launcher'], [3, 'hold'], [2.5, 'crouch'], [5, 'prone'], [2.5, 'hold'], [3, 'back']], ROUND = ACTS.reduce((n, [t]) => n + t, 0);
+// with his launcher: shots until it is empty, which loads it again; and the same lying down
+const SHOW = [[1.5, 'launcher'], [11, 'fires'], [3, 'down'], [12, 'fires low'], [2.5, 'up']];
 class Dummy {
   constructor(p, A, scene, map) { const s = (this.s = newSoldier(p.model.kit)); this.map = map; this.act = p.model.act; this.yaw = p.yaw; Object.assign(s, { id: 0, x: p.x, y: heightAt(map, p.x, p.z), z: p.z, yaw: p.yaw, aimYaw: p.yaw, weapon: p.model.act === 'back' ? 0 : 1 }); this.v = new SoldierView(A, scene); this.v.wear(p.model.team, p.model.kit); this.t = 0; this.over = 0; }
   frame(dt, eye) {
     this.over = Math.min(0.1, this.over + dt); const { s } = this;
     while (this.over >= 1 / 60) {
-      this.over -= 1 / 60; this.t += 1 / 60; let at = this.t % ROUND, k = 0; while (at >= ACTS[k][0]) at -= ACTS[k++][0]; const act = this.act === 'all' ? ACTS[k][1] : this.act, fresh = at < 1 / 60, want = act === 'back' ? 0 : act === 'pistol' ? 2 : act === 'launcher' && carries(s, 3) ? 3 : 1; let cmd = 0;
+      this.over -= 1 / 60; this.t += 1 / 60; const L = this.act === 'launch' ? SHOW : ACTS; let at = this.t % (L === ACTS ? ROUND : 30), k = 0; while (at >= L[k][0]) at -= L[k++][0]; const act = L === SHOW || this.act === 'all' ? L[k][1] : this.act, low = act === 'down' || act === 'fires low', shoots = act.startsWith('fires'), fresh = at < 1 / 60, want = act === 'back' ? 0 : act === 'pistol' ? 2 : (L === SHOW || act === 'launcher') && carries(s, 3) ? 3 : 1; if (L === SHOW) s.spare3 = 3; let cmd = 0;
       if (!s.act && s.weapon !== want) cmd = CMD.HANDS + want; else if (act === 'reload' && fresh) { s.mag = 1; cmd = CMD.RELOAD; }
-      step(this.map, s, { seq: 0, mx: 0, mz: 0, yaw: this.yaw, pitch: 0, buttons: act === 'aim' ? BTN.AIM : act === 'crouch' ? BTN.CROUCH : act === 'prone' ? BTN.CROUCH | BTN.PRONE | (at > 2.5 ? BTN.AIM : 0) : 0, cmd }, () => {});
+      step(this.map, s, { seq: 0, mx: 0, mz: 0, yaw: this.yaw, pitch: 0, buttons: L === SHOW ? (low ? BTN.CROUCH | BTN.PRONE : 0) | (shoots ? BTN.AIM : 0) | (shoots && s.mag3 && !s.act && this.t % 1 < 0.1 ? BTN.FIRE : 0) : act === 'aim' ? BTN.AIM : act === 'crouch' ? BTN.CROUCH : act === 'prone' ? BTN.CROUCH | BTN.PRONE | (at > 2.5 ? BTN.AIM : 0) : 0, cmd }, () => this.v.recoil());
     }
     this.v.update(s, dt, this.map, eye); this.v.helm(s);
   }

@@ -8,7 +8,7 @@
   "assets": {
     "repo": "https://github.com/Stigge08/Game-Asset-Workbench",
     "branch": "main",
-    "commit": "bb91577ff815f652ac85399e8120668f63583cdf",
+    "commit": "254d6fcfbcffe1e384b991191523c3aa3186a32f",
     "packages": {
       "art/characters/rugged_operator/export": "assets/characters/rugged_operator",
       "art/characters/iron_medic/export": "assets/characters/iron_medic",
@@ -35,6 +35,7 @@
       "art/weapons/marksman_generic/export": "assets/weapons/marksman_generic",
       "art/weapons/pistol_generic/export": "assets/weapons/pistol_generic",
       "art/weapons/launcher_generic/export": "assets/weapons/launcher_generic",
+      "art/weapons/grenadier_generic/export": "assets/weapons/grenadier_generic",
       "art/weapons/grenade_generic/export": "assets/weapons/grenade_generic",
       "art/effects/explosion/export": "assets/effects/explosion",
       "art/effects/dust_ring/export": "assets/effects/dust_ring",

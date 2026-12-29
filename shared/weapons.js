@@ -8,18 +8,19 @@ const RAD = Math.PI / 180;
 //   damage   of 100, up to near metres, falling to far's; legs: times that (the head has a rule of its own: `wound` in server/combat.js)
 //   aimed, hip, moving   degrees off the line: aiming, from the hip, and added when running; heat: added when hot
 //   once     a shot for each press; raise: ticks to bring it up; falls: how much of gravity it feels; life: seconds it flies
+//   loads    how it is reloaded: RELOADS in clips.js (none said: a magazine)
 //   blast    what it does where it lands (blast.js) instead of hitting like a bullet
 //   kick     how far a shot throws the view: degrees up, and at most to either side
 // What is in slot 1 is the class's own (classes.js); those have their places from 6 on. So is the launcher in slot 3: the rocket
 // launcher (3) is for cars and walls; the grenade launcher (9) throws in an arc, for people behind something
 export const GUNS = [null, CLASSES[0].gun, {
-  name: 'Pistol', once: true, every: 8, mag: 15, spare: 60, speed: 370, drag: 0.0018, damage: [30, 13], near: 18, far: 80, legs: 0.85,
+  name: 'Pistol', loads: 'pistol', once: true, every: 8, mag: 15, spare: 60, speed: 370, drag: 0.0018, damage: [30, 13], near: 18, far: 80, legs: 0.85,
   aimed: 0.12, hip: 1, moving: 0.7, heat: 1.1, kick: [0.75, 0.3],
 }, {
-  name: 'Rocket launcher', once: true, every: 45, mag: 1, spare: 5, speed: 105, drag: 0, falls: 0.22, life: 6, blast: 0, raise: 16, damage: [0, 0], near: 1, far: 2, legs: 1,
+  name: 'Rocket launcher', loads: 'rocket', reload: 1.25, once: true, every: 45, mag: 1, spare: 5, speed: 105, drag: 0, falls: 0.22, life: 6, blast: 0, raise: 16, damage: [0, 0], near: 1, far: 2, legs: 1,
   aimed: 0.1, hip: 1.8, moving: 1, heat: 0, kick: [1.7, 0.5],
 }, null, null, CLASSES[1].gun, CLASSES[2].gun, CLASSES[3].gun, {
-  name: 'Grenade launcher', once: true, every: 40, mag: 1, spare: 5, speed: 76, drag: 0, life: 9, blast: 5, raise: 12, damage: [0, 0], near: 1, far: 2, legs: 1,
+  name: 'Grenade launcher', loads: 'shells', reload: 1.2, once: true, every: 48, mag: 3, spare: 3, speed: 76, drag: 0, life: 9, blast: 5, raise: 12, damage: [0, 0], near: 1, far: 2, legs: 1,
   aimed: 0.15, hip: 1.6, moving: 0.9, heat: 0, kick: [1.2, 0.4],
 }, {   // the helicopter's rocket pods and the gun under its nose (heli.js). metal: what a hit takes off a vehicle; cools: of its heat, each tick
   name: 'Rockets', every: 9, speed: 125, drag: 0, falls: 0.12, life: 5, blast: 6, damage: [0, 0], near: 1, far: 2, legs: 1, aimed: 0.35, hip: 0.35, moving: 0, heat: 0, cools: 1, kick: [0, 0],

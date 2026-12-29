@@ -4,7 +4,7 @@ import { TARGETS, DISTANCES } from '../../shared/range.js';
 // additions reachable in Other until they have a permanent home here.
 const areas = {
   'Explosives': ['Explosives range', 'Breach packs and bombs'],
-  'Weapons': ['Firing range', 'Ammunition', 'Weapons', 'Scopes', 'Base guns'],
+  'Weapons': ['Firing range', 'Ammunition', 'Weapons', 'Launchers', 'Scopes', 'Base guns'],
   'Soldiers': ['Soldiers', 'Helmet', 'Classes', 'Class tools', 'Engineer', 'Clothes and guns', 'Death camera'],
   'Vehicles': ['Vehicles', 'Tank', 'Helicopter', 'Transport helicopter', 'Fuel'],
   'Environment': ['Weather', 'Lighting', 'Destruction', 'Trees and plants', 'Rocks', 'Houses', 'Village', 'Military base'],

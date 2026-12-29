@@ -4,6 +4,7 @@ import { blankMap } from '../shared/terrain.js';
 import { BTN, CMD, newSoldier, step } from '../shared/sim.js';
 import { BLASTS, BOOM, FUSE, caught, fades, grenadeOf, toss } from '../shared/blast.js';
 import { GUNS } from '../shared/weapons.js';
+import { ID } from '../shared/clips.js';
 import { asTold, carHit, newCar, shellHit, toWorld } from '../shared/car.js';
 import { bulletOf, fly, lost } from '../shared/bullets.js';
 import { readPlayers, writePlayer, EV, readEvent, readSelf, writeBlast, writeSelf, writeThrown } from '../shared/protocol.js';
@@ -17,8 +18,16 @@ test('the pistol: a shot for each press, also one made a little early; fifteen, 
   const m = flat(), s = Object.assign(newSoldier(), { weapon: 2 }), at = []; for (let t = 0; t < 60; t++) step(m, s, { ...idle, buttons: BTN.AIM | BTN.FIRE }, () => at.push(t)); assert.equal(at.length, 1, 'held down it fires once');
   for (let t = 0; t < 14 * 14; t++) step(m, s, { ...idle, buttons: BTN.AIM | (t % 14 < 5 ? 0 : BTN.FIRE) }, () => at.push(t)); assert.equal(at.length, 15); assert.equal(s.mag2, 0); assert.equal(s.mag, 30, 'the rifle keeps its own'); step(m, s, { ...idle }); for (let t = 0; t < 200; t++) step(m, s, { ...idle, buttons: t < 3 ? BTN.FIRE | BTN.AIM : 0 }); assert.equal(s.mag2, 15); assert.equal(s.spare2, 45);
 });
-test('the launcher: one rocket, then a loaded tube comes out by itself, until there are none', () => {
-  const m = flat(), s = Object.assign(newSoldier(2), { weapon: 3 }), out = []; for (let t = 0; t < 1800; t++) step(m, s, { ...idle, buttons: BTN.AIM | (t % 20 < 10 ? BTN.FIRE : 0) }, (b) => out.push([t, b.gun])); assert.equal(out.length, 1 + GUNS[3].spare); assert.ok(out[1][0] - out[0][0] > 120 && out[1][0] - out[0][0] < 260, `${out[1][0] - out[0][0]} ticks between rockets`); assert.equal(s.weapon, 3); assert.equal(s.mag3 + s.spare3, 0);
+test('the rocket launcher: one rocket, then it is loaded again by itself, until there are none', () => {
+  const m = flat(), s = Object.assign(newSoldier(2), { weapon: 3 }), out = []; for (let t = 0; t < 2400; t++) step(m, s, { ...idle, buttons: BTN.AIM | (t % 20 < 10 ? BTN.FIRE : 0) }, (b) => out.push([t, b.gun])); assert.equal(out.length, 1 + GUNS[3].spare); assert.ok(out[1][0] - out[0][0] > 120 && out[1][0] - out[0][0] < 330, `${out[1][0] - out[0][0]} ticks between rockets`); assert.equal(s.weapon, 3); assert.equal(s.mag3 + s.spare3, 0);
+});
+test('the grenade launcher: three shells, loaded one by one, and a shot breaks the loading off', () => {
+  const m = flat(), s = Object.assign(newSoldier(0), { weapon: 3 }), out = [], run = (n, f = () => 0) => { for (let t = 0; t < n; t++) step(m, s, { ...idle, buttons: f(t) }, () => out.push(t)); }, tap = (t) => BTN.AIM | (t % 60 < 5 && t % 60 > 0 && t > 20 ? BTN.FIRE : 0);
+  assert.deepEqual([s.mag3, s.spare3], [3, 3]); run(190, tap); assert.equal(out.length, 3, 'pumped, not loaded, in between'); assert.equal(s.mag3, 0); const seen = [], loads = []; for (let t = 0; t < 400 && !(t > 60 && !s.act); t++) { step(m, s, idle); if (s.act !== seen.at(-1)) seen.push(s.act); if (s.mag3 !== loads.at(-1)?.[1]) loads.push([t, s.mag3]); } assert.deepEqual(seen.filter(Boolean), [ID.reload_shell_start, ID.reload_shell_load, ID.reload_shell_end]); assert.deepEqual(loads.map((l) => l[1]), [0, 1, 2, 3]); assert.deepEqual([s.mag3, s.spare3], [3, 0]);
+  Object.assign(s, { mag3: 0, spare3: 3 }); out.length = 0; run(110, (t) => BTN.AIM | (t > 60 && t < 65 ? BTN.FIRE : 0)); run(110, () => BTN.AIM); assert.equal(out.length, 1, 'the shot he asked for'); assert.ok(s.mag3 < 2 && s.spare3 >= 1, `${s.mag3} ${s.spare3}`);
+});
+test('both launchers fire and load lying down', () => {
+  for (const kit of [0, 2]) { const m = flat(), s = Object.assign(newSoldier(kit), { weapon: 3 }), L = BTN.CROUCH | BTN.PRONE; let n = 0; const acts = new Set(); for (let t = 0; t < 2100; t++) { step(m, s, { ...idle, buttons: L | (t > 200 ? BTN.AIM | (t % 20 < 6 ? BTN.FIRE : 0) : 0) }, () => n++); if (t > 160) { assert.ok(s.prone, `${kit} at ${t}`); acts.add(s.act); } } assert.equal(s.weapon, 3); assert.equal(n, kit ? 1 + GUNS[3].spare : 6, `kit ${kit}`); assert.ok(acts.has(kit ? ID.reload_prone_heavy : ID.reload_prone_shell_load)); }
 });
 test('a grenade leaves the hand, bounces, rolls to rest and does not go through walls or land', () => {
   const m = flat(true), s = Object.assign(newSoldier(), { x: 60, weapon: 1 }); let g = null; for (let t = 0; t < 200; t++) step(m, s, { ...idle, cmd: t ? 0 : CMD.GRENADE }, (b) => { g = b; g.at = t; }); assert.ok(g?.nade); assert.equal(s.nades, 2); assert.equal(s.weapon, 1, 'the rifle comes back'); assert.ok(g.at < 100, `out of the hand after ${g.at} ticks`);
@@ -35,7 +44,7 @@ test('rocket and grenade in a match: they go off where they land, once, hurt who
 });
 test('a car is hurt, burns, blows up with those inside, and another stands ready later', () => {
   const { m, add, tick, events } = match(), c = newCar(m, 0, 30, 0); Object.assign(c, { idle: 0, alone: 0 }); c.box = asTold(c); m.cars.push(c); const a = add('A', 0, 0, 3), b = add('B', 1.7, 30.3); tick(1, (p) => (p === b ? { cmd: CMD.USE } : {})); assert.equal(b.s.ride, 1);
-  const shoot = () => tick(260, (p, t) => (p === a ? { buttons: BTN.AIM | (t > 200 && t < 210 ? BTN.FIRE : 0), yaw: 0.018, pitch: -0.02 } : {})); shoot(); assert.ok(c.hp > 20 && c.hp < 60, `after one rocket: ${c.hp}`); assert.ok(b.s.hp > 40, `inside: ${b.s.hp}`); assert.ok(c.y < 1.5, 'back on the ground'); shoot();
+  const shoot = () => tick(320, (p, t) => (p === a ? { buttons: BTN.AIM | (t > 260 && t < 270 ? BTN.FIRE : 0), yaw: 0.018, pitch: -0.02 } : {})); shoot(); assert.ok(c.hp > 20 && c.hp < 60, `after one rocket: ${c.hp}`); assert.ok(b.s.hp > 40, `inside: ${b.s.hp}`); assert.ok(c.y < 1.5, 'back on the ground'); shoot();
   assert.equal(c.hp, 0); assert.equal(b.s.ride, 0); assert.ok(b.s.hp === 0 || b.s.dead); assert.deepEqual(events.map((e) => e[0]), [0, 0, 2]); tick(41 * 60); assert.equal(c.hp, 100); assert.ok(Math.hypot(c.x - c.home.x, c.z - c.home.z) < 1);
 });
 // a car at the middle, turned by `yaw` and driving at `v`, and what a rocket from (x, z) aimed at (tx, ty, tz) meets

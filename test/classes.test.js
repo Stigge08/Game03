@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { blankMap } from '../shared/terrain.js';
 import { newSoldier, outfit, spawnSoldier, step, BTN, CMD, canTake, isDown } from '../shared/sim.js';
 import { CLASSES } from '../shared/classes.js';
-import { GUNS, damageAt, gunOf, spreadOf } from '../shared/weapons.js';
+import { GUNS, damageAt, gunIn, gunOf, spreadOf } from '../shared/weapons.js';
 import { RECON } from '../shared/strike.js';
 import { C, readPlayers, readSelf, writePlace, writePlayer, writeSelf } from '../shared/protocol.js';
 import { newCar, sit } from '../shared/car.js';
@@ -43,7 +43,7 @@ test('another class at once (testing): whatever he is doing, he ends with its fu
   for (let n = 0; n < 400; n++) {   // a few seconds of anything, a change in the middle of it, then nothing
     const m = flat(), s = newSoldier(n % 5); s.id = 1; spawnSoldier(s, m); let i = { ...idle, buttons: 0 };
     for (let t = 0, end = 60 + Math.floor(luck() * 240); t < end; t++) { if (t % 12 === 0) { const low = luck() < 0.4; i = { ...idle, mx: Math.round(luck() * 2 - 1), mz: Math.round(luck() * 2 - 1), buttons: (low ? BTN.CROUCH | (luck() < 0.6 ? BTN.PRONE : 0) : 0) | (luck() < 0.3 ? BTN.FIRE : 0) | (luck() < 0.3 ? BTN.AIM : 0) | (luck() < 0.15 ? BTN.JUMP : 0) }; } step(m, s, { ...i, cmd: t % 12 === 0 && luck() < 0.7 ? [CMD.HANDS + Math.floor(luck() * 6), CMD.RELOAD, CMD.GRENADE][Math.floor(luck() * 3)] : 0 }); }
-    if (isDown(s)) continue; const k = (n >> 2) % 5, what = `act ${s.act} next ${s.next} weapon ${s.weapon} prone ${s.prone} kit ${s.kit} to ${k}`; seen.add(s.act); outfit(s, k); assert.deepEqual([s.mag, s.spare, s.mag3, s.spare3, s.nades], [CLASSES[k].gun.mag, CLASSES[k].gun.spare, k === 3 ? 0 : 1, CLASSES[k].rockets, CLASSES[k].nades]);
+    if (isDown(s)) continue; const k = (n >> 2) % 5, what = `act ${s.act} next ${s.next} weapon ${s.weapon} prone ${s.prone} kit ${s.kit} to ${k}`; seen.add(s.act); outfit(s, k); assert.deepEqual([s.mag, s.spare, s.mag3, s.spare3, s.nades], [CLASSES[k].gun.mag, CLASSES[k].gun.spare, gunIn(s, 3)?.mag || 0, CLASSES[k].rockets, CLASSES[k].nades]);
     const was = s.prone; for (let t = 0; t < 240; t++) step(m, s, { ...idle, buttons: was ? BTN.CROUCH | BTN.PRONE : 0 }); ready(s, k, what); step(m, s, { ...idle, buttons: was ? BTN.CROUCH | BTN.PRONE | BTN.FIRE : BTN.FIRE }); for (let t = 0; t < 40; t++) step(m, s, { ...idle, buttons: BTN.FIRE | (was ? BTN.CROUCH | BTN.PRONE : 0) }); assert.ok(s.mag < CLASSES[k].gun.mag, `it shoots: ${what}`);
   }
   assert.ok(seen.size > 12, `only ${seen.size} kinds of moment tried`);

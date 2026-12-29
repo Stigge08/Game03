@@ -1,3 +1,4 @@
+import { heightAt } from '/shared/terrain.js';
 import { SquadHud } from './squadhud.js';
 import { FIELD_MESSAGES } from '/shared/squad.js';
 import { fieldLabel } from './teamwork.js';
@@ -49,6 +50,7 @@ export class LocalCombat {
     stack.className = 'local-status';
     stack.append(this.squad.box, this.equipment);
     this.root.append(stack);
+    this.ground = (x, z) => heightAt(client.map, x, z);
     this.markers.widthScale = 0.5;
   }
   say(text, seconds) {
@@ -112,11 +114,11 @@ export class LocalCombat {
     const aiming = s.hp > 0 && s.aim && !!(s.buttons & BTN.AIM);
     const watching = deathcam.watching;
     this.glass.hidden = !binocular || watching;
-    this.markers.world.hidden = !c.team || watching;
-    if (!this.markers.world.hidden) {
+    root.classList.toggle('local-optics', sighted || binocular);
+    if (!watching) {
       for (const o of people) o.down = isDown(o);
-      this.markers.teammates(c.team, s, people, camera, c.squad, sighted || binocular);
-    }
+      this.markers.update(c.battle, c.team, s, people, camera, this.ground, dt, c.squad, sighted || binocular);
+    } else this.markers.world.hidden = true;
     const use = input.cap('use');
     fight.owner = c.id;
     fight.update(s, { grenades, gun, night, sighted: sighted && !watching,

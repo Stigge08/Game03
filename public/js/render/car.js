@@ -6,11 +6,13 @@ import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { BOX, CAR, SEATS, skids, toWorld } from '/shared/car.js';
 import { heightAt, waterAt } from '/shared/terrain.js';
+import { ROOF, onRoof } from '/shared/roofgun.js';
 import { json, models } from './load.js';
 import { SHADE, lit } from './light.js';
 import { vehicle } from './detail.js';
 import { NAMES, seated } from './seats.js';
 import { SHADOW_ONLY } from './world.js';
+import { simpler, simplifierReady } from './join.js';
 import { Wreck, loadWreck } from './wreck.js';
 
 const DIR = '/assets/vehicles/patrol_generic/', NEXT = [9, 30], rad = Math.PI / 180, X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), q1 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -23,7 +25,19 @@ export function glass(m) {
 export async function loadCar(renderer, soldier) {
   const m = await json(DIR + 'manifest.json'), L = models(renderer), wood = m.files.paintSchemes.find((p) => p.name === 'woodland').baseColor, [wreck, lods, ...paint] = await Promise.all([loadWreck(renderer), Promise.all(m.files.lods.map((l) => L.loadAsync(DIR + l.file))), ...Object.entries(wood).map(async ([k, f]) => { const t = await L.ktx2Loader.loadAsync(DIR + f); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; return [k, t]; })]);
   const green = Object.fromEntries(paint); for (const l of lods) l.scene.traverse((o) => { if (!o.isMesh) return; const q = o.material; if (/glass/.test(q.name)) glass(q); else { if (green[q.name]) q.map = green[q.name]; q.side = THREE.FrontSide; if (q.map) q.map.anisotropy = 4; lit(q, { rim: true, tag: 'car' }); } });
-  return { m, wreck, lods: lods.map((l) => l.scene), poses: NAMES.map((n) => seated(soldier, lods[0].scene, n)) };
+  for (const l of lods) l.scene.traverse((o) => { if (o.isSkinnedMesh) without(o.geometry, o.skeleton.bones.map((b) => /_flat$/.test(b.name))); });
+  await simplifierReady; const dark = new Map(); lods[2].scene.traverse((o) => { if (o.isSkinnedMesh && !/glass/.test(o.material.name)) dark.set(o.geometry, plainer(o.geometry, 0.4)); });
+  return { m, wreck, dark, lods: lods.map((l) => l.scene), poses: NAMES.map((n) => seated(soldier, lods[0].scene, n)) };
+}
+// leaves out the parts on certain bones: the flat tyres, which lie there with no size
+function without(g, off) { const I = g.index.array, S = g.attributes.skinIndex, keep = []; for (let i = 0; i < I.length; i += 3) if (!off[S.getX(I[i])]) keep.push(I[i], I[i + 1], I[i + 2]); if (keep.length < I.length) g.setIndex(new THREE.BufferAttribute(new I.constructor(keep), 1)); }
+// a simpler shape for its shadow, on the same points: each part by itself, since each hangs on a bone of its own, down to `keep` of its triangles
+// (most of them are small and loose, which the careful way leaves as they are)
+function plainer(g, keep) {
+  const of = (a) => new THREE.BufferAttribute(Float32Array.from({ length: a.count * 3 }, (_, i) => a.getComponent(Math.floor(i / 3), i % 3)), 3), position = of(g.attributes.position), normal = of(g.attributes.normal), I = g.index.array, by = new Map(), all = [], out = new THREE.BufferGeometry();
+  for (let i = 0; i < I.length; i += 3) { const b = g.attributes.skinIndex.getX(I[i]); if (!by.has(b)) by.set(b, []); by.get(b).push(I[i], I[i + 1], I[i + 2]); }
+  for (const list of by.values()) { if (list.length < 90) { all.push(...list); continue; } const q = new THREE.BufferGeometry(); q.setAttribute('position', position); q.setAttribute('normal', normal); q.setIndex(list); all.push(...simpler(q, keep, 1, true).index.array); }
+  for (const [k, a] of Object.entries(g.attributes)) out.setAttribute(k, a); out.setIndex(all); return out;
 }
 const DOORS = ['door_fl', 'door_fr', 'door_rl', 'door_rr'];
 export class CarView {
@@ -31,12 +45,22 @@ export class CarView {
   constructor(A, world, physics = null) {
     this.A = A; this.world = world; this.def = A.m.vehicle; const g = (this.group = clone(A.lods[0])), bones = {}; g.traverse((o) => { bones[o.name] ??= o; }); this.bones = bones; this.levels = [[], [], []]; this.shade = []; this.burnt = false; this.wreck = new Wreck(A.wreck, world, physics);
     g.traverse((o) => { if (o.isMesh) this.levels[0].push(o); }); const add = (l, from, material) => { const o = new THREE.SkinnedMesh(from.geometry, material || from.material); o.position.copy(from.position); o.quaternion.copy(from.quaternion); o.scale.copy(from.scale); (this.levels[0][0].parent).add(o); o.bind(new THREE.Skeleton(from.skeleton.bones.map((b) => bones[b.name]), from.skeleton.boneInverses), from.bindMatrix); l.push(o); return o; };
-    for (const l of [1, 2]) A.lods[l].traverse((o) => { if (o.isSkinnedMesh) add(this.levels[l], o); }); for (const o of this.levels[2].slice()) if (!/glass/.test(o.material.name)) add(this.shade, o, SHADOW_ONLY).castShadow = true;
+    for (const l of [1, 2]) A.lods[l].traverse((o) => { if (o.isSkinnedMesh) add(this.levels[l], o); }); for (const o of this.levels[2].slice()) if (!/glass/.test(o.material.name)) { const s = add(this.shade, o, SHADOW_ONLY); s.geometry = A.dark.get(o.geometry); s.castShadow = true; }
     for (const l of this.levels) for (const o of l) { o.receiveShadow = !/glass/.test(o.material.name); if (!o.receiveShadow) o.renderOrder = /_in$/.test(o.material.name) ? 3 : 4; } g.updateMatrixWorld(true); for (const o of [...this.levels.flat(), ...this.shade]) { o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 3.4).applyMatrix4(o.matrixWorld.clone().invert()); o.frustumCulled = true; }
     this.rest = new Map(); const at = (n) => bones[n].getWorldPosition(new THREE.Vector3()); this.links = this.def.links.map((l) => { const r = this.of(l.bone), target = bones[l.target], d = r.bone.parent.worldToLocal(at(l.target)).sub(r.pos); return { r, target, len: d.length(), dir: d.clone().normalize(), stretch: !!l.stretch }; });
-    this.swings = this.def.secondary.map((s) => ({ def: s, rests: s.bones.map((b) => this.of(b)), pitch: 0, roll: 0, vp: 0, vr: 0, at: at(s.bones[0]) })); this.spin = [0, 0, 0, 0]; this.doors = [0, 0, 0, 0]; this.hush = [0, 0, 0, 0]; this.led = new Map(); this.open = [0, 0, 0, 0]; this.was = null; this.acc = new THREE.Vector3(); this.seats = null; this.next = 0; this.laid = 0; this.lod = -1; this.quiet = 0;
+    this.swings = this.def.secondary.map((s) => ({ def: s, rests: s.bones.map((b) => this.of(b)), pitch: 0, roll: 0, vp: 0, vr: 0, at: at(s.bones[0]) })); this.spin = [0, 0, 0, 0]; this.doors = [0, 0, 0, 0]; this.hush = [0, 0, 0, 0]; this.led = new Map(); this.open = [0, 0, 0, 0]; this.was = null; this.acc = new THREE.Vector3(); this.seats = null; this.next = 0; this.laid = 0; this.lod = -1; this.quiet = 0; this.kick = 0;
     this.lamps = ['light_head_l', 'light_head_r'].map((n) => bones[n]); world.motors.add(g);
   }
+  // Whoever stands in the ring turns with his gun: s aims it, G is his picture, posed as if it pointed ahead. The gun stays as he leaves it
+  man(s, G) {
+    const C = this.group; if (this.burnt || !this.c) return; const [a, p] = onRoof(this.c, s.aimYaw, s.aimPitch), b = this.of('mg_pitch'); this.joint('turret', a / rad); this.joint('mg_pitch', -p / rad); b.bone.position.copy(b.pos); b.bone.position.z -= 0.022 * this.kick;
+    v1.set(0, 0, -ROOF.ring[1]).applyAxisAngle(Y, a); v1.z += ROOF.ring[1]; G.position.copy(C.position).add(v1.applyQuaternion(C.quaternion)); G.quaternion.copy(C.quaternion).multiply(q1.setFromAxisAngle(Y, a));
+  }
+  // where a shot leaves it, for the flash; the case falls out on its right; where his hand goes
+  muzzle(slot, v) { return this.burnt ? null : this.bones.socket_mg_muzzle.getWorldPosition(v); }
+  port(v) { const b = this.bones.mg_pitch; b.updateWorldMatrix(true, false); return b.localToWorld(v.set(-0.09, 0.03, 0.06)); }
+  hand(q, v) { return this.bones[`hand_mg_${q}`].getWorldPosition(v); }
+  fired() { this.kick = 1; }
   lead(i, deg) { this.led.set(i, deg); }   // door i, held by whoever gets in or out: so far open
   mute(i) { if (i < 4) { this.hush[i] = 0.6; this.doors[i] = 0; } }   // his seat's door stays shut: he comes in by another
   of(n) { let r = this.rest.get(n); if (!r) { const bone = this.bones[n]; this.rest.set(n, (r = { bone, pos: bone.position.clone(), quat: bone.quaternion.clone() })); } return r; }
@@ -44,7 +68,7 @@ export class CarView {
   joint(n, deg) { const j = this.def.joints.find((q) => q.bone === n), r = this.of(n); r.bone.quaternion.copy(r.quat).multiply(q1.setFromAxisAngle(v1.fromArray(j.axis), (j.continuous ? deg : clamp(deg, j.minDeg, j.maxDeg)) * rad)); }
   // c: { x, y, z, qx.. (shared/car.js), vx.., steer, travel: 4, seats, hand }; off: a correction to its place, for the driver
   update(c, dt, eye, off = null) {
-    const g = this.group, [x, y, z] = toWorld(c, [0, 0, 0]); g.position.set(x + (off?.[0] || 0), y + (off?.[1] || 0), z + (off?.[2] || 0)); g.quaternion.set(c.qx, c.qy, c.qz, c.qw).normalize(); this.c = c;
+    const g = this.group, [x, y, z] = toWorld(c, [0, 0, 0]); g.position.set(x + (off?.[0] || 0), y + (off?.[1] || 0), z + (off?.[2] || 0)); g.quaternion.set(c.qx, c.qy, c.qz, c.qw).normalize(); this.c = c; this.kick *= Math.exp(-dt * 26);
     this.char((c.hp ?? 100) <= 0, eye); if (this.burnt) { this.speed = 0; this.wreck.update(g, dt, eye); return; }
     const away = g.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away * Q.soldiers > NEXT[l] * (l < this.lod ? 0.92 : 1)) l++; l = vehicle(this, l, away); if (l !== this.lod) { this.lod = l; this.levels.forEach((q, i) => { for (const o of q) o.visible = i === l; }); } for (const o of this.shade) o.visible = away < 90;
     v1.set(c.vx, c.vy, c.vz); const f = v2.set(0, 0, 1).applyQuaternion(g.quaternion).dot(v1); this.speed = f; const moving = v1.lengthSq() > 0.004;

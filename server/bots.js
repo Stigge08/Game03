@@ -100,7 +100,7 @@ export class Bots {
         step(game.current.map, s, input);
         continue;
       }
-      if (this.still(p)) { step(game.current.map, s, this.idle(p)); b.px = s.x; b.pz = s.z; b.stuck = 0; continue; } if (s.ride && game.current.map.cars?.[s.ride - 1]) { step(game.current.map, s, this.motor.aboard(p, now)); b.px = s.x; b.pz = s.z; continue; } b.in = null;
+      if (this.still(p)) { step(game.current.map, s, this.idle(p)); b.px = s.x; b.pz = s.z; b.stuck = 0; continue; } if (s.ride && game.current.map.cars?.[s.ride - 1]) { step(game.current.map, s, this.motor.aboard(p, now), (q) => game.combat.shoot(p, q, 0)); b.px = s.x; b.pz = s.z; continue; } b.in = null;
       if (now < b.hold) { step(game.current.map, s, { seq: 0, mx: 0, mz: 0, yaw: b.yaw, pitch: 0, buttons: 0, cmd: 0 }); continue; }   // (told to stay where he is: testing.js)
       if ((now + b.think) % THINK === 0) this.consider(p, now); step(game.current.map, s, this.act(p, now), (q) => game.combat.shoot(p, q, 0));
     }

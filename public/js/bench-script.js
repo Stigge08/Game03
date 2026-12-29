@@ -9,6 +9,9 @@ export const sideOf = (i) => 1 + i % 2, kitOf = (i) => (i >> 1) % 5;
 // four cars among them: where each starts, metres from the spawn, and how it is driven (null: it stands)
 export const CARS = [[-9, 14, 0.4], [12, 16, 2.4], [16, -8, 0], [-15, 4, 1.2]];
 export function drives(i, tick) { return i < 2 ? { mx: i ? 0.8 : -0.7, mz: 0.5, hand: tick % 600 > 570 } : null; }
+// who rides in them: [soldier, car, seat]. Two at the guns on the roofs of the cars that drive; with ?full all four stand side by side with five in each
+export const RIDERS = [[30, 0, 4], [31, 1, 4]], ROW = [[-9, 6, 3.1], [-3, 6, 3.1], [3, 6, 3.1], [9, 6, 3.1]], FULL = Array.from({ length: 20 }, (_, n) => [n + 12, n % 4, Math.floor(n / 4)]);
+export const guns = (i, tick) => ({ mx: 0, mz: 0, cmd: 0, yaw: tick / 80 + i, pitch: Math.sin(tick / 70) * 0.12, buttons: (tick + i * 40) % 200 < 90 ? BTN.FIRE : 0 });
 // and two tanks: one drives round, the other stands and fires its main gun as often as it can
 export const TANKS = [[-17, -13, 0.9], [21, 5, -1.2]];
 export function rolls(i, tick) { return i ? null : { mx: 0.45, mz: 0.7, hand: tick % 700 > 660 }; }

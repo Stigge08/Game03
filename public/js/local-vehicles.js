@@ -6,7 +6,7 @@ import { LiftHud } from './lifthud.js';
 import { HeightMeter } from './height.js';
 import { seatsOf } from '/shared/car.js';
 import { HELI, clear } from '/shared/heli.js';
-import { KIND as TANK } from '/shared/tank.js';
+import { HATCH, KIND as TANK } from '/shared/tank.js';
 import { KIND as LIFT, LIFTER, CHUTE, SAFE } from '/shared/transport.js';
 
 export class LocalVehicles {
@@ -44,7 +44,7 @@ export class LocalVehicles {
     this.heli.update(s, car.kind === 1 ? car : null, map, to, high, input.cap('use'), dt);
     this.height.update(high, car.vy || 0, dt, { top: car.kind === LIFT ? LIFTER.high : HELI.high, jump: CHUTE, light: SAFE });
     this.lift.update(s, car.kind === LIFT ? car : null, high, { use: input.cap('use'), ramp: input.cap('gadget') });
-    this.tank.update(s, car.kind === TANK ? car : null, { map, to, bases: c.battle?.bases, team: c.team,
+    this.tank.update(s, car.kind === TANK || (!car.kind && s.weapon === HATCH && !s.act) ? car : null, { map, to, bases: c.battle?.bases, team: c.team,
       sighted: state.hidden, range: state.range, dt, key: input.cap('grenade'), loaded: () => {} });
     const seats = seatsOf(car), name = seats[s.seat]?.name || 'Passenger';
     const text = name + '   ·   ' + Math.round(car.hp) + '% hull   ·   ' +

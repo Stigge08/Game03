@@ -51,14 +51,15 @@ import { ChargeView } from './render/charges.js';
 import { aloft, newHeli } from '/shared/heli.js';
 import { BREACH, NEAR } from '/shared/charges.js';
 import { BOOM } from '/shared/blast.js';
-import { CARS, FLIERS, GUARDS, LAID, SOLDIERS, TANKS, beeps, bursts, flies, sees, fires, rolls, kitOf, sideOf, LOOP, drives, place, orders } from './bench-script.js';
+import { FULL, RIDERS, ROW, guns, CARS as SPREAD, FLIERS, GUARDS, LAID, SOLDIERS, TANKS, beeps, bursts, flies, sees, fires, rolls, kitOf, sideOf, LOOP, drives, place, orders } from './bench-script.js';
 import { CarView, loadCar } from './render/car.js';
 import { TankView, loadTank } from './render/tank.js';
-import { drive, newCar, travels } from '/shared/car.js';
+import { drive, newCar, sit, travels } from '/shared/car.js';
 import { CANNON, kick, muzzle, newTank } from '/shared/tank.js';
 import { GUNS } from '/shared/weapons.js';
 
 const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000), query = new URLSearchParams(location.search), only = Number(query.get('frames')) || (query.has('tour') ? 1 : 0);
+const full = new URLSearchParams(location.search).has('full'), CARS = full ? ROW : SPREAD, riders = full ? FULL : RIDERS;   // full: four cars with five in each, side by side
 let map, world, team, tick, fight, A, cars = [], facing = 0.5, guards = null, laid = null, sentries = [], charges = []; const MUTE = { sentry() {}, stick() {}, beep() {} }, GROUND = CARS.length + TANKS.length;
 // ?base=1 or 2 stages the same fight inside an official fort.
 const base = Number(query.get('base'));
@@ -92,7 +93,7 @@ function size() { const p = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, 
   if (second) { second.aspect = camera.aspect; second.updateProjectionMatrix(); } }   // (as the game, at its full resolution)
 addEventListener('resize', size); size();
 const closer = (q) => q.map((v) => v * tight);
-function reset() { tick = 0; ignite(); map.trees.down.clear(); const at = map.meta.spawn; map.cars = cars.map((_, i) => { if (i >= GROUND) { const f = flies(i - GROUND, 0); return newHeli(map, at.x + f.x, at.z + f.z, f.yaw, f.kind); } if (i >= CARS.length) { const [x, z, yaw] = TANKS[i - CARS.length]; return newTank(map, at.x + x, at.z + z, yaw); } const c = newCar(map, at.x + CARS[i][0] * tight, at.z + CARS[i][1] * tight, CARS[i][2]); c.travel = travels(c); return c; }); team.forEach((p, i) => { spawnSoldier(p.s, map, closer(place(i))); p.v.lastY = null; }); outfitted(); }
+function reset() { tick = 0; ignite(); map.trees.down.clear(); const at = map.meta.spawn; map.cars = cars.map((_, i) => { if (i >= GROUND) { const f = flies(i - GROUND, 0); return newHeli(map, at.x + f.x, at.z + f.z, f.yaw, f.kind); } if (i >= CARS.length) { const [x, z, yaw] = TANKS[i - CARS.length]; return newTank(map, at.x + x, at.z + z, yaw); } const c = newCar(map, at.x + CARS[i][0] * tight, at.z + CARS[i][1] * tight, CARS[i][2]); c.travel = travels(c); return c; }); team.forEach((p, i) => { spawnSoldier(p.s, map, closer(place(i))); p.v.lastY = null; }); for (const [i, c, seat] of riders) { const { s } = team[i]; s.id = i + 1; sit(map, s, { car: c + 1, seat }); s.act = s.actT = 0; } outfitted(); }
 // what the classes put down (bench-script.js)
 function outfitted() {
   if (!guards) return; const at = map.meta.spawn; sentries = GUARDS.map(([x, z], n) => ({ id: n + 1, by: 250, team: 1 + n % 2, up: false, low: false, x: at.x + x, y: heightAt(map, at.x + x, at.z + z), z: at.z + z, yaw: n, pitch: 0, hp: 100, shots: 0, left: 100 }));
@@ -102,7 +103,7 @@ function outfitted() {
 function shell(c, v) { const s = { weapon: CANNON, aimYaw: Math.atan2(c.x - map.meta.spawn.x, c.z - map.meta.spawn.z), aimPitch: 0.03 }, [x, y, z, yaw, p] = muzzle(c, s), k = Math.cos(p) * GUNS[14].speed; kick(c); fight.shot({ x, y, z, vx: Math.sin(yaw) * k, vy: Math.sin(p) * GUNS[14].speed, vz: Math.cos(yaw) * k, t: 0, gone: 0, gun: 14, met: null }, { crew: v, group: v.group, muzzle: (q) => v.muzzle(CANNON, q), recoil: () => v.fired(CANNON) }, false, 200); }
 function advance() {
   if (camp) stress();
-  map.cars.forEach((c, i) => { if (c.hp === 0) return; if (i >= GROUND) { const f = flies(i - GROUND, tick), x = map.meta.spawn.x + f.x, z = map.meta.spawn.z + f.z; aloft(map, c, x, heightAt(map, map.meta.spawn.x, map.meta.spawn.z) + f.up, z, f.yaw); c.seats[0] = 1; if (f.kind === 3) c.ramp = c.open = 1; return; } if (c.kind) { const n = i - CARS.length; c.seats[0] = 1; drive(map, c, rolls(n, tick)); c.gy = Math.sin(tick / 90 + n) * 1.4; if (fires(n, tick)) { c.gy = Math.atan2(c.x - map.meta.spawn.x, c.z - map.meta.spawn.z) - TANKS[n][2]; shell(c, cars[i]); } return; } const o = drives(i, tick); c.seats[0] = o ? 1 : 0; drive(map, c, o); c.travel = travels(c); }); for (let i = 0; i < SOLDIERS; i++) step(map, team[i].s, { seq: 0, ...orders(i, tick) }, (b) => { if (b.sentry || b.charge || b.setOff || b.mend || b.pack || b.flare) return; if (b.nade) fight.nade(b, false, i); else fight.shot(b, team[i].v, false, i); });
+  map.cars.forEach((c, i) => { if (c.hp === 0) return; if (i >= GROUND) { const f = flies(i - GROUND, tick), x = map.meta.spawn.x + f.x, z = map.meta.spawn.z + f.z; aloft(map, c, x, heightAt(map, map.meta.spawn.x, map.meta.spawn.z) + f.up, z, f.yaw); c.seats[0] = 1; if (f.kind === 3) c.ramp = c.open = 1; return; } if (c.kind) { const n = i - CARS.length; c.seats[0] = 1; drive(map, c, rolls(n, tick)); c.gy = Math.sin(tick / 90 + n) * 1.4; if (fires(n, tick)) { c.gy = Math.atan2(c.x - map.meta.spawn.x, c.z - map.meta.spawn.z) - TANKS[n][2]; shell(c, cars[i]); } return; } const o = full ? null : drives(i, tick); if (!full) c.seats[0] = o ? 1 : 0; drive(map, c, o); c.travel = travels(c); }); for (let i = 0; i < SOLDIERS; i++) step(map, team[i].s, { seq: 0, ...(team[i].s.ride ? guns(i, tick) : orders(i, tick)) }, (b) => { if (b.sentry || b.charge || b.setOff || b.mend || b.pack || b.flare) return; if (b.nade) fight.nade(b, false, i); else fight.shot(b, team[i].v, false, i); });
   sentries.forEach((q, n) => { q.up = sees(n, tick); q.yaw = n + Math.sin(tick / 60 + n) * 0.9; if (q.up && tick % GUNS[13].every === 0) q.shots = (q.shots + 1) & 255; }); charges.forEach((q, n) => { q.lit = beeps(n, tick); }); if (guards && bursts(tick)) for (const q of LAID.slice(8, 12)) { const x = map.meta.spawn.x + q.x, z = map.meta.spawn.z + q.z; fight.boom(BOOM.charge, x, heightAt(map, x, z) + 0.12, z, 250, camera.position); } tick++; }
 const sight = new THREE.Frustum(), PV = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 3), v0 = (p) => p === team[0];
 const focus = new THREE.Vector3();
@@ -116,7 +117,7 @@ function follow() {
   second.updateMatrixWorld();
   otherSight.setFromProjectionMatrix(PV.multiplyMatrices(second.projectionMatrix, second.matrixWorldInverse));
 }
-function pose() { if (layout !== 'single') follow(); A.physics.step(1 / 60); camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const p of team) { ball.center.set(p.s.x, p.s.y + 1, p.s.z); const t = v0(p) ? 1 / 60 : p.v.due(p.s, 1 / 60, camera.position, sight.intersectsSphere(ball) || (layout !== 'single' && otherSight.intersectsSphere(ball)), 1, false); if (t) p.v.update(p.s, t, map, camera.position); }   // (as main.js does it)
+function pose() { if (layout !== 'single') follow(); A.physics.step(1 / 60); camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const p of team) { ball.center.set(p.s.x, p.s.y + 1, p.s.z); const t = v0(p) ? 1 / 60 : p.v.due(p.s, 1 / 60, camera.position, sight.intersectsSphere(ball) || (layout !== 'single' && otherSight.intersectsSphere(ball)), 1, false); if (t && !p.s.ride) p.v.update(p.s, t, map, camera.position); }   // (as main.js does it)
   lamps?.update(1 / 60, camera.position);
   if (camp) {
     const eye = camera.position;
@@ -126,7 +127,7 @@ function pose() { if (layout !== 'single') follow(); A.physics.step(1 / 60); cam
     posts.update(map.guns, 1 / 60, eye, { team: 1, fight, hidden: () => false });
   }
   if (ablaze) world.burn(map.fire, tick / 60, 1 / 60, camera.position);
-  world.timber(map.trees.down, 1 / 60, camera.position); world.park(cars, map.cars, -1, null, 1 / 60, camera.position); guards?.update(sentries, 1 / 60, camera.position, { ours: (q) => q.team === 1, fight, sound: MUTE, hidden: () => false }); laid?.update(charges, map.cars, 1 / 60, camera.position, { own: 0, ours: (q) => q.team === 1, sound: MUTE, hidden: () => false }); fight.update(1 / 60, map, team.map((p, i) => Object.assign(p.s, { id: i })), camera.position); }
+  world.timber(map.trees.down, 1 / 60, camera.position); world.park(cars, map.cars, -1, null, 1 / 60, camera.position); for (const p of team) if (p.s.ride) p.v.sit(p.s, cars[p.s.ride - 1], camera.position, 1 / 60); guards?.update(sentries, 1 / 60, camera.position, { ours: (q) => q.team === 1, fight, sound: MUTE, hidden: () => false }); laid?.update(charges, map.cars, 1 / 60, camera.position, { own: 0, ours: (q) => q.team === 1, sound: MUTE, hidden: () => false }); fight.update(1 / 60, map, team.map((p, i) => Object.assign(p.s, { id: i })), camera.position); }
 function look() {   // from behind the middle of it, turning slowly: the crowd comes and goes
   const c = map.meta.spawn, a = facing + Math.sin(tick / LOOP * Math.PI * 2) * 0.9, x = c.x - Math.sin(a) * 6, z = c.z - Math.cos(a) * 6, y = heightAt(map, x, z) + 2.1; camera.position.set(x, y, z); camera.lookAt(x + Math.sin(a) * 10, y - 0.6, z + Math.cos(a) * 10);
 }

@@ -68,10 +68,10 @@ export class Orders {
   // the crouch key: down at once; held on, down on the front. Already crouching it stands him up as it is let go, so that
   // holding it can still mean lying down. From lying it brings him up to a crouch
   low() { this.lowFor = 1; this.stands = false; if (this.prone) { this.prone = false; this.lowFor = 0; } else if (this.crouch) this.stands = true; else this.crouch = true; }
-  lie() { this.lowFor = 0; this.prone = !this.prone; this.crouch = true; this.asked = 0; if (this.prone && this.s.weapon !== 1) this.want = 1; }
+  lie() { this.lowFor = 0; this.prone = !this.prone; this.crouch = true; this.asked = 0; if (this.prone && this.s.weapon !== 1 && this.s.weapon !== 3) this.want = 1; }
   rise() { if (this.prone) { this.prone = false; this.crouch = true; } }
   has(k) { return carries(this.s, k); }   // (each class has its own launcher and tool, or none; only one has the binoculars)
-  take(k) { if (!this.has(k)) return; if (k !== 1) this.rise(); this.want = k; }
+  take(k) { if (!this.has(k)) return; if (k !== (this.s.prone ? this.s.weapon : 1)) this.rise(); this.want = k; }
   turn(d) { const all = [...SLOTS, { slot: CHARGE }].filter((q) => this.has(q.slot) && (q.slot !== CHARGE || carried(this.s, gadgetOf(this.s)) > 0)), now = all.findIndex((q) => q.slot === (this.want ?? holding(this.s))), n = all.length; this.take(all[now < 0 ? (d > 0 ? 0 : n - 1) : (now + d + n) % n].slot); }
   last() { this.take(this.prev); }   // (one that was in the hands, not one the wheel passed)
   // A gamepad's two: between the two weapons used last (what is no weapon doesn't count), and the class's pack or binoculars out and away again

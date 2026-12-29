@@ -103,7 +103,7 @@ Let go of everything and it hovers. Hovering, its nose tips only a little: to ai
 
 Young trees fall when the car hits them fast enough; big ones stop it.
 
-The class guns fire as long as you hold, except Recon's long rifle; it, the pistol and the launcher fire once a press. Grenades go off 3.2 seconds after leaving the hand. The grenade launcher fires in an arc and goes off where it lands: it hurts people, opens small holes in houses and needs four or five hits for a car. Two rockets destroy a car; under 30% it burns, and soon blows up with everyone in it. Your own blasts hurt you too.
+The class guns fire as long as you hold, except Recon's long rifle; it, the pistol and the launcher fire once a press. Grenades go off 3.2 seconds after leaving the hand. The grenade launcher holds three shells and three more are carried: each shot pumps the next one in, and they are loaded one by one, so a shot in the middle of it is possible. It fires in an arc and goes off where it lands: it hurts people, opens small holes in houses and needs four or five hits for a car. The rocket launcher is loaded again after every shot, in just under four seconds. Both can be fired and loaded lying down. Two rockets destroy a car; under 30% it burns, and soon blows up with everyone in it. Your own blasts hurt you too.
 
 On dry ground, rockets, burning wrecks and some grenades set the grass and trees alight. The fire runs with the wind, hurts whoever stands in it (about 10 a second) and cars too, burns through thin trees, and dies in rain or snow. The grass is back after five minutes.
 

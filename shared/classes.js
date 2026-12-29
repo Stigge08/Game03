@@ -19,12 +19,12 @@
 //   bot      how bots fight with it: from: metres, how far off they open fire; close: nearer than this they take the pistol; hold: ticks in a burst;
 //            low: how often they crouch; sees: how much farther they see; shakes: how much of the usual shaking of their hands is left
 export const CLASSES = [{
-  name: 'Assault', gunName: 'Rifle', text: 'Good at every distance. A grenade launcher, and breach packs that stick to vehicles and walls, with a detonator', launcher: 9, tool: 4, gadget: 2, nades: 3, rockets: 5, calls: false, helmet: true, bot: { from: [44, 70], hold: [14, 34], shakes: 0.93 },
+  name: 'Assault', gunName: 'Rifle', text: 'Good at every distance. A grenade launcher, and breach packs that stick to vehicles and walls, with a detonator', launcher: 9, tool: 4, gadget: 2, nades: 3, rockets: 3, calls: false, helmet: true, bot: { from: [44, 70], hold: [14, 34], shakes: 0.93 },
   gun: { id: 1, name: 'Rifle', every: 5, mag: 30, spare: 210, speed: 820, drag: 0.0009, damage: [27, 17], near: 60, far: 250, legs: 0.85,
     aimed: 0.05, hip: 1.1, moving: 0.8, heat: 0.75, kick: [0.42, 0.24], take: 'rifle_shot', cross: 'plain', reload: 1.23,
     scope: { zoom: [40], dist: 1.5, lift: 13, reticle: 'chevron' } },
 }, {
-  name: 'Medic', gunName: 'Light gun', text: 'Quick on the move, strong close by. Helps up three times as fast. A medpack for those near by, and a grenade launcher', helps: 2.5, launcher: 9, tool: 1, nades: 3, rockets: 4, calls: false, helmet: true, bot: { from: [34, 50], hold: [22, 48], shakes: 0.9 },
+  name: 'Medic', gunName: 'Light gun', text: 'Quick on the move, strong close by. Helps up three times as fast. A medpack for those near by, and a grenade launcher', helps: 2.5, launcher: 9, tool: 1, nades: 3, rockets: 3, calls: false, helmet: true, bot: { from: [34, 50], hold: [22, 48], shakes: 0.9 },
   gun: { id: 6, name: 'Light gun', every: 4, mag: 30, spare: 240, speed: 480, drag: 0.0016, damage: [24, 12], near: 30, far: 130, legs: 0.9,
     aimed: 0.12, hip: 0.75, moving: 0.35, heat: 0.7, kick: [0.26, 0.3], take: 'rifle_shot', rate: 1.32, loud: 0.8, cross: 'dot', reload: 1.25, pace: 1.06,
     scope: { zoom: [50], dist: 1.7, lift: 19, reticle: 'dot' } },

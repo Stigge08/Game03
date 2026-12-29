@@ -165,7 +165,7 @@ export class Bots {
     if (b.seen && now > b.coverTill && now - b.seen.at < 3 * TICK_RATE && ((b.alarm && this.luck() < b.alarm - b.bold * 0.35) || s.hp < 45 || (b.foe && s.weapon === 1 && s.mag === 0))) { b.cover = this.cover(p, b.seen); b.coverTill = now + (b.cover ? 2.6 + this.luck() * 2.6 + (s.hp < 45 ? 2 : 0) : 1.5) * TICK_RATE; } b.alarm = 0;
     if (b.cover && now > b.coverTill) { b.cover = null; if (this.luck() < 0.45) { b.flank = now + (4 + this.luck() * 3) * TICK_RATE; b.round = this.luck() < 0.5 ? -1 : 1; } }
     // a rocket for a car: when it is a danger, one of us at a time, and not again for a while. The grenade launcher is no more than a help there, from close by
-    if (b.foe?.s.ride && !b.rocket && !b.aid && s.mag3 + s.spare3 > 0) { const lobs = classOf(s).launcher === LOBS, late = lobs ? 'pelted' : 'quiet', c = map.cars[b.foe.s.ride - 1]; if (c && c.hp > 0 && !(lobs && c.kind === 2) && b.far > 17 && b.far < (lobs ? 50 : 80) && now > (c[late] || 0) && (b.far < 50 || now < b.under) && this.luck() < 0.3 && ![...game.players.values()].some((q) => friends(p, q) && q.alive && !q.s.dead && Math.hypot(q.s.x - c.x, q.s.z - c.z) < 10)) { c[late] = now + (lobs ? 5 + this.luck() * 5 : c.kind === 2 ? 6 + this.luck() * 5 : 13 + this.luck() * 9) * TICK_RATE; b.rocket = now + 5 * TICK_RATE; b.had = s.mag3 + s.spare3; } }
+    if (b.foe?.s.ride && !b.rocket && !b.aid && s.mag3 + s.spare3 > 0) { const lobs = classOf(s).launcher === LOBS, late = lobs ? 'pelted' : 'quiet', c = map.cars[b.foe.s.ride - 1]; if (c && c.hp > 0 && !(lobs && c.kind === 2) && b.far > 17 && b.far < (lobs ? 50 : 80) && now > (c[late] || 0) && (b.far < 50 || now < b.under) && this.luck() < 0.3 && ![...game.players.values()].some((q) => friends(p, q) && q.alive && !q.s.dead && Math.hypot(q.s.x - c.x, q.s.z - c.z) < 10)) { c[late] = now + (lobs ? 5 + this.luck() * 5 : c.kind === 2 ? 6 + this.luck() * 5 : 13 + this.luck() * 9) * TICK_RATE; b.rocket = now + (s.mag3 ? 5 : 9) * TICK_RATE; b.had = s.mag3 + s.spare3; } }
     if (b.rocket && (now > b.rocket || !b.foe?.s.ride || s.mag3 + s.spare3 < b.had)) b.rocket = 0;
     this.shells(p, now); this.gives(p, now); this.glints(p, now); this.lays(p);
     // a car to get into
@@ -187,7 +187,7 @@ export class Bots {
   shells(p, now) {
     const b = p.bot, s = p.s, q = b.seen; if (classOf(s).launcher !== LOBS || b.shell || b.rocket || b.aid || b.run || b.hand || b.throwing || !(s.mag3 + s.spare3) || s.weapon !== 1 || s.act || now < b.shelled || !q || q.rough || q.who.s.ride || now - q.at > 240) return; const d = Math.hypot(q.x - s.x, q.z - s.z); if (d < 24 || d > 85) return;
     let n = 0; for (const o of this.game.players.values()) { if (!o.alive || o.s.dead) continue; const l = Math.hypot(o.s.x - q.x, o.s.z - q.z); if (friends(p, o) && l < 9) return; if (o.team === q.who.team && o.s.hp > 0 && l < 6) n++; }
-    if (b.foe ? n < 2 || this.luck() > 0.12 : now - q.at < 40 || this.luck() > 0.12) return; b.shell = { x: q.x, y: q.y + 0.3, z: q.z, till: now + 7 * TICK_RATE, had: s.mag3 + s.spare3 };
+    if (b.foe ? n < 2 || this.luck() > 0.12 : now - q.at < 40 || this.luck() > 0.12) return; b.shell = { x: q.x, y: q.y + 0.3, z: q.z, till: now + (s.mag3 ? 7 : 12) * TICK_RATE, had: s.mag3 + s.spare3 };
   }
   // the medic's and Support's packs: put down when he or someone of ours close by needs it, people first of all
   gives(p, now) {

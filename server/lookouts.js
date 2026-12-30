@@ -1,6 +1,6 @@
 // Where a Recon bot watches a flag from: places on higher ground, 45 to 115 m off, from where one sees it lying down or on one knee.
 // Looked for once for each flag, a little in each tick, with the way there from round about; after that a bot only picks one.
-// Windows are fieldcraft.js. Roofs belong here too, once there is a way up to them (the grappling hook).
+// Windows are fieldcraft.js, roofs climbers.js (his place there comes here as `at.roof`).
 import { BTN, TICK_RATE } from '../shared/sim.js';
 import { inZone } from '../shared/battle.js';
 import { meet } from '../shared/bullets.js';
@@ -34,7 +34,7 @@ export class Lookouts {
     if (W && b.aid) return;   // (first whoever is down, then on)
     if (W) {
       if (b.foe) W.seen = now; const quiet = now - Math.max(W.seen, W.since) > QUIET * TICK_RATE; const why = busy ? 'busy' : now > W.till ? 'time' : W.stays && W.at.f !== f && quiet ? 'quiet' : W.there && b.foe && b.far < 12 ? 'close' : ''; if (why) { b.watch = null; b.left = why; b.lookAt = now + (busy ? 4 : 12) * TICK_RATE; return; }
-      const d = Math.hypot(W.at.x - s.x, W.at.z - s.z); if (W.there ? d > 3.5 : d < 1.3) { W.there = !W.there; if (W.there && !W.stays) { W.stays = true; W.since = now; W.till = now + (STAYS[0] + this.luck() * STAYS[1]) * TICK_RATE; } } b.spot = null; if (W.there || d < 6) b.way = [W.at.x, W.at.z]; else { const { nav } = this.battle, w = nav.next(W.at.field, s.x, s.z, 3); b.way = w || [W.at.x, W.at.z]; } return;
+      const d = Math.hypot(W.at.x - s.x, W.at.z - s.z); if (W.there ? d > 3.5 : d < 1.3) { W.there = !W.there; if (W.there && !W.stays) { W.stays = true; W.since = now; W.till = now + (STAYS[0] + this.luck() * STAYS[1]) * TICK_RATE; } } b.spot = null; if (W.there || d < 6 || W.at.roof) b.way = [W.at.x, W.at.z]; else { const { nav } = this.battle, w = nav.next(W.at.field, s.x, s.z, 3); b.way = w || [W.at.x, W.at.z]; } return;
     }
     if (busy || b.aid || b.run || b.cover || b.leaves || now < (b.lookAt || 0) || !(this.luck() < (classOf(s).bot.watches || 0))) return; const { nav } = this.battle, k = nav.at(s.x, s.z), d = Math.hypot(flag.x - s.x, flag.z - s.z); if (k < 0 || d > COMES || (inZone(flag, s) && flag.owner !== p.team && !flag.here?.[p.team])) return;
     if (b.wants?.f !== f) b.wants = { f, window: this.craft.windows(flag) && this.luck() < 0.5, till: now + 60 * TICK_RATE }; if (b.wants.window && now < b.wants.till) return;   // (half of them would rather have a window, where there are houses)

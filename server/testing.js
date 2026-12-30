@@ -23,6 +23,7 @@ import { bulletOf, meet } from '../shared/bullets.js';
 import { treeAt } from '../shared/trees.js';
 import { GONE, K, M, MOST_HOUSES, STONE, WOOD, army, setHouses, raise, houseHit, quarter, spot, toHouse, toWorld } from '../shared/houses.js';
 import { OFTEN, place, village } from '../shared/build.js';
+import { HANGS, WALL, begin, beside, hookAt, openings } from '../shared/grapple.js';
 import { SAY } from '../shared/squad.js';
 import { letter, other } from '../shared/battle.js';
 import { fortsOf, fromFort, inside, yard } from '../shared/fort.js';
@@ -83,6 +84,19 @@ const THINGS = {
   l_step: { group: 'Transport doors and jumping', name: 'I stand in its hold, 2 m up, side doors open', does: (t, p, l) => t.heli(p, l, { up: 2, seat: CREW, kind: LIFT, sides: true }) },
   l_jump: { group: 'Transport doors and jumping', name: 'I stand in its hold, 130 m up: green light', does: (t, p, l) => t.heli(p, l, { up: 130, seat: CREW, kind: LIFT }) },
   l_low: { group: 'Transport doors and jumping', name: 'I stand in its hold, 60 m up: red light', does: (t, p, l) => t.heli(p, l, { up: 60, seat: CREW, kind: LIFT }) },
+  gh_window: { group: 'Grapple hook', name: 'Before a high window with glass', does: (t, p, l) => t.hook(p, l, false) },
+  gh_roof: { group: 'Grapple hook', name: 'Before the edge of a roof', does: (t, p, l) => t.hook(p, l, true) },
+  gh_hangar: { group: 'Grapple hook', name: 'Before the hangar of our base', does: (t, p) => t.climb(p, K.vault) },
+  gh_hut: { group: 'Grapple hook', name: 'Before the barracks of our base', does: (t, p) => t.climb(p, K.hut_roof) },
+  gh_command: { group: 'Grapple hook', name: 'Before the command building of our base', does: (t, p) => t.climb(p, K.wide) },
+  gh_recon: { group: 'Grapple hook bots', name: 'A Recon goes up on a roof by a flag and watches', does: (t, p) => t.climber(p, 'watch') },
+  gh_storm: { group: 'Grapple hook bots', name: 'A bot goes in by a high window', does: (t, p) => t.climber(p, 'window') },
+  gh_foe: { group: 'Grapple hook bots', name: 'An enemy climbs: shoot him off', does: (t, p) => t.climber(p, 'watch', true) },
+  gh_lead: { group: 'Grapple hook bots', name: 'I lead: climb the roof, two come after me', does: (t, p) => t.climber(p, 'lead') },
+  gh_hang: { group: 'Grapple hook', name: 'I hang on it: stop, aim, shoot, reload', does: (t, p, l) => t.hook(p, l, true, 'hang') },
+  gh_break: { group: 'Grapple hook', name: 'I hang, and in 5 s what it holds on breaks', does: (t, p, l) => t.hook(p, l, true, 'break') },
+  gh_shot: { group: 'Grapple hook', name: 'I hang, and in 5 s a bad hit makes me let go', does: (t, p, l) => t.hook(p, l, true, 'shot') },
+  gh_dead: { group: 'Grapple hook', name: 'I hang, and in 5 s I am shot down', does: (t, p, l) => t.hook(p, l, true, 'dead') },
   r_go: { group: 'Ropes', name: 'I stand in its hold, 15 m up: walk out by a side door', does: (t, p, l) => t.heli(p, l, { up: 15, seat: CREW, kind: LIFT, sides: true }) },
   r_short: { group: 'Ropes', name: 'The rope is too short: it rises to 28 m while I go down', does: (t, p, l) => t.heli(p, l, { up: 18, seat: CREW, kind: LIFT, sides: true, flees: 28 }) },
   r_flee: { group: 'Ropes', name: 'It flies off with me on the rope, up to 100 m, and comes back', does: (t, p, l) => t.heli(p, l, { up: 19, seat: CREW, kind: LIFT, sides: true, flees: 100 }) },
@@ -355,7 +369,7 @@ export class Testing {
   // The last test ends: its vehicles, targets, soldiers and what they left lying about go, and he stands on the ground, whole. Houses and
   // models put down stay. True if there are vehicles that take a moment to go
   fresh(p) {
-    const { game, map } = this, { s } = p, b = game.battle; this.running = false; clearInterval(p.refill); this.dismiss(); p.foe = null; if (s.ride || s.air || s.man || s.hp <= 0) { game.garage.out(p); spawnSoldier(s, map, [0, 0], landing(map, s.x, s.z)); } s.hp = 100; p.hurtAt = p.shotAt = -1e9;
+    const { game, map } = this, { s } = p, b = game.battle; this.running = false; clearInterval(p.refill); this.dismiss(); p.foe = null; if (s.ride || s.air || s.man || s.grap || s.hp <= 0) { game.garage.out(p); spawnSoldier(s, map, [0, 0], landing(map, s.x, s.z)); } s.hp = 100; p.hurtAt = p.shotAt = -1e9;
     const cars = this.own, gone = this.order.filter((o) => o === 'car' || o === 'targets' || o.pads); this.order = this.order.filter((o) => !gone.includes(o)); if (gone.includes('targets')) game.practice.clear(); for (const o of gone) if (o.pads) this.releaseRange(o); const houses = new Set(gone.flatMap((o) => o.houses || [])); if (houses.size) game.build(map.houses.list.filter((h) => !houses.has(h))); if (cars) this.remove(cars);
     if (b) for (const q of [...b.bots.all()]) { if (b.rest === 'away') { b.bots.leave(q); continue; } Object.assign(q.bot, { free: false, crew: false, calm: 0, noAid: 0, patrol: null, request: null }); if (q.bot.hold === Infinity) q.bot.hold = 0; }
     if (b?.rest) { game.charges.clear(); game.sentries.clear(); game.screens.clear(); game.strikes.clear(); game.packs.list = []; game.combat.bullets = []; game.combat.nades = []; } return !!cars;
@@ -671,6 +685,31 @@ export class Testing {
   house(p, { yaw }, type) {
     const { map } = this, { s } = p; if ((map.houses?.list.length || 0) >= MOST_HOUSES) return NO(`${MOST_HOUSES} houses is the most`); const seed = Math.floor(Math.random() * 4294967296), t = Math.round((yaw + Math.PI) / (Math.PI / 8)) & 15;
     for (let d = type === 'barn' ? 14 : 11; d < 34; d += 2) for (const a of [0, 0.25, -0.25, 0.5, -0.5]) { const h = place(map, { type, seed, x: s.x + Math.sin(yaw + a) * d, z: s.z + Math.cos(yaw + a) * d, t, face: 0 }); if (h && this.clear(h)) return this.build([h], { type, x: h.x, z: h.z, t }); } return this.build([]);
+  }
+  // a bot who uses the hook at a house by a flag, and he where he sees it
+  climber(p, why, foe = false) {
+    const b = this.game.battle, { map } = this, K = b?.bots.craft.climbers; if (!b) return NO('Only in a battle'); if (p.s.hp <= 0 || p.s.ride || p.s.air) return NO('On your feet, please'); const all = [...K.of.values()].flatMap((q) => q.list).filter((q) => q.h.again === q.again && (why === 'window' ? !q.o.roof : q.sees)); if (!all.length) return NO('The places are being looked for: try again in half a minute'); const at = all[Math.floor(Math.random() * all.length)], { o } = at, from = (out, side) => { const [x, z] = beside(o, side, WALL + out); return { x, z }; };
+    const me = why === 'lead' ? at : from(16, 7), yaw = why === 'lead' ? o.yaw : Math.atan2(o.x - me.x, o.z - me.z); this.bring(p, !foe, why === 'lead' ? 2 : 1); const team = [...b.bots.all()].filter((q) => (why === 'lead' ? b.squads.mates(p, q) : (q.team !== p.team) === foe) && q.alive && !q.s.dead && q.s.hp > 0 && !q.target).slice(0, why === 'lead' ? 2 : 1); if (!team.length) return NO('No such bot is alive just now');
+    this.stand(p, me, at.y, yaw); Object.assign(p.s, { grap: 0, grapC: 0 }); team.forEach((q, k) => { const w = from(why === 'lead' ? 7 : 9, k * 2 - 1); this.armed(q, why === 'watch' ? CLASSES.findIndex((c) => c.bot.watches) : 0, w.x, w.z, o.yaw); q.safeTill = 0; Object.assign(q.bot, { free: why !== 'lead', hold: 0, climb: null, climbAt: 0, watch: null, house: null, lie: null, seen: null, foe: null }); if (why !== 'lead') K.send(q, at, why, this.game.tick, why === 'watch' ? +Object.keys(at.sees)[0] : 0); });
+    const up = Math.atan2(o.y - at.y - 1.58, Math.hypot(o.x - me.x, o.z - me.z)); return { ...YES(why === 'lead' ? 'Press Use: they follow when you are up' : `${team[0].name} goes up`), yaw, pitch: why === 'lead' ? Math.atan2(o.y - at.y - 1.58, Math.hypot(o.x - me.x, o.z - me.z) - o.out) : up * 0.6 };
+  }
+  // before a building of his own base that has such a block, where the hook reaches its roof
+  climb(p, kind) {
+    const a = this.base(p, true, 'yard'); if (!a.ok) return a; const { map } = this, { s } = p, near = map.houses.list.filter((h) => h.b.some((q) => q.k === kind)).sort((m, n) => Math.hypot(m.x - s.x, m.z - s.z) - Math.hypot(n.x - s.x, n.z - s.z))[0]; if (!near) return NO('Our base has none');
+    for (const o of openings(near).filter((q) => q.roof).sort((m, n) => n.y - m.y)) for (const off of [5, 6, 4, 7]) { const [x, z] = beside(o, 0, WALL + off), q = { ...s, x, z, y: groundAt(map, x, z, near.y + 1), aimYaw: o.yaw, grounded: true, crouch: false, prone: false, grap: 0, hp: 100 }; q.aimPitch = Math.atan2(o.y - q.y - 1.58, off + WALL - o.out); if (!hookAt(map, q, groundAt, houseHit, () => false)) continue; this.stand(p, q, q.y, o.yaw); Object.assign(s, { grapC: 0, aimYaw: o.yaw, aimPitch: q.aimPitch }); return { ...YES('Look at the edge and press Use'), yaw: o.yaw, pitch: q.aimPitch }; } return NO('Nowhere to stand before it');
+  }
+  // a house with an opening in reach of the grappling hook, and he before it (or hanging from it already)
+  hook(p, { yaw }, roof, then) {
+    const { map, game } = this, { s } = p; if (s.hp <= 0 || s.ride || s.air) return NO('On your feet, please'); if ((map.houses?.list.length || 0) >= MOST_HOUSES) return NO(`${MOST_HOUSES} houses is the most`); const t = Math.round((yaw + Math.PI) / (Math.PI / 8)) & 15; let at = null, h = null;
+    for (const from of [s, null]) for (let seed = 1, c = from || this.field(); !at && seed < 9; seed++) for (let d = 14; !at && d < 34; d += 3) for (const a of [0, 0.3, -0.3, 0.6, -0.6]) {
+      h = place(map, { type: 'house', seed, x: c.x + Math.sin(yaw + a) * d, z: c.z + Math.cos(yaw + a) * d, t, face: 0 }); if (!h || !this.clear(h)) { h = null; continue; }
+      const trial = Object.assign(Object.create(map), { houses: null }); setHouses(trial, [...(map.houses?.list || []), h]);
+      for (const o of openings(h)) { if (o.roof !== roof || o.y - h.y < 3) continue; for (const off of [5, 4, 6, 3]) { const [x, z] = beside(o, 0, WALL + off), y = groundAt(trial, x, z, h.y + 1), q = { ...s, x, y, z, yaw: o.yaw, aimYaw: o.yaw, aimPitch: Math.atan2(o.y + (roof ? 0 : 0.5) - y - 1.58, off + WALL - (roof ? 0.6 : 0)), grounded: true, crouch: false, prone: false, air: 0, ride: 0, grap: 0, grapC: 0, act: 0, next: 0, hp: 100 }; if (hookAt(trial, q, groundAt, houseHit, () => false)) { at = { o, q }; break; } } if (at) break; } if (at) break;
+    }
+    if (!at) return NO('No room here for a house: try a more open place'); this.build([h], { type: 'house', x: h.x, z: h.z, t }); const { o, q } = at; this.stand(p, q, q.y, q.yaw); Object.assign(s, { grap: 0, grapC: 0, hp: 100 }); s.aimYaw = q.yaw; s.aimPitch = q.aimPitch; p.safeTill = 0; const said = { yaw: q.yaw, pitch: q.aimPitch }; if (!then) return { ...YES(roof ? 'Look at the edge and press Use' : 'Look at the window and press Use'), ...said };
+    const g = hookAt(map, s, groundAt, houseHit, () => false); if (!g) return NO('No room here'); begin(s, g); const out = WALL - o.out, L = Math.min(3.4, g.y - q.y - 1.2); Object.assign(s, { grap: HANGS, grapT: 30, ox: L, oz: 0, x: Math.fround(g.x + o.ox * out), z: Math.fround(g.z + o.oz * out), y: Math.fround(g.y - L), weapon: 0, next: 0, grounded: false });
+    if (then !== 'hang') setTimeout(() => { if (game.players.get(p.id) !== p || s.grap < HANGS) return; if (then === 'break') game.ruins.tell(h, [[g.o.n, GONE, 0]], 0, [g.x, g.y, g.z]); else { this.bring(p); const by = [...game.players.values()].find((e) => e.bot && e.team && e.team !== p.team && !e.target) || p; game.combat.harm(p, by, then === 'dead' ? 100 : 50, s.yaw, 0, { x: s.x + o.ox * 20, z: s.z + o.oz * 20 }); } }, 5000);
+    return { ...YES(then === 'hang' ? 'Aim or fire takes the pistol out' : 'In 5 seconds'), yaw: q.yaw, pitch: 0 };
   }
   // the same house of wood and of stone, side by side ahead
   walls(p, { yaw }) {

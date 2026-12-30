@@ -8,7 +8,7 @@ import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { CLIPS, ID } from './clips.js';
 import { groundAt } from './sim.js';
-import { ALONG as LIFT_ALONG, CHUTE, CREW, GLASS as LIFT_GLASS, HOLD, KIND as LIFT, LIFTER, RIMS as LIFT_RIMS, SEATS as LIFT_SEATS, SHUT, SIDE, STEP, bySill, climbs, floorAt, freePlace, isHold, platesOf as liftPlates, slotAt as doorSlot, standing } from './transport.js';
+import { ALONG as LIFT_ALONG, CHUTE, CREW, GLASS as LIFT_GLASS, HOLD, KIND as LIFT, LIFTER, RIMS as LIFT_RIMS, SEATS as LIFT_SEATS, SHUT, SIDE, STEP, bySill, climbs, floorAt, freePlace, isHold, platesOf as liftPlates, ropeOf, slotAt as doorSlot, standing, under as ropeGap } from './transport.js';
 import { ALONG, EXACT as HELI_EXACT, LIFT_EXACT, GLASS, HELI, PLATES as HELI_PLATES, RIMS, SEATS as HELI_SEATS, clear, fly, land, slotAt } from './heli.js';
 import { ALONG as TANK_ALONG, BODY as TANK_BODY, EXACT as TANK_EXACT, FALLEN, HULL as TANK_HULL, OFF, RADAR, SEATS as TANK_SEATS, TANK, TURRET, park, roll, seatAt, slotAt as tankSlot, jolt, HATCH } from './tank.js';
 import { SEAT as ROOF_SEAT, onRoof, round } from './roofgun.js';
@@ -305,7 +305,7 @@ function byHatch(map, c, s) {
 }
 export function sit(map, s, { car, seat }) { const c = map.cars[car - 1]; if (!makeRoom(map,c,s,seat)) return; if (!c.kind && !upright(c)) stand(map, c, c.x, c.z, heading(c)); c.seats[seat] = s.id; s.ride = car; s.seat = seat; c.still = 0; s.weapon = slotOf(c, seat); s.ox = s.oz = 0; s.up = s.cool = s.heat = 0; if (isHold(c, seat)) { const b = boxOf(c), dx = s.x - b.x, dz = s.z - b.z; settleIn(c, s, Math.abs(s.y + LIFTER.cog - b.y) < 1.7 ? bySill(c, dx * b.cos - dz * b.sin, dx * b.sin + dz * b.cos) : null); } return ride(map, s); }
 // someone comes to stand in the hold: on his seat's place, or where he stepped in (at)
-export function settleIn(c, s, at = null) { const [x, , z] = LIFT_SEATS[s.seat].at; Object.assign(s, { ox: at ? at.ox : x, oz: at ? at.oz : z, ex: at ? 0 : Math.PI, ey: 0, ez: 0, hold: true }); }
+export function settleIn(c, s, at = null) { const [x, , z] = LIFT_SEATS[s.seat].at; Object.assign(s, { hang: 0, ox: at ? at.ox : x, oz: at ? at.oz : z, ex: at ? 0 : Math.PI, ey: 0, ez: 0, hold: true }); }
 export function change(map, s, to) {
   const c = map.cars[s.ride - 1], from = s.seat; if (c.kind === LIFT) return shift(map, c, s, to);
   const bot = (id) => map.isBot?.(id);
@@ -357,7 +357,7 @@ export const canStep = (map, s) => { const c = map.cars[s.ride - 1]; return !s.s
 function room(map, c, a, d, step = 1.3, drop = step) { const h = heading(c), S = Math.sin(h), C = Math.cos(h), x = c.x + C * a + S * d, z = c.z - S * a + C * d, y = groundAt(map, x, z, c.y), w = waterAt(map, x, z), foot = c.y - cogOf(c); return y < foot + step && y > foot - drop && !(w !== null && w - y > 1.2 && !((waterAt(map, c.x, c.z) ?? -1e9) - foot > 0.9)) && !treeAt(map, x, z, 0.35) && !(map.houses && pushOut(map, x, z, y + 0.4, y + 1.8, 0.3)[0] !== x) && Math.max(Math.abs(x), Math.abs(z)) < map.half - 13 ? [x, y, z] : null; }
 // where the rider is now
 export function ride(map, s) {
-  const c = map.cars[s.ride - 1]; s.hold = isHold(c, s.seat); if (s.hold) { const h = heading(c), S = Math.sin(h), C = Math.cos(h); [s.x, s.y, s.z] = standing(c, s); s.yaw = wrapAngle(h + s.ex); s.vx = C * s.ey + S * s.ez; s.vz = C * s.ez - S * s.ey; s.vy = c.vy; s.grounded = true; s.crouch = s.prone = s.aim = false; return; }   // (on his feet: his speed is how he walks in it)
+  const c = map.cars[s.ride - 1]; s.hold = isHold(c, s.seat); if (s.hold) { const h = heading(c), S = Math.sin(h), C = Math.cos(h); [s.x, s.y, s.z] = standing(c, s); s.yaw = wrapAngle(h + s.ex); if (s.hang > 0) { s.vx = c.vx; s.vz = c.vz; s.vy = c.vy - s.ez; s.grounded = true; s.crouch = s.prone = s.aim = false; return; } s.vx = C * s.ey + S * s.ez; s.vz = C * s.ez - S * s.ey; s.vy = c.vy; s.grounded = true; s.crouch = s.prone = s.aim = false; return; }   // (on his feet: his speed is how he walks in it)
   // (at the roof gun he stands behind it, however it is turned; while he climbs in it stays ahead)
   const D = outside(s), roof = !c.kind && s.seat === ROOF_SEAT && !s.act ? onRoof(c, s.aimYaw, s.aimPitch)[0] : 0, [x, y, z] = toWorld(c, D ? D.at : c.kind === 2 ? seatAt(c, s.seat) : roof ? round(SEATS[ROOF_SEAT].at, roof) : seatsOf(c)[s.seat].at); s.x = x; s.y = D ? y : y - HIPS; s.z = z; s.vx = c.vx; s.vy = c.vy; s.vz = c.vz; s.yaw = heading(c) + (D ? D.turn : c.kind === 2 && s.seat ? c.gy : roof); s.grounded = true; s.crouch = s.prone = s.aim = false; }
 // Out beside his door, or wherever there is room; false: nowhere
@@ -405,11 +405,16 @@ function outOf(map, s, always) {
 // Out of the transport helicopter: from the hold where he stands, over the ramp or by a side door; the pilot by his door on the ground,
 // in the air back into the hold; a gunner always back into the hold. always: the helicopter is lost, and whoever sits in it is out at once
 function outOfLift(map, c, s, always) {
-  const h = heading(c), S = Math.sin(h), C = Math.cos(h), up = clear(map, c); if (!always && !s.hold) { if (s.seat || up > 1.2 || Math.hypot(c.vx, c.vz) > 4) { shift(map, c, s, CREW); ride(map, s); return false; } }
+  if (s.hang > 0) return offRope(map, c, s); const h = heading(c), S = Math.sin(h), C = Math.cos(h), up = clear(map, c); if (!always && !s.hold) { if (s.seat || up > 1.2 || Math.hypot(c.vx, c.vz) > 4) { shift(map, c, s, CREW); ride(map, s); return false; } }
   let out = null; if (up < STEP && !s.hold) for (const [a, d] of [LIFT_SEATS[s.seat].door, ...LIFT_SEATS.slice(0, 3).map((q) => q.door), [2.6, 0], [-2.6, 0], [0, 9], [0, HOLD.edge - 1.6]]) if ((out = room(map, c, a, d, 1.6, 2.4))) break; if (!out && !s.hold && !always) return false;
   // (how high he is when he leaves decides whether he has a parachute: ey 1 says he has none, sky.js)
   const over = !out && up >= STEP, side = s.hold && Math.abs(s.ox) > SIDE.sill + 0.1 ? Math.sign(s.ox) : 0, [x, y, z] = out || (side ? toWorld(c, [side * 2, HOLD.floor, s.oz]) : s.hold ? toWorld(c, [s.ox, floorAt(c, HOLD.edge), HOLD.edge - 0.4]) : toWorld(c, [2.4, 1, 1])), walked = s.hold && !always ? 1 : 0, w = [C * s.ey + S * s.ez, C * s.ez - S * s.ey];
   c.seats[s.seat] = 0; Object.assign(s, { ride: 0, seat: 0, hold: false, weapon: 0, act: 0, actT: 0, ox: 0, oz: 0, ex: 0, ey: over && up < CHUTE ? 1 : 0, ez: 0, up: 0, cool: 0, heat: 0, x, y, z, yaw: walked ? s.yaw : h, vx: c.vx * 0.96 + w[0] * walked, vz: c.vz * 0.96 + w[1] * walked, vy: over ? c.vy - 0.5 : 0, grounded: !over }); if (over) s.air = 2; else s.y = Math.max(groundAt(map, x, z, y + 1), out ? -1e9 : y - 0.6); return true;
+}
+// off the rope: onto the ground, or down through the air (with a parachute if it is high enough)
+function offRope(map, c, s) {
+  const [x, y, z] = standing(c, s), gap = ropeGap(map, c, s), land = gap < 0.4, v = s.ez, gun = land && !s.act ? s.weapon : 0; c.hung = (c.hung || 0) & ~(1 << ropeOf(s)); c.seats[s.seat] = 0;
+  Object.assign(s, { ride: 0, seat: 0, hold: false, hang: 0, weapon: gun, next: 0, act: 0, actT: 0, ox: 0, oz: 0, ex: 0, ey: !land && gap < CHUTE ? 1 : 0, ez: 0, up: 0, cool: 0, heat: 0, x, y: y - (land ? gap : 0), z, vx: c.vx * (land ? 0.4 : 0.96), vz: c.vz * (land ? 0.4 : 0.96), vy: land ? 0 : c.vy - v, grounded: land, air: land ? 0 : 2 }); return true;
 }
 // walked up the ramp: he is aboard (sim.js asks this for whoever is on his feet near one)
 export function upRamp(map, s) {

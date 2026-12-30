@@ -3,12 +3,13 @@
 // wants for a long way, waits a moment for the others, and stops short of the flag.
 import { dry } from '../shared/fuel.js';
 import { BTN, CMD, TICK_RATE } from '../shared/sim.js';
+import { clear } from '../shared/heli.js';
 import { HATCH, muzzle as muzzleOf } from '../shared/tank.js';
-import { CREW, HOLD, KIND as LIFT, SIDE, green, isOpen, muzzle as doorMuzzle, slidOpen } from '../shared/transport.js';
+import { CREW, HOLD, KIND as LIFT, SIDE, green, isOpen, muzzle as doorMuzzle, roped, dangles, under as ropeGap, slidOpen } from '../shared/transport.js';
 import { SEAT as ROOF, muzzle as roofMuzzle, onRoof } from '../shared/roofgun.js';
 import { friends } from '../shared/battle.js';
 import { meet } from '../shared/bullets.js';
-import { GUNS } from '../shared/weapons.js';
+import { GUNS, gunIn } from '../shared/weapons.js';
 import { seatsOf, SEATS, heading, seatFor, speedOf, toWorld, upright } from '../shared/car.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { Nav } from './nav.js';
@@ -56,9 +57,9 @@ export class Motor {
   }
   // at the machine gun in a tank's hatch, at a helicopter's door or on a car's roof: whom he sees nearest, in short bursts
   gun(p, i, c, now) {
-    const { game } = this, map = game.current.map, b = p.bot, s = p.s, I = b.in, door = c.kind === LIFT, roof = !c.kind, from = (door ? doorMuzzle : roof ? roofMuzzle : muzzleOf)(c, { seat: s.seat, weapon: HATCH, aimYaw: s.aimYaw, aimPitch: s.aimPitch }); I.yaw ??= i.yaw; I.pitch ??= 0;
+    const { game } = this, map = game.current.map, b = p.bot, s = p.s, I = b.in, hung = s.hang > 0, door = c.kind === LIFT && !hung, roof = !c.kind, from = hung ? [s.x, s.y + s.eye, s.z] : (door ? doorMuzzle : roof ? roofMuzzle : muzzleOf)(c, { seat: s.seat, weapon: HATCH, aimYaw: s.aimYaw, aimPitch: s.aimPitch }); I.yaw ??= i.yaw; I.pitch ??= 0;
     if ((now + p.id) % 12 === 0) { let best = null, least = 120; for (const q of game.players.values()) { if (!q.alive || q.target || q.s.dead || q.s.hp === 0 || q.s.air === 1 || friends(p, q) || q === p) continue; const m = map.cars[q.s.ride - 1]; if (m?.kind === 2) continue; const d = Math.hypot(q.s.x - c.x, q.s.z - c.z) * (q === I.foe ? 0.7 : 1); if (d >= least || d < 5 || (door && Math.abs(wrapAngle(Math.atan2(q.s.x - c.x, q.s.z - c.z) - i.yaw)) > 1) || (roof && !this.reaches(c, from, q.s))) continue; const hit = meet(map, ...from.slice(0, 3), q.s.x, q.s.y + 1, q.s.z); if (hit && !(m && hit.what === 'metal')) continue; best = q; least = d; } if (best !== I.foe) I.track = 0; I.foe = best; }
-    const q = I.foe; let yaw = i.yaw, pitch = 0; if (q?.alive && !q.s.dead) { const g = GUNS[15], x = q.s.x - from[0], z = q.s.z - from[2], d = Math.hypot(x, z), t = d / g.speed; yaw = Math.atan2(x + q.s.vx * t, z + q.s.vz * t); pitch = Math.atan2(q.s.y + 0.95 + 4.9 * t * t - from[1], d); const wide = (0.012 + 0.04 * Math.exp(-(I.track = (I.track || 0) + 1) / 70)) / (b.skill || 1), k = now * 0.07 + p.id; yaw += Math.sin(k) * wide; pitch += Math.sin(k * 1.7) * wide * 0.6; if (Math.abs(wrapAngle(yaw - I.yaw)) < 0.05 && Math.abs(wrapAngle(I.yaw - s.aimYaw)) < 0.12 && I.track > 25 && now % 70 < 34) i.buttons |= BTN.FIRE; }
+    const q = I.foe; let yaw = i.yaw, pitch = 0; if (q?.alive && !q.s.dead) { const g = hung ? gunIn(s, 1) : GUNS[15], x = q.s.x - from[0], z = q.s.z - from[2], d = Math.hypot(x, z), t = d / g.speed; yaw = Math.atan2(x + q.s.vx * t, z + q.s.vz * t); pitch = Math.atan2(q.s.y + 0.95 + 4.9 * t * t - from[1], d); const wide = (0.012 + 0.04 * Math.exp(-(I.track = (I.track || 0) + 1) / 70)) / (b.skill || 1), k = now * 0.07 + p.id; yaw += Math.sin(k) * wide; pitch += Math.sin(k * 1.7) * wide * 0.6; if (Math.abs(wrapAngle(yaw - I.yaw)) < 0.05 && Math.abs(wrapAngle(I.yaw - s.aimYaw)) < 0.12 && I.track > 25 && now % 70 < 34) i.buttons |= BTN.FIRE; }
     I.yaw += clamp(wrapAngle(yaw - I.yaw) * 0.16, -0.06, 0.06); I.pitch += (pitch - I.pitch) * 0.16; i.yaw = I.yaw; i.pitch = I.pitch;
   }
   // can the gun on the roof be tipped so far down, or up?
@@ -67,8 +68,13 @@ export class Motor {
   // and walks down the ramp, or out by a side door if one is open and nearer; in the air only by the green light
   standing(p, i, c, I, now, led) {
     const { map } = this.game.current, s = p.s; i.yaw = 0; if (led) I.with = true; const here = c.down && Math.abs(speedOf(c)) < 1, near = here && this.battle.flags.some((f) => (f.owner !== p.team || Math.abs(f.hold) < 100) && Math.hypot(f.x - c.x, f.z - c.z) < 60);
-    if (!((here && (c.hp < BURNING || near || !c.seats[0] || (I.with && !led))) || (!led && I.with && green(map, c)))) { const gun = led && (now + p.id) % 40 === 0 ? [1, 2].find((k) => !c.seats[k]) : 0; if (gun) i.cmd = CMD.SEAT + gun; return i; }   // (a free gun is taken from in here)
-    const k = s.ox < 0 ? -1 : 1, by = slidOpen(c) && (!isOpen(c) || Math.abs(s.oz - SIDE.mid) < s.oz - HOLD.edge);
+    // on a rope he slides by himself, and lets go at its end only near the ground. The ropes are for him when the pilot has hovered low
+    // for a while, the doors open, well away from the base; along with a passenger only after him
+    if (s.hang > 0) { p.bot.noCar = now + 25 * TICK_RATE; if (!dangles(s)) { i.yaw = wrapAngle(s.ex); return i; } this.gun(p, i, c, now); i.yaw = wrapAngle(i.yaw - heading(c)); if (i.buttons & BTN.FIRE) i.buttons |= BTN.AIM; else if (!s.act && s.weapon && s[s.weapon === 2 ? 'mag2' : 'mag'] === 0) i.cmd = CMD.RELOAD; if (ropeGap(map, c, s) < 3.5 && now % 20 === 0) i.buttons = BTN.JUMP; return i; }
+    const lead = this.battle.squads.guide(p), low = roped(c, clear(map, c), 0) && Math.hypot(c.vx, c.vy, c.vz) < 2.5 && (c.put || Math.hypot(c.x - c.home.x, c.z - c.home.z) > 70); I.low = low ? (I.low || 0) + 1 : 0;
+    const drop = I.low > 150 && (!led || !lead.s.seat || lead.s.hang > 0);
+    if (!drop && !((here && (c.hp < BURNING || near || !c.seats[0] || (I.with && !led))) || (!led && I.with && green(map, c)))) { const gun = led && (now + p.id) % 40 === 0 ? [1, 2].find((k) => !c.seats[k]) : 0; if (gun) i.cmd = CMD.SEAT + gun; return i; }   // (a free gun is taken from in here)
+    const k = s.ox < 0 ? -1 : 1, by = slidOpen(c) && (drop || !isOpen(c) || Math.abs(s.oz - SIDE.mid) < s.oz - HOLD.edge);
     if (by) { p.bot.noCar = now + 25 * TICK_RATE; i.yaw = Math.abs(s.oz - SIDE.mid) < 0.75 ? k * Math.PI / 2 : Math.atan2(k * 0.3 - s.ox, SIDE.mid - s.oz); i.mz = 1; return i; }
     if (!isOpen(c)) { if (here && !c.open) { if (s.oz > HOLD.hinge + 1.4) { i.yaw = Math.PI; i.mz = 1; } else if (now % 40 === 0) i.cmd = CMD.USE; } return i; }
     p.bot.noCar = now + 25 * TICK_RATE; i.yaw = Math.atan2(-s.ox, HOLD.edge - 1 - s.oz); i.mz = 1; return i;

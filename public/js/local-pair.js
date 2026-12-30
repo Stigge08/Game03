@@ -12,6 +12,7 @@ import { carHit } from '/shared/car.js';
 import { MAG, SPARE } from '/shared/weapons.js';
 import { renderPair } from './render/split.js';
 import { vehicleCamera } from './vehicle-camera.js';
+import { seated } from '/shared/transport.js';
 import { LocalVehicles } from './local-vehicles.js';
 import { LocalCombat } from './local-combat.js';
 
@@ -158,7 +159,7 @@ export class LocalPair {
     this.playing = playing;
     pad.still = blocked || guestPicker || !this.two;
     pad.pilots = !!(guest.map?.cars?.[guest.s.ride - 1]?.kind & 1);
-    pad.adsAmount = guest.s.ride ? this.vehicle.state.aim : guest.s.aim ? 1 : 0;
+    pad.adsAmount = seated(guest.s) ? this.vehicle.state.aim : guest.s.aim ? 1 : 0;
     readPad(pad, this.two, dt, pad.still);
     this.second.aim(dt);
     guest.frame(dt);
@@ -179,17 +180,17 @@ export class LocalPair {
       camera.updateProjectionMatrix();
     }
     const driving = this.vehicle.look(this.guestRide, rides, dt, time);
-    if (this.guestRide?.c) {
+    if (this.guestRide?.c && !driving.foot) {
       pad.opt.adsLook = { pad: driving.aim ? .72 : .55 };
     } else if (ready) {
-      const a = pad.yaw, p = pad.pitch, side = s.side;
-      const x = s.x + guest.offset[0] - Math.cos(a) * side;
-      const y = s.y + guest.offset[1] + s.eye;
-      const z = s.z + guest.offset[2] + Math.sin(a) * side;
+      const a = pad.yaw, p = pad.pitch, side = s.side, at = driving.foot || s, off = driving.foot ? [0, 0, 0] : guest.offset;
+      const x = at.x + off[0] - Math.cos(a) * side;
+      const y = at.y + off[1] + s.eye;
+      const z = at.z + off[2] + Math.sin(a) * side;
       const dx = Math.sin(a) * Math.cos(p), dy = Math.sin(p), dz = Math.cos(a) * Math.cos(p);
       let d = this.second.through || this.second.binocular ? .05 : s.aim ? 1.6 : 3.3;
       for (const hit of [houseHit, carHit]) {
-        if (s.ride && hit === carHit) continue;
+        if (seated(s) && hit === carHit) continue;
         const wall = hit(guest.map, x, y, z, -dx * d, -dy * d, -dz * d);
         if (wall) d = Math.max(0.1, d * wall.t - 0.2);
       }

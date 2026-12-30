@@ -1,6 +1,7 @@
 // Help with aiming, for gamepads only. Near an enemy in plain sight the stick turns the view more slowly, and while the player moves
 // or looks round it goes a part of the way along with one who passes. It never turns the view towards anybody, bends no bullet, and
 // works on the player's own view before the input is sent, so the server knows nothing of it. No DOM, no Three.js: tests run it.
+import { seated } from '../../shared/transport.js';
 import { friends } from '../../shared/battle.js';
 import { meet } from '../../shared/bullets.js';
 import { inGrass } from '../../shared/prone.js';
@@ -47,7 +48,7 @@ export function helpAim(input, client, { guest = false, fov, smokes = () => [] }
   const help = input.aimHelp = new AimHelp(); help.step = helpStep(guest);
   input.assist = (dt, yaw, pitch) => {
     const s = client.s, map = client.map;
-    if (!STEPS[help.step].slow || input.device !== 'pad' || input.blockGame || input.still || !map || !client.alive || s.dead || !(s.hp > 0) || s.ride || s.man || s.air || !(s.weapon === 1 || s.weapon === 2)) return help.drop();
+    if (!STEPS[help.step].slow || input.device !== 'pad' || input.blockGame || input.still || !map || !client.alive || s.dead || !(s.hp > 0) || seated(s) || s.man || s.air || !(s.weapon === 1 || s.weapon === 2)) return help.drop();
     const [a, b, c] = client.offset, eye = { x: s.x + a - Math.cos(yaw) * s.side, y: s.y + b + s.eye, z: s.z + c + Math.sin(yaw) * s.side };
     const hit = help.find(map, { team: client.team }, eye, input.yaw, input.pitch, client.others(), Math.tan(fov() * Math.PI / 360) / Math.tan(31 * Math.PI / 180), smokes());
     help.apply(dt, input, yaw, pitch, !!(input.gp.mx || input.gp.mz) || input.yaw !== yaw || input.pitch !== pitch, hit); input.pitch = clamp(input.pitch, -1.35, 1.35);

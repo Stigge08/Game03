@@ -8,7 +8,7 @@ import { GRACE, LOSES, friends, trespass } from '../shared/battle.js';
 import { BOOM } from '../shared/blast.js';
 import { clamp } from '../fieldkit/core/math.js';
 import { BOX, CAR, shove, asTold, drive, flies, heading, leave, newCar, parked, ride, stand, toWorld, upright } from '../shared/car.js';
-import { KIND as LIFT } from '../shared/transport.js';
+import { KIND as LIFT, ropeOf } from '../shared/transport.js';
 import { aloft, clear, newHeli, slump } from '../shared/heli.js';
 import { BODY, KIND as TANK_KIND, crushes, newTank } from '../shared/tank.js';
 import { fortAt, yard } from '../shared/fort.js';
@@ -81,7 +81,7 @@ export class Garage {
     if (!this.bases) { c.hp = 100; c.brokenLights = 0; newTyres(c); c.fuel = undefined; c.by = null; c.credit = c.contributors = null; stand(this.game.current.map, c, c.home.x, c.home.z, c.home.yaw); return true; }
     for (const b of [...this.bases].sort((p, q) => this.waiting(p) - this.waiting(q))) { const f = this.free(b, c), p = f.find((q) => !this.seen(q.x, q.z)) || f[0]; if (p) { this.put(c, p); return true; } } return false;
   }
-  out(p) { const c = p.s.ride && this.game.current.map.cars[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; p.s.ride = 0; p.s.hold = false; }
+  out(p) { const c = p.s.ride && this.game.current.map.cars[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; p.s.ride = p.s.hang = 0; p.s.hold = false; }
   told() { for (const c of this.game.current.map.cars) c.box = asTold(c); }   // (what a soldier bumps into is what the browsers know of)
   update() {
     const { game } = this, map = game.current.map;
@@ -99,11 +99,14 @@ export class Garage {
   }
   // a helicopter's tick: nobody at its stick, what it struck, falling, and back to its place in the end
   aloft(c, map) {
-    const { game } = this, now = game.tick; if (c.hp <= 0) { fall(map, c); if (now - c.wreckedAt > (c.put ? WRECK : BACK) && now % 12 === 0) this.home(c); return; }
-    if (c.hp < BURNS && !c.doom && now % 24 === 0) this.hurt(c, 1); const flown = c.seats[0] && !c.hold; if (!flown || ++c.idle > SILENT) drive(map, c, c.hold || c.seats[0] ? { mx: 0, mz: 0, up: 0, yaw: c.hold?.yaw ?? heading(c), pitch: 0 } : null);   // (the pilot's line is slow: it hovers)
+    const { game } = this, now = game.tick; if (c.kind === LIFT) c.hung = c.seats.reduce((m, id) => { const p = id && game.players.get(id); return p?.alive && p.s.hang > 0 ? m | 1 << ropeOf(p.s) : m; }, 0);
+    if (c.hp <= 0) { fall(map, c); if (now - c.wreckedAt > (c.put ? WRECK : BACK) && now % 12 === 0) this.home(c); return; }
+    if (c.hp < BURNS && !c.doom && now % 24 === 0) this.hurt(c, 1); const flown = c.seats[0] && !c.hold; if (!flown || ++c.idle > SILENT) drive(map, c, c.hold || c.seats[0] ? { mx: 0, mz: 0, up: 0, yaw: c.hold?.yaw ?? heading(c), pitch: 0, ...(c.hold?.flees && this.flee(c, map)), ...(c.hold?.bobs && { up: clamp((11.5 + 6 * Math.cos(now / TICK_RATE * 0.9) - clear(map, c)) / 2, -1, 1) }) } : null);   // (the pilot's line is slow: it hovers)
     if (c.doom ? c.hit > 1.5 || c.down || c.doom > 900 : c.hit >= 99) { this.hurt(c, 1000, game.players.get(c.by?.id) || null, true); return; } if (c.hit > HARD && now - (c.struck ?? -99) > 18) { c.struck = now; this.hurt(c, (c.hit - HARD) * 5 + 5); } c.hit = 0;
     const full = c.seats.some(Boolean); c.alone = full || c.hold ? 0 : c.alone + 1; if (c.alone > CREWLESS && Math.hypot(c.x - c.home.x, c.z - c.home.z) > 20 && !this.watched(c)) this.home(c); if (!c.down && Math.hypot(c.vx, c.vz) > 3.5) this.run(c, map);
   }
+  // for testing the ropes: as soon as somebody hangs under it, it goes up to F.flees metres (far up: and away), waits there and comes down again
+  flee(c, map) { const F = c.hold, t = F.since === undefined ? -1 : (this.game.tick - F.since) / TICK_RATE; if (t < 0 || t > 75) { F.since = c.hung ? this.game.tick : undefined; return null; } if (t < 1.5) return null; return { mz: F.flees > 50 && t < 14 ? 0.5 : 0, up: clamp(((t < 45 ? F.flees : 12) - clear(map, c)) / 5, -1, 1) }; }
   // a tank's tick: nobody at its levers, what it drives through and over, burning, and back to its place in the end
   tank(c, map) {
     const { game } = this, now = game.tick; if (!c.seats[0] || ++c.idle > SILENT) drive(map, c, null); if (c.hp <= 0) { if (now - c.wreckedAt > (c.put ? WRECK : TANK_BACK) && now % 12 === 0) this.home(c); return; }

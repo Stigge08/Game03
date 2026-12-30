@@ -16,6 +16,8 @@ import { reloads } from '/shared/clips.js';
 import { MAG, SPARE, gunOf, spreadOf } from '/shared/weapons.js';
 import { NOBODY, gunBy } from '/shared/emplacement.js';
 import { seatFor } from '/shared/car.js';
+import { atHand, seated } from '/shared/transport.js';
+import { clear } from '/shared/heli.js';
 import { switchAt } from '/shared/lights.js';
 
 function set(node, value) {
@@ -86,13 +88,13 @@ export class LocalCombat {
   }
   shot(b, s) {
     const gun = gunOf(s);
-    if (!s.ride && b.gun != null && gun?.kick) kickView(this.recoil, this.input, s, gun);
+    if (!seated(s) && b.gun != null && gun?.kick) kickView(this.recoil, this.input, s, gun);
   }
   aim(dt) {
     const { client: c, input, sway } = this, s = c.s, scope = scopeOf(s);
     settleView(this.recoil, input, dt);
     if (this.scope !== scope) { this.scope = scope; this.zoom = 0; }
-    const aiming = c.alive && s.hp > 0 && !s.air && !s.ride && s.aim && (s.buttons & BTN.AIM);
+    const aiming = c.alive && s.hp > 0 && !s.air && !seated(s) && s.aim && (s.buttons & BTN.AIM);
     this.binocular = !!aiming && s.weapon === RECON;
     this.through = !!aiming && !!scope.through;
     this.fov = this.binocular ? 11 : aiming ? scope.zoom[this.zoom] : 62;
@@ -109,7 +111,7 @@ export class LocalCombat {
     if (root.hidden) return;
     this.squad.answers(c.squad && !s.dead ? input.talk.pick : -1);
     this.squad.update(c.squad, c.id, this.nameOf, input.cap('talk', 'Squad'), this.kitOf, c.team);
-    const people = [...c.others()], scope = scopeOf(s), gun = s.ride ? null : gunOf(s);
+    const people = [...c.others()], scope = scopeOf(s), gun = seated(s) ? null : gunOf(s);
     this.people = people;
     const aiming = (s.hp > 0 || armed(s)) && s.aim && !!(s.buttons & BTN.AIM);
     const watching = deathcam.watching;
@@ -134,7 +136,7 @@ export class LocalCombat {
     set(this.equipment, [held || 'Hands', 'Grenades ' + s.nades, 'Smoke ' + s.smokes, tool?.holds ? tool.name + ' ' + s.packs : gear && gear + cooldown].filter(Boolean).join('   ·   '));
     const help = s.hp > 0 && !s.ride && people.some(o => o.team === c.team && !o.dead && isDown(o) && toFallen(o, s.x, s.z) < REACH);
     const action = s.dead ? '' : !s.hp ? 'Hold to give up' : isDown(s) ? 'Get up' : help ? 'Revive · ' + helpTime(s) + 's' :
-      s.air ? '' : s.ride ? 'Get out' : s.man ? 'Leave gun' : gunBy(c.map, s) ? 'Use gun' :
+      s.air ? '' : s.hang > 0 ? '' : s.hold && atHand(c.map.cars[s.ride - 1], s, clear(c.map, c.map.cars[s.ride - 1])) === 'rope' ? 'Down the rope' : s.ride ? 'Get out' : s.man ? 'Leave gun' : gunBy(c.map, s) ? 'Use gun' :
       seatFor(c.map, s) ? 'Get in' : s.grounded && switchAt(c.map, s) ? 'Switch light' : '';
     input.helping = help;
     input.near = !!action;

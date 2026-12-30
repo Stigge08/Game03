@@ -1,6 +1,7 @@
 // Draws soldiers: the characters (outfits.js says who wears which) with their clips and weapons, posed from a soldier's state alone (what it's
 // doing and for how long), so a player who has just joined sees the same as everyone else.
 // Follows the Game Asset Workbench's integration guide (sockets, markers, additive hits, travel, LOD).
+import { dangles, hooks } from '/shared/transport.js';
 import { REPAIRS } from '/shared/repair.js';
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -491,8 +492,9 @@ export class SoldierView {
   // Not on the ground: in the plane (plane: its PlaneView), falling, or under a parachute, which hangs from this.hang.
   // kick: how far the jumpmaster's leg is out
   aloft(s, dt, map, eye, off, plane, kick = 0) {
-    const ride = s.air === 1 || !!s.hold, q = Object.assign({}, s, { act: 0, actT: 0, dead: false, aim: false, crouch: false, prone: false, grounded: ride, weapon: 0, next: 0, flare: 0 }); this.update(q, dt, map, eye, off); this.dead = false; const G = this.group; if (this.glass) this.glass.visible = this.gun.visible = false;
-    if (ride) { this.hang = null; this.fly = null; plane?.hold(G, s.ox, s.oz, s.yaw); this.bend(kick ? { kick } : {}, G.quaternion, dt, 30); return; }
+    const ride = s.air === 1 || !!s.hold, hung = s.hang > 0 && dangles(s) && (s.weapon || s.act), q = Object.assign({}, s, hung ? { dead: false, crouch: false, prone: false, grounded: true, vx: 0, vz: 0 } : { act: 0, actT: 0, dead: false, aim: false, crouch: false, prone: false, grounded: ride, ...(s.hang > 0 && { vx: 0, vz: 0 }), weapon: 0, next: 0, flare: 0 }); this.update(q, dt, map, eye, off); this.dead = false; if (ride) this.lift = 0; const G = this.group;   // (what carries him up or down is no step to ease over: the view would trail behind him)
+    if (this.glass) this.glass.visible = this.gun.visible = false;
+    if (ride) { this.hang = null; this.fly = null; this.slung = clamp((this.slung || 0) + (hung ? dt : -dt) / 0.35, 0, 1); const w = this.slung; plane?.hold(G, s.ox, s.oz, s.yaw, s.hang, w * w * (3 - 2 * w)); this.bend(s.hang > 0 ? hung ? { perch: 1 } : hooks(s) ? { hook: 1 } : { rope: 1 } : kick ? { kick } : {}, G.quaternion, dt, s.hang > 0 ? 11 : 30); return; }
     // how he moves, from where he was: velocities aren't told of the others
     const F = (this.fly ??= { x: s.x, y: s.y, z: s.z, yaw: s.yaw, vx: s.vx || 0, vz: s.vz || 0, vy: -4, turn: 0, side: 0, on: 0, open: 0, up: s.air === 3 ? 0 : Math.PI / 2 * 0, t: 0 }), k = 1 - Math.exp(-dt * 6); F.t += dt; if (dt > 0) { const lx = (s.x - F.x) / dt, ly = (s.y - F.y) / dt, lz = (s.z - F.z) / dt; if (Math.hypot(lx, ly, lz) < 160) { F.vx += (lx - F.vx) * k; F.vy += (ly - F.vy) * k; F.vz += (lz - F.vz) * k; } F.turn += (wrapAngle(s.yaw - F.yaw) / dt / 1.14 - F.turn) * k; } F.x = s.x; F.y = s.y; F.z = s.z; F.yaw = s.yaw;
     const sn = Math.sin(s.yaw), cs = Math.cos(s.yaw), side = F.vx * cs - F.vz * sn, ahead = F.vx * sn + F.vz * cs, limp = s.dead ? 1 : 0; this.down = -F.vy;

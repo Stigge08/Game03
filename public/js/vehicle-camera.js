@@ -7,7 +7,7 @@ import { heightAt, waterAt } from '/shared/terrain.js';
 import { treeAt } from '/shared/trees.js';
 import { houseHit } from '/shared/houses.js';
 import { heading } from '/shared/car.js';
-import { EYE as OVER, HOLD, KIND as LIFTS, doorAim, floorAt as deckAt, stepped, pivot } from '/shared/transport.js';
+import { EYE as OVER, HOLD, KIND as LIFTS, doorAim, standing, floorAt as deckAt, stepped, pivot } from '/shared/transport.js';
 import { hatchAim, CANNON, HATCH, KIND as TANKS, breech, mans, onTurret } from '/shared/tank.js';
 import { roofAim, sightLine } from '/shared/roofgun.js';
 import { NOSE, SIGHT, gunAim, placeOn } from '/shared/heli.js';
@@ -60,7 +60,9 @@ export function vehicleCamera(client, input, camera) {
     const c = car.c, h = heading(c), fresh = lift.in !== s.ride || lift.seat !== s.seat; if (!s.seat) { if (lift.in === s.ride && lift.seat > 0) { input.yaw = h; input.pitch = 0; } lift.in = s.ride; lift.seat = 0; return lookHeli(s, car, dt); } const from = lift.in === s.ride ? lift.seat : -1; lift.in = s.ride; lift.seat = s.seat; chase.in = s.ride; pilot.seat = s.seat; pilot.h = null; chase.d = undefined;
     if (fresh) { lift.yaw = h; lift.zoom = 0; lift.d = 1.7; if (!s.hold) { input.yaw = h + (s.seat === 1 ? 1 : -1) * Math.PI / 2; input.pitch = -0.2; } else if (from === 1 || from === 2 || from === 0) { input.yaw = h + (from ? (from === 1 ? -1 : 1) * Math.PI / 2 : Math.PI); input.pitch = -0.05; } else if (s.oz > HOLD.hinge && Math.abs(s.ox) < 0.9) { input.yaw = h + Math.PI; input.pitch = -0.08; } }
     input.yaw += wrapAngle(h - lift.yaw); lift.yaw = h; shake *= Math.exp(-dt * 7); let fov = 68; const lean = (yaw) => { const [, a] = toRoot(c, 1, 0), [, b] = toRoot(c, 0, 1), y = yaw - h; return (a * Math.cos(y) - b * Math.sin(y)); };
-    if (!s.hold) {
+    if (s.hang > 0) {   // (on a rope: as on his feet, from where the rope has him in the picture. Whoever asked takes that view: state.foot)
+      const [x, y, z] = standing(c, s); state.foot = { ...s, x, y, z }; aim = 0; lift.d = 1.7; return;
+    } else if (!s.hold) {
       const [Y, P] = doorAim(c, s.seat, input.yaw, input.pitch); input.yaw = Y; input.pitch = P; lift.zoom = lerp(lift.zoom, input.held.aim ? 1 : 0, 1 - Math.exp(-dt * 13)); aim = lift.zoom; const k = Math.cos(P), dx = Math.sin(Y) * k, dy = Math.sin(P), dz = Math.cos(Y) * k, [x, y, z] = pivot(c, s.seat), jolt = shake * 0.011; eye.set(x - dx * 0.5, y + OVER - dy * 0.5, z - dz * 0.5); camera.position.copy(eye); camera.lookAt(eye.x + dx + Math.sin(time * 61) * jolt, eye.y + dy + Math.sin(time * 73) * jolt, eye.z + dz); fov = lerp(66, 38, lift.zoom); state.visible = false;
     } else {
       aim = 0; lift.d = lerp(lift.d, s.oz < HOLD.hinge ? 2.3 : 1.7, 1 - Math.exp(-dt * 4)); const y = input.yaw, p = input.pitch, fx = Math.sin(y) * Math.cos(p), fy = Math.sin(p), fz = Math.cos(y) * Math.cos(p); car.group.updateMatrixWorld(); focus.set(s.ox, deckAt(c, s.oz) * stepped(c, s.ox) + 1.62, s.oz); car.group.localToWorld(focus); const side = car.room(focus, eye.set(-Math.cos(y), 0, Math.sin(y)), 0.5) - 0.12; focus.addScaledVector(eye, Math.max(0, side)); const d = car.room(focus, eye.set(-fx, -fy, -fz), lift.d);
@@ -110,6 +112,7 @@ export function vehicleCamera(client, input, camera) {
     aim = 0;
     state.hidden = false;
     state.visible = true;
+    state.foot = null;
     if (car?.kind !== LIFTS) lift.in = 0;
     if (car?.c) views[car.kind || 0](s, car, dt);
     else { chase.in = 0; roof.on = false; }

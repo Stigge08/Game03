@@ -360,7 +360,7 @@ export class SoldierView {
   }
   // In a helicopter (heli.js): the seat's pose, his weapons away. He fires what it carries
   aboard(s, car, eye) {
-    this.leap = null; if (this.sat !== undefined && typeof this.sat !== 'number') this.rise_(); this.crew = car; this.seatIn(s, car, eye); if (car.man && s.weapon === HATCH) car.man(s, this.group); this.held = s.weapon;
+    this.leap = null; if (this.sat !== undefined && typeof this.sat !== 'number') this.rise_(); this.crew = car; this.seatIn(s, car, eye); if (car.man && s.weapon === HATCH) { car.man(s, this.group); if (car.hand && !car.burnt && this.lod < 3 && !s.dead) { this.group.updateMatrixWorld(true); for (const q of ['l', 'r']) this.reach(q, car.hand(q, new THREE.Vector3(), s.seat)); } } this.held = s.weapon;
   }
   // The driver: gets in by his door, sits at the wheel and gets out again by the clips made for this car, in its own space
   atWheel(s, car, eye, dt) {

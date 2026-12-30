@@ -68,12 +68,12 @@ In a car:
 
 When you board a friendly vehicle, a bot yields the driver or pilot seat to you at the controls. It moves to a free seat or gets out if full. Once aboard, you can swap seats with bots. On a phone, use **Seat** to cycle and **Get out** to exit. You can bail out while moving if there is room beside the car. A fast exit carries the car’s momentum into the landing.
 
-In a transport helicopter (each side has one by its base; still a grey stand-in):
+In a transport helicopter (each side has one by its base):
 
-- Walk up the ramp at the back into the hold, or E at the front door for the pilot's seat. The guns are taken and left from inside the hold. Ten places: a pilot, two gunners, seven in the hold.
-- The pilot flies it like the other helicopter, and V (cross down on a gamepad) opens and shuts the ramp.
+- Walk up the ramp at the back into the hold, walk or jump in by an open side door (or press E there), or E at the front door for the pilot's seat. The guns are taken and left from inside the hold. Ten places: a pilot, two gunners, seven in the hold.
+- The pilot flies it like the other helicopter, but it is 27 m long with its blades and needs that much room to land. The ramp opens by itself when it lands and from 95 m up, and shuts at take-off and below 80 m; V (cross down on a gamepad) opens or shuts it whenever the pilot likes. The side doors open on landing as well and shut above 20 m; N (LB) opens and shuts them, which only the pilot does. The green band on the height meter, up to 20 m, shows where the ropes will reach the ground (the ropes themselves come next). On a phone there is a button for each.
 - In the hold you walk about while it flies. E takes the seat or gun beside you; by the ramp it works the ramp when nobody flies or it stands.
-- The lamps by the ramp are green from 95 m up: walk off and the parachute opens. At red you stop at the edge; Space jumps all the same, and is safe from 80 m, but lower there is no parachute, and from 12 m or more nobody survives.
+- The lamps by the ramp and the side doors are green from 95 m up: walk off and the parachute opens. At red you stop at the edge; Space jumps all the same, and is safe from 80 m, but lower there is no parachute, and from 12 m or more nobody survives.
 
 In a tank (each side has one by its base; a lost one comes back after a minute and a half):
 

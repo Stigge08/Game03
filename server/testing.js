@@ -68,12 +68,18 @@ const THINGS = {
   h_burnt: look('Helicopter', 'Its wreck, to look at', 14, { kind: 'wreck', dir: '/assets/vehicles/attack_heli_generic_wreck/' }),
   tank_burnt: look('Vehicles', 'Burnt-out tank', 12, { kind: 'wreck', dir: '/assets/vehicles/tank_generic_wreck/' }),
   burnt: look('Vehicles', 'Burnt-out patrol truck', 7, { kind: 'wreck', dir: '/assets/vehicles/patrol_generic_wreck/' }),
-  l_put: { group: 'Transport helicopter', name: 'One in front of me, its ramp down', does: (t, p, l) => t.heli(p, l, { kind: LIFT, d: 15 }) },
+  l_put: { group: 'Transport helicopter', name: 'One in front of me, its ramp down', does: (t, p, l) => t.heli(p, l, { kind: LIFT, d: 20 }) },
   l_fly: { group: 'Transport helicopter', name: 'I fly one, 40 m up', does: (t, p, l) => t.heli(p, l, { up: 40, seat: 0, kind: LIFT }) },
   l_left: { group: 'Transport helicopter', name: 'I am at its left gun; it hovers', does: (t, p, l) => t.heli(p, l, { up: 25, seat: 1, kind: LIFT }) },
   l_right: { group: 'Transport helicopter', name: 'I am at its right gun; it hovers', does: (t, p, l) => t.heli(p, l, { up: 25, seat: 2, kind: LIFT }) },
-  l_jump: { group: 'Transport helicopter', name: 'I stand in its hold, 130 m up: green light', does: (t, p, l) => t.heli(p, l, { up: 130, seat: CREW, kind: LIFT }) },
-  l_low: { group: 'Transport helicopter', name: 'I stand in its hold, 60 m up: red light', does: (t, p, l) => t.heli(p, l, { up: 60, seat: CREW, kind: LIFT }) },
+  l_burnt: look('Transport helicopter', 'Its wreck, to look at', 20, { kind: 'wreck', dir: '/assets/vehicles/transport_heli_generic_wreck/' }),
+  l_land: { group: 'Transport doors and jumping', name: 'I fly one, 6 m up: land and take off, the ramp follows', does: (t, p, l) => t.heli(p, l, { up: 6, seat: 0, kind: LIFT }) },
+  l_rise: { group: 'Transport doors and jumping', name: 'I fly one, 88 m up: climb, the ramp opens at 95', does: (t, p, l) => t.heli(p, l, { up: 88, seat: 0, kind: LIFT }) },
+  l_side: { group: 'Transport doors and jumping', name: 'I stand by its open side door: walk or jump in', does: (t, p, l) => t.heli(p, l, { kind: LIFT, d: 20, sides: true }) },
+  l_rope: { group: 'Transport doors and jumping', name: 'I fly one, 14 m up, side doors open: they shut above 20', does: (t, p, l) => t.heli(p, l, { up: 14, seat: 0, kind: LIFT, sides: true }) },
+  l_step: { group: 'Transport doors and jumping', name: 'I stand in its hold, 2 m up, side doors open', does: (t, p, l) => t.heli(p, l, { up: 2, seat: CREW, kind: LIFT, sides: true }) },
+  l_jump: { group: 'Transport doors and jumping', name: 'I stand in its hold, 130 m up: green light', does: (t, p, l) => t.heli(p, l, { up: 130, seat: CREW, kind: LIFT }) },
+  l_low: { group: 'Transport doors and jumping', name: 'I stand in its hold, 60 m up: red light', does: (t, p, l) => t.heli(p, l, { up: 60, seat: CREW, kind: LIFT }) },
   l_squad: { group: 'Transport helicopter', name: 'I fly one, bots at the guns and in the hold', does: (t, p, l) => t.heli(p, l, { up: 40, seat: 0, kind: LIFT, crew: 6 }) },
   l_foe: { group: 'Transport helicopter', name: 'An empty one hovers ahead, to shoot at', does: (t, p, l) => t.heli(p, l, { up: 18, d: 70, kind: LIFT }) },
   t_put: { group: 'Tank', name: 'One in front of me', does: (t, p, l) => t.tank(p, l) },
@@ -460,13 +466,14 @@ export class Testing {
     const crew = all(); for (let i = 0; i < n * 5 && crew.length; i++) { const q = crew.pop(); game.garage.out(q); Object.assign(q.s, { next: 0, act: 0, actT: 0, crouch: false, prone: false }); q.bot.calm = game.tick + 60 * TICK_RATE; q.bot.in = q.bot.trip = null; sit(map, q.s, { car: from + 1 + (i % n), seat: (i / n | 0) === 1 ? 4 : (i / n | 0) > 1 ? (i / n | 0) - 1 : 0 }); } return YES(`${n} cars, ${Math.min(n * 5, map.cars.slice(from).reduce((a, c) => a + c.seats.filter(Boolean).length, 0))} people in them`);
   }
   // a helicopter: standing ahead; up: in the air there, seat: with him in it. One without a pilot keeps its place (hold, garage.js)
-  heli(p, { yaw }, { up = 0, seat = -1, d = 14, kind = 1, crew = 0 } = {}) {
+  heli(p, { yaw }, { up = 0, seat = -1, d = 14, kind = 1, crew = 0, sides = false } = {}) {
     const { map } = this, { s } = p; if (map.cars.length >= MOST_CARS) return NO(`${MOST_CARS} vehicles is the most`); if (this.leaving) return NO('One moment'); if (s.ride || s.hp <= 0) return NO('On your feet, please');
-    for (let far = d; far < d + 40; far += 2) { const x = s.x + Math.sin(yaw) * far, z = s.z + Math.cos(yaw) * far, w = waterAt(map, x, z), y = heightAt(map, x, z); if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 40) break; if (map.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 12 && Math.abs(c.y - y - up) < 8)) continue;
-      if (!up && ((w !== null && w > y - 0.3) || treeAt(map, x, z, 8) || [[5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, b]) => Math.abs(heightAt(map, x + a, z + b) - y) > 1.1) || (map.houses && map.houses.list.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + 7)))) continue;
-      const c = newHeli(map, x, z, up ? yaw : yaw + Math.PI / 2, kind); if (up) aloft(map, c, x, Math.max(y, w ?? -1e9) + up, z, seat < 0 ? yaw + Math.PI / 2 : yaw); c.idle = c.alone = 0; c.put = true; if (up && seat) c.hold = { yaw: heading(c) }; if (kind === LIFT && up && seat >= CREW) c.ramp = c.open = 1; map.cars.push(c); this.own++; this.order.push('car'); if (seat >= 0) { this.game.garage.out(p); Object.assign(s, { next: 0, act: 0, actT: 0, crouch: false, prone: false }); sit(map, s, { car: map.cars.length, seat }); }
+    for (const turn of up > 15 ? [0] : [0, 0.35, -0.35, 0.7, -0.7, 1.2, -1.2, 1.9, -1.9, 2.8]) for (let far = d; far < d + (kind === LIFT ? 100 : 40); far += 2) { const x = s.x + Math.sin(yaw + turn) * far, z = s.z + Math.cos(yaw + turn) * far, w = waterAt(map, x, z), y = heightAt(map, x, z); if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 40) break; if (map.cars.some((c) => Math.hypot(c.x - x, c.z - z) < (kind === LIFT || c.kind === LIFT ? 20 : 12) && Math.abs(c.y - y - up) < 8)) continue;
+      if (up < 15 && ((w !== null && w > y - 0.3) || treeAt(map, x, z, kind === LIFT ? 12 : 8) || [[5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, b]) => Math.abs(heightAt(map, x + a, z + b) - y) > 1.1) || (map.houses && map.houses.list.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + (kind === LIFT ? 13 : 7))))) continue;
+      const c = newHeli(map, x, z, up ? yaw : yaw + Math.PI / 2, kind); if (up) aloft(map, c, x, Math.max(y, w ?? -1e9) + up, z, seat < 0 ? yaw + Math.PI / 2 : yaw); c.idle = c.alone = 0; c.put = true; if (up && seat) c.hold = { yaw: heading(c) }; if (kind === LIFT && up && seat >= CREW) c.ramp = c.open = 1; if (sides) c.sides = c.slid = 1; map.cars.push(c); this.own++; this.order.push('car'); if (seat >= 0) { this.game.garage.out(p); Object.assign(s, { next: 0, act: 0, actT: 0, crouch: false, prone: false }); sit(map, s, { car: map.cars.length, seat }); }
       if (crew) this.bring(p, true, crew); for (const q of [...this.game.players.values()].filter((o) => o !== p && this.fit(o) && !o.s.ride && o.team === p.team).slice(0, crew)) { const k = [1, 2, 3, 4, 5, 6, 7].find((n) => !c.seats[n]); Object.assign(q.s, { next: 0, act: 0, actT: 0, crouch: false, prone: false }); q.bot.free = true; sit(map, q.s, { car: map.cars.length, seat: k }); }
-      if (kind === LIFT) return YES(seat < 0 ? 'Transport helicopter' : seat >= CREW ? 'You are in the hold: walk down the ramp' : seat ? 'You are at the gun' : 'You have it'); return YES(seat < 0 ? 'Helicopter' : seat ? 'You are the gunner' : 'You have it'); }
+      if (sides && seat < 0) { const h = heading(c), x = c.x + Math.cos(h) * 7 + Math.sin(h) * 1.25, z = c.z - Math.sin(h) * 7 + Math.cos(h) * 1.25, face = Math.atan2(-Math.cos(h), Math.sin(h)); this.stand(p, { x, z }, heightAt(map, x, z), face); return { ...YES('Walk or jump in by the side door'), yaw: face, pitch: 0 }; }   // (in front of its open door)
+      if (kind === LIFT) return YES(seat < 0 ? 'Transport helicopter' : seat >= CREW ? 'You are in the hold' : seat ? 'You are at the gun' : 'You have it'); return YES(seat < 0 ? 'Helicopter' : seat ? 'You are the gunner' : 'You have it'); }
     return NO('No level place in front of you');
   }
   // flares and nothing after them: one of each colour, each further off

@@ -31,8 +31,8 @@ export const TICK_RATE = 60, DT = 1 / TICK_RATE;
 export const BTN = { JUMP: 1, SPRINT: 2, WALK: 4, CROUCH: 8, AIM: 16, FIRE: 32, USE: 64, PRONE: 128 };   // (PRONE comes with CROUCH: he goes down by way of it)
 // what an input can ask for once: 1..CLIPS.length plays that clip (the test panel), or one of these
 // HANDS + n: take slot n of clips.js in hand (0: put everything away). USE: whatever there is to do here: get up, get in, get out.
-// SEAT + n: move to seat n of the car (car.js), NEXT_SEAT: to the next seat a rider can take. GADGET: puts down what his class has for it (gadget in classes.js). CALL + n: what the next flare asks for (strike.js)
-export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113, SEAT: 120, NEXT_SEAT: 119, RECON: 105, GADGET: 114, DROP_PACK: 115, SMOKE: 116, CALL: 130 };
+// SEAT + n: move to seat n of the car (car.js), NEXT_SEAT: to the next seat a rider can take. GADGET: puts down what his class has for it (gadget in classes.js). DOORS: the side doors of a transport helicopter, for its pilot. CALL + n: what the next flare asks for (strike.js)
+export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113, SEAT: 120, NEXT_SEAT: 119, RECON: 105, GADGET: 114, DROP_PACK: 115, SMOKE: 116, DOORS: 117, CALL: 130 };
 export const MOVE = {
   walk: 1.4062, hip: 2.3, run: 3.92, sprint: 5.87, crouch: 0.838, stairs: 2.8,   // m/s
   aside: 1.1,   // sideways or backwards with the sights up
@@ -390,14 +390,14 @@ function tankers(map, s, input, shot) {
     s.cool = gun.every; s.shots = (s.shots + 1) & 65535; if (has) c.load = TANK.reload; s.heat = Math.min(HOT, s.heat + (gun.warms || 0)); const b = shot && bulletOf(map, s, s.shots, true); if (has) kick(c); if (b) shot(b, s);
   } if (s.heat >= HOT) s.up = 1; else if (s.heat < 25) s.up = 0; settle(s);
 }
-// In the transport helicopter: the pilot flies it and works its ramp, the gunners have their guns at the doors, and whoever is in
+// In the transport helicopter: the pilot flies it and works its ramp and side doors, the gunners have their guns in the windows, and whoever is in
 // the hold walks about. For those input.yaw is against the helicopter's nose (main.js sends it so): however it turns, both ends
 // move him alike
 function lifted(map, s, input, shot) {
   const c = map.cars[s.ride - 1], fire = !!(input.buttons & BTN.FIRE), was = s.seat, h = heading(c); s.buttons = input.buttons; s.act = s.actT = 0; s.aimYaw = wrapAngle(input.yaw + (was >= HELD ? h : 0)); s.aimPitch = input.pitch; if (s.cool) s.cool--; const gun = gunOf(s); if (gun && (!fire || s.up || c.doom)) s.heat = Math.max(0, s.heat - gun.cools);
   if (input.cmd === CMD.USE) {
     if (was < HELD) { if (leave(map, s)) return settle(s); } else { const to = atHand(c, s); if (to === 'ramp') c.open = c.open ? 0 : 1; else if (to !== null) change(map, s, to); }
-  } else if (input.cmd >= CMD.NEXT_SEAT && input.cmd <= CMD.SEAT + 4) change(map, s, input.cmd - CMD.SEAT); else if (input.cmd === CMD.GADGET && !was) c.open = c.open ? 0 : 1;
+  } else if (input.cmd >= CMD.NEXT_SEAT && input.cmd <= CMD.SEAT + 4) change(map, s, input.cmd - CMD.SEAT); else if (input.cmd === CMD.GADGET && !was) c.open = c.open ? 0 : 1; else if (input.cmd === CMD.DOORS && !was) c.sides = c.sides ? 0 : 1;
   if (s.seat !== was) { ride(map, s); return settle(s); }
   if (!was) { drive(map, c, { mx: input.mx, mz: input.mz, up: (input.buttons & BTN.JUMP ? 1 : 0) - (input.buttons & BTN.CROUCH ? 1 : 0), yaw: input.yaw, pitch: input.pitch }); c.idle = 0; }
   else if (was >= HELD) { if (walk(map, c, s, input, input.yaw)) { ride(map, s); leave(map, s); return settle(s); } }
@@ -433,7 +433,7 @@ export function step(map, s, input, shot) {
   if (s.man) { if (map.guns?.[s.man - 1]?.hp > 0 && s.hp > 0 && !s.dead && !s.ride && !s.air) return manning(map, s, input, shot); s.man = s.up = 0; s.heat = 0; }
   if (s.air) { s.aid = 0; return sky(map, s, input); }
   if (s.ride) { if (map.cars?.[s.ride - 1]) return riding(map, s, input, shot); s.ride = 0; } s.hold = false; if (clipOf(s.act)?.car) begin(s, 0);
-  if (map.cars?.length && s.grounded && s.hp > 0 && !s.dead && !s.prone && !s.aid && !isDown(s) && !getsUp(s) && !clipOf(s.act)?.travel && upRamp(map, s)) { Object.assign(s, { next: 0, act: 0, actT: 0, ready: 0, eye: EYE.stand, side: EYE.hip, grab: 0, flare: 0, crouch: false, aim: false, buttons: input.buttons }); return settle(s); }
+  if (map.cars?.length && s.hp > 0 && !s.dead && !s.prone && !s.aid && !isDown(s) && !getsUp(s) && !clipOf(s.act)?.travel && upRamp(map, s)) { Object.assign(s, { next: 0, act: 0, actT: 0, ready: 0, eye: EYE.stand, side: EYE.hip, grab: 0, flare: 0, crouch: false, aim: false, buttons: input.buttons }); return settle(s); }
   const pressed = input.buttons & ~s.buttons; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch;
   if (s.aid || input.buttons & BTN.USE) input = helping(map, s, input);
   if (input.cmd) command(map, s, input.cmd, shot); if (s.grab && !s.ride && !s.aid) { s.grab--; board(map, s); } if (s.ride) return settle(s);

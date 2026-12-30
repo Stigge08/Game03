@@ -4,7 +4,7 @@
 import { dry } from '../shared/fuel.js';
 import { BTN, CMD, TICK_RATE } from '../shared/sim.js';
 import { HATCH, muzzle as muzzleOf } from '../shared/tank.js';
-import { CREW, HOLD, KIND as LIFT, green, muzzle as doorMuzzle } from '../shared/transport.js';
+import { CREW, HOLD, KIND as LIFT, SIDE, green, isOpen, muzzle as doorMuzzle, slidOpen } from '../shared/transport.js';
 import { SEAT as ROOF, muzzle as roofMuzzle, onRoof } from '../shared/roofgun.js';
 import { friends } from '../shared/battle.js';
 import { meet } from '../shared/bullets.js';
@@ -51,7 +51,8 @@ export class Motor {
   // on foot, on the way to it: [x, z] to go, or true when he gets in
   approach(p, now) {
     const map = this.game.current.map, b = p.bot, s = p.s, c = map.cars[b.trip.car], at = seatFor(map, s); if (now > b.trip.till || !c || c.hp < LEAST || Math.abs(speedOf(c)) > 6) { b.trip = null; b.noCar = now + 6 * TICK_RATE; return null; }
-    if (at?.car === b.trip.car + 1 && s.grounded) return true; let best = null, least = Infinity; seatsOf(c).forEach((q, k) => { if (c.seats[k] || (c.kind === 2 && k !== 2) || (c.kind === LIFT && k < CREW)) return; const w = toWorld(c, [q.door[0] * 1.35, 0, q.door[1]]), l = Math.hypot(w[0] - s.x, w[2] - s.z); if (l < least) { least = l; best = [w[0] - s.x, w[2] - s.z]; } }); return best;
+    if (at?.car === b.trip.car + 1 && s.grounded) return true; let best = null, least = Infinity; seatsOf(c).forEach((q, k) => { if (c.seats[k] || (c.kind === 2 && k !== 2) || (c.kind === LIFT && k < CREW)) return; const w = toWorld(c, [q.door[0] * 1.35, 0, q.door[1]]), l = Math.hypot(w[0] - s.x, w[2] - s.z); if (l < least) { least = l; best = [w[0] - s.x, w[2] - s.z]; } });
+    if (c.kind === LIFT && slidOpen(c)) for (const k of [1, -1]) { const w = toWorld(c, [k * 2.5, 0, SIDE.mid]), l = Math.hypot(w[0] - s.x, w[2] - s.z); if (l < least) { least = l; best = [w[0] - s.x, w[2] - s.z]; } } return best;   // (in by a side door, if one is open and nearer)
   }
   // at the machine gun in a tank's hatch, at a helicopter's door or on a car's roof: whom he sees nearest, in short bursts
   gun(p, i, c, now) {
@@ -63,11 +64,13 @@ export class Motor {
   // can the gun on the roof be tipped so far down, or up?
   reaches(c, from, q) { const x = q.x - from[0], z = q.z - from[2], p = Math.atan2(q.y + 0.95 - from[1], Math.hypot(x, z)); return Math.abs(p) < 0.6 && Math.abs(onRoof(c, Math.atan2(x, z), p)[1] - p) < 0.12; }
   // in the hold of a transport helicopter: he stands there until the person he goes with is out, or it has landed near a flag,
-  // and walks down the ramp; in the air only by the green light
+  // and walks down the ramp, or out by a side door if one is open and nearer; in the air only by the green light
   standing(p, i, c, I, now, led) {
     const { map } = this.game.current, s = p.s; i.yaw = 0; if (led) I.with = true; const here = c.down && Math.abs(speedOf(c)) < 1, near = here && this.battle.flags.some((f) => (f.owner !== p.team || Math.abs(f.hold) < 100) && Math.hypot(f.x - c.x, f.z - c.z) < 60);
     if (!((here && (c.hp < BURNING || near || !c.seats[0] || (I.with && !led))) || (!led && I.with && green(map, c)))) { const gun = led && (now + p.id) % 40 === 0 ? [1, 2].find((k) => !c.seats[k]) : 0; if (gun) i.cmd = CMD.SEAT + gun; return i; }   // (a free gun is taken from in here)
-    if (c.ramp < 0.9) { if (here && !c.open) { if (s.oz > HOLD.hinge + 1.4) { i.yaw = Math.PI; i.mz = 1; } else if (now % 40 === 0) i.cmd = CMD.USE; } return i; }
+    const k = s.ox < 0 ? -1 : 1, by = slidOpen(c) && (!isOpen(c) || Math.abs(s.oz - SIDE.mid) < s.oz - HOLD.edge);
+    if (by) { p.bot.noCar = now + 25 * TICK_RATE; i.yaw = Math.abs(s.oz - SIDE.mid) < 0.75 ? k * Math.PI / 2 : Math.atan2(k * 0.3 - s.ox, SIDE.mid - s.oz); i.mz = 1; return i; }
+    if (!isOpen(c)) { if (here && !c.open) { if (s.oz > HOLD.hinge + 1.4) { i.yaw = Math.PI; i.mz = 1; } else if (now % 40 === 0) i.cmd = CMD.USE; } return i; }
     p.bot.noCar = now + 25 * TICK_RATE; i.yaw = Math.atan2(-s.ox, HOLD.edge - 1 - s.oz); i.mz = 1; return i;
   }
   // in the car: his input

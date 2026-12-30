@@ -142,6 +142,7 @@ export class Controls extends InputDevices {
     this.mac = onMac(); this.locksKeys = false; if (!this.mac && navigator.keyboard?.lock) addEventListener('fullscreenchange', () => { const full = !!document.fullscreenElement, set = (v) => { this.locksKeys = v; if (!v) for (const k of CTRL) this.keys.delete(k); this.onDevice?.(this.device); }; if (full) navigator.keyboard.lock(this.gameKeys()).then(() => set(!!document.fullscreenElement), () => set(false)); else { navigator.keyboard.unlock(); set(false); } });
     addEventListener('mouseup', (e) => { if (e.button === 0 || e.button === 2) return; this.keys.delete(`Mouse${e.button}`); if (this.locked) e.preventDefault(); }); canvas.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });   // (the side buttons would go a page back, the middle one scroll)
     addEventListener('wheel', (e) => { if (e.ctrlKey && this.locked) e.preventDefault(); }, { passive: false });   // (or the page would be zoomed)
+    this.hook = false;   // the grappling hook would hold where he looks, and Use has nothing else to do
     this.near = false;   // there is something here to use (a gamepad's X reloads otherwise)
     this.isTouch = matchMedia('(pointer: coarse)').matches;   // (a laptop with a touch screen still has a mouse: whichever was used last counts)
     addEventListener('pointerdown', (e) => { const t = e.pointerType === 'touch'; if (t === this.isTouch && !(t && this.device === 'pad')) return; if (e.pointerType === 'pen') return; this.isTouch = t; this.device = 'kbm'; this.onDevice?.(this.device); }, true);
@@ -172,6 +173,7 @@ export class Controls extends InputDevices {
     if (((name === 'turn') || (name === 'swap') || (name === 'take' && arg === 1)) && s.weapon === 1 && s.aim && s.buttons & BTN.AIM && !s.air && scopeOf(s).zoom.length > 1) return this.on('zoom', name === 'take' || this.device === 'pad' ? 0 : arg);   // (aiming: closer or back, not another weapon)
     if ((name === 'gear' || (name === 'take' && arg === TOOL)) && isPack(classOf(s).tool)) { if (s.packs && !s.air && !isDown(s)) o.cmd = CMD.DROP_PACK; return; }   // (thrown at once, whatever is in his hands)
     if (name === 'cmd' && arg === CMD.USE && this.helping) return;   // (E beside someone down helps him up, by holding)
+    if (name === 'cmd' && arg === CMD.USE && this.hook) { o.cmd = CMD.HOOK; return; }   // (nothing else to use, and his grappling hook would hold there)
     if (name === 'gadget') { if (!gadgetOf(s) || s.hp <= 0 || s.dead || s.air) return; if (gadgetOf(s) === 1 || (!carried(s, gadgetOf(s)) && !(gadgetOf(s) === BREACH && this.lying))) this.on('gadget'); }   // (main.js says why not, if there is no room for it)
     if (name === 'cmd' && arg === CMD.DOORS) return; if (name === 'cmd') o.cmd = arg; else if (name === 'crouch' || name === 'lie') { if (name === 'lie') o.lie(); else o.low(); this.latches.sprint = false; } else o[name](arg);
   }
@@ -214,7 +216,8 @@ export class Controls extends InputDevices {
     }
     if (glass) { const d = edge0(13) || edge0(15) ? 1 : edge0(12) || edge0(14) ? -1 : 0; if (d) this.do('call', d); }
     if (edge(m.crouch)) this.do('crouch');
-    if (edge(m.use)) this.do('cmd', use || (this.glassy && this.orders.s.aim) ? CMD.USE : CMD.RELOAD);
+    if (edge(m.use)) { if (this.hook && !use) p.hooks = performance.now(); else this.do('cmd', use || (this.glassy && this.orders.s.aim) ? CMD.USE : CMD.RELOAD); }
+    if (p.hooks && (!b(m.use) || performance.now() - p.hooks > HELD)) { p.hooks = 0; this.do('cmd', b(m.use) && this.hook ? CMD.USE : CMD.RELOAD); }   // (where the grappling hook would hold: tapped it reloads, held it shoots the hook)
     if (edge(m.map)) this.do('map');
     for (const q of SLOTS) if (q.slot < 4 && edge(m[q.act])) this.do('take', q.slot);
   }

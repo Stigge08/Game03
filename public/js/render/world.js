@@ -411,6 +411,7 @@ export class World {
   // Split screen, between its two pictures: what `update` chose for the first camera is chosen again for the second one. The shadows
   // are drawn by then (one map, round the first player), so nothing is picked only for its shadow. The next `update` puts it all back
   again(camera) {
+    this.hookMark?.show(1, camera.position);
     const off = Q.off, at = this.sun.target.position; this.shroud(camera.position); if (!off.land) this.land.update(camera.position, 1);
     this.sparks.back(); this.glow(camera.position, 1); this.sparks.end(this.scene.fog.density);
     if (!off.grass) this.grass?.update(camera, this.now, this.stood); if (!off.trees) this.trees?.update(camera, at, -1e6, SHADE.lamp.value); if (!off.houses) this.houses.update(camera, at, -1e6, 1);

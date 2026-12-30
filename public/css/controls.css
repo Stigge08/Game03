@@ -37,3 +37,5 @@
 /* what has the focus when one goes by gamepad or arrow keys, and the row of hints at the foot of a menu (js/focus.js) */
 .bykeys :focus { outline:3px solid var(--ink) !important; outline-offset:2px; z-index:1 } .bykeys .tabs :focus { outline-offset:-4px }
 .foot { display:flex; flex-wrap:wrap; gap:4px 20px; font-size:13px; color:var(--dim) } .foot[hidden] { display:none } .foot kbd { font:600 12px/1 inherit; font-family:inherit; color:var(--ink); border:1px solid #eef0e657; border-bottom-width:2px; border-radius:4px; padding:2px 6px; background:#ffffff14 }
+/* the grappling hook on a gamepad: a tap of the same button reloads */
+#use.hold::before { content: 'Hold '; }

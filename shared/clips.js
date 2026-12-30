@@ -139,4 +139,6 @@ export const sticks = (id) => id !== 0 && (id === ID.stick_charge_wall || id ===
 export const CARRY = [0, ID.ready_medium, ID.ready_light, ID.aim_heavy, 0, 0];   // in hand, but not aimed
 export const AIM = [0, ID.aim_medium, ID.aim_light, ID.aim_heavy, 0, 0];
 // In the workbench's file already, but not used yet: each gets its line in CLIPS with the job that needs it
-export const LATER = 'skydive_idle skydive_dive parachute_open parachute_idle parachute_turn_l parachute_turn_r parachute_flare parachute_land rappel_hook rappel_slide rappel_land rappel_stop rappel_hang rappel_aim rappel_let_go rappel_shot draw_downed_light aim_downed_light aim_downed_light_up aim_downed_light_down aim_downed_light_l aim_downed_light_r fire_downed_light reload_downed_light stow_downed_light'.split(' ');
+// Down the rope from the transport helicopter: only the picture knows these too, and picks them by how far down he is (soldier.js, `tied`)
+export const ROPED = 'rappel_hook rappel_slide rappel_land rappel_stop rappel_hang rappel_aim'.split(' ');
+export const LATER = 'skydive_idle skydive_dive parachute_open parachute_idle parachute_turn_l parachute_turn_r parachute_flare parachute_land rappel_let_go rappel_shot draw_downed_light aim_downed_light aim_downed_light_up aim_downed_light_down aim_downed_light_l aim_downed_light_r fire_downed_light reload_downed_light stow_downed_light'.split(' ');

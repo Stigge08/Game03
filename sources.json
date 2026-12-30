@@ -63,7 +63,8 @@
       "art/sounds/weapons/export": "assets/sounds/weapons",
       "art/sounds/world/export": "assets/sounds/world",
       "art/sounds/ambience/export": "assets/sounds/ambience",
-      "art/sounds/radio/export": "assets/sounds/radio"
+      "art/sounds/radio/export": "assets/sounds/radio",
+      "art/equipment/rappel_rope_generic/export": "assets/equipment/rappel_rope_generic"
     }
   }
 }

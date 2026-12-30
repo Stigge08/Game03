@@ -6,7 +6,7 @@ import { BTN, CMD, newSoldier, step } from '../shared/sim.js';
 import { blankMap, heightAt } from '../shared/terrain.js';
 import { aloft, clear, headingOf, HELI, newHeli, placeOn, slump } from '../shared/heli.js';
 import { boxOf, carHit, change, drive, seatFor, seatsOf, shellHit, sit } from '../shared/car.js';
-import { CHUTE, CREW, HOLD, KIND, LIFTER, PIVOT, PLACES, SAFE, SEATS, SIDE, END, HOOK, below, dangles, hooks, ROPES, onRope, ropeOf, takeRope, under, atHand, floorAt, isOpen, muzzle, ROPE, slidOpen } from '../shared/transport.js';
+import { CHUTE, CREW, HOLD, KIND, LIFTER, PIVOT, PLACES, SAFE, SEATS, SIDE, END, HOOK, OUT, SWUNG, swing, below, dangles, hooks, ROPES, onRope, ropeOf, takeRope, under, atHand, floorAt, isOpen, muzzle, ROPE, slidOpen } from '../shared/transport.js';
 import { strike } from '../shared/bullets.js';
 import { AIR } from '../shared/sky.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
@@ -134,7 +134,7 @@ test('shut doors, the ground, or a helicopter up high: no rope', () => {
   for (const [up, slid] of [[15, 0], [ROPE + 2, 1], [40, 1], [2, 1]]) { const { map, c, men: [s] } = low(up); c.sides = c.slid = slid; s.oz = SIDE.mid; s.ox = 1; assert.notEqual(atHand(c, s, clear(map, c)), 'rope'); together(map, c, [s], 40, () => ({ mz: 1, yaw: Math.PI / 2 })); assert.ok(!(s.hang > 0), `${up}`); }
 });
 test('on a rope he is where all see him, and can be shot there', () => {
-  const { map, c, men: [s] } = low(19); s.oz = SIDE.mid; s.ox = 1; together(map, c, [s], 170, () => ({ mz: 1, yaw: Math.PI / 2 })); assert.ok(s.hang > 2); const [x, y, z] = onRope(c, s.ox, s.oz, below(s)); assert.ok(Math.hypot(s.x - x, s.y - y, s.z - z) < 1e-3);
+  const { map, c, men: [s] } = low(19); s.oz = SIDE.mid; s.ox = 1; together(map, c, [s], 170, () => ({ mz: 1, yaw: Math.PI / 2 })); assert.ok(s.hang > 2); const [x, y, z] = onRope(c, s.ox, s.oz, below(s)); assert.ok(Math.abs(s.y - y) < 1e-3); assert.ok(Math.hypot(s.x - x, s.z - z) < 0.8, 'just behind the rope');
   assert.ok(strike(s, s.x - 20, s.y + 1.1, s.z, s.x + 20, s.y + 1.1, s.z)); assert.ok(Math.abs(s.x - c.x) + Math.abs(s.z - c.z) > 1);
   const w = new Writer(256).u8(1); writePlayer(w, { id: 1, s, alive: true, team: 1, name: 'x' }); const q = readPlayers(new Reader(w.bytes())).get(1); assert.ok(q.hold && Math.abs(q.y - s.hang) < 0.05 && Math.abs(q.ox - s.ox) < 0.02, `${q.y}`);
   assert.equal(readCars(new Reader(writeCars(new Writer(256), [c]).bytes()))[0].hung, c.hung); assert.ok(c.hung);
@@ -144,5 +144,10 @@ test('hanging at the end of the rope he comes down with the helicopter, and stan
   for (let k = 0; k < 200 && s.ride; k++) { c.y -= 0.05; together(map, c, [s], 1, () => ({})); } assert.ok(!s.ride && s.grounded && !s.air && s.weapon === 1 && s.hp === 100);
 });
 test('however it rises and sinks, whoever is on a rope keeps his place under it', () => {
-  const { map, c, men: [s] } = low(17); s.oz = SIDE.mid; s.ox = 1; together(map, c, [s], 1, () => ({ cmd: CMD.USE })); let t = 0, was = 0; for (; t < 130 && s.ride; t++) { c.fly = { ...idle, up: Math.sin(t / 20) }; together(map, c, [s], 1, () => ({})); if (!s.ride) break; const [x, y, z] = onRope(c, s.ox, s.oz, below(s)); assert.ok(Math.hypot(s.x - x, s.y - y, s.z - z) < 0.12, `${t}`); assert.ok(s.hang >= was, 'never up again'); was = s.hang; } assert.ok(t > 100);
+  const { map, c, men: [s] } = low(17); s.oz = SIDE.mid; s.ox = 1; together(map, c, [s], 1, () => ({ cmd: CMD.USE })); let t = 0, was = 0; for (; t < 130 && s.ride; t++) { c.fly = { ...idle, up: Math.sin(t / 20) }; together(map, c, [s], 1, () => ({})); if (!s.ride) break; const [x, y, z] = onRope(c, s.ox, s.oz, below(s)); assert.ok(Math.abs(s.y - y) < 0.12 && Math.hypot(s.x - x, s.z - z) < 1.3, `${t}`); assert.ok(s.hang >= was, 'never up again'); was = s.hang; } assert.ok(t > 100);
+});
+
+test('hooking on, the match moves him as the clip does', () => {
+  const clip = JSON.parse(readFileSync(new URL('../assets/animations/male_operator/manifest.json', import.meta.url))).clips.find((c) => c.name === 'rappel_hook'), keys = clip.rootPath.keys; assert.ok(Math.abs(keys.at(-1)[0] - SWUNG) < 0.04 && OUT.at(-1)[0] === SWUNG);
+  for (const [t, out, , up, turn] of keys) { const [o, u, r] = swing(t); assert.ok(Math.abs(o - out) < 0.04 && Math.abs(u - up) < 0.04, `${t}`); assert.ok(Math.abs(r - turn) < 6, `${t}: ${r} ${turn}`); }
 });

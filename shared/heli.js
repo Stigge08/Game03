@@ -8,7 +8,7 @@ import { groundAt } from './sim.js';
 import { boxOf } from './car.js';
 import { housesAt, partTop, toHouse, toWorld as inWorld } from './houses.js';
 import { KINDS, fell, near } from './trees.js';
-import { KIND as LIFT, LIFTER, ROUNDS as LIFT_ROUNDS, moveRamp } from './transport.js';
+import { KIND as LIFT, LIFTER, REACH, ROUNDS as LIFT_ROUNDS, moveDoors } from './transport.js';
 
 export const KIND = 1;   // (0, or nothing: a car)
 // assets/vehicles/attack_heli_generic, its manifest (test/heli.test.js compares). cog: the middle of the mass over the root.
@@ -23,7 +23,7 @@ const DT = 1 / 60, G = 9.81, RAD = Math.PI / 180, EDGE = 22;
 // rev: how fast the rotor turns, 0 to 1; doom: ticks since it was shot down, 0: flying; pods: rockets left, load: ticks until they are full again;
 // wx, wy, wz: how fast it noses up, turns left and leans right (rad/s); gy, gp: the gun; down: does it stand on its wheels?
 export const EXACT = ['x', 'y', 'z', 'qx', 'qy', 'qz', 'qw', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz', 'rev', 'doom', 'pods', 'load', 'down'];
-export const LIFT_EXACT = [...EXACT, 'ramp', 'open'];
+export const LIFT_EXACT = [...EXACT, 'ramp', 'open', 'slid', 'sides', 'band'];
 const settle = (c) => { for (const k of c.kind === LIFT ? LIFT_EXACT : EXACT) c[k] = Math.fround(c[k]); return c; }, smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 const pose = { yaw: 0, nose: 0, lean: 0 };
@@ -38,16 +38,21 @@ export function ahead(c, dt) { const o = { ...c }; if (c.down) return o; const {
 export const headingOf = (c) => angles(c).yaw;
 const spot = (c, a, b, d) => { const { qx: x, qy: y, qz: z, qw: w } = c; b -= of(c).cog; return [c.x + (1 - 2 * (y * y + z * z)) * a + 2 * (x * y - z * w) * b + 2 * (x * z + y * w) * d, c.y + 2 * (x * y + z * w) * a + (1 - 2 * (x * x + z * z)) * b + 2 * (y * z - x * w) * d, c.z + 2 * (x * z - y * w) * a + 2 * (y * z + x * w) * b + (1 - 2 * (x * x + y * y)) * d]; };
 
-export const newHeli = (map, x, z, yaw, kind = KIND) => land(map, { kind, seats: Array(kind === LIFT ? 10 : 5).fill(0), ramp: 1, open: 1, home: { x, z, yaw }, hand: false, horn: false, hp: 100, hit: 0, steer: 0, gy: 0, gp: 0 }, x, z, yaw);
+export const newHeli = (map, x, z, yaw, kind = KIND) => land(map, { kind, seats: Array(kind === LIFT ? 10 : 5).fill(0), ramp: 1, open: 1, slid: 1, sides: 1, band: 0, home: { x, z, yaw }, hand: false, horn: false, hp: 100, hit: 0, steer: 0, gy: 0, gp: 0 }, x, z, yaw);
 // the ground as its three wheels find it: how high under the root, and how it lies
 function under(map, c, x, z, yaw, y) {
   const s = Math.sin(yaw), k = Math.cos(yaw), G3 = of(c).gear, [l, r, t] = G3.map(([a, d]) => groundAt(map, x + k * a + s * d, z - s * a + k * d, y)), front = (l + r) / 2, long = G3[0][1] - G3[2][1], rise = (front - t) / long; return { nose: Math.atan(rise), lean: Math.atan2(l - r, G3[0][0] * 2), y: front - rise * G3[0][1] };
 }
 export function land(map, c, x, z, yaw) {   // on its wheels, its rotor still
-  const H = of(c), g = under(map, c, x, z, yaw, 1e4); Object.assign(c, { x, y: g.y + H.cog, z, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, rev: 0, doom: 0, pods: H.pods, load: 0, down: 1, ramp: 1, open: 1 }); turned(c, yaw, g.nose, g.lean); const [X, Y, Z] = spot(c, 0, 0, 0); c.x += x - X; c.y += g.y - Y; c.z += z - Z; settle(c); c.box = boxOf(c); return c;
+  const H = of(c), g = under(map, c, x, z, yaw, 1e4); Object.assign(c, { x, y: g.y + H.cog, z, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, rev: 0, doom: 0, pods: H.pods, load: 0, down: 1, ramp: 1, open: 1, slid: 1, sides: 1, band: 0 }); turned(c, yaw, g.nose, g.lean); const [X, Y, Z] = spot(c, 0, 0, 0); c.x += x - X; c.y += g.y - Y; c.z += z - Z; settle(c); c.box = boxOf(c); return c;
+}
+// a wreck that has come down tips over onto the ground it lies on, a little more each tick; true once it lies still
+export function slump(map, c) {
+  const P = angles(c), g = under(map, c, c.x, c.z, P.yaw, c.y), a = clamp(g.nose, -0.6, 0.6) - P.nose, b = clamp(g.lean, -0.6, 0.6) - P.lean; turned(c, P.yaw, P.nose + a * 0.09, P.lean + b * 0.09);
+  let deep = -1e9; for (const [u, d] of of(c).gear) { const [x, y, z] = spot(c, u, 0, d); deep = Math.max(deep, groundAt(map, x, z, c.y) - y); } c.y += deep; c.vx = c.vy = c.vz = c.wx = c.wy = c.wz = 0; settle(c); return Math.abs(a) + Math.abs(b) < 0.004;
 }
 // put in the air, its rotor turning (for testing)
-export function aloft(map, c, x, y, z, yaw) { land(map, c, x, z, yaw); turned(c, yaw, 0, 0); c.y = y; c.rev = 1; c.down = 0; c.ramp = c.open = 0; settle(c); c.box = boxOf(c); return c; }
+export function aloft(map, c, x, y, z, yaw) { land(map, c, x, z, yaw); turned(c, yaw, 0, 0); c.y = y; c.rev = 1; c.down = 0; c.ramp = c.open = c.slid = c.sides = 0; c.band = -1; settle(c); c.box = boxOf(c); return c; }
 // how high its wheels are over what is below them (water too)
 export function clear(map, c) { const w = waterAt(map, c.x, c.z); return c.y - of(c).cog - Math.max(groundAt(map, c.x, c.z, c.y), w ?? -1e9); }
 
@@ -61,7 +66,7 @@ export function fly(map, c, i) {
   if (dry(c)) i = c.down || !i ? null : { ...i, up: Math.min(i.up, -0.45), mx: i.mx * 0.5, mz: i.mz * 0.5 };   // (its rotor still carries it down, softly enough if one looks where)
   const H = of(c), P = angles(c); let { yaw, nose, lean } = P; c.hit = 0; const air = !c.down, on = !!i && c.hp > 0 && !c.doom;
   if (c.load && !--c.load) c.pods = H.pods;
-  c.rev = clamp(c.rev + (on ? 1 / H.spin : c.doom || !air ? -1 / 400 : c.rev > 0.8 ? -1 / 500 : 0), 0, 1); if (!on && !air && !c.rev && c.down) { c.vx = c.vy = c.vz = c.wx = c.wy = c.wz = 0; if (H === LIFTER) moveRamp(c); return; }   // (it stands: it costs nothing)
+  c.rev = clamp(c.rev + (on ? 1 / H.spin : c.doom || !air ? -1 / 400 : c.rev > 0.8 ? -1 / 500 : 0), 0, 1); if (!on && !air && !c.rev && c.down) { c.vx = c.vy = c.vz = c.wx = c.wy = c.wz = 0; if (H === LIFTER) { moveDoors(c, 0); settle(c); } return; }   // (it stands: it costs nothing)
   const lift = c.doom ? 0 : smooth(c.rev, 0.6, 0.8), up = on ? i.up : c.down ? -1 : -0.55, s = Math.sin(yaw), k = Math.cos(yaw), firm = c.down && up <= 0, h = clear(map, c); if (c.doom) c.doom = Math.min(60000, c.doom + 1);
   const l = on && !firm ? Math.max(1, Math.hypot(i.mx, i.mz)) : 1, mx = on && !firm ? i.mx / l : 0, mz = on && !firm ? i.mz / l : 0, ahead = mz * (mz > 0 ? H.top : H.back), right = mx * H.side;
   // towards the speed asked for, no faster than the rotor can pull it
@@ -76,22 +81,24 @@ export function fly(map, c, i) {
   // the ground, by its wheels; and water, which is the end of it
   let deep = -1e9; for (const [a, d] of H.gear) { const [x, y, z] = spot(c, a, 0, d); deep = Math.max(deep, groundAt(map, x, z, c.y) - y); } const w = waterAt(map, c.x, c.z);
   if (deep > -0.02) { const v = -c.vy; if (v > 0) { c.hit = Math.max(c.hit, v); c.vy = 0; } if (deep > 0) c.y += deep; if (!c.down && (up <= 0 || lift < 0.5)) c.down = 1; if (deep > 1.2 || Math.abs(lean) > 0.8) c.hit = 99; } else if (deep < -0.12) c.down = 0; if (c.down && up > 0 && lift > 0.6 && c.vy > 0.1) c.down = 0;
-  if (w !== null && c.y - 0.6 < w) c.hit = 99; settle(c); if (H === LIFTER) moveRamp(c); if (!EXACT.every((q) => Number.isFinite(c[q]))) land(map, c, c.home.x, c.home.z, c.home.yaw);
+  if (w !== null && c.y - 0.6 < w) c.hit = 99; if (H === LIFTER) moveDoors(c, h); settle(c); if (!EXACT.every((q) => Number.isFinite(c[q]))) land(map, c, c.home.x, c.home.z, c.home.yaw);
 }
 // ---- what it runs into ----  its body as upright rounds along it, [ahead, how wide, from, to (m over the root)], and the rotor's disc
 const BODY = [[3.6, 0.8, 0.9, 2.7], [1.6, 0.9, 0.9, 3.3], [-0.7, 1.35, 0.9, 3.6], [-3.6, 0.6, 1.5, 2.5], [-6.7, 0.7, 1.4, 3.9], [0, 5.7, 3.85, 4.35]];
 function against(map, c, yaw) {
-  const H = of(c), big = H === LIFTER, ROUNDS = big ? LIFT_ROUNDS : BODY, blades = big ? 4.45 : 3.85, foot = c.y - H.cog, s = Math.sin(yaw), k = Math.cos(yaw); if (map.trees) for (const n of near(map, c.x, c.z, big ? 11 : 9)) {
+  const H = of(c), big = H === LIFTER, ROUNDS = big ? LIFT_ROUNDS : BODY, foot = c.y - H.cog, s = Math.sin(yaw), k = Math.cos(yaw); if (map.trees) for (const n of near(map, c.x, c.z, big ? 16 : 9)) {
     const T = map.trees, top = T.y[n] + KINDS[T.kind[n]].tall * T.scale[n] * 0.85; if (foot + 0.9 > top) continue;
-    for (const [d, r, , b] of ROUNDS) { if (foot + (r > 5 ? blades : 0.9) > top || foot + b < T.y[n]) continue; const x = c.x + s * d, z = c.z + k * d, dx = x - T.x[n], dz = z - T.z[n], D = Math.hypot(dx, dz) || 1, in_ = r + T.r[n] - D; if (in_ <= 0) continue; const nx = dx / D, nz = dz / D, into = -(c.vx * nx + c.vz * nz); if (into > 0 && fell(map, n, into * H.mass, -nx, -nz)) { c.vx *= 0.8; c.vz *= 0.8; c.hit = Math.max(c.hit, 7); break; } bump(c, nx, nz, in_, into, r > 5); }
+    for (const [d, r, a, b] of ROUNDS) { if (foot + (r > 5 ? a : 0.9) > top || foot + b < T.y[n]) continue; const x = c.x + s * d, z = c.z + k * d, dx = x - T.x[n], dz = z - T.z[n], D = Math.hypot(dx, dz) || 1, in_ = r + T.r[n] - D; if (in_ <= 0) continue; const nx = dx / D, nz = dz / D, into = -(c.vx * nx + c.vz * nz); if (into > 0 && fell(map, n, into * H.mass, -nx, -nz)) { c.vx *= 0.8; c.vz *= 0.8; c.hit = Math.max(c.hit, 7); break; } bump(c, nx, nz, in_, into, r > 5); }
   }
-  if (map.houses) for (const h of about(map, c.x, c.z)) for (const [d, r, a, b] of ROUNDS) { if (h.y + h.top + 1 < foot + a || Math.hypot(h.x - c.x - s * d, h.z - c.z - k * d) > h.r + r) continue; const [u, v] = toHouse(h, c.x + s * d, c.z + k * d); for (const p of h.solids) {
+  if (map.houses) for (const h of about(map, c.x, c.z, big ? 16 : 9)) for (const [d, r, a, b] of ROUNDS) { if (h.y + h.top + 1 < foot + a || Math.hypot(h.x - c.x - s * d, h.z - c.z - k * d) > h.r + r) continue; const [u, v] = toHouse(h, c.x + s * d, c.z + k * d); for (const p of h.solids) {
     if (u + r < p.x0 || u - r > p.x1 || v + r < p.z0 || v - r > p.z1 || h.y + Math.min(p.b0, p.b1) > foot + b) continue; const U = clamp(u, p.x0, p.x1), V = clamp(v, p.z0, p.z1); if (h.y + partTop(p, U, V) < foot + a) continue; const e = Math.hypot(u - U, v - V); if (e >= r) continue;
     const [X, Z] = inWorld(h, U, V), dx = c.x + s * d - X, dz = c.z + k * d - Z, D = Math.hypot(dx, dz), nx = D > 1e-3 ? dx / D : -s, nz = D > 1e-3 ? dz / D : -k; bump(c, nx, nz, Math.min(r - e, 0.6), -(c.vx * nx + c.vz * nz), r > 5);
   } }
-  for (const o of map.cars || []) { const dy = o.y - c.y; if (o === c || Math.abs(dy) > 3) continue; const r = [3.6, 8, 5, 9][o.kind || 0] + (big ? 1 : 0), dx = c.x - o.x, dz = c.z - o.z, D = Math.hypot(dx, dz) || 1; if (D < r) { const nx = dx / D, nz = dz / D; bump(c, nx, nz, (r - D) * 0.2, -((c.vx - o.vx) * nx + (c.vz - o.vz) * nz), false); } }
+  for (const o of map.cars || []) { const dy = o.y - c.y; if (o === c || Math.abs(dy) > 3) continue; const r = [3.6, 8, 5, 8][o.kind || 0] + (big ? 1 : 0), [ox, oz] = beside(o, c.x, c.z), [cx, cz] = beside(c, ox, oz), dx = cx - ox, dz = cz - oz, D = Math.hypot(dx, dz) || 1; if (D < r) { const nx = dx / D, nz = dz / D; bump(c, nx, nz, (r - D) * 0.2, -((c.vx - o.vx) * nx + (c.vz - o.vz) * nz), false); } }
 }
-const about = (map, x, z) => { const all = new Set(); for (const a of [-9, 0, 9]) for (const b of [-9, 0, 9]) for (const h of housesAt(map, x + a, z + b)) all.add(h); return all; };
+// the point of its middle line nearest to (x, z): the transport helicopter is much longer than it is wide
+function beside(c, x, z) { if (c.kind !== LIFT) return [c.x, c.z]; const y = angles(c).yaw, s = Math.sin(y), k = Math.cos(y), d = clamp((x - c.x) * s + (z - c.z) * k, ...REACH); return [c.x + s * d, c.z + k * d]; }
+const about = (map, x, z, R) => { const all = new Set(), at = R > 9 ? [-R, -R / 2, 0, R / 2, R] : [-R, 0, R]; for (const a of at) for (const b of at) for (const h of housesAt(map, x + a, z + b)) all.add(h); return all; };
 function bump(c, nx, nz, deep, into, blades) { c.x += nx * deep * 0.6; c.z += nz * deep * 0.6; if (into > 0) { c.vx += nx * into * 1.35; c.vz += nz * into * 1.35; } c.hit = Math.max(c.hit, into + (blades && c.rev > 0.3 ? 5 : 0)); }
 
 // ---- as soldiers and bullets meet it ----  from its root: x left, y up, z ahead

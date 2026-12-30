@@ -17,27 +17,37 @@ import { seated } from './seats.js';
 import { SHADOW_ONLY } from './world.js';
 import { Wreck, loadWreck } from './wreck.js';
 
-const DIR = '/assets/vehicles/attack_heli_generic/', NEXT = [17, 50, 150], SHADOW = 2, FARTHEST = 140, rad = Math.PI / 180, TAU = Math.PI * 2, NONE = 1e-4;
+const DIR = '/assets/vehicles/attack_heli_generic/', SHADOW = 2, rad = Math.PI / 180, TAU = Math.PI * 2, NONE = 1e-4;
 const X = new THREE.Vector3(1, 0, 0), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), E = new THREE.Euler(), rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const swap = ([x, y, z]) => [z, y, x];   // (the package counts left, up, ahead; seats.js ahead, up, left)
 // where the wreck burns, how large, and how its parts fly: heavy ones hardly, blades far
 const WRECK = { dir: '/assets/vehicles/attack_heli_generic_wreck/', next: [17, 50], reach: 8.6, mid: [0, 2, -1.2], fires: { engine_left: 1.25, engine_right: 0.8, fuel: 0.75, cockpit: 0.6, tail_break: 0.4 } };
 
-export async function loadHeli(renderer, soldier) {
-  const m = await json(DIR + 'manifest.json'), L = models(renderer), [wreck, lods] = await Promise.all([loadWreck(renderer, WRECK), Promise.all(m.files.lods.map((l) => L.loadAsync(DIR + l.file)))]);
-  for (const l of lods) l.scene.traverse((o) => { if (!o.isMesh) return; const q = o.material; if (/blur/.test(q.name)) { q.depthWrite = false; q.transparent = true; q.side = THREE.DoubleSide; lit(q, { tag: 'rotor' }); } else if (/glass/.test(q.name)) { glass(q); if (!/_in$/.test(q.name)) q.opacity = 0.62; } else { q.side = THREE.FrontSide; if (q.map) q.map.anisotropy = 4; lit(q, { rim: true, tag: 'car' }); } });
-  const model = lods[0].scene, pose = (name) => { const { pose: p } = m.vehicle.seats.find((s) => s.name === name), at = (n) => { model.updateMatrixWorld(true); return swap(model.worldToLocal(model.getObjectByName(n).getWorldPosition(new THREE.Vector3())).toArray()); };
-    const hand = (h) => ({ palm: at(h.node), fingers: swap(h.fingers), thumb: swap(h.thumb), curl: h.curlDeg }), leg = (f) => ({ heel: at(f.node), up: f.toesUpDeg }); return { pelvis: p.pelvisDeg, spine: p.spineDeg, shoulders: p.shouldersFwdDeg, legs: { r: leg(p.footR), l: leg(p.footL) }, hands: { r: hand(p.handR), l: hand(p.handL) } }; };
-  return { m, wreck, lods: lods.map((l) => l.scene), poses: ['pilot', 'gunner'].map((n) => seated(soldier, model, n, pose(n))) };
+// how each kind of helicopter is drawn. next: from how far off each simpler model does; ball: one round all of it (x, y, z, how wide); farthest: to where it throws a shadow
+const MADE = { dir: DIR, wreck: WRECK, next: [17, 50, 150], ball: [0, 2.1, -1, 8.7], farthest: 140 };
+export const loadHeli = (renderer, soldier) => loadFlyer(renderer, MADE, (m, model) => ['pilot', 'gunner'].map((n) => seated(soldier, model, n, posed(m, model, n))));
+// (the seat's pose as the package tells it)
+function posed(m, model, name) {
+  const { pose: p } = m.vehicle.seats.find((s) => s.name === name), at = (n) => { model.updateMatrixWorld(true); return swap(model.worldToLocal(model.getObjectByName(n).getWorldPosition(new THREE.Vector3())).toArray()); };
+  const hand = (h) => ({ palm: at(h.node), fingers: swap(h.fingers), thumb: swap(h.thumb), curl: h.curlDeg }), leg = (f) => ({ heel: at(f.node), up: f.toesUpDeg }); return { pelvis: p.pelvisDeg, spine: p.spineDeg, shoulders: p.shouldersFwdDeg, legs: { r: leg(p.footR), l: leg(p.footL) }, hands: { r: hand(p.handR), l: hand(p.handL) } };
 }
+// (under a roof only some of the sky's light comes in)
+const indoors = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= .55; reflectedLight.indirectSpecular *= .3;'); };
+export async function loadFlyer(renderer, made, poses) {
+  const m = await json(made.dir + 'manifest.json'), L = models(renderer), [wreck, lods] = await Promise.all([loadWreck(renderer, made.wreck), Promise.all(m.files.lods.map((l) => L.loadAsync(made.dir + l.file)))]);
+  for (const l of lods) l.scene.traverse((o) => { if (!o.isMesh) return; const q = o.material; if (/blur/.test(q.name)) { q.depthWrite = false; q.transparent = true; q.side = THREE.DoubleSide; lit(q, { tag: 'rotor' }); } else if (/glass/.test(q.name)) { glass(q); if (!/_in$/.test(q.name)) q.opacity = 0.62; } else { const within = /_int$/.test(q.name); q.side = THREE.FrontSide; if (q.map) q.map.anisotropy = 4; if (within) q.onBeforeCompile = indoors; lit(q, { rim: !within, tag: within ? 'hold' : 'car' }); } });
+  return { m, made, wreck, lods: lods.map((l) => l.scene), poses: poses(m, lods[0].scene) };
+}
+// what of it is painted metal, outside or in: its other materials are glass and the blur of the rotors
+const solid = (o) => !/glass|blur/.test(o.material.name), outer = (o) => solid(o) && !/_int$/.test(o.material.name);
 const DOORS = ['canopy_pilot', 'canopy_gunner'];
 export class HeliView {
   constructor(A, world, physics = null) {
     this.kind = 1; this.A = A; this.world = world; const D = (this.def = A.m.vehicle), g = (this.group = clone(A.lods[0])), bones = (this.bones = {}); g.traverse((o) => { bones[o.name] ??= o; }); this.levels = [[], [], [], []]; this.shade = []; this.burnt = false; this.wreck = new Wreck(A.wreck, world, physics); this.discs = [];
     g.traverse((o) => { if (o.isMesh) this.levels[0].push(o); }); const home = this.levels[0][0].parent, add = (from, material) => { const o = new THREE.SkinnedMesh(from.geometry, material || from.material); o.position.copy(from.position); o.quaternion.copy(from.quaternion); o.scale.copy(from.scale); home.add(o); o.bind(new THREE.Skeleton(from.skeleton.bones.map((b) => bones[b.name]), from.skeleton.boneInverses), from.bindMatrix); return o; };
-    for (const l of [1, 2, 3]) A.lods[l].traverse((o) => { if (o.isSkinnedMesh) this.levels[l].push(add(o)); }); for (const o of this.levels[SHADOW].slice()) if (/body/.test(o.material.name)) { const s = add(o, SHADOW_ONLY); s.castShadow = true; this.shade.push(s); }
-    for (const l of this.levels) for (const o of l) { const n = o.material.name; o.receiveShadow = /body/.test(n); if (/blur/.test(n)) { this.disc ??= {}; const own = (this.disc[this.levels.indexOf(l)] = this.faded(o.material)); o.material = own; o.renderOrder = 5; this.discs.push(o); } else if (!o.receiveShadow) o.renderOrder = /_in$/.test(n) ? 3 : 4; }
-    g.updateMatrixWorld(true); for (const o of [...this.levels.flat(), ...this.shade]) { o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2.1, -1), 8.7).applyMatrix4(o.matrixWorld.clone().invert()); o.frustumCulled = true; }
+    for (const l of [1, 2, 3]) A.lods[l].traverse((o) => { if (o.isSkinnedMesh) this.levels[l].push(add(o)); }); for (const o of this.levels[SHADOW].slice()) if (outer(o)) { const s = add(o, SHADOW_ONLY); s.castShadow = true; this.shade.push(s); }
+    for (const l of this.levels) for (const o of l) { const n = o.material.name; o.receiveShadow = solid(o); if (/blur/.test(n)) { this.disc ??= {}; const own = (this.disc[this.levels.indexOf(l)] = this.faded(o.material)); o.material = own; o.renderOrder = 5; this.discs.push(o); } else if (!o.receiveShadow) o.renderOrder = /_in$/.test(n) ? 3 : 4; }
+    g.updateMatrixWorld(true); for (const o of [...this.levels.flat(), ...this.shade]) { o.boundingSphere = new THREE.Sphere(new THREE.Vector3(...A.made.ball), A.made.ball[3]).applyMatrix4(o.matrixWorld.clone().invert()); o.frustumCulled = true; }
     this.rest = new Map(); const at = (n) => bones[n].getWorldPosition(new THREE.Vector3()); this.links = D.links.map((l) => { const r = this.of(l.bone); return { r, target: bones[l.target], dir: r.bone.parent.worldToLocal(at(l.target)).sub(r.pos).normalize() }; });
     // (a blade's tip is raised about the level line square to it)
     this.rotors = D.rotors.map((r) => ({ d: r, axis: new THREE.Vector3(...r.axis), at: 0, blades: r.blades.map((n) => { const b = this.of(n); return { b, flat: new THREE.Vector3(0, 1, 0).applyQuaternion(b.quat).cross(new THREE.Vector3(...r.axis)).normalize() }; }) }));
@@ -53,10 +63,9 @@ export class HeliView {
   update(c, dt, eye, off = null) {
     const g = this.group, [x, y, z] = toWorld(c, [0, 0, 0]); g.position.set(x + (off?.[0] || 0), y + (off?.[1] || 0), z + (off?.[2] || 0)); g.quaternion.set(c.qx, c.qy, c.qz, c.qw).normalize(); this.c = c; this.shown = c.hp;
     this.char((c.hp ?? 100) <= 0, eye); if (this.burnt) { this.speed = 0; this.high = 99; this.wreck.update(g, dt, eye); return; }
-    const away = g.position.distanceTo(eye); let l = 0; while (l < NEXT.length && away * Q.soldiers > NEXT[l] * (l < this.lod ? 0.93 : 1)) l++; l = vehicle(this, l, away); const spin = c.rev, blur = spin > 0.55; if (l !== this.lod) { this.lod = l; this.levels.forEach((q, i) => { for (const o of q) o.visible = i === l && !this.shut; }); } for (const o of this.discs) o.visible = !this.shut && blur && this.levels[l].includes(o); for (const o of this.shade) o.visible = away < FARTHEST;
+    const away = g.position.distanceTo(eye), NEXT = this.A.made.next; let l = 0; while (l < NEXT.length && away * Q.soldiers > NEXT[l] * (l < this.lod ? 0.93 : 1)) l++; l = vehicle(this, l, away); const spin = c.rev, blur = spin > 0.55; if (l !== this.lod) { this.lod = l; this.levels.forEach((q, i) => { for (const o of q) o.visible = i === l && !this.shut; }); } for (const o of this.discs) o.visible = !this.shut && blur && this.levels[l].includes(o); for (const o of this.shade) o.visible = away < this.A.made.farthest;
     this.speed = Math.hypot(c.vx, c.vz);
-    if (this.seats) for (const i of [0, 1]) if (c.seats[i] !== this.seats[i]) { if (!c.seats[i] !== !this.seats[i] && c.down) this.doors[i] = 1.5; this.quiet = 0; } this.seats = [...c.seats];
-    this.quiet = spin > 0 || !c.down || this.doors.some(Boolean) || c.seats[1] ? 0 : this.quiet + dt; if (this.quiet > 1) return;   // (standing with its rotor still)
+    this.quiet = spin > 0 || !c.down || this.busy(c) ? 0 : this.quiet + dt; if (this.quiet > 1) return;   // (standing with its rotor still)
     const f = v2.set(0, 0, 1).applyQuaternion(g.quaternion), ahead = f.x * c.vx + f.y * c.vy + f.z * c.vz, pull = clamp(0.35 + c.vy * 0.05, 0.2, 1); this.fade = clamp((spin - 0.55) / 0.3, 0, 1); if (this.disc[l]) this.disc[l].opacity = this.fade;
     // the rotors: blades that droop at rest and rise as they carry, above half speed the blurred disc
     for (const r of this.rotors) {
@@ -64,12 +73,17 @@ export class HeliView {
       for (const { b, flat } of r.blades) { b.bone.scale.setScalar(blur ? NONE : 1); if (bend && !blur) b.bone.quaternion.copy(q1.setFromAxisAngle(flat, bend * rad)).multiply(b.quat); } this.of(D.blur).bone.scale.setScalar(blur ? 1 : NONE);
       if (D.tilt) { const t = this.of(D.tilt), side = f.x * c.vz - f.z * c.vx; t.bone.quaternion.copy(t.quat).multiply(q1.setFromEuler(E.set(clamp(ahead * 0.002 + (c.wx || 0) * -0.12, -0.1, 0.1) * spin, 0, clamp(side * 0.004, -0.1, 0.1) * spin))); }
     }
+    this.parts(c, dt, spin, ahead); if (l < 2 && this.links.length) { g.updateMatrixWorld(true); for (const k of this.links) { k.r.bone.parent.worldToLocal(k.target.getWorldPosition(v1)).sub(k.r.pos).normalize(); k.r.bone.quaternion.copy(q1.setFromUnitVectors(k.dir, v1)).multiply(k.r.quat); } }
+  }
+  // does something on it move though it stands? (a canopy opens for whoever gets in or out)
+  busy(c) { if (this.seats) for (const i of [0, 1]) if (!c.seats[i] !== !this.seats[i] && c.down) this.doors[i] = 1.5; this.seats = [...c.seats]; return this.doors.some(Boolean) || c.seats[1]; }
+  // what moves on it besides the rotors. ahead: its speed that way
+  parts(c, dt, spin, ahead) {
     this.joint('gun_yaw', c.gy / rad); this.joint('sensor_yaw', c.gy / rad); this.joint('gun_pitch', -c.gp / rad); this.joint('sensor_pitch', -c.gp / rad); this.kick *= Math.exp(-dt * 22); const G = this.of('gun_barrel'); G.bone.position.copy(G.pos); G.bone.position.z -= 0.07 * this.kick;
     // the canopies, wheels and their legs: they hang in the air and carry it on the ground
     for (const i of [0, 1]) { this.doors[i] = Math.max(0, this.doors[i] - dt); const to = this.doors[i] > 0.75 ? 78 : 0; this.open[i] += clamp(to - this.open[i], -150 * dt, 190 * dt); this.joint(DOORS[i], this.open[i]); }
     this.hang = (this.hang ?? 0) + ((c.down ? 0.25 * (1 - spin) : -1) - (this.hang ?? 0)) * (1 - Math.exp(-dt * 7)); if (c.down) this.roll += ahead * dt / 0.4;
     for (const w of this.def.wheels) { this.joint(w.arm, this.hang * (this.hang > 0 ? 14.1 : 12.3)); const r = this.of(w.wheel); r.bone.quaternion.copy(r.quat).multiply(q1.setFromAxisAngle(X, this.roll * 0.4 / w.radius)); }
-    if (l < 2) { g.updateMatrixWorld(true); for (const k of this.links) { k.r.bone.parent.worldToLocal(k.target.getWorldPosition(v1)).sub(k.r.pos).normalize(); k.r.bone.quaternion.copy(q1.setFromUnitVectors(k.dir, v1)).multiply(k.r.quat); } }
   }
   // where a shot leaves it, for the flash: the barrel's end, or the tube the rocket (b) comes out of. And what it does to the gun
   muzzle(slot, v, b) { if (this.burnt) return null; return slot === NOSE ? this.bones.socket_muzzle.getWorldPosition(v) : b ? v.set(b.x, b.y, b.z) : null; }

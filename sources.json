@@ -8,7 +8,7 @@
   "assets": {
     "repo": "https://github.com/Stigge08/Game-Asset-Workbench",
     "branch": "main",
-    "commit": "58435d19afca161e1cfe4815b79ea820f2f0c897",
+    "commit": "7c51dfb7ba4c1b14fc92ae1c28810b0cace3fdc3",
     "packages": {
       "art/characters/rugged_operator/export": "assets/characters/rugged_operator",
       "art/characters/iron_medic/export": "assets/characters/iron_medic",
@@ -25,6 +25,8 @@
       "art/vehicles/patrol_generic_wreck/export": "assets/vehicles/patrol_generic_wreck",
       "art/vehicles/attack_heli_generic/export": "assets/vehicles/attack_heli_generic",
       "art/vehicles/attack_heli_generic_wreck/export": "assets/vehicles/attack_heli_generic_wreck",
+      "art/vehicles/transport_heli_generic/export": "assets/vehicles/transport_heli_generic",
+      "art/vehicles/transport_heli_generic_wreck/export": "assets/vehicles/transport_heli_generic_wreck",
       "art/vehicles/tank_generic/export": "assets/vehicles/tank_generic",
       "art/vehicles/tank_generic_wreck/export": "assets/vehicles/tank_generic_wreck",
       "art/emplacements/at_gun_generic/export": "assets/emplacements/at_gun_generic",

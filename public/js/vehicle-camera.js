@@ -7,7 +7,7 @@ import { heightAt, waterAt } from '/shared/terrain.js';
 import { treeAt } from '/shared/trees.js';
 import { houseHit } from '/shared/houses.js';
 import { heading } from '/shared/car.js';
-import { EYE as OVER, HOLD, KIND as LIFTS, doorAim, floorAt as deckAt, pivot } from '/shared/transport.js';
+import { EYE as OVER, HOLD, KIND as LIFTS, doorAim, floorAt as deckAt, stepped, pivot } from '/shared/transport.js';
 import { hatchAim, CANNON, HATCH, KIND as TANKS, breech, mans, onTurret } from '/shared/tank.js';
 import { roofAim, sightLine } from '/shared/roofgun.js';
 import { NOSE, SIGHT, gunAim, placeOn } from '/shared/heli.js';
@@ -47,7 +47,7 @@ export function vehicleCamera(client, input, camera) {
       const a = gunAim(c, input.yaw, input.pitch); input.yaw = a.yaw; input.pitch = a.pitch; const [x, y, z] = placeOn(c, SIGHT), k = Math.cos(a.pitch), jolt = shake * 0.012; eye.set(x, y, z); camera.position.copy(eye); camera.lookAt(x + Math.sin(a.yaw) * k + Math.sin(time * 61) * jolt, y + Math.sin(a.pitch) + Math.sin(time * 73) * jolt, z + Math.cos(a.yaw) * k); fov = lerp(56, 17, pilot.zoom); state.visible = false;
     } else {
       if (Math.abs(wrapAngle(input.yaw - pilot.yaw)) + Math.abs(input.pitch - pilot.pitch) > 1e-4 || s.buttons & BTN.FIRE) pilot.idle = 0; else pilot.idle += dt; if (pilot.idle > 1.4) input.pitch = lerp(input.pitch, 0, 1 - Math.exp(-dt * 1.1)); input.pitch = clamp(input.pitch, -0.8, 0.5); pilot.yaw = input.yaw; pilot.pitch = input.pitch;
-      pilot.h = pilot.h === null || Math.abs(pilot.h - g.y) > 6 ? g.y : lerp(pilot.h, g.y, 1 - Math.exp(-dt * 12)); const v = car.speed, y = input.yaw, p = input.pitch - 0.1, fx = Math.sin(y) * Math.cos(p), fy = Math.sin(p), fz = Math.cos(y) * Math.cos(p), big = c.kind === LIFTS, dist = (big ? 21 : 15) + Math.min(3, v * 0.07); focus.set(g.x, pilot.h + (big ? 5.6 : 4.6), g.z); let d = dist;
+      pilot.h = pilot.h === null || Math.abs(pilot.h - g.y) > 6 ? g.y : lerp(pilot.h, g.y, 1 - Math.exp(-dt * 12)); const v = car.speed, y = input.yaw, p = input.pitch - 0.1, fx = Math.sin(y) * Math.cos(p), fy = Math.sin(p), fz = Math.cos(y) * Math.cos(p), big = c.kind === LIFTS, dist = (big ? 26 : 15) + Math.min(3, v * 0.07); focus.set(g.x, pilot.h + (big ? 6.4 : 4.6), g.z); let d = dist;
       for (let t = 6; t <= dist; t += 0.5) { const x = focus.x - fx * t, z = focus.z - fz * t, w = waterAt(map, x, z), floor = Math.max(heightAt(map, x, z) + 0.5, w === null ? -1e9 : w + 0.4); if (focus.y - fy * t < floor || treeAt(map, x, z, 0.2)) { d = Math.max(6, t - 0.5); break; } } const wall = houseHit(map, focus.x, focus.y, focus.z, -fx * (d + 0.4), -fy * (d + 0.4), -fz * (d + 0.4)); if (wall) d = Math.max(4, Math.min(d, wall.t * (d + 0.4) - 0.4));
       chase.d = chase.d === undefined || d < chase.d ? d : lerp(chase.d, d, 1 - Math.exp(-dt * 3)); eye.set(focus.x - fx * chase.d, focus.y - fy * chase.d, focus.z - fz * chase.d); if (shake > 0.01) eye.y += Math.sin(time * 51) * shake * 0.08; camera.position.copy(eye); camera.lookAt(eye.x + fx, eye.y + fy, eye.z + fz); fov = 62 + Math.min(9, v * 0.22); state.visible = true;
     }
@@ -58,12 +58,12 @@ export function vehicleCamera(client, input, camera) {
   const lift = { in: 0, seat: -1, yaw: 0, zoom: 0, d: 1.7, was: null };
   function lookLift(s, car, dt) {
     const c = car.c, h = heading(c), fresh = lift.in !== s.ride || lift.seat !== s.seat; if (!s.seat) { if (lift.in === s.ride && lift.seat > 0) { input.yaw = h; input.pitch = 0; } lift.in = s.ride; lift.seat = 0; return lookHeli(s, car, dt); } const from = lift.in === s.ride ? lift.seat : -1; lift.in = s.ride; lift.seat = s.seat; chase.in = s.ride; pilot.seat = s.seat; pilot.h = null; chase.d = undefined;
-    if (fresh) { lift.yaw = h; lift.zoom = 0; lift.d = 1.7; if (!s.hold) { input.yaw = h + (s.seat === 1 ? 1 : -1) * Math.PI / 2; input.pitch = -0.2; } else if (from === 1 || from === 2 || from === 0) { input.yaw = h + (from ? (from === 1 ? -1 : 1) * Math.PI / 2 : Math.PI); input.pitch = -0.05; } else if (s.oz > HOLD.hinge) { input.yaw = h + Math.PI; input.pitch = -0.08; } }
+    if (fresh) { lift.yaw = h; lift.zoom = 0; lift.d = 1.7; if (!s.hold) { input.yaw = h + (s.seat === 1 ? 1 : -1) * Math.PI / 2; input.pitch = -0.2; } else if (from === 1 || from === 2 || from === 0) { input.yaw = h + (from ? (from === 1 ? -1 : 1) * Math.PI / 2 : Math.PI); input.pitch = -0.05; } else if (s.oz > HOLD.hinge && Math.abs(s.ox) < 0.9) { input.yaw = h + Math.PI; input.pitch = -0.08; } }
     input.yaw += wrapAngle(h - lift.yaw); lift.yaw = h; shake *= Math.exp(-dt * 7); let fov = 68; const lean = (yaw) => { const [, a] = toRoot(c, 1, 0), [, b] = toRoot(c, 0, 1), y = yaw - h; return (a * Math.cos(y) - b * Math.sin(y)); };
     if (!s.hold) {
       const [Y, P] = doorAim(c, s.seat, input.yaw, input.pitch); input.yaw = Y; input.pitch = P; lift.zoom = lerp(lift.zoom, input.held.aim ? 1 : 0, 1 - Math.exp(-dt * 13)); aim = lift.zoom; const k = Math.cos(P), dx = Math.sin(Y) * k, dy = Math.sin(P), dz = Math.cos(Y) * k, [x, y, z] = pivot(c, s.seat), jolt = shake * 0.011; eye.set(x - dx * 0.5, y + OVER - dy * 0.5, z - dz * 0.5); camera.position.copy(eye); camera.lookAt(eye.x + dx + Math.sin(time * 61) * jolt, eye.y + dy + Math.sin(time * 73) * jolt, eye.z + dz); fov = lerp(66, 38, lift.zoom); state.visible = false;
     } else {
-      aim = 0; lift.d = lerp(lift.d, s.oz < HOLD.hinge ? 2.3 : 1.7, 1 - Math.exp(-dt * 4)); const y = input.yaw, p = input.pitch, fx = Math.sin(y) * Math.cos(p), fy = Math.sin(p), fz = Math.cos(y) * Math.cos(p); car.group.updateMatrixWorld(); focus.set(s.ox, deckAt(c, s.oz) + 1.62, s.oz); car.group.localToWorld(focus); const side = car.room(focus, eye.set(-Math.cos(y), 0, Math.sin(y)), 0.5) - 0.12; focus.addScaledVector(eye, Math.max(0, side)); const d = car.room(focus, eye.set(-fx, -fy, -fz), lift.d);
+      aim = 0; lift.d = lerp(lift.d, s.oz < HOLD.hinge ? 2.3 : 1.7, 1 - Math.exp(-dt * 4)); const y = input.yaw, p = input.pitch, fx = Math.sin(y) * Math.cos(p), fy = Math.sin(p), fz = Math.cos(y) * Math.cos(p); car.group.updateMatrixWorld(); focus.set(s.ox, deckAt(c, s.oz) * stepped(c, s.ox) + 1.62, s.oz); car.group.localToWorld(focus); const side = car.room(focus, eye.set(-Math.cos(y), 0, Math.sin(y)), 0.5) - 0.12; focus.addScaledVector(eye, Math.max(0, side)); const d = car.room(focus, eye.set(-fx, -fy, -fz), lift.d);
       eye.set(focus.x - fx * d, focus.y - fy * d, focus.z - fz * d); camera.position.copy(eye); camera.lookAt(eye.x + fx, eye.y + fy, eye.z + fz); camera.rotateZ(lean(y) * 0.6 + Math.sin(time * 47) * shake * 0.022); state.visible = d > 0.55;
     }
     if (Math.abs(fov - camera.fov) > 0.05) { camera.fov = s.hold ? lerp(camera.fov, fov, 1 - Math.exp(-dt * 6)) : fov; camera.updateProjectionMatrix(); }
@@ -97,7 +97,7 @@ export function vehicleCamera(client, input, camera) {
     if (Math.abs(fov - camera.fov) > 0.05) { camera.fov = top || glass ? fov : lerp(camera.fov, fov, 1 - Math.exp(-dt * 9)); camera.updateProjectionMatrix(); }
   }
   // what is sent for the turret: not where he looks, but how the gun has to point to hit that
-  function laid(i) { const s = client.s, c = client.map?.cars?.[s.ride - 1]; if (s.hold && client.alive && lift.in === s.ride) { i.yaw = wrapAngle(input.yaw - lift.yaw); return i; }   // (in the hold: against the helicopter's nose, sim.js)
+  function laid(i) { const s = client.s, c = client.map?.cars?.[s.ride - 1]; if (s.hold && client.alive && c) { i.yaw = wrapAngle(input.yaw - (lift.in === s.ride ? lift.yaw : heading(c))); return i; }   // (in the hold: against the helicopter's nose, sim.js)
     if (c?.kind !== TANKS || s.weapon !== CANNON || !client.alive || chase.in !== s.ride || !mans(c, s)) return i; [i.yaw, i.pitch] = toHit(c, breech(c), gunner.p); return i; }
 
   const views = [lookCar, lookHeli, lookTank, lookLift];

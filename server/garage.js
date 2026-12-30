@@ -9,7 +9,7 @@ import { BOOM } from '../shared/blast.js';
 import { clamp } from '../fieldkit/core/math.js';
 import { BOX, CAR, shove, asTold, drive, flies, heading, leave, newCar, parked, ride, stand, toWorld, upright } from '../shared/car.js';
 import { KIND as LIFT } from '../shared/transport.js';
-import { aloft, clear, newHeli } from '../shared/heli.js';
+import { aloft, clear, newHeli, slump } from '../shared/heli.js';
 import { BODY, KIND as TANK_KIND, crushes, newTank } from '../shared/tank.js';
 import { fortAt, yard } from '../shared/fort.js';
 import { M, housesAt, toHouse } from '../shared/houses.js';
@@ -35,15 +35,15 @@ export class Garage {
     for (const c of map.cars) { if (c.kind) continue; const b = this.bases[n % 2], p = b.spots[n >> 1]; n++; if (p) this.put(c, p); }
     const forts = this.bases.map((b) => fortAt(map, b)); if (forts.every(Boolean)) { for (const kind of [0, LIFT]) for (const f of forts) { const p = yard(f).pads[kind ? 1 : 0]; this.add(newHeli(map, p.x, p.z, p.yaw, ...(kind ? [kind] : []))); } for (const f of forts) { const p = yard(f).tank; this.add(newTank(map, p.x, p.z, p.yaw)); } return; }   // (a military base has places for them)
     const pads = this.bases.map((b) => this.pad(b)); if (pads.every(Boolean)) for (const p of pads) this.add(newHeli(map, p.x, p.z, p.yaw));   // (both sides or neither)
-    const lifts = this.bases.map((b, i) => this.pad(b, [pads[i]], 24)); if (lifts.every(Boolean)) for (const p of lifts) this.add(newHeli(map, p.x, p.z, p.yaw, LIFT));
+    const lifts = this.bases.map((b, i) => this.pad(b, [pads[i]], 26, 15)); if (lifts.every(Boolean)) for (const p of lifts) this.add(newHeli(map, p.x, p.z, p.yaw, LIFT));
     const stands = this.bases.map((b, i) => this.pad(b, [pads[i], lifts[i]])); if (stands.every(Boolean)) for (const p of stands) this.add(newTank(map, p.x, p.z, p.yaw));
   }
   add(c) { c.idle = c.alone = 0; this.game.current.map.cars.push(c); return c; }
   // a place for a helicopter or a tank: level, open all round and clear of the cars, as near the base as there is one; its nose to the middle of the map
-  pad(b, but = [], gap = 18) {
+  pad(b, but = [], gap = 18, wide = 9) {
     const { map } = this.game.current, open = (x, z) => {
       const y = heightAt(map, x, z), w = waterAt(map, x, z); if ((w !== null && w > y - 0.3) || Math.max(Math.abs(x), Math.abs(z)) > map.half - 40) return false; for (let a = 0; a < 8; a++) for (const r of [3, 7]) if (Math.abs(heightAt(map, x + Math.sin(a * 0.785) * r, z + Math.cos(a * 0.785) * r) - y) > r * 0.13) return false;
-      if (map.trees) for (const k of near(map, x, z, 10)) if (Math.hypot(map.trees.x[k] - x, map.trees.z[k] - z) < 9) return false; for (const p of [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]]) for (const h of housesAt(map, x + p[0], z + p[1])) { const [u, v] = toHouse(h, x, z); if (Math.abs(u) < h.w * M.cell / 2 + 9 && Math.abs(v) < h.d * M.cell / 2 + 9) return false; }
+      if (map.trees) for (const k of near(map, x, z, wide + 1)) if (Math.hypot(map.trees.x[k] - x, map.trees.z[k] - z) < wide) return false; for (const p of [[0, 0], [wide, 0], [-wide, 0], [0, wide], [0, -wide]]) for (const h of housesAt(map, x + p[0], z + p[1])) { const [u, v] = toHouse(h, x, z); if (Math.abs(u) < h.w * M.cell / 2 + wide && Math.abs(v) < h.d * M.cell / 2 + wide) return false; }
       return b.spots.every((p) => Math.hypot(p.x - x, p.z - z) > 12) && but.every((q) => !q || Math.hypot(q.x - x, q.z - z) >= gap);
     };
     for (let r = 16; r < 150; r += 4) for (let a = 0; a < 24; a++) { const x = Math.round(b.x + Math.sin(a * 0.2618) * r), z = Math.round(b.z + Math.cos(a * 0.2618) * r); if (open(x, z)) return { x, z, yaw: Math.atan2(-x, -z) }; } return null;
@@ -177,4 +177,4 @@ export function knockPosts(map,c) {
   }
 }
 
-function fall(map, c) { if (c.down) return; drive(map, c, null); if (c.down) { c.doom = 0; c.rev = 0; } }
+function fall(map, c) { if (c.down) { if (!c.lain) c.lain = slump(map, c); return; } c.lain = false; drive(map, c, null); if (c.down) { c.doom = 0; c.rev = 0; } }

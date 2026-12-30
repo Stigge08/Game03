@@ -134,7 +134,7 @@ test('boarding humans take the controls and bots move or exit when full', () => 
   for (const kind of [0,1,2,3]) for (const full of [false,true]) {
     const {m,add}=match();
     const c=m.cars[0]=kind===0 ? newCar(m,10,0,0) : kind===2 ? newTank(m,10,0,0) : newHeli(m,10,0,0,kind);
-    const human=add('Human',12,kind===3 ? 3.6 : kind===1 ? 2 : 0), bot=add('Driver',10,0);
+    const human=add('Human',12,kind===3 ? 6.2 : kind===1 ? 2 : 0), bot=add('Driver',10,0);
     bot.bot={};
     sit(m,bot.s,{car:1,seat:0});
     if (full) for(let k=1;k<seatsOf(c).length;k++) sit(m,add('Passenger'+k,10,0).s,{car:1,seat:k});

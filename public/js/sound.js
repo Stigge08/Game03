@@ -19,7 +19,7 @@ const RADIO = { order: [660, 880, 880], idea: [700, 700], yes: [620, 830], no: [
 // surroundings; test/volumes.test.js asks for a line for every new one. (the war far off: distant, by its own level)
 const OF = {
   weapons: ['shot', 'crack', 'impact', 'boom', 'ring', 'launch', 'cannon', 'breech', 'rocket', 'pin', 'clink', 'flare', 'whistle', 'casing', 'draw', 'struck', 'helmetOff', 'helmetLands', 'click', 'crumble', 'breaks', 'glass', 'slam', 'creak', 'sentry', 'mend', 'placed', 'stick', 'beep', 'glance', 'smoke', 'hiss'],
-  vehicles: ['motors', 'motor', 'clatter', 'rotor', 'clang', 'crash', 'burst', 'rim', 'door', 'servo', 'aloft', 'buzzer', 'jet'],
+  vehicles: ['motors', 'motor', 'clatter', 'rotor', 'clang', 'crash', 'burst', 'rim', 'door', 'servo', 'aloft', 'slide', 'buzzer', 'jet'],
   around: ['flick', 'happen', 'step', 'fall', 'landed', 'canopy', 'rustle', 'snap', 'thud', 'song', 'owl', 'blaze', 'burn', 'weather', 'update'],
   radio: ['speak', 'radio', 'flag'], screen: ['marked', 'pick'],
 };
@@ -277,6 +277,8 @@ export class Sound extends AudioCore {
     const K = this.sky, p = plane.P; K.o.pan.positionX.setTargetAtTime(p.x, t, 0.05); K.o.pan.positionY.setTargetAtTime(p.y + 2, t, 0.05); K.o.pan.positionZ.setTargetAtTime(p.z, t, 0.05); K.o.out.gain.setTargetAtTime(inside ? 0 : 1.5, t, 0.15); K.room.gain.setTargetAtTime(inside ? 0.42 : 0, t, 0.12); const door = inside ? inside * 0.16 : 0, flap = 0.6 + 0.4 * Math.sin(t * 23) * Math.sin(t * 7.1);
     K.rush.g.gain.setTargetAtTime(0.34 * rush ** 1.4 + door, t, 0.12); K.rush.b.frequency.setTargetAtTime(420 + 900 * rush, t, 0.15); K.roar.g.gain.setTargetAtTime(1.1 * rush ** 1.6 + door, t, 0.12); K.cloth.g.gain.setTargetAtTime(cloth ? 0.035 * flap : 0, t, 0.03);
   }
+  // gloves on a rope, a short piece for as long as he slides; v: how fast
+  slide(x, y, z, own, v) { const k = clamp01(v / 6), c = own ? this._chain(null, 0.35 * k, 0) : this._chain([x, y, z], 1.4 * k, 45, 0, false); if (c) this._noise(c.out, c.when, 0.26, { type: 'bandpass', freq: 900 + 900 * k + rnd(-90, 90), q: 0.9, gain: 0.7, attack: 0.07 }); }
   canopy(x, y, z, own) { const c = own ? this._chain(null, 0.7, 0) : this._chain([x, y, z], 7, 400); if (!c) return; const t = c.when; for (let i = 0; i < 9; i++) this._noise(c.out, t + i * 0.045, 0.05, { type: 'bandpass', freq: rnd(700, 1900), q: 0.8, gain: 0.2 + i * 0.05, attack: 0.006 }); this._noise(c.out, t + 0.42, 0.3, { type: 'lowpass', freq: 900, q: 0.4, gain: 1, attack: 0.004, sweepTo: 130 }); this._tone(c.out, t + 0.42, 0.2, 95, 42, 0.8); }
   buzzer(go) { const c = this._chain(null, 0.16, 0); if (c) for (let i = 0; i < (go ? 3 : 1); i++) { this._tone(c.out, c.when + i * 0.24, 0.17, go ? 880 : 440, go ? 880 : 440, 0.5); this._tone(c.out, c.when + i * 0.24, 0.17, go ? 1320 : 660, go ? 1320 : 660, 0.2); } }
   flare(x, y, z) { const c = this._chain([x, y, z], 9, 700, 0.3); if (!c) return; const t = c.when; this._noise(c.out, t, 0.05, { type: 'highpass', freq: 900, q: 0.4, gain: 0.7, attack: 0.001 }); this._tone(c.out, t, 0.14, 210, 60, 0.9); this._noise(c.out, t + 0.03, 1.9, { type: 'bandpass', freq: 2600, q: 0.7, gain: 0.3, attack: 0.05, sweepTo: 1200 }); }

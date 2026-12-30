@@ -1,5 +1,6 @@
 // The controls: keyboard and mouse, gamepad and touch, all turned into the same actions and one input a tick for
 // shared/sim.js. The lists here are also what the help and the menu show, so they can't say something else.
+import { dangles, seated } from '../../shared/transport.js';
 import { SAY } from '../../shared/squad.js';
 import { InputDevices } from '../../fieldkit/input/devices.js';
 import { styleOf } from './focus.js';
@@ -101,8 +102,8 @@ export class Orders {
     if (h.use && h.near) this.rise(); if (this.prone && !this.s.prone && !this.s.act && ++this.asked > 40) this.prone = false;   // (no room to lie: he stays in the crouch)
     if (h.sprint && h.mz > 0.3) this.crouch = this.prone = false;   // sprinting and jumping stand you up
     if (h.jump && !this.jumped && this.crouch) { this.crouch = this.prone = false; this.spent = true; } this.jumped = h.jump; if (!h.jump && !duck) this.spent = false;
-    if (this.s.ride) { this.rode = true; this.want = null; this.crouch = this.prone = false; } else if (this.rode) { this.rode = false; this.want = this.held || null; }   // (out again: what he held before)
-    const has = this.s.ride ? 0 : this.s.weapon; if (has && has !== this.held) { if (this.held) this.prev = this.held; this.held = has; if (has <= 3) this.arms = [has, this.arms.find((k) => k !== has)]; }
+    if (dangles(this.s)) { this.crouch = this.prone = false; if (this.rode && !this.hung) this.want = this.held <= 2 ? this.held || null : null; this.rode = this.hung = true; } else if (this.s.ride) { this.rode = true; this.hung = false; this.want = null; this.crouch = this.prone = false; } else if (this.rode) { this.rode = false; this.want = this.held || null; }   // (out again: what he held before)
+    const has = seated(this.s) ? 0 : this.s.weapon; if (has && has !== this.held) { if (this.held) this.prev = this.held; this.held = has; if (has <= 3) this.arms = [has, this.arms.find((k) => k !== has)]; }
     if (this.cmd && this.s.prone && this.cmd !== CMD.RELOAD && this.cmd !== CMD.DROP_PACK) { this.later = this.cmd; this.cmd = 0; this.rise(); } if (this.later && !this.s.prone) { this.cmd = this.later; this.later = 0; }   // (what he can't do lying down: up first)
     this.lying = h.lying ?? 1; this.runsOut();
     let cmd = this.cmd;   // a choice of weapon waits until the hands are free, and the latest choice counts
@@ -165,7 +166,7 @@ export class Controls extends InputDevices {
     return this.preferences[this.mode][name] ? this.latches[name] : down;
   }
   do(name, arg) {
-    const o = this.orders; if (!['take', 'turn', 'last', 'swap', 'gear', 'gadget', 'call', 'cmd', 'crouch', 'lie'].includes(name)) return this.on(name, arg); if (this.still) return; if (this.orders.s.ride) { if (name === 'take' && arg) o.cmd = CMD.SEAT + arg - 1; else if (name === 'turn' || name === 'last' || name === 'swap') o.cmd = CMD.NEXT_SEAT; else if (name === 'cmd' && (arg === CMD.USE || arg === CMD.DOORS || arg === CMD.GRENADE || arg === CMD.SMOKE)) o.cmd = arg === CMD.SMOKE ? CMD.GRENADE : arg; else if (name === 'gadget') o.cmd = CMD.GADGET; return; } const s = o.s; if (name === 'call') { const n = CALLS.length - 1; if (!s.flare) o.cmd = CMD.CALL + (s.call - 1 + arg + n) % n + 1; return; } if (s.weapon === RECON && !s.next && !s.flare) {   // the binoculars: what the flare will ask for
+    const o = this.orders; if (!['take', 'turn', 'last', 'swap', 'gear', 'gadget', 'call', 'cmd', 'crouch', 'lie'].includes(name)) return this.on(name, arg); if (this.still) return; if (seated(this.orders.s)) { if (name === 'take' && arg) o.cmd = CMD.SEAT + arg - 1; else if (name === 'turn' || name === 'last' || name === 'swap') o.cmd = CMD.NEXT_SEAT; else if (name === 'cmd' && (arg === CMD.USE || arg === CMD.DOORS || arg === CMD.GRENADE || arg === CMD.SMOKE)) o.cmd = arg === CMD.SMOKE ? CMD.GRENADE : arg; else if (name === 'gadget') o.cmd = CMD.GADGET; return; } const s = o.s; if (name === 'call') { const n = CALLS.length - 1; if (!s.flare) o.cmd = CMD.CALL + (s.call - 1 + arg + n) % n + 1; return; } if (s.weapon === RECON && !s.next && !s.flare) {   // the binoculars: what the flare will ask for
       if (s.aim && name === 'cmd' && arg === CMD.USE) return this.on('order', SAY.SPOT);
       const n = CALLS.length - 1, turn = name === 'cmd' && arg === CMD.RELOAD && this.device !== 'pad' ? 1 : name === 'turn' && s.aim ? arg : 0; if (turn) { o.cmd = CMD.CALL + (s.call - 1 + turn + n) % n + 1; return; } if (name === 'take' && s.aim && arg && arg <= n) { o.cmd = CMD.CALL + arg; return; } }
     if (((name === 'turn') || (name === 'swap') || (name === 'take' && arg === 1)) && s.weapon === 1 && s.aim && s.buttons & BTN.AIM && !s.air && scopeOf(s).zoom.length > 1) return this.on('zoom', name === 'take' || this.device === 'pad' ? 0 : arg);   // (aiming: closer or back, not another weapon)
@@ -192,7 +193,7 @@ export class Controls extends InputDevices {
   get glassy() { const o = this.orders; return !o.s.ride && !o.s.air && (o.want ?? holding(o.s)) === RECON; }
   padGame(g, held0, edge0) {
     const glass = this.glassy, cross = (i) => i >= 12 && i <= 15, b = (i) => !(glass && cross(i)) && held0(i), edge = (i) => !(glass && cross(i)) && edge0(i);
-    const p = this.pad, m = (this.map || FIRST).pad, held = b(m.grenade), ride = !!this.orders.s.ride, use = this.near || isDown(this.orders.s) || this.orders.s.ride > 0; if (!this.enabled) return;
+    const p = this.pad, m = (this.map || FIRST).pad, held = b(m.grenade), ride = seated(this.orders.s), use = this.near || isDown(this.orders.s) || ride; if (!this.enabled) return;
     this.hadPad = true;
     if (this.padRide !== ride) {
       this.clearActions();
@@ -262,9 +263,9 @@ export class Controls extends InputDevices {
     if (say !== null) this.do('order', say);
     let mx = d('right', 'left'), mz = d('forward', 'back'); if (t.move) { mx = t.mx; mz = t.mz; } else if (this.gp.mx || this.gp.mz) { mx = this.gp.mx; mz = this.gp.mz; }
     if (flies) { const pad = this.device === 'pad'; return { ...o.input({ mx, mz, jump: this.down('jump') || f.jump || (pad && p.fire), sink: this.down('crouch') || this.down('duck') || f.low || (pad && p.aim), fire: this.down('fire') || f.fire || (pad && p.talk) }), yaw: this.yaw, pitch: this.pitch }; }   // (the triggers are up and down)
-    if (o.s.ride && !shoots && this.device === 'pad') { mz = (p.fire ? 1 : 0) - (p.aim ? 1 : 0) || mz; return { ...o.input({ mx, mz, jump: p.jump, fire: p.horn }), yaw: this.yaw, pitch: this.pitch }; }   // (the triggers are the pedals)
+    if (seated(o.s) && !shoots && this.device === 'pad') { mz = (p.fire ? 1 : 0) - (p.aim ? 1 : 0) || mz; return { ...o.input({ mx, mz, jump: p.jump, fire: p.horn }), yaw: this.yaw, pitch: this.pitch }; }   // (the triggers are the pedals)
     const pair = o.pair; if (pair) { if (pressed && !o.s.dead && o.s.hp > 0) o.flip(); this.latches.aim = false; this.wasHeld.aim = aimDown; }
-    const aim = !pair && !o.s.dead && (!o.s.ride || shoots) && this.action('aim', aimDown);
+    const aim = !pair && !o.s.dead && (!seated(o.s) || shoots) && this.action('aim', aimDown);
     const sprint = !o.s.dead && !o.s.ride && this.action('sprint', sprintDown);
     this.held.aim = aim;
     this.held.sprint = sprint;

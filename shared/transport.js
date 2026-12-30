@@ -2,8 +2,9 @@
 // in a window on either side, and a hold in which people walk about while it flies, with a ramp at the back and a wide sliding
 // door on either side to board by and to jump from. The measures are those of the model (assets/vehicles/transport_heli_generic).
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
-import { CMD, BTN } from './sim.js';
+import { CMD, BTN, groundAt } from './sim.js';
 import { clear, headingOf, placeOn } from './heli.js';
+import { waterAt } from './terrain.js';
 import { HATCH } from './tank.js';
 
 export const KIND = 3;
@@ -36,29 +37,63 @@ export const isOpen = (c) => c.ramp > LEVEL - 0.05, slidOpen = (c) => c.slid > 0
 // under it; c.band: 0 on the ground, 1 low enough for the ropes, 2 above that, 3 high; -1: not known yet, and nothing happens by
 // itself. The side doors open on landing too, and shut once it is too high for the ropes; otherwise they are his
 export function moveDoors(c, h) {
-  const was = c.band, band = c.down ? 0 : h >= SAFE || (was === 3 && h >= CHUTE) ? 3 : h <= ROPE || (was === 1 && h < ROPE + 1.5) ? 1 : 2; if (was >= 0 && band !== was) { if (!band || band === 3) c.open = 1; else if (!was || was === 3) c.open = 0; if (!band) c.sides = 1; else if (band > 1 && was < 2) c.sides = 0; } c.band = band;
+  const was = c.band; let band = c.down ? 0 : h >= SAFE || (was === 3 && h >= CHUTE) ? 3 : h <= ROPE || (was === 1 && h < ROPE + 1.5) ? 1 : 2; if (was === 1 && band > 1 && c.hung) band = 1;   // (nothing shuts while somebody hangs on a rope)
+  if (was >= 0 && band !== was) { if (!band || band === 3) c.open = 1; else if (!was || was === 3) c.open = 0; if (!band) c.sides = 1; else if (band > 1 && was < 2) c.sides = 0; } c.band = band;
   const to = c.open ? (c.down ? 1 : LEVEL) : 0, by = DT / 1.7; c.ramp = clamp(to, c.ramp - by, c.ramp + by); c.slid = clamp(c.slid + (c.sides ? DT : -DT) / 1.5, 0, 1);
 }
 export const floorAt = (c, z) => HOLD.floor + (z < HOLD.hinge ? (HOLD.hinge - z) * rampSlope(c) : 0);
+
+// ---- the ropes ----  four, two outside each side door: [left, up, ahead], where each hangs from. Whoever goes down one keeps his place in
+// the hold (ox, oz: the rope's top) and hangs s.hang metres under its sill. c.hung: which are in use, one bit each
+export const ROPES = [[1.8, 2.75, 0.65], [1.8, 2.75, 1.85], [-1.8, 2.75, 0.65], [-1.8, 2.75, 1.85]], END = ROPE + 1.8, HUNG = 2.03;   // END: as far as one gets; HUNG: his feet under the top when he takes hold
+// First he hooks on to the bar over the door, a second and a half in which s.hang only creeps up to HOOK; then he slides, without stopping.
+// Where the rope ends in the air he hangs, and there (`dangles`) he has his gun: he is no passenger then but somebody with a weapon (`seated`)
+export const HOOK = 0.1, HOOKS = 1.5, hooks = (s) => s.hang > 0 && s.hang < HOOK, dangles = (s) => s.hang >= END - 1e-3, seated = (s) => s.ride > 0 && !dangles(s), below = (s) => HUNG + Math.max(0, s.hang - HOOK);
+export const ropeOf = (s) => (s.ox < 0 ? 2 : 0) + (s.oz > SIDE.mid ? 1 : 0);
+// a point so far down a rope; flying, it trails behind
+export function onRope(c, ox, oz, down) {
+  const [x, y, z] = placeOn(c, [ox, ROPES[0][1], oz]), v = Math.hypot(c.vx, c.vz), a = Math.min(0.8, v * 0.021), k = v > 0.01 ? Math.sin(a) * down / v : 0; return [x - c.vx * k, y - Math.cos(a) * down, z - c.vz * k];
+}
+// can somebody go down now: low enough for them, too high to step out. It is what the green at the side doors says, so walking out there is
+// safe; by the red light there is no rope, and whoever walks out falls
+export const roped = (c, h, most = 1) => slidOpen(c) && !c.doom && !c.down && h >= STEP && h <= ROPE + most;
+// takes the nearest free rope on his side; false: both are in use
+export function takeRope(c, s) {
+  const k = s.ox < 0 ? 2 : 0, near = s.oz > SIDE.mid ? 1 : 0, n = [k + near, k + 1 - near].find((q) => !((c.hung || 0) & (1 << q))); if (n === undefined) return false;
+  c.hung = (c.hung || 0) | (1 << n); s.oz = near === (n & 1) ? s.oz : SIDE.mid + (n & 1 ? 0.01 : -0.01); s.ox = Math.sign(s.ox) * clamp(Math.abs(s.ox), 0.9, SIDE.sill); s.hang = 0.001; s.ey = s.ez = 0; return true;
+}
+// how high his feet are over what is below them (water too)
+export function under(map, c, s) { const [x, y, z] = standing(c, s); return y - Math.max(groundAt(map, x, z, y + 1), waterAt(map, x, z) ?? -1e9); }
+// a tick on the rope: he slides by himself, fast, and only slower over the last metres. off: he asks to let go, which he can where it ends. true: he is off it
+export function slide(map, c, s, off) {
+  if (c.doom || c.hp <= 0) return true; const gap = under(map, c, s), left = END - s.hang; if (gap <= 0.05) return true; if (dangles(s)) return off;
+  if (hooks(s)) {   // (to the sill, and out to the rope at the end of it)
+    const [x, , z] = ROPES[ropeOf(s)], to = s.hang > HOOK * 0.7 ? x : Math.sign(x) * SIDE.sill, by = 1.6 * DT; s.ox = clamp(to, s.ox - by, s.ox + by); s.oz = clamp(z, s.oz - by, s.oz + by); s.hang += HOOK / HOOKS * DT; if (s.hang >= HOOK) { s.hang = HOOK; s.ox = x; s.oz = z; } return false;
+  }
+  if (left < 0.04) { s.hang = END; s.ez = 0; return false; }
+  const v = Math.min(9.5, Math.max(2.2, gap * 4), Math.max(1, left * 5)); s.ez += clamp(v - s.ez, -45 * DT, 16 * DT); s.hang = Math.min(END, s.hang + Math.max(0, s.ez) * DT); return false;
+}
 
 // ---- in the hold ----
 // where he stands in the world: ox, oz are his place in it, ex which way he faces against its nose
 // (on the ground the last half metre out of a side door is the step up to its sill, so nobody jumps up or down in the picture)
 const REACHES = SIDE.out - SIDE.sill; export const stepped = (c, ox) => (c.down && Math.abs(ox) > SIDE.sill ? Math.max(0, 1 - (Math.abs(ox) - SIDE.sill) / REACHES) : 1);
-export const standing = (c, s) => placeOn(c, [s.ox, floorAt(c, s.oz) * stepped(c, s.ox), s.oz]);
+export const standing = (c, s) => s.hang > 0 ? onRope(c, s.ox, s.oz, below(s)) : placeOn(c, [s.ox, floorAt(c, s.oz) * stepped(c, s.ox), s.oz]);
 // a tick on his feet. yaw: where he looks, against the helicopter's nose, so that both ends move him alike however it turns.
 // true: he has gone over the edge of the ramp, or out by a side door
 export function walk(map, c, s, input, yaw) {
   const sn = Math.sin(yaw), cs = Math.cos(yaw), l = Math.max(1, Math.hypot(input.mx, input.mz)), v = input.buttons & BTN.SPRINT ? 4.4 : 2.3, x = (sn * input.mz - cs * input.mx) / l * v, z = (cs * input.mz + sn * input.mx) / l * v;
   s.ey += (x - s.ey) * 0.18; s.ez += (z - s.ez) * 0.18; const open = isOpen(c), by = slidOpen(c) && s.oz > SIDE.from + 0.25 && s.oz < SIDE.to - 0.25;
-  // (on the ground, or low, he walks off it; higher up only with the green light, or if he jumps)
-  const h = open || by ? clear(map, c) : 0, may = h < STEP || h >= SAFE || !!(input.buttons & BTN.JUMP), free = open && may, wide = by ? (may ? SIDE.out + 0.1 : SIDE.sill) : HOLD.wide - (s.oz > HOLD.front - 0.45 ? 0.25 : 0); s.ox = clamp(s.ox + s.ey * DT, -wide, wide); if (Math.abs(s.ox) > SIDE.out) return true;
+  // (over the ramp on the ground, or low; higher up only with the green light, or if he jumps. A side door holds nobody back)
+  const h = open || by ? clear(map, c) : 0, low = by && roped(c, h); if (low && Math.abs(s.ox) > SIDE.sill - 0.02 && s.ey * s.ox > 0.2 && takeRope(c, s)) return false;   // (out by the side door, and down a rope)
+  const may = h < STEP || h >= SAFE || !!(input.buttons & BTN.JUMP), free = open && may, wide = by ? (low ? SIDE.sill : SIDE.out + 0.1) : HOLD.wide - (s.oz > HOLD.front - 0.45 ? 0.25 : 0); s.ox = clamp(s.ox + s.ey * DT, -wide, wide); if (Math.abs(s.ox) > SIDE.out) return true;
   let to = Math.min(HOLD.front, s.oz + s.ez * DT); if (Math.abs(s.ox) > HOLD.wide + 0.02) to = clamp(to, SIDE.from + 0.26, SIDE.to - 0.26);   // (between the door's posts)
   const stop = open ? HOLD.edge + 0.3 : HOLD.hinge + 0.35; if (to < stop && !free) to = s.oz < stop ? Math.min(stop, s.oz + 4 * DT) : stop; s.oz = to;
   if (Math.hypot(s.ey, s.ez) > 0.3) s.ex = wrapAngle(s.ex + clamp(wrapAngle(Math.atan2(s.ey, s.ez) - s.ex), -0.16, 0.16)); return open && s.oz < HOLD.edge;
 }
-// what E does for someone in the hold: the seat it takes him to, 'ramp', or null
-export function atHand(c, s) {
+// what E does for someone in the hold: the seat it takes him to, 'rope', 'ramp', or null. h: how high it is
+export function atHand(c, s, h = 0) {
+  if (Math.abs(s.ox) > 0.6 && s.oz > SIDE.from && s.oz < SIDE.to && roped(c, h)) return 'rope';
   if (s.oz > HOLD.front - 0.6 && Math.abs(s.ox) < 0.95 && !c.seats[0]) return 0; if (Math.abs(s.oz - HOLD.gun) < 1 && Math.abs(s.ox) > 0.25) { const k = s.ox > 0 ? 1 : 2; if (!c.seats[k]) return k; }
   return s.oz < HOLD.hinge + 1.6 && (!c.seats[0] || c.down) ? 'ramp' : null;   // (in the air it is the pilot's, if there is one)
 }

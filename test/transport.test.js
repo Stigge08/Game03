@@ -6,7 +6,8 @@ import { BTN, CMD, newSoldier, step } from '../shared/sim.js';
 import { blankMap, heightAt } from '../shared/terrain.js';
 import { aloft, clear, headingOf, HELI, newHeli, placeOn, slump } from '../shared/heli.js';
 import { boxOf, carHit, change, drive, seatFor, seatsOf, shellHit, sit } from '../shared/car.js';
-import { CHUTE, CREW, HOLD, KIND, LIFTER, PIVOT, PLACES, SAFE, SEATS, SIDE, atHand, floorAt, isOpen, muzzle, ROPE, slidOpen } from '../shared/transport.js';
+import { CHUTE, CREW, HOLD, KIND, LIFTER, PIVOT, PLACES, SAFE, SEATS, SIDE, END, HOOK, below, dangles, hooks, ROPES, onRope, ropeOf, takeRope, under, atHand, floorAt, isOpen, muzzle, ROPE, slidOpen } from '../shared/transport.js';
+import { strike } from '../shared/bullets.js';
 import { AIR } from '../shared/sky.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { readCars, readPlayers, writeCars, writePlayer } from '../shared/protocol.js';
@@ -77,7 +78,7 @@ test('the ramp opens by itself on landing, shuts at take-off, opens at 95 m and 
 test('only the pilot opens the side doors; shut they keep everybody in, open they let out low down and by the green light', () => {
   const walkOut = (up, by = {}, k = 1) => { const map = field(), c = put(map, up); c.hold = up > 0; const p = man(map, 0, 9), s = man(map, CREW); Object.assign(s, { ox: 0, oz: SIDE.mid }); c.sides = c.slid = 0; run(map, s, 1, { cmd: CMD.DOORS }); assert.equal(c.sides, 0); run(map, s, 60, { mz: 1, yaw: k * Math.PI / 2 }); assert.ok(s.hold && Math.abs(s.ox) <= HOLD.wide + 1e-3, 'shut'); if (up) Object.assign(c, { hold: true, open: 0, ramp: 0 }); run(map, p, 1, { cmd: CMD.DOORS }); assert.equal(c.sides, 1); run(map, p, 100); assert.ok(slidOpen(c)); run(map, s, 90, { mz: 1, yaw: k * Math.PI / 2, ...by }); return { map, c, s }; };
   for (const k of [1, -1]) { const { c, s } = walkOut(0, {}, k); assert.ok(!s.ride && s.grounded && !s.air, 'out on the ground'); assert.ok(!c.seats.includes(1)); const side = (s.x - c.x) * Math.cos(headingOf(c)) - (s.z - c.z) * Math.sin(headingOf(c)); assert.ok(side * k > 1.8, `${side}`); }
-  const red = walkOut(50); assert.ok(red.s.hold && Math.abs(red.s.ox - SIDE.sill) < 0.01, 'the red light holds him at the sill'); assert.ok(!walkOut(50, { buttons: BTN.JUMP }).s.ride, 'unless he jumps'); const green = walkOut(SAFE + 10); assert.ok(!green.s.ride && green.s.air && !green.s.ey, 'with a parachute');
+  const red = walkOut(50); assert.ok(!red.s.ride && red.s.air && red.s.ey === 1, 'by the red light nothing holds him, and he has no parachute'); for (let n = 0; n < 600 && red.s.air; n++) step(red.map, red.s, { ...idle }); assert.ok(red.s.fell > 25, `${red.s.fell}`); const green = walkOut(SAFE + 10); assert.ok(!green.s.ride && green.s.air && !green.s.ey, 'with a parachute');
 });
 test('in by an open side door, on either side, and not by a shut one', () => {
   for (const k of [1, -1]) { const map = field(), c = put(map, 0, 0.6), s = newSoldier(); s.id = 5; const [x, , z] = placeOn(c, [k * 2.2, 0, 1.4]); Object.assign(s, { x, z, y: c.y - LIFTER.cog }); c.sides = c.slid = 0; assert.equal(seatFor(map, s), null); c.sides = c.slid = 1; const at = seatFor(map, s); assert.ok(at.seat >= CREW); sit(map, s, at); assert.ok(s.hold && s.ox * k > 0.8 && Math.abs(s.oz - 1.4) < 0.1, 'he stands inside that door'); }
@@ -102,4 +103,46 @@ test('walking or jumping towards an open side door brings him in, and no other w
   const go = (k, by = {}, { open = 1, turn = 0, hang = 0, hill = 0 } = {}) => { const map = field(); for (let z = 0; z < map.n; z++) for (let x = 0; x < map.n; x++) map.h[z * map.n + x] += x * 2 * hill; const c = put(map, 0, 0.6), s = newSoldier(); s.id = 5; if (hang) { aloft(map, c, 0, c.y + hang, 0, 0.6); c.hold = true; } c.sides = c.slid = open; c.box = boxOf(c); const [x, , z] = placeOn(c, [k * 3.4, 0, 1.25]); Object.assign(s, { x, z, y: heightAt(map, x, z), grounded: true }); let low = 9, high = 0, was = s.y;
     for (let n = 0; n < 110 && !(s.hold && Math.abs(s.ox) < 0.5); n++) { step(map, s, { ...idle, mz: 1, yaw: s.hold ? -k * Math.PI / 2 : 0.6 - k * Math.PI / 2 + turn, ...by }); high = Math.max(high, s.y - was); was = s.y; } return { s, c, high }; };
   for (const k of [1, -1]) { const { s, high } = go(k); assert.ok(s.hold && s.seat >= CREW, 'walking'); assert.ok(high < 0.16, `up ${high} m in a tick`); assert.ok(go(k, { buttons: BTN.JUMP }).s.hold, 'jumping'); assert.ok(!go(k, {}, { open: 0 }).s.ride, 'shut'); assert.ok(!go(k, {}, { turn: Math.PI / 2 }).s.ride, 'past it'); assert.ok(go(k, { buttons: BTN.JUMP }, { hang: 0.5 }).s.hold, 'while it hangs low'); for (const hill of [0.12, 0.25, -0.12, -0.25]) assert.ok(go(k, {}, { hill }).s.hold, `on a slope of ${hill}, side ${k}`); }
+});
+
+// ---- the ropes ----
+const hung = (c, men) => { c.hung = men.reduce((m, s) => (s.ride && s.hang > 0 ? m | 1 << ropeOf(s) : m), 0); };
+const low = (up, n = 1) => { const map = field(), c = put(map, up, 0.6); c.hold = true; c.sides = c.slid = 1; const men = Array.from({ length: n }, (_, k) => man(map, CREW + k, k + 1)); return { map, c, men }; };
+const together = (map, c, men, ticks, by, each) => { for (let k = 0; k < ticks; k++) { men.forEach((s, n) => step(map, s, { ...idle, ...by(s, n, k) })); hung(c, men); if (c.hold) drive(map, c, c.fly || { ...idle, up: 0 }); each?.(k); } };
+test('out by a side door low down he takes a rope, slides to the ground and stands there unhurt', () => {
+  const { map, c, men: [s] } = low(15); s.oz = SIDE.mid; let slid = 0; for (let k = 0; k < 60 * 8 && s.ride; k++) { together(map, c, [s], 1, () => ({ mz: 1, yaw: Math.PI / 2 })); if (s.hang > 0) slid++; }
+  const hop = low(ROPE - 1), h = hop.men[0]; h.oz = SIDE.mid; together(hop.map, hop.c, [h], 60, (_, n, k) => ({ mz: 1, yaw: Math.PI / 2, buttons: BTN.SPRINT | (k % 2 ? BTN.JUMP : 0) })); assert.ok(h.ride && h.hang > 0, 'running and jumping out in the green is a rope too');
+  assert.ok(!s.ride && !s.air && s.grounded && s.hp === 100 && !s.hang, `ride ${s.ride} air ${s.air} hang ${s.hang}`); assert.ok(Math.abs(s.y - heightAt(map, s.x, s.z)) < 0.1); assert.ok(slid > 150 && slid < 270, `${slid} ticks`); assert.ok(!c.hung && !c.seats[CREW]);
+});
+test('four go down at once, each on a rope of his own; the fifth waits', () => {
+  const { map, c, men } = low(18, 5); men.forEach((s, n) => { s.oz = SIDE.mid; s.ox = n < 3 ? 0.9 : -0.9; }); men[4].ox = 0.9;
+  together(map, c, men, 90, (s, n) => ({ mz: 1, yaw: (n === 2 || n === 3 ? -1 : 1) * Math.PI / 2 })); const on = men.filter((s) => s.hang > 0); assert.equal(on.length, 4); assert.equal(new Set(on.map(ropeOf)).size, 4); assert.equal(c.hung, 15); const last = men.find((s) => !(s.hang > 0)); assert.ok(last.ride && last.hold);
+  together(map, c, men, 60 * 9, (s, n) => (s === last ? { mz: 1, yaw: Math.sign(s.ox) * Math.PI / 2 } : {})); assert.ok(men.every((s) => !s.ride && s.hp === 100), 'all down');
+});
+test('where the rope ends he hangs until he lets go; nobody climbs, and he cannot let go before', () => {
+  const { map, c, men: [s] } = low(18); s.oz = SIDE.mid; s.ox = 1; const { mag } = s; assert.equal(atHand(c, s, clear(map, c)), 'rope'); together(map, c, [s], 1, () => ({ cmd: CMD.USE })); assert.ok(s.hang > 0, 'E takes one too'); c.y += 7;   // (the pilot rises)
+  together(map, c, [s], 80, () => ({})); assert.ok(hooks(s), 'a second and a half to hook on'); together(map, c, [s], 60, (_, n, k) => ({ buttons: BTN.FIRE | (k % 10 === 5 ? BTN.JUMP : 0) })); assert.ok(s.ride && s.hang > 1 && !s.weapon && s.mag === mag, 'no letting go half way, and no shooting'); together(map, c, [s], 600, () => ({ mz: -1 })); assert.ok(s.ride && Math.abs(s.hang - END) < 0.06, `${s.hang}`); const gap = under(map, c, s); assert.ok(gap > 2 && gap < 5, `${gap}`);
+  const shots = []; for (let k = 0; k < 150; k++) step(map, s, { ...idle, yaw: 1, buttons: BTN.FIRE | BTN.AIM }, (b) => shots.push(b)); assert.ok(shots.length > 5 && s.weapon === 1 && s.mag < mag && s.ride, `hanging there he has his gun: ${shots.length}`); assert.ok(Math.hypot(shots[0].x - s.x, shots[0].y - s.y - s.eye, shots[0].z - s.z) < 1);
+  s.mag = 0; for (let k = 0; k < 300; k++) step(map, s, { ...idle, cmd: k ? 0 : CMD.RELOAD }); assert.equal(s.mag, mag, 'loads it'); for (let k = 0; k < 240; k++) step(map, s, { ...idle, cmd: k ? 0 : CMD.LIGHT }); assert.equal(s.weapon, 2, 'and takes the pistol');
+  together(map, c, [s], 1, () => ({ buttons: BTN.JUMP })); assert.ok(!s.ride && s.air === AIR.FALL); for (let k = 0; k < 200 && s.air; k++) step(map, s, { ...idle }); assert.ok(!s.air && s.grounded);
+});
+test('the pilot flies off: they hang on, the doors stay open, and high up letting go opens a parachute', () => {
+  const { map, c, men: [s] } = low(19); s.oz = SIDE.mid; s.ox = 1; c.band = 1; together(map, c, [s], 60, () => ({ mz: 1, yaw: Math.PI / 2 })); assert.ok(s.hang > 0); c.fly = { ...idle, up: 1, mz: 0.6 }; const at = []; together(map, c, [s], 60 * 16, () => ({}), () => at.push(Math.hypot(s.x - c.x, s.z - c.z)));
+  assert.ok(clear(map, c) > CHUTE + 30, `${clear(map, c)}`); assert.ok(s.hang > END - 0.1 && c.sides && slidOpen(c)); assert.ok(Math.max(...at) > 5, 'he trails behind'); together(map, c, [s], 1, () => ({ buttons: BTN.JUMP })); let chute = false; for (let k = 0; k < 60 * 60 && s.air; k++) { step(map, s, { ...idle }); chute ||= s.air === AIR.CHUTE; } assert.ok(chute && !s.air);
+});
+test('shut doors, the ground, or a helicopter up high: no rope', () => {
+  for (const [up, slid] of [[15, 0], [ROPE + 2, 1], [40, 1], [2, 1]]) { const { map, c, men: [s] } = low(up); c.sides = c.slid = slid; s.oz = SIDE.mid; s.ox = 1; assert.notEqual(atHand(c, s, clear(map, c)), 'rope'); together(map, c, [s], 40, () => ({ mz: 1, yaw: Math.PI / 2 })); assert.ok(!(s.hang > 0), `${up}`); }
+});
+test('on a rope he is where all see him, and can be shot there', () => {
+  const { map, c, men: [s] } = low(19); s.oz = SIDE.mid; s.ox = 1; together(map, c, [s], 170, () => ({ mz: 1, yaw: Math.PI / 2 })); assert.ok(s.hang > 2); const [x, y, z] = onRope(c, s.ox, s.oz, below(s)); assert.ok(Math.hypot(s.x - x, s.y - y, s.z - z) < 1e-3);
+  assert.ok(strike(s, s.x - 20, s.y + 1.1, s.z, s.x + 20, s.y + 1.1, s.z)); assert.ok(Math.abs(s.x - c.x) + Math.abs(s.z - c.z) > 1);
+  const w = new Writer(256).u8(1); writePlayer(w, { id: 1, s, alive: true, team: 1, name: 'x' }); const q = readPlayers(new Reader(w.bytes())).get(1); assert.ok(q.hold && Math.abs(q.y - s.hang) < 0.05 && Math.abs(q.ox - s.ox) < 0.02, `${q.y}`);
+  assert.equal(readCars(new Reader(writeCars(new Writer(256), [c]).bytes()))[0].hung, c.hung); assert.ok(c.hung);
+});
+test('hanging at the end of the rope he comes down with the helicopter, and stands there with his gun in his hands', () => {
+  const { map, c, men: [s] } = low(19); s.oz = SIDE.mid; s.ox = 1; together(map, c, [s], 1, () => ({ cmd: CMD.USE })); c.y += 8; together(map, c, [s], 420, () => ({})); assert.ok(dangles(s)); together(map, c, [s], 120, () => ({ buttons: BTN.AIM })); assert.equal(s.weapon, 1);
+  for (let k = 0; k < 200 && s.ride; k++) { c.y -= 0.05; together(map, c, [s], 1, () => ({})); } assert.ok(!s.ride && s.grounded && !s.air && s.weapon === 1 && s.hp === 100);
+});
+test('however it rises and sinks, whoever is on a rope keeps his place under it', () => {
+  const { map, c, men: [s] } = low(17); s.oz = SIDE.mid; s.ox = 1; together(map, c, [s], 1, () => ({ cmd: CMD.USE })); let t = 0, was = 0; for (; t < 130 && s.ride; t++) { c.fly = { ...idle, up: Math.sin(t / 20) }; together(map, c, [s], 1, () => ({})); if (!s.ride) break; const [x, y, z] = onRope(c, s.ox, s.oz, below(s)); assert.ok(Math.hypot(s.x - x, s.y - y, s.z - z) < 0.12, `${t}`); assert.ok(s.hang >= was, 'never up again'); was = s.hang; } assert.ok(t > 100);
 });

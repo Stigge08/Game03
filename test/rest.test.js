@@ -283,3 +283,12 @@ test('three squad bots stagger flashlight changes in both directions and cancel 
     assert.ok(changes.slice(1).every(([t],i)=>t-changes[i][0]>=12));
   }
 });
+
+test('bots go down the ropes of a helicopter that hovers low, and all reach the ground unhurt', () => {
+  const { p, ask, bots, run, map } = field(); ask('away'); Object.assign(p.s, { x: 0, z: 0, hp: 100 }); const r = ask('r_bots'); assert.ok(r.ok, r.said); const c = map.cars.at(-1), men = bots().filter((q) => q.s.ride); assert.ok(men.length >= 4, `${men.length}`);
+  let most = 0; for (let k = 0; k < 40; k++) { run(0.5); most = Math.max(most, men.filter((q) => q.s.hang > 0).length); } assert.ok(most >= 2, `${most} at once`); assert.ok(men.every((q) => !q.s.ride && q.s.hp === 100), men.map((q) => [q.s.ride, q.s.hang.toFixed(1), q.s.hp, q.s.ox.toFixed(1), q.s.oz.toFixed(1)].join()).join(' ')); assert.ok(!c.hung);
+});
+test('the line for a pilot who flies off: up with whoever hangs there, and down again', () => {
+  const { p, ask, run, map } = field(); ask('away'); Object.assign(p.s, { x: 0, z: 0, hp: 100 }); assert.ok(ask('r_flee').ok); const c = map.cars.at(-1), y = c.y; run(3); assert.ok(Math.abs(c.y - y) < 1, 'waits for him');
+  p.s.hang = 21.8; p.s.ox = 1.8; p.s.oz = 1.85; run(30); assert.ok(c.y - y > 60, `${c.y - y}`); assert.ok(p.s.ride && p.s.hang > 20); run(45); assert.ok(c.y - y < 5 || !p.s.ride, `${c.y - y}`);
+});

@@ -119,7 +119,7 @@ export class Client {
   *others() {   // everyone else as they were a moment ago
     const t = this.seen(), pair = this.net.sample(t); if (!pair) return; const [a, b, k] = pair; let P = null, cars = null;
     // those in the plane are told by where in it they stand; they are drawn with the plane, and are where it is
-    const aboard = (o) => { if (o.hold) { cars ??= this.cars(); const c = cars[o.ride - 1], ox = o.x, oz = o.z; if (!c || c.kind !== 3) return o; const [x, y, z] = standing(c, { ox, oz }); return { ...o, x, y, z, ox, oz }; } if (o.air !== 1) return o; P ??= planeAt(t, this.map.half); const ox = o.x, oz = o.z; return { ...o, ...outside(P, ox, oz), ox, oz }; };
+    const aboard = (o) => { if (o.hold) { cars ??= this.cars(); const c = cars[o.ride - 1], ox = o.x, oz = o.z; if (!c || c.kind !== 3) return o; const [x, y, z] = standing(c, { ox, oz, hang: o.y }); return { ...o, x, y, z, ox, oz, hang: o.y }; } if (o.air !== 1) return o; P ??= planeAt(t, this.map.half); const ox = o.x, oz = o.z; return { ...o, ...outside(P, ox, oz), ox, oz }; };
     for (const [id, q] of b.players) {
       if (id === this.id || !q.alive) continue; const p = a.players.get(id); if (!p || !p.alive || (p.air === 1) !== (q.air === 1) || p.hold !== q.hold || Math.hypot(p.x - q.x, p.z - q.z) > (q.air > 1 ? 30 : 5)) { yield aboard(q); continue; }
       const o = { ...p, x: lerp(p.x, q.x, k), y: lerp(p.y, q.y, k), z: lerp(p.z, q.z, k), vx: lerp(p.vx, q.vx, k), vz: lerp(p.vz, q.vz, k), yaw: lerpAngle(p.yaw, q.yaw, k), aimYaw: lerpAngle(p.aimYaw, q.aimYaw, k), aimPitch: lerp(p.aimPitch, q.aimPitch, k) };

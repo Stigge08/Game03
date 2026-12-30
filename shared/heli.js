@@ -23,7 +23,7 @@ const DT = 1 / 60, G = 9.81, RAD = Math.PI / 180, EDGE = 22;
 // rev: how fast the rotor turns, 0 to 1; doom: ticks since it was shot down, 0: flying; pods: rockets left, load: ticks until they are full again;
 // wx, wy, wz: how fast it noses up, turns left and leans right (rad/s); gy, gp: the gun; down: does it stand on its wheels?
 export const EXACT = ['x', 'y', 'z', 'qx', 'qy', 'qz', 'qw', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz', 'rev', 'doom', 'pods', 'load', 'down'];
-export const LIFT_EXACT = [...EXACT, 'ramp', 'open', 'slid', 'sides', 'band'];
+export const LIFT_EXACT = [...EXACT, 'ramp', 'open', 'slid', 'sides', 'band', 'hung'];
 const settle = (c) => { for (const k of c.kind === LIFT ? LIFT_EXACT : EXACT) c[k] = Math.fround(c[k]); return c; }, smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 const pose = { yaw: 0, nose: 0, lean: 0 };
@@ -38,13 +38,13 @@ export function ahead(c, dt) { const o = { ...c }; if (c.down) return o; const {
 export const headingOf = (c) => angles(c).yaw;
 const spot = (c, a, b, d) => { const { qx: x, qy: y, qz: z, qw: w } = c; b -= of(c).cog; return [c.x + (1 - 2 * (y * y + z * z)) * a + 2 * (x * y - z * w) * b + 2 * (x * z + y * w) * d, c.y + 2 * (x * y + z * w) * a + (1 - 2 * (x * x + z * z)) * b + 2 * (y * z - x * w) * d, c.z + 2 * (x * z - y * w) * a + 2 * (y * z + x * w) * b + (1 - 2 * (x * x + y * y)) * d]; };
 
-export const newHeli = (map, x, z, yaw, kind = KIND) => land(map, { kind, seats: Array(kind === LIFT ? 10 : 5).fill(0), ramp: 1, open: 1, slid: 1, sides: 1, band: 0, home: { x, z, yaw }, hand: false, horn: false, hp: 100, hit: 0, steer: 0, gy: 0, gp: 0 }, x, z, yaw);
+export const newHeli = (map, x, z, yaw, kind = KIND) => land(map, { kind, seats: Array(kind === LIFT ? 10 : 5).fill(0), ramp: 1, open: 1, slid: 1, sides: 1, band: 0, hung: 0, home: { x, z, yaw }, hand: false, horn: false, hp: 100, hit: 0, steer: 0, gy: 0, gp: 0 }, x, z, yaw);
 // the ground as its three wheels find it: how high under the root, and how it lies
 function under(map, c, x, z, yaw, y) {
   const s = Math.sin(yaw), k = Math.cos(yaw), G3 = of(c).gear, [l, r, t] = G3.map(([a, d]) => groundAt(map, x + k * a + s * d, z - s * a + k * d, y)), front = (l + r) / 2, long = G3[0][1] - G3[2][1], rise = (front - t) / long; return { nose: Math.atan(rise), lean: Math.atan2(l - r, G3[0][0] * 2), y: front - rise * G3[0][1] };
 }
 export function land(map, c, x, z, yaw) {   // on its wheels, its rotor still
-  const H = of(c), g = under(map, c, x, z, yaw, 1e4); Object.assign(c, { x, y: g.y + H.cog, z, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, rev: 0, doom: 0, pods: H.pods, load: 0, down: 1, ramp: 1, open: 1, slid: 1, sides: 1, band: 0 }); turned(c, yaw, g.nose, g.lean); const [X, Y, Z] = spot(c, 0, 0, 0); c.x += x - X; c.y += g.y - Y; c.z += z - Z; settle(c); c.box = boxOf(c); return c;
+  const H = of(c), g = under(map, c, x, z, yaw, 1e4); Object.assign(c, { x, y: g.y + H.cog, z, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, rev: 0, doom: 0, pods: H.pods, load: 0, down: 1, ramp: 1, open: 1, slid: 1, sides: 1, band: 0, hung: 0 }); turned(c, yaw, g.nose, g.lean); const [X, Y, Z] = spot(c, 0, 0, 0); c.x += x - X; c.y += g.y - Y; c.z += z - Z; settle(c); c.box = boxOf(c); return c;
 }
 // a wreck that has come down tips over onto the ground it lies on, a little more each tick; true once it lies still
 export function slump(map, c) {

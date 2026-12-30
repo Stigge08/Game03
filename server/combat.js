@@ -43,7 +43,7 @@ export class Combat {
     for (const p of this.game.players.values()) if (p.s.fell) this.landed(p);
     if (this.later.length) { const due = this.later.filter((q) => q[0] <= this.game.tick); if (due.length) { this.later = this.later.filter((q) => q[0] > this.game.tick); for (const q of due) this.game.part('a blast', q[1]); } }
     const ends = [], { game } = this, map = game.current.map, now = game.tick, cars = map.cars || [], boxes = cars.map((c) => c.box); this.boxes ??= []; this.boxes[now % KEEP] = boxes;   // (cars too are met where the shooter saw them)
-    for (const p of game.players.values()) { if (!p.alive) continue; const q = p.past[now % KEEP], s = p.s; q.tick = now; q.x = s.x; q.y = s.y; q.z = s.z; q.yaw = s.yaw; q.aimYaw = s.aimYaw; q.aimPitch = s.aimPitch; q.aim = s.aim; q.weapon = s.weapon; q.air = s.air; q.vx = s.vx; q.vz = s.vz; q.crouch = s.crouch; q.prone = s.prone; q.act = s.act; q.actT = s.actT; q.ride = s.ride; }
+    for (const p of game.players.values()) { if (!p.alive) continue; const q = p.past[now % KEEP], s = p.s; q.tick = now; q.x = s.x; q.y = s.y; q.z = s.z; q.yaw = s.yaw; q.aimYaw = s.aimYaw; q.aimPitch = s.aimPitch; q.aim = s.aim; q.weapon = s.weapon; q.air = s.air; q.vx = s.vx; q.vz = s.vz; q.crouch = s.crouch; q.prone = s.prone; q.act = s.act; q.actT = s.actT; q.ride = s.ride; q.hang = s.hang; }
     this.nades = this.nades.filter((g) => { toss(map, g, DT); if (g.smoke) { if (g.t < POT.fuse) return true; if (!g.wet) game.screens.pop(g); return false; } if (g.t < FUSE) return true; ends.push([BOOM.grenade, g.x, g.y + 0.05, g.z, g.by, false, { kit: g.kit, service:g.service }]); return false; });
     this.bullets = this.bullets.filter((b) => {
       const then = b.back > 0 && this.boxes[(now - Math.round(b.back) + KEEP) % KEEP]; if (then && then.length === cars.length) cars.forEach((c, i) => { c.box = then[i]; }); const ax = b.x, ay = b.y, az = b.z, from = b.gone, met = fly(map, b, DT), bx = met ? met.x : b.x, by = met ? met.y : b.y, bz = met ? met.z : b.z; let hit = null, who = null;
@@ -113,7 +113,7 @@ export class Combat {
     if (map.trees) for (const i of near(map, x, z, B.reach)) { const T = map.trees, dx = T.x[i] - x, dz = T.z[i] - z, d = Math.hypot(dx, dz) || 1, k = 1 - d / B.reach; if (k > 0 && y - T.y[i] < 5) fell(map, i, (B.fells ?? B.push) * k * k, dx / d, dz / d); }
   }
   // how much of a blast reaches someone in a vehicle, by where he sits: in a tank only the one in the hatch
-  shelter(s) { if (s.hold) return 0.5; return this.game.current.map.cars[s.ride - 1]?.kind === 2 ? (s.seat === 2 ? 0.45 : 0) : s.seat === 4 ? 0.55 : 0.25; }
+  shelter(s) { if (s.hold) return s.hang > 0 ? 1 : 0.5; return this.game.current.map.cars[s.ride - 1]?.kind === 2 ? (s.seat === 2 ? 0.45 : 0) : s.seat === 4 ? 0.55 : 0.25; }
   die(p, way = null) { perish(this.game.current.map, p.s, way); p.blood = p.helped = p.help = 0; p.deadAt = this.game.tick; this.game.battle?.died(p); }
   live(p, now) {
     const s = p.s; if (s.dead) return; const use = !!(s.buttons & BTN.USE);

@@ -6,6 +6,9 @@ import { groundAt } from './sim.js';
 import { meet, shoulder } from './bullets.js';
 import { BOOM } from './blast.js';
 import { waterAt } from './terrain.js';
+import { classOf, gadgetOf } from './classes.js';
+import { isPack } from './packs.js';
+import { REPAIRS } from './repair.js';
 
 export const BREACH = 2, NEAR = 3, CHARGE = 10;   // (as `gadget` names them; 1 is the sentry gun. CHARGE: the slot they have in his hands)
 // boom: what goes off (blast.js); has: how many he carries (more only from an ammo pack, server/packs.js); arms: seconds until it can go off; lasts: seconds;
@@ -16,6 +19,8 @@ export const CHARGES = [null, null,
 ];
 // `laid` of a soldier: how many he has used and not got back
 export const carried = (s, kind) => Math.max(0, CHARGES[kind].has - s.laid), REACH = 2.5, AHEAD = 1;
+// how many things hang on his thigh, those in his hand included: packs, charges, or the repair tool. Everyone is told (writePlayer)
+export function onThigh(s) { const { tool } = classOf(s), kind = gadgetOf(s); return isPack(tool) ? s.packs : kind > 1 ? carried(s, kind) : tool === REPAIRS ? 1 : 0; }
 // into a vehicle's own space and out of it, from the middle of its weight
 const turned = (x, y, z, a, b, c, w) => { const u = 2 * (b * z - c * y), v = 2 * (c * x - a * z), t = 2 * (a * y - b * x); return [x + w * u + b * t - c * v, y + w * v + c * u - a * t, z + w * t + a * v - b * u]; };
 export const inOf = (c, x, y, z) => turned(x, y, z, -c.qx, -c.qy, -c.qz, c.qw), outOf = (c, x, y, z) => turned(x, y, z, c.qx, c.qy, c.qz, c.qw);

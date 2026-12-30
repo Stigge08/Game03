@@ -16,7 +16,6 @@ import { Skidmarks } from './skidmarks.js';
 import { StrikeView } from './strikes.js';
 import { FILMS } from './films.js';
 import { POT, SMOKE, cloudsOf, potOf } from '/shared/smoke.js';
-import { smokeModel } from './packs.js';
 
 const FLAK = 16;   // (the shells of the anti-air guns, weapons.js)
 const rnd = (a, b) => a + Math.random() * (b - a), BITS = 1100, COVER = 2.2, HOLES = 160, CASES = 40, v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m1 = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1), Z = new THREE.Vector3(0, 0, 1), NONE = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -37,11 +36,11 @@ export class Fight {
     this.holes = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), hole, HOLES); this.holes.frustumCulled = false; this.holes.count = 0; this.holes.renderOrder = 1; this.holes.visible = false;
     const steel = new THREE.MeshStandardMaterial({ color: 0x4a5138, roughness: 0.6, metalness: 0.3 }), warhead = new THREE.LatheGeometry([[0, -0.3], [0.025, -0.3], [0.03, 0.02], [0.042, 0.06], [0.042, 0.2], [0.014, 0.34], [0, 0.36]].map(([r, y]) => new THREE.Vector2(r, y)), 10).rotateX(Math.PI / 2); lit(steel); this.shell = [warhead, steel];
     const brass = new THREE.MeshStandardMaterial({ color: 0xb08d3c, metalness: 0.85, roughness: 0.35 }); lit(brass); this.brass = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0055, 0.006, 0.042, 7), brass, CASES); this.brass.frustumCulled = false; this.brass.visible = false; for (let i = 0; i < CASES; i++) this.brass.setMatrixAt(i, NONE); this.group.add(this.holes, this.brass);
-    this.nades = []; this.keeps = [1, 1]; this.model = null; this.alone = false; this.blasts = new Blasts(this, world, sound); this.strikes = new StrikeView(world, this, sound); this.skids = new Skidmarks(this.group); world.scene.add(this.group); world.fight = this;   // model: a grenade to copy; alone: no server to say where things go off (the benchmark)
+    this.nades = []; this.keeps = [1, 1]; this.model = null; this.alone = false; this.blasts = new Blasts(this, world, sound); this.strikes = new StrikeView(world, this, sound); this.skids = new Skidmarks(this.group); world.scene.add(this.group); world.fight = this;   // model: a grenade to copy, can: a smoke grenade; alone: no server to say where things go off (the benchmark)
   }
   clear() { this.screens = []; for (const g of this.nades || []) this.group.remove(g.o); this.nades = []; for (const q of this.shots) if (q.o) this.group.remove(q.o); this.blasts.clear(); this.strikes.clear(); this.skids.clear(); this.shots.length = this.bits.length = this.flashes.length = this.cases.length = 0; this.holes.count = this.nextHole = 0; this.holes.visible = this.brass.visible = false; }
   // a grenade in the air: g as shared/blast.js makes it
-  nade(g, own, id) { if (!this.model) return; const o = g.smoke ? smokeModel() : this.model.clone(true); o.position.set(g.x, g.y, g.z); this.group.add(o); if (this.secret?.(id)) o.visible = false; this.nades.push({ g, o, id, own, w: new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), spin: rnd(7, 13) }); if (own) this.sound?.pin(); }
+  nade(g, own, id) { if (!this.model) return; const o = (g.smoke ? this.can : this.model).clone(true); o.position.set(g.x, g.y, g.z); this.group.add(o); if (this.secret?.(id)) o.visible = false; this.nades.push({ g, o, id, own, w: new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), spin: rnd(7, 13) }); if (own) this.sound?.pin(); }
   // the server says something went off: what was on its way to it is gone
   boom(kind, x, y, z, by, eye) {
     if (kind === 1) { let k = -1, d = 12; this.nades.forEach((q, i) => { if (q.g.smoke) return; const l = Math.hypot(q.g.x - x, q.g.y - y, q.g.z - z) + (q.id === by ? 0 : 6); if (l < d) { d = l; k = i; } }); if (k >= 0) this.group.remove(this.nades.splice(k, 1)[0].o); }

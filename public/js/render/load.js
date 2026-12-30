@@ -6,11 +6,14 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 // The same picture in several files (the skin of all soldiers of a side) is unpacked and kept once, in whatever is read between `share()` and `apart()`
 let pictures = null;
 export const share = () => { pictures = new Map(); }, apart = () => { pictures = null; };
-const same = (a, b) => { const n = a.byteLength >> 2, x = new Uint32Array(a.buffer, a.byteOffset, n), y = new Uint32Array(b.buffer, b.byteOffset, n); for (let i = 0; i < n; i++) if (x[i] !== y[i]) return false; return true; };
-const once = (parser) => {
-  const get = parser.getDependency.bind(parser), { json: j } = parser, known = pictures; if (known) parser.getDependency = async (type, i) => {
-    if (type !== 'texture') return get(type, i); const t = j.textures[i], im = j.images[t.extensions?.KHR_texture_basisu?.source ?? t.source]; if (im?.bufferView === undefined) return get(type, i);
-    const b = new Uint8Array(await get('bufferView', im.bufferView)), key = `${im.name} ${b.length} ${JSON.stringify(j.samplers?.[t.sampler] ?? 0)}`, list = known.get(key) || known.set(key, []).get(key); let q = list.find((o) => same(o.b, b)); if (!q) list.push(q = { b, texture: get(type, i) }); return q.texture;
+// What a picture is known by: its name, size and two sums over its bytes. Worked out the moment they are there and never looked at again,
+// since the loader then gives them away to the worker that unpacks them, and whoever reads them after that gets an error.
+export function markOf(b) { let p = 0x811c9dc5, q = 5381; const n = b.byteLength >> 2, x = new Uint32Array(b, 0, n), rest = new Uint8Array(b, n * 4); for (let i = 0; i < n; i++) { p = Math.imul(p ^ x[i], 0x01000193); p ^= p >>> 15; q = Math.imul(q, 33) + x[i] | 0; } for (const v of rest) p = Math.imul(p ^ v, 0x01000193); return `${b.byteLength} ${p >>> 0} ${q >>> 0}`; }
+export const once = (parser) => {
+  const get = parser.getDependency.bind(parser), { json: j } = parser, known = pictures, marks = new Map(); if (known) parser.getDependency = async (type, i) => {
+    if (type !== 'texture') return get(type, i); const t = j.textures[i], im = j.images[t.extensions?.KHR_texture_basisu?.source ?? t.source], at = im?.bufferView; if (at === undefined) return get(type, i);
+    if (!marks.has(at)) marks.set(at, get('bufferView', at).then(markOf)); const key = `${im.name} ${await marks.get(at)} ${JSON.stringify(j.samplers?.[t.sampler] ?? 0)}`;
+    if (!known.has(key)) known.set(key, get(type, i)); return known.get(key);
   }; return { name: 'GAME03_once' };
 };
 let one = null;

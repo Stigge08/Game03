@@ -4,7 +4,7 @@ import { dangles, seated } from '../../shared/transport.js';
 import { SAY } from '../../shared/squad.js';
 import { InputDevices } from '../../fieldkit/input/devices.js';
 import { styleOf } from './focus.js';
-import { BTN, CMD, THROW, armed, canTake, isDown, staysLow } from '../../shared/sim.js';
+import { BTN, CMD, THROW, armed, canTake, isDown, oneHand, staysLow } from '../../shared/sim.js';
 import { BREACH, CHARGE, carried } from '../../shared/charges.js';
 import { CALLS, RECON } from '../../shared/strike.js';
 import { NOSE, PODS } from '../../shared/heli.js';
@@ -104,7 +104,7 @@ export class Orders {
     if (h.jump && !this.jumped && this.crouch) { this.crouch = this.prone = false; this.spent = true; } this.jumped = h.jump; if (!h.jump && !duck) this.spent = false;
     if (dangles(this.s)) { this.crouch = this.prone = false; if (this.rode && !this.hung) this.want = this.held <= 2 ? this.held || null : null; this.rode = this.hung = true; } else if (this.s.ride) { this.rode = true; this.hung = false; this.want = null; this.crouch = this.prone = false; } else if (this.rode) { this.rode = false; this.want = this.held || null; }   // (out again: what he held before)
     const has = seated(this.s) ? 0 : this.s.weapon; if (has && has !== this.held) { if (this.held) this.prev = this.held; this.held = has; if (has <= 3) this.arms = [has, this.arms.find((k) => k !== has)]; }
-    if (this.cmd && this.s.prone && this.cmd !== CMD.RELOAD && this.cmd !== CMD.DROP_PACK) { this.later = this.cmd; this.cmd = 0; this.rise(); } if (this.later && !this.s.prone) { this.cmd = this.later; this.later = 0; }   // (what he can't do lying down: up first)
+    if (this.cmd && this.s.prone && this.cmd !== CMD.RELOAD && !([CMD.DROP_PACK, CMD.GRENADE, CMD.SMOKE].includes(this.cmd) && oneHand(this.s))) { this.later = this.cmd; this.cmd = 0; this.rise(); } if (this.later && !this.s.prone) { this.cmd = this.later; this.later = 0; }   // (what he can't do lying down: up first)
     this.lying = h.lying ?? 1; this.runsOut();
     let cmd = this.cmd;   // a choice of weapon waits until the hands are free, and the latest choice counts
     if (!cmd && this.want !== null) { if (canTake(this.s, this.want)) cmd = this.want === CHARGE ? CMD.GADGET : CMD.HANDS + this.want; else if (isDown(this.s) || this.s.weapon === this.want) this.want = null; }

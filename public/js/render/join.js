@@ -48,6 +48,7 @@ export function common(skeleton) {
   return { names: bones.map((b) => b.name), rest, fit: (o) => rest[at.get(o.skeleton.bones[0].name)].clone().invert().multiply(o.skeleton.boneInverses[0]).multiply(o.bindMatrix), same: (o) => o.skeleton.bones.length === bones.length && o.skeleton.bones.every((b, i) => b.name === bones[i].name) };
 }
 // A weapon's mesh for near by and three distances. The far ones have about as many triangles whatever the model has: a finer weapon costs more only close to the camera.
+export function smallLevels(g) { return Object.assign([g, simpler(g, 0.35, 0.003), simpler(g, 0.14, 0.008), simpler(g, 0.05, 0.016)], { small: true }); }   // (what hangs on his body: a few pixels from the second distance on)
 export function weaponLevels(g) { const k = Math.min(1, 5400 / g.index.count); return [g, simpler(g, 0.6 * k, 0.004), simpler(g, 0.35 * k, 0.012), simpler(g, 0.15 * k, 0.03)]; }
 // Skinned meshes made for the same bones, as one.
 export function joinSkins(meshes, rig, plain = false) { const list = meshes.map((o) => shape(o, rig.fit(o))); for (const g of list) for (const k of Object.keys(g.attributes)) if (plain && !/^(position|normal|skin)/.test(k)) g.deleteAttribute(k); return list.length > 1 ? mergeGeometries(list) : list[0]; }

@@ -1,4 +1,4 @@
-// Every clip of animations.male_operator 1.9.0, in a fixed order: a clip's number (its index + 1) is its action id on
+// Every clip of animations.male_operator 1.15.0, in a fixed order: a clip's number (its index + 1) is its action id on
 // the wire. Durations come from the GLB, the rest from its manifest; test/clips.test.js checks this table against both,
 // so a new asset version that changes something fails a test instead of drifting.
 //   dur     seconds                        loop    repeats until something ends it
@@ -105,10 +105,20 @@ export const CLIPS = [
   { name: 'stick_charge_ground', dur: 2.6, rate: 2.2, upper: true, slot: 10, marks: { charge_stick: 0.933 } },   // (made on the legs of crouch_idle: he crouches for it, sim.js)
   // (made: no clip of the workbench's yet. `as`: played as that one; without it the pose is made in code, render/soldier.js)
   { name: 'smoke_throw', made: true, as: 'grenade_throw', dur: 2.1, upper: true, marks: { grenade_spawn: 0.333, grenade_pin: 0.76, grenade_release: 1.22 } },
-  { name: 'pack_throw', made: true, dur: 0.95, upper: true, marks: { pack_take: 0.26, pack_release: 0.55 } },   // (with the left hand; what the right one holds stays there)
+  // lying down: the gun goes to his left hand and back. Smoke is thrown alike
+  { name: 'grenade_throw_prone', dur: 2.8, marks: { attach_hand_l: 0.3, grenade_spawn: 0.7, grenade_pin: 1.1, grenade_release: 1.7, attach_grip: 2.4 } },
+  { name: 'smoke_throw_prone', made: true, as: 'grenade_throw_prone', dur: 2.8, marks: { attach_hand_l: 0.3, grenade_spawn: 0.7, grenade_pin: 1.1, grenade_release: 1.7, attach_grip: 2.4 } },
+  // a pack, with the left hand; what the right one holds stays there
+  { name: 'throw_pack_medium', dur: 1.8, rate: 2, upper: true, marks: { pack_take: 0.5, pack_release: 1.067 } },
+  { name: 'throw_pack_prone', dur: 2, rate: 2, marks: { pack_take: 0.667, pack_release: 1.233 } },
 ];
 export const ID = Object.fromEntries(CLIPS.map((c, i) => [c.name, i + 1]));
-export const throws = (id) => id !== 0 && (id === ID.grenade_throw || id === ID.smoke_throw);   // (a hand grenade of either kind)
+export const throws = (id) => id !== 0 && (id === ID.grenade_throw || id === ID.smoke_throw || id === ID.grenade_throw_prone || id === ID.smoke_throw_prone);   // (a grenade or a smoke grenade)
+export const smokes = (id) => id === ID.smoke_throw || id === ID.smoke_throw_prone;
+export const tosses = (id) => id !== 0 && (id === ID.throw_pack_medium || id === ID.throw_pack_prone);   // (a pack)
+// Clips that only the picture knows: played in place of another, with the pistol in his hand or crouched. The match runs by the
+// other one, whose length and markers they share (test/clips.test.js), so they need no number on the wire
+export const SEEN = { throw_pack_light: 'throw_pack_medium', throw_pack_crouch_medium: 'throw_pack_medium', throw_pack_crouch_light: 'throw_pack_medium', throw_pack_prone_light: 'throw_pack_prone', grenade_throw_prone_light: 'grenade_throw_prone' };
 export const clipOf = (id) => CLIPS[id - 1] || null;
 // What the hands can hold, by number: 0 nothing, 1 medium (rifle), 2 light (pistol), 3 heavy (launcher), 4 the tool, 5 the binoculars.
 // A 0 below is a clip that doesn't exist yet: that slot changes hands at once or can't be aimed.
@@ -129,4 +139,4 @@ export const sticks = (id) => id !== 0 && (id === ID.stick_charge_wall || id ===
 export const CARRY = [0, ID.ready_medium, ID.ready_light, ID.aim_heavy, 0, 0];   // in hand, but not aimed
 export const AIM = [0, ID.aim_medium, ID.aim_light, ID.aim_heavy, 0, 0];
 // In the workbench's file already, but not used yet: each gets its line in CLIPS with the job that needs it
-export const LATER = 'grenade_throw_prone grenade_throw_prone_light skydive_idle skydive_dive parachute_open parachute_idle parachute_turn_l parachute_turn_r parachute_flare parachute_land throw_pack_medium throw_pack_crouch_medium throw_pack_light throw_pack_crouch_light throw_pack_prone throw_pack_prone_light rappel_hook rappel_slide rappel_land rappel_stop rappel_hang rappel_aim rappel_let_go rappel_shot'.split(' ');
+export const LATER = 'skydive_idle skydive_dive parachute_open parachute_idle parachute_turn_l parachute_turn_r parachute_flare parachute_land rappel_hook rappel_slide rappel_land rappel_stop rappel_hang rappel_aim rappel_let_go rappel_shot draw_downed_light aim_downed_light aim_downed_light_up aim_downed_light_down aim_downed_light_l aim_downed_light_r fire_downed_light reload_downed_light stow_downed_light'.split(' ');

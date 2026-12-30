@@ -272,7 +272,7 @@ try {
       }
     }
   }
-  window.FIGHT = fight = new Fight(world); fight.model = A.weapons[4].scene; fight.alone = true; A.step = (...a) => world.step(...a); team = Array.from({ length: SOLDIERS }, (_, i) => { const p = { s: newSoldier(kitOf(i)), v: new SoldierView(A, world.scene) }; p.v.wear(sideOf(i), kitOf(i)); return p; });
+  window.FIGHT = fight = new Fight(world); fight.model = A.weapons[4].scene; fight.can = A.goods.smoke.scene; fight.alone = true; A.step = (...a) => world.step(...a); team = Array.from({ length: SOLDIERS }, (_, i) => { const p = { s: newSoldier(kitOf(i)), v: new SoldierView(A, world.scene) }; p.v.wear(sideOf(i), kitOf(i)); return p; });
   if (query.get('war')) world.front.level = Number(query.get('war'));
   if (query.get('hour') || query.get('weather')) world.air.set({ hour: query.get('hour') ? Number(query.get('hour')) : null, kind: query.get('weather') });
   window.WORLD = world;   // (to switch parts off by hand and see what they cost)

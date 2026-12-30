@@ -1,12 +1,13 @@
 // What bots do with the ground they fight on: lying down, a place at a window of a house by the flag, and shooting at the tyres
 // of a car that drives past. As everywhere a bot only makes up input: whether there is room to lie is prone.js, how one walks
 // about in a house rooms.js, what takes the air out of a tyre tyres.js.
-import { BTN, TICK_RATE } from '../shared/sim.js';
+import { BTN, CMD, TICK_RATE, windowFor } from '../shared/sim.js';
 import { inZone, other } from '../shared/battle.js';
 import { meet } from '../shared/bullets.js';
 import { CAR, TYRE, speedOf, toWorld, tyre } from '../shared/car.js';
 import { classOf } from '../shared/classes.js';
 import { army } from '../shared/houses.js';
+import { BREAK, IN, goesIn } from '../shared/windows.js';
 import { roomToLie } from '../shared/prone.js';
 import { heightAt } from '../shared/terrain.js';
 import { wrapAngle } from '../fieldkit/core/math.js';
@@ -63,22 +64,27 @@ export class Fieldcraft {
       if (army(h.m) || Math.hypot(h.x - flag.x, h.z - flag.z) > HOUSE + wide || (busy.get(h) || 0) >= IN_HOUSE || now < (this.later.get(h) || 0) || this.game.ruins.falls.has(h)) continue; const plan = this.rooms.of(map, h, now); if (!plan || plan.again !== h.again) continue;
       for (const q of plan.posts) { const d = Math.hypot(q.x - flag.x, q.z - flag.z), v = (q.floor ? 5 : 0) + 12 * Math.cos(wrapAngle(Math.atan2((d > 18 && !b.wants?.to ? flag : to).x - q.x, (d > 18 && !b.wants?.to ? flag : to).z - q.z) - q.yaw)) - Math.max(0, d - 13 - wide) * 0.8 + this.luck() * 5; if (v > most && v > 0) { if (d > HOUSE) { const S = (q.sees ??= new Map()); if (!S.has(flag)) { if (!looks) continue; looks--; S.set(flag, this.lookouts.view(map, q.x, q.y + 1.58, q.z, flag)); } if (S.get(flag) < 0.4) continue; } most = v; best = { h, plan, post: q }; } }
     }
-    if (!best) return; const path = this.rooms.way(best.plan, best.post.n); b.house = { ...best, again: best.h.again, f, path, k: 0, phase: 'to', seeks, till: now + (seeks ? 30 + Math.hypot(best.post.x - s.x, best.post.z - s.z) / 2 : 14) * TICK_RATE, moved: now, best: Infinity, field: null };
+    if (!best) return; const path = this.rooms.by(best.plan, best.post.n, s, b.climbs ? -40 : 2); b.house = { ...best, again: best.h.again, f, path, k: 0, phase: 'to', seeks, till: now + (seeks ? 30 + Math.hypot(best.post.x - s.x, best.post.z - s.z) / 2 : 14) * TICK_RATE, moved: now, best: Infinity, field: null };
   }
   leave(p, H, now) { H.phase = 'out'; H.moved = now; H.best = Infinity; H.k = this.close(p.s, H); }
   close(s, H) { let k = 0, least = Infinity; H.path.forEach((o, n) => { const d = Math.hypot(o.x - s.x, o.z - s.z) + Math.abs(o.y - s.y) * 3; if (d < least) { least = d; k = n; } }); return k; }
   // every tick: where he steps next, [x, z] or null: he stands where he should (bots.js, act)
   steps(p, i, now) {
     const b = p.bot, s = p.s, H = b.house, { path } = H, stop = (rest) => { this.later.set(H.h, now + rest * TICK_RATE); b.house = null; b.indoors = now + AGAIN * TICK_RATE; return null; }, to = (o) => [o.x - s.x, o.z - s.z], far = (o) => Math.hypot(o.x - s.x, o.z - s.z);
+    if (goesIn(s.act) || s.act === BREAK) { H.moved = now; H.best = Infinity; H.leapt = true; return null; }   // (on his way through a window)
+    if (H.leapt && s.grounded) { H.leapt = false; if (H.phase !== 'to') H.k = this.close(s, H); }
     if (H.phase === 'to') {
       const o = path[0], d = far(o); if (d < 0.5) { H.phase = 'in'; H.k = 1; H.moved = now; H.best = Infinity; H.till = now + (STAYS[0] + this.luck() * STAYS[1]) * (classOf(s).bot.watches ? 2.4 : 1) * TICK_RATE; }
       else { if (H.straight === undefined || now % 15 === 0) H.straight = this.bots.engineers.straight(s, o.x, o.z); if (H.straight || d < 2.2) return to(o); const { nav } = this.battle; if (!H.field) { let at = null, least = 9; for (let v = -8; v <= 8; v += 4) for (let u = -8; u <= 8; u += 4) { const l = Math.hypot(u, v); if (l < least && nav.open(o.x + u, o.z + v)) { least = l; at = [o.x + u, o.z + v]; } } if (!at) return stop(60); H.field = (H.plan.fields ??= new Map()).get(o); if (!H.field) { H.flood ??= nav.flood(...at, H.seeks ? 210 : 60, 300); if (!(H.field = H.flood.next().value)) return to(o); H.plan.fields.set(o, H.field); } } const w = nav.next(H.field, s.x, s.z, 3); return w ? [w[0] - s.x, w[1] - s.z] : to(o); }
     }
     if (H.phase === 'at') { const o = path[path.length - 1], d = far(o); if (d > 1.5 || Math.abs(o.y - s.y) > 1) { H.phase = 'in'; H.k = this.close(s, H); H.moved = now; H.best = Infinity; } else { if ((now - p.hurtAt < 80 && s.hp < 75) || s.act) i.buttons |= BTN.CROUCH; return d > 0.25 ? to(o) : null; } }
-    const by = H.phase === 'in' ? 1 : -1; while (path[H.k] && far(path[H.k]) < 0.32 && Math.abs(path[H.k].y - s.y) < 0.8) { H.k += by; H.best = Infinity; H.moved = now; }
+    const by = H.phase === 'in' ? 1 : -1; while (path[H.k] && !(H.k === 0 && path[0].win !== undefined && this.rooms.house(this.game.current.map, s)) && far(path[H.k]) < 0.32 && Math.abs(path[H.k].y - s.y) < 0.8) { H.k += by; H.best = Infinity; H.moved = now; }
     if (H.k >= path.length) { H.phase = 'at'; return null; } if (H.k < 0) { b.house = null; b.indoors = now + AGAIN * TICK_RATE; return null; }
-    const o = path[H.k], d = far(o); if (d < H.best - 0.05) { H.best = d; H.moved = now; } else if (now - H.moved > 1.2 * TICK_RATE) { const k = this.close(s, H); if (H.again2 > 2) return stop(60); H.again2 = (H.again2 || 0) + 1; H.k = k; H.best = Infinity; H.moved = now; } return to(o);
+    const o = path[H.k], d = far(o); if (d < H.best - 0.05) { H.best = d; H.moved = now; } else if (now - H.moved > 1.2 * TICK_RATE) { const k = this.close(s, H); if (H.again2 > 2) return stop(60); H.again2 = (H.again2 || 0) + 1; H.k = k; H.best = Infinity; H.moved = now; }
+    if (path[0].win !== undefined && H.k === (by > 0 ? 1 : 0) && !this.rooms.house(this.game.current.map, s) === by > 0) this.climb(p, i, to(o)); return to(o);
   }
+  // through the window between him and where he steps next: running he jumps, else he knocks the glass in first
+  climb(p, i, [x, z]) { const { map } = this.game.current, w = windowFor(map, p.s, { yaw: Math.atan2(x, z), mx: 0, mz: 1 }); if (!w) return; if (w.id === IN && !map.opened?.(w.h, w.n)) i.cmd = CMD.SMASH; else i.buttons |= BTN.JUMP; }
   // straight there, without looking for ways round: in here the way is already worked out
   tread(i, [x, z], most = 1) { const l = Math.hypot(x, z) || 1, k = Math.min(most, l / 0.35), S = Math.sin(i.yaw), C = Math.cos(i.yaw); i.mz = (x * S + z * C) / l * k; i.mx = (-x * C + z * S) / l * k; i.buttons &= ~BTN.SPRINT; }
   gaze(p, now) { const H = p.bot.house; return H?.phase === 'at' ? [H.post.yaw + Math.sin(now * 0.007 + p.bot.off) * 0.65, H.post.floor ? -0.12 : -0.02] : null; }

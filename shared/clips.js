@@ -115,6 +115,10 @@ export const CLIPS = [
   // These two stand for all of them on the wire; which one is played goes by what he has and whether he crouches (`thighClip`)
   { name: 'draw_breach', dur: 1.7, upper: true, slot: 10, marks: { attach_hand_l: 0.5, attach_hand: 1.2 } },
   { name: 'stow_breach', dur: 1.7, upper: true, slot: 10, marks: { attach_hand_l: 0.5, attach_stow: 1.2 } },
+  // in and out by a window (windows.js); the blows end in the pose the first one starts in
+  { name: 'vault_window', dur: 2.4, rate: 1.35, travel: 2.24, ref: 1.4, entry: 0.9, marks: { hand_l_down: 0.54 } },
+  { name: 'vault_window_run', dur: 0.97, rate: 1.15, travel: 3.383, ref: 3.5, entry: 1.42, marks: { window_break: 0.267 } },
+  { name: 'break_window', dur: 1.67, rate: 1.3, marks: { window_break: 0.467, window_clear: 0.933 } },
 ];
 export const ID = Object.fromEntries(CLIPS.map((c, i) => [c.name, i + 1]));
 export const throws = (id) => id !== 0 && (id === ID.grenade_throw || id === ID.smoke_throw || id === ID.grenade_throw_prone || id === ID.smoke_throw_prone);   // (a grenade or a smoke grenade)
@@ -157,4 +161,4 @@ export const ROPED = 'rappel_hook rappel_slide rappel_land rappel_stop rappel_ha
 // On the grappling hook (grapple.js): also the picture's alone
 export const HOOKED = 'draw_grapple grapple_start grapple_climb grapple_hang grapple_side_l grapple_side_r grapple_aim_r grapple_aim_up grapple_aim_l grapple_aim_down grapple_pistol_draw grapple_pistol_stow grapple_pistol_reload grapple_window grapple_roof'.split(' ');
 // In the workbench's file already, but not used yet: each gets its line in CLIPS with the job that needs it
-export const LATER = 'vault_window vault_window_run break_window swim_enter swim_idle swim_slow swim_fast swim_shot swim_exit swim_climb dive_down dive_idle dive_swim dive_up stow_grapple skydive_idle skydive_dive parachute_open parachute_idle parachute_turn_l parachute_turn_r parachute_flare parachute_land rappel_let_go rappel_shot'.split(' ');
+export const LATER = 'swim_enter swim_idle swim_slow swim_fast swim_shot swim_exit swim_climb dive_down dive_idle dive_swim dive_up stow_grapple skydive_idle skydive_dive parachute_open parachute_idle parachute_turn_l parachute_turn_r parachute_flare parachute_land rappel_let_go rappel_shot'.split(' ');

@@ -13,6 +13,7 @@ import { around, treeAt } from './trees.js';
 import { ceiling, flightsBy, houseHit, overhead, pushOut, topAt as floorAt } from './houses.js';
 import { nearbyLights, switchAt } from './lights.js';
 import { AIR, sky } from './sky.js';
+import { BREAK, FALLS, IN, crossing, goesIn, lets, windowAhead } from './windows.js';
 import { eyeOf, lying, roomToLie } from './prone.js';
 import { CALLS, LOWERED, RAISED, RECON, flareOf, spotted } from './strike.js';
 import { DETONATOR, HAS, TOOL, TOOL_WAIT, isPack, packOf, restock as more } from './packs.js';
@@ -33,7 +34,7 @@ export const BTN = { JUMP: 1, SPRINT: 2, WALK: 4, CROUCH: 8, AIM: 16, FIRE: 32, 
 // what an input can ask for once: 1..CLIPS.length plays that clip (the test panel), or one of these
 // HANDS + n: take slot n of clips.js in hand (0: put everything away). USE: whatever there is to do here: get up, get in, get out.
 // SEAT + n: move to seat n of the car (car.js), NEXT_SEAT: to the next seat a rider can take. GADGET: puts down what his class has for it (gadget in classes.js). DOORS: the side doors of a transport helicopter, for its pilot. CALL + n: what the next flare asks for (strike.js)
-export const CMD = { HANDS: 160, MEDIUM: 161, LIGHT: 162, HEAVY: 163, TOOL: 164, RELOAD: 170, GRENADE: 171, DOWN: 172, USE: 173, SEAT: 180, NEXT_SEAT: 179, RECON: 165, GADGET: 174, DROP_PACK: 175, SMOKE: 176, DOORS: 177, HOOK: 178, CALL: 190 };
+export const CMD = { HANDS: 160, MEDIUM: 161, LIGHT: 162, HEAVY: 163, TOOL: 164, RELOAD: 170, GRENADE: 171, DOWN: 172, USE: 173, SEAT: 180, NEXT_SEAT: 179, RECON: 165, GADGET: 174, DROP_PACK: 175, SMOKE: 176, DOORS: 177, HOOK: 178, SMASH: 187, CALL: 190 };
 export const MOVE = {
   walk: 1.4062, hip: 2.3, run: 3.92, sprint: 5.87, crouch: 1.35, stairs: 2.8,   // m/s
   aside: 1.1,   // sideways or backwards with the sights up
@@ -126,6 +127,23 @@ function vaultAhead(map, s, dir) {
     return { id, x: s.x, z: face + c.z - sg * entry, yaw: sg > 0 ? 0 : Math.PI, dist, entry };
   }
   return null;
+}
+
+// the window ahead (windows.js), for the way he goes
+const nextWindow = (map, s, dir) => windowAhead(map, s, dir, groundAt, (x, z, y) => { const [a, b] = collide(map, { ...s, x, z, y }, x, z, MOVE.tall); return Math.abs(a - x) + Math.abs(b - z) < 0.06; });
+const wayOf = (s, input) => { const S = Math.sin(input.yaw), C = Math.cos(input.yaw), { mx, mz } = input; return Math.hypot(mx, mz) > 0.1 ? Math.atan2(S * mz - C * mx, C * mz + S * mx) : null; };
+const jumps = (s) => s.grounded && !s.prone && !s.crouch && !s.ride && !s.air && !s.aid && !s.man && s.hp > 0 && !s.dead && (!s.act || clipOf(s.act).upper || clipOf(s.act).soft);
+// The window he would go through if he jumped now, or null. The browser asks it for the hint and for the glass, bots for the way in
+export function windowFor(map, s, input) { return map.houses && jumps(s) ? nextWindow(map, s, wayOf(s, input) ?? s.yaw) : null; }
+function through(map, s, v, blows) {
+  if (s.weapon === 3) { s.next = THROW + 3; s.weapon = 0; }   // (a launcher doesn't fit through: on his back until he is in)
+  const { next } = s; beginTravel(map, s, v.id, v.x, v.z, v.yaw); if (next > THROW) s.next = next; s.ey = v.y; s.vy = v.down; s.aim = false; map.entered?.(v.h, v.n); if (blows) { begin(s, BREAK); s.vx = s.vz = 0; }   // (ey: the floor behind the sill, vy: down from it to where he lands. entered: only the server has it)
+}
+// Two blows with the butt, from the place he then climbs in from
+const CLEARED = Math.round(1.3 / CLIPS[BREAK - 1].rate * TICK_RATE);
+function smashing(map, s) {
+  const k = Math.max(0, 1 - s.actT / 18); s.x = s.ex + s.ox * k; s.z = s.ez + s.oz * k; s.y = groundAt(map, s.x, s.z, s.y); s.aim = false; s.up = 0;
+  if (s.actT >= CLEARED) { begin(s, IN); s.ox = s.oz = 0; } return settle(s);
 }
 
 // ---- actions ----
@@ -269,7 +287,7 @@ function board(map, s) {
   const to = s.grounded && !s.dead && !s.prone && !isDown(s) && !getsUp(s) && map.cars && !clipOf(s.act)?.travel ? seatFor(map, s) : null; if (!to) return false; const door = atDoor(map, s, to), { x, y, z } = s;
   Object.assign(s, { weapon: 0, next: 0, launched: false, knockback: 0, act: 0, actT: 0, up: 0, ready: 0, cool: 0, heat: 0, eye: EYE.stand, side: EYE.hip, ox: 0, oz: 0, grab: 0, flare: 0 }); sit(map, s, to); if (map.cars[to.car - 1].kind) return true; if (door) begin(s, ID.vehicle_enter_driver); else { Object.assign(s, { x, y, z }); hop(map, s); } ride(map, s); return true;
 }
-function command(map, s, cmd, shot) {
+function command(map, s, cmd, shot, input) {
   const hooks = cmd === CMD.HOOK; if (hooks) cmd = CMD.USE;   // (as USE, and the grappling hook if there is nothing else: whoever asks has its clips)
   if (cmd === CMD.USE) {   // (shot down: only someone else can help)
     if (isDown(s)) { if (s.hp > 0) revive(map, s, s.hp); return; } if (s.grounded && toHelp(map, s)) return; const gun = !s.next && !busy(s) && gunBy(map, s); if (gun) { Object.assign(s, { man: gun, act: 0, actT: 0, up: 0, heat: 0, cool: Math.max(s.cool, 12), crouch: false, prone: false, aim: false, grab: 0, vx: 0, vz: 0 }); map.guns[gun - 1].who = s.id; return; } if (board(map, s)) return; const at = s.grounded && !busy(s) && switchAt(map, s); if (at) { map.flick?.(at.h, s); return; } const up = hooks && hookFor(map, s); if (up) { s.next = 0; if (s.weapon) putAway(s); return hook.begin(s, up); } if (map.cars?.length) s.grab = GRAB; return;   // (flick: only the server has it)
@@ -286,6 +304,7 @@ function command(map, s, cmd, shot) {
   if (cmd >= CMD.HANDS && cmd <= CMD.RECON) return take(s, cmd - CMD.HANDS); if (cmd === CMD.GADGET) return take(s, CHARGE);
   if (cmd > CMD.CALL && cmd < CMD.CALL + CALLS.length) { if (!s.flare) s.call = cmd - CMD.CALL; return; } if (s.flare) return;
   if (!s.grounded || (busy(s) && !((cmd === CMD.GRENADE || cmd === CMD.SMOKE) && (reloading(s) || stowing(s))))) return;
+  if (cmd === CMD.SMASH) { const v = map.houses && jumps(s) && nextWindow(map, s, wayOf(s, input) ?? s.yaw); if (v?.id === IN) through(map, s, v, true); return; }
   if (cmd === CMD.RELOAD) reload(s);
   else if (cmd === CMD.GRENADE && s.nades > 0) grenade(s, false);
   else if (cmd === CMD.SMOKE && s.smokes > 0) grenade(s, true);
@@ -491,7 +510,7 @@ export function step(map, s, input, shot) {
   if (map.cars?.length && s.hp > 0 && !s.dead && !s.prone && !s.aid && !isDown(s) && !getsUp(s) && !clipOf(s.act)?.travel && upRamp(map, s)) { Object.assign(s, { next: 0, act: 0, actT: 0, ready: 0, eye: EYE.stand, side: EYE.hip, grab: 0, flare: 0, crouch: false, aim: false, buttons: input.buttons }); return settle(s); }
   const pressed = input.buttons & ~s.buttons; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch;
   if (s.aid || input.buttons & BTN.USE) input = helping(map, s, input);
-  if (input.cmd) command(map, s, input.cmd, shot); if (s.grab && !s.ride && !s.aid) { s.grab--; board(map, s); } if (s.ride) return settle(s);
+  if (input.cmd) command(map, s, input.cmd, shot, input); if (s.grab && !s.ride && !s.aid) { s.grab--; board(map, s); } if (s.ride) return settle(s);
   if (s.cool) s.cool--; s.heat = Math.max(0, s.heat - COOLING); s.pull = pressed & BTN.FIRE ? 20 : s.pull && s.pull - 1; const trigger = !!(input.buttons & BTN.FIRE), sights = !!(input.buttons & BTN.AIM); s.ready = trigger ? READY : input.buttons & BTN.SPRINT ? 0 : Math.max(0, s.ready - 1);
   if (s.pull && shells(s.act)) { s.pull = 20; s.ready = READY; }   // (a shot asked for while he loads shells: as soon as this one is in and the pump is shut)
   s.eye += ((isDown(s) || (getsUp(s) && s.actT < UP_KNEE / 2) ? (armed(s) ? EYE.armed : EYE.down) : s.prone && !(s.act === ID.crouch_to_prone && s.actT < 24) && !(s.act === ID.prone_to_crouch && s.actT > 40) ? eyeOf(map, s) : s.crouch || kneels(s) || (getsUp(s) && s.actT < UP_KNEE) ? EYE.crouch : EYE.stand) - s.eye) * 0.14; let side = s.aim && sights ? EYE.aim : EYE.hip; if (map.cars?.length) { const w = side + 0.3, h = carHit(map, s.x, s.y + s.eye, s.z, -Math.cos(s.aimYaw) * w, 0, Math.sin(s.aimYaw) * w); if (h) side = Math.max(0, h.t * w - 0.3); } if (map.houses) side = besideWall(map, s, side); s.side += (side - s.side) * 0.17;   // (the view keeps out of a car or wall beside him)
@@ -508,10 +527,15 @@ export function step(map, s, input, shot) {
     const rate = rateOf(s), end = Math.round(c.dur / rate * TICK_RATE);
     if (c.travel) {
       const t = Math.min(1, s.actT / end), k = Math.max(0, 1 - s.actT / 18), fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
-      s.x = s.ex + fx * c.travel * t + s.ox * k; s.z = s.ez + fz * c.travel * t + s.oz * k; s.y = s.ey + s.vy * t; s.grounded = true; s.aim = false; s.up = 0;
+      s.x = s.ex + fx * c.travel * t + s.ox * k; s.z = s.ez + fz * c.travel * t + s.oz * k; s.grounded = true; s.aim = false; s.up = 0;
+      if (goesIn(s.act)) {   // up to the floor's height by the time he is over the sill, then down to where he lands, or off into the air
+        const at = crossing(s.act), low = s.vy < -FALLS; s.y = t < at ? s.y + (s.ey - s.y) / Math.max(1, (at - t) * end + 1) : low ? s.ey : s.ey + s.vy * (t - at) / (1 - at);
+        if (low && t >= lets(s.act)) { begin(s, 0); s.vy = 0; s.grounded = false; return settle(s); }
+      } else s.y = s.ey + s.vy * t;
       if (t >= 1) finish(map, s, c);
       return settle(s);
     }
+    if (s.act === BREAK) return smashing(map, s);
     if (c.hold) { if (s.actT > end + 90 && !s.dead) { turnOver(map, s); if (s.weapon) { s.next = THROW + s.weapon; s.weapon = 0; } begin(s, ID.downed_recover); } }   // lies there a moment, then sits up and waves for help
     else if (s.act === ID.jump_start && s.actT === Math.round(c.marks.takeoff * TICK_RATE)) { s.vy = MOVE.jump; s.grounded = false; }
     if (reloading(s) && gunOf(s) && s.actT === Math.round(loadedAt(c) / rate * TICK_RATE)) fill(s, s.weapon, shells(s.act) ? 1 : 255); if (tosses(s.act) && s.packs > 0 && s.actT === Math.round(c.marks.pack_release / rate * TICK_RATE)) { const { tool } = classOf(s); s.packs--; if (!s.wait) s.wait = TOOL_WAIT(tool); shot?.(packOf(map, s, tool), s); }
@@ -539,6 +563,7 @@ export function step(map, s, input, shot) {
   // jumping, or vaulting: holding the key on the way to a wall vaults it when it's near enough
   if (s.grounded && !locked && !s.crouch && s.act !== ID.jump_start && (input.buttons & BTN.JUMP)) {
     const v = vaultAhead(map, s, wants ? Math.atan2(dx, dz) : s.yaw);
+    const w = !v && map.houses ? nextWindow(map, s, wants ? Math.atan2(dx, dz) : s.yaw) : null; if (w) { through(map, s, w); return settle(s); }
     if (v && v.dist <= v.entry + 0.35) { beginTravel(map, s, v.id, v.x, v.z, v.yaw); s.aim = false; return settle(s); }
     if (!v && (pressed & BTN.JUMP)) jump(s);
   }

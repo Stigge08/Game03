@@ -12,7 +12,7 @@ import { newTank, onHull } from '../shared/tank.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { fixtures, lights, wiring, setBroken } from '../shared/lights.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
-import { TICK_RATE, groundAt, knock, spawnSoldier, landing, outfit, restock } from '../shared/sim.js';
+import { TICK_RATE, groundAt, knock, newSoldier, windowFor, spawnSoldier, landing, outfit, restock } from '../shared/sim.js';
 import { CLASSES, gadgetOf } from '../shared/classes.js';
 import { CHARGE, NEAR, chargeOf } from '../shared/charges.js';
 import { MATE, SQUAD } from '../shared/squad.js';
@@ -21,7 +21,7 @@ import { fits } from '../shared/prone.js';
 import { midOf, plotOf } from '../shared/fire.js';
 import { bulletOf, meet } from '../shared/bullets.js';
 import { treeAt } from '../shared/trees.js';
-import { GONE, K, M, MOST_HOUSES, STONE, WOOD, army, setHouses, raise, houseHit, spot, toHouse, toWorld } from '../shared/houses.js';
+import { GONE, K, M, MOST_HOUSES, STONE, WOOD, army, setHouses, raise, houseHit, quarter, spot, toHouse, toWorld } from '../shared/houses.js';
 import { OFTEN, place, village } from '../shared/build.js';
 import { HANGS, WALL, begin, beside, hookAt, openings } from '../shared/grapple.js';
 import { SAY } from '../shared/squad.js';
@@ -211,6 +211,10 @@ const THINGS = {
   bf_watch: { group: 'Bots on foot', name: 'Our Recon goes to a lookout and watches the flag; I stand beside', does: (t, p) => t.observer(p, { ours: true }) },
   bf_sniper: { group: 'Bots on foot', name: 'An enemy Recon lies on a lookout and I stand at the flag', does: (t, p) => t.observer(p, { ours: false }) },
   bf_window: { group: 'Bots on foot', name: 'Our Recon goes to a window of a house', does: (t, p) => t.observer(p, { ours: true, window: true }) },
+  vw_out: { group: 'Windows', name: 'Before a window with glass: run and jump, or stand close and jump', does: (t, p) => t.window(p, false) },
+  vw_in: { group: 'Windows', name: 'Inside, before a window with glass', does: (t, p) => t.window(p, true) },
+  vw_up: { group: 'Windows', name: 'Upstairs, before a window: jump down', does: (t, p) => t.window(p, true, 1) },
+  vw_bot: { group: 'Windows', name: 'A mate goes into a house by a window', does: (t, p) => t.observer(p, { ours: true, window: true, climbs: true }) },
   bf_lie: { group: 'Bots on foot', name: 'An enemy far off lies down and shoots at me', does: (t, p, l) => t.lowly(p, l, false) },
   bf_fire: { group: 'Bots on foot', name: 'A squad mate in the open is shot at from far off: cover, or down', does: (t, p, l) => t.lowly(p, l, true, true) },
   bf_mate: { group: 'Bots on foot', name: 'A squad mate lies down when I do', does: (t, p, l) => t.lowly(p, l, true) },
@@ -600,13 +604,22 @@ export class Testing {
     return { ...YES(what === 'gun' ? `${q.name} looks for a place for it` : `${q.name} is on to it`), yaw, pitch: 0 };
   }
   // a Recon by himself at a lookout or a window (server/lookouts.js, fieldcraft.js): ours, and he looks on; or theirs, and he stands at the flag
-  observer(p, { ours, window = false }) {
+  // before a window of a house near by, another one each time, so that its glass is whole
+  window(p, inside, floor = 0) {
+    const { map } = this, { s } = p; if (s.hp <= 0 || s.ride || s.air) return NO('On your feet, please'); const all = [];
+    for (const h of map.houses?.list || []) if (!army(h.m)) h.b.forEach((b, n) => {
+      if (b.k !== K.window || b.st || b.f !== floor) return; const [sx, sy, sz] = spot(h, b), at = (w) => { const [u, v] = quarter(b.s, 0, w); return toWorld(h, sx + u, sz + v); }, [x, z] = at(inside ? 0.1 : 6), [a, c] = at(1.5), yaw = Math.atan2(a - x, c - z), y = groundAt(map, x, z, h.y + sy + 0.3), [ex, ez] = at(inside ? 0.6 : 2.5);
+      if (Math.abs(y - h.y - sy) > 0.65 || !windowFor(map, { ...newSoldier(), x: ex, z: ez, y: groundAt(map, ex, ez, h.y + sy + 0.3), grounded: true, yaw }, { yaw, mx: 0, mz: 0 })) return; all.push({ x, z, y, yaw, d: Math.hypot(h.x - s.x, h.z - s.z) });
+    });
+    if (!all.length) return NO('No such window here: put a house down first, under Houses'); all.sort((a, b) => a.d - b.d); this.panes = (this.panes ?? -1) + 1; const q = all[this.panes % Math.min(all.length, 24)]; this.stand(p, q, q.y, q.yaw); return { ...YES(inside ? 'Jump takes you out' : 'Run and hold jump, or go close and jump'), yaw: q.yaw, pitch: 0 };
+  }
+  observer(p, { ours, window = false, climbs = false }) {
     const { map, game } = this, { s } = p, b = game.battle; if (!b) return NO('Only in a battle'); if (s.ride || s.hp <= 0 || s.air) return NO('On your feet, please'); const { craft } = b.bots, far = (o) => Math.hypot(o.x - s.x, o.z - s.z); let f = -1, at = null, stand = null;
     if (window) { let least = Infinity; for (const [n, flag] of b.flags.entries()) for (const h of map.houses?.list || []) { if (army(h.m) || Math.hypot(h.x - flag.x, h.z - flag.z) > 24 || far(h) >= least) continue; least = far(h); f = n; at = h; } if (!at) return NO('No house by a flag on this map'); }
     else { let least = Infinity; craft.lookouts.places.forEach((list, n) => { for (const o of list) if (o.lies && far(o) < least) { least = far(o); f = n; at = o; } }); if (!at) return NO(craft.lookouts.run ? 'Not looked for yet: try again in some seconds' : 'No lookout on this map'); }
     this.bring(p, ours); const q = [...b.bots.all()].find((o) => this.fit(o) && !o.s.ride && (o.team === p.team) === ours); if (!q) return NO(`No ${ours ? 'bot of ours' : 'enemy'} is free: Match, Bots back`); const flag = b.flags[f], l = Math.hypot(flag.x - at.x, flag.z - at.z), u = (flag.x - at.x) / l, v = (flag.z - at.z) / l;
     const open = (x, z, r0) => { for (let r = r0; r < r0 + 14; r += 2) for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, X = x + Math.sin(a) * r, Z = z + Math.cos(a) * r; if (b.nav.open(X, Z) && (window || at.field[b.nav.at(X, Z)] < Infinity)) return { x: X, z: Z }; } return { x, z }; }, from = window ? open(at.x, at.z, at.r + 3) : open(at.x - u * 6, at.z - v * 6, 5); stand = window ? open(flag.x, flag.z, 4) : ours ? open(at.x - u * 5 - v * 2.5, at.z - v * 5 + u * 2.5, 0) : open(flag.x, flag.z, 1);
-    q.squad = (p.squad + 1) % 4; this.armed(q, 3, from.x, from.z, Math.atan2(u, v)); Object.assign(q.bot, { free: true, hold: 0, wants: { f, window, till: Infinity, to: window ? stand : null }, lookAt: 0, indoors: 0, watch: null, watched: null, house: null, lie: null, lieAt: 0 }); b.bots.squads.set(b.squads.key(q), { flag: f, till: Infinity, took: Infinity }); if (!window) craft.lookouts.send(q, at, game.tick);
+    q.squad = (p.squad + 1) % 4; this.armed(q, 3, from.x, from.z, Math.atan2(u, v)); Object.assign(q.bot, { free: true, hold: 0, climbs, wants: { f, window, till: Infinity, to: window ? stand : null }, lookAt: 0, indoors: 0, watch: null, watched: null, house: null, lie: null, lieAt: 0 }); b.bots.squads.set(b.squads.key(q), { flag: f, till: Infinity, took: Infinity }); if (!window) craft.lookouts.send(q, at, game.tick);
     const see = at, yaw = Math.atan2(see.x - stand.x, see.z - stand.z); this.stand(p, landing(map, stand.x, stand.z), 1e4, yaw); return { ...YES(window ? `${q.name} is on the way to a window` : ours ? `${q.name} watches flag ${letter(f)}` : `${q.name} is over there, ${Math.round(l)} m off`), yaw, pitch: 0 };
   }
   // lying down: an enemy with a machine gun some way off, or a mate who does as he does

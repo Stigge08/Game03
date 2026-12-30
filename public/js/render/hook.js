@@ -40,7 +40,7 @@ export class HookView {
   // his boots go through the pane: for show, in each browser, as every pane
   glass(map, s, v) {
     const h = houseOf(map, s), o = h && openings(h).find((q) => q.n === s.grapI); if (!o || o.roof || inClip(s, false) < PATHS.window.breaks) return; v.H.broke = true;
-    for (const side of [-0.3, 0.3]) for (const up of [0.3, 0.9]) { const x = o.x - o.oz * side, z = o.z + o.ox * side, y = o.y + up; this.world.houses?.pierce(x + o.ox * 0.6, y, z + o.oz * 0.6, x - o.ox * 0.6, y, z - o.oz * 0.6); }
+    this.world.houses?.knock(o.x + o.ox * 0.6, o.y - 1, o.z + o.oz * 0.6, o.yaw, (x, z, y) => groundAt(map, x, z, y + 0.3));   // (bars and glass, as for one who jumps in)
   }
   one(map, s, v, share, wide) {
     const h = houseOf(map, s), o = h && openings(h).find((q) => q.n === s.grapB); if (!o || (s.grap === SHOOTS && s.grapT < T.fires)) return; const { S } = this, lvl = Math.max(0, S.level('rope', share)), hl = S.level('hook', share), B = v.bones, n = V(o.ox, 0, o.oz), left = V(-o.oz, 0, o.ox);

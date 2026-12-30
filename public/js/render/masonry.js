@@ -132,9 +132,9 @@ let one = null, kit = null;
 export const loadHouses = (renderer, plain = false) => (one ??= read(renderer, plain));
 export const theKit = () => kit;
 async function read(renderer, plain) {
-  const L = models(renderer), pics = (map) => Promise.all(LAYERS.map((l) => L.ktx2Loader.loadAsync(`${DIR}textures/${l}_${map}.ktx2`))), [table, glb, albedo, normal, arh] = await Promise.all([json(`${DIR}table.json`), L.loadAsync(`${DIR}village_blocks.glb`), pics('albedo'), ...(plain ? [null, null] : [pics('normal'), pics('arh')])]);
+  const L = models(renderer), pics = (map) => Promise.all(LAYERS.map((l) => L.ktx2Loader.loadAsync(`${DIR}textures/${l}_${map}.ktx2`))), [table, burst, glb, albedo, normal, arh] = await Promise.all([json(`${DIR}table.json`), json(`${DIR}window_break.json`), L.loadAsync(`${DIR}village_blocks.glb`), pics('albedo'), ...(plain ? [null, null] : [pics('normal'), pics('arh')])]);
   const nodes = {}; glb.scene.updateMatrixWorld(true); for (const o of glb.scene.children) nodes[o.name] = shape(o);
-  const maps = { albedo: stack(albedo, true), normal: plain ? null : stack(normal, false), arh: plain ? null : stack(arh, false), noise: noise() }, far = material(maps, true); return (kit = { table, nodes, noise: maps.noise, far, near: plain ? far : material(maps, false) });   // (plain, for phones: the cheap one everywhere)
+  const maps = { albedo: stack(albedo, true), normal: plain ? null : stack(normal, false), arh: plain ? null : stack(arh, false), noise: noise() }, far = material(maps, true); return (kit = { table, nodes, burst, shape: alone, noise: maps.noise, far, near: plain ? far : material(maps, false) });   // (plain, for phones: the cheap one everywhere)
 }
 // one node as plain numbers: p places, n normals, t texture, c data, s surface, i which corners; what is fitted into a wall (frames,
 // shutters, panes) comes last, from `fit` on, as it can stay when the wall round it is hit.
@@ -147,6 +147,9 @@ function shape(o) {
     for (let k = 0; k < at.count; k += 3) (glass ? panes : FITTED.has(s[from + at.getX(k)] & 15) ? fitted : wall).push(from + at.getX(k), from + at.getX(k + 1), from + at.getX(k + 2)); });
   return { p, n, t, c, s, i: [...wall, ...fitted], fit: wall.length, glass: panes };
 }
+
+// one node as a shape of its own. fitted: only what is fitted into the wall
+function alone(name, fitted = false) { const N = kit.nodes[name], pile = new Pile(), base = pile.add(N, new THREE.Matrix4(), 0); pile.order(N.i.length ? N.i : N.glass, base, fitted ? N.fit : 0); return pile.geometry(); }
 
 // ---- from the game's blocks to nodes ----
 const Y = new THREE.Vector3(0, 1, 0), RISER = 0.17647058823529413, ONE = new THREE.Vector3();

@@ -85,8 +85,9 @@ export class Motor {
   // in the car: his input
   aboard(p, now) {
     const { game } = this, map = game.current.map, b = p.bot, s = p.s, c = map.cars[s.ride - 1], v = speedOf(c), i = { seq: 0, mx: 0, mz: 0, yaw: heading(c), pitch: 0, buttons: 0, cmd: 0 };
-    b.yaw = i.yaw; b.pitch = 0; b.foe = null; b.cover = b.run = b.aid = b.way = b.spot = null; b.stuck = 0; if (!b.in) b.in = { since: now, still: 0, flag: b.trip?.flag ?? this.battle.bots.goal(p), tries: 0, back: 0 }; const I = b.in, driver = this.driver(c); b.trip = null; I.still = Math.abs(v) < 1 ? I.still + 1 : 0;
+    b.yaw = i.yaw; b.pitch = 0; b.foe = b.mend = b.post = b.hunt = b.creep = null; b.cover = b.run = b.aid = b.way = b.spot = null; b.stuck = 0; if (!b.in) b.in = { since: now, still: 0, flag: b.trip?.flag ?? this.battle.bots.goal(p), tries: 0, back: 0 }; const I = b.in, driver = this.driver(c); b.trip = null; I.still = Math.abs(v) < 1 ? I.still + 1 : 0;
     const out = () => { if (!s.act && Math.abs(v) < 7) i.cmd = CMD.USE; i.mz = s.seat || Math.abs(v) < 0.5 ? 0 : -Math.sign(v); if (!s.seat) i.buttons |= BTN.JUMP; b.noCar = now + 25 * TICK_RATE; return i; }, lead = this.battle.squads.guide(p), led = lead?.alive && lead.s.ride === s.ride && !lead.s.dead;
+    if (this.battle.bots.engineers.leaves(p, c, I, now)) return out();   // (to mend it)
     if (c.kind && !s.hold && (!c.put || b.crew || s.seat) && (!s.seat || (s.seat === 1 && c.kind !== LIFT))) { if (c.kind === 2 && c.hp < BURNING) return out(); return this.crews.aboard(p, i, c, I, now); }
     if (c.kind === 2 && !s.seat) { if (c.hp < BURNING) return out(); i.buttons = BTN.JUMP; return i; }   // (put at its wheel for testing: he only sits there)
     if (c.kind === 1 && !s.seat) return i;   // (put at its stick for testing: it hovers)
@@ -104,6 +105,7 @@ export class Motor {
     const left = this.left(I.flag, c.x, c.z); if (I.done || !(left < 1e5) || now - I.since > 100 * TICK_RATE || I.tries > 3) { I.done = true; return out(); }
     if (left < STOP && Math.abs(v) < 9) { I.done = true; return out(); }
     if (now - I.since < 2.5 * TICK_RATE || (this.coming(s.ride - 1) && now - I.since < 7 * TICK_RATE)) { i.buttons |= BTN.JUMP; return i; }   // (waits for those on their way)
+    if (Math.abs(v) < 2 && (c.hp < 90 || c.tyres) && this.battle.bots.engineers.at(c, now)) { i.buttons |= BTN.JUMP; I.since++; return i; }   // (stands still for whoever mends it)
     const w = this.ahead(this.ways[I.flag], c.x, c.z, Math.abs(v) > 8 ? 5 : 3); if (!w) { I.done = true; return out(); }
     const off = wrapAngle(Math.atan2(w[0] - c.x, w[1] - c.z) - i.yaw);
     if (now < I.back) { i.mz = -1; i.mx = clamp(off * 3, -1, 1); return i; }   // (backwards, with the wheel the other way)

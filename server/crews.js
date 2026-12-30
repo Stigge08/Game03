@@ -87,7 +87,7 @@ export class Crews {
     const there = I.home ? left < 5 : inZone(flag, c) && Math.hypot(flag.x - c.x, flag.z - c.z) < 14;
     // an enemy tank or helicopter is met standing, the thick front towards it; before people with rockets close by it backs off
     if (foe && !I.home) { const to = Math.atan2(foe.x - c.x, foe.z - c.z), off = wrapAngle(to - h); if (foe.c?.kind === ARMOUR && foe.d < 190) { i.mx = Math.abs(off) > 0.12 ? clamp(-off * 2, -1, 1) : 0; i.mz = 0; if (!i.mx) i.buttons |= BTN.JUMP; return i; } if (!foe.c && foe.d < 16 && Math.abs(off) < 1 && !there) { i.mz = -0.8; return i; } }
-    if (there) { i.buttons |= BTN.JUMP; return i; }
+    if (there || (!foe && c.hp < 90 && battle.bots.engineers.at(c, now))) { i.buttons |= BTN.JUMP; return i; }   // (stands still for whoever mends it)
     const w = motor.ahead(way, c.x, c.z, Math.abs(v) > 6 ? 5 : 3); if (!w) { i.buttons |= BTN.JUMP; I.till = 0; return i; } const off = wrapAngle(Math.atan2(w[0] - c.x, w[1] - c.z) - h);
     if (now < (I.back || 0)) { i.mz = -1; i.mx = I.bend; return i; }
     I.slow = Math.abs(v) < 0.6 && Math.abs(off) < 0.6 ? (I.slow || 0) + 1 : 0; if (I.slow > 100) { I.slow = 0; I.back = now + (1.4 + this.luck()) * TICK_RATE; I.bend = this.luck() < 0.5 ? -0.8 : 0.8; if (++I.tries > 5) return this.out(p, i, now); }

@@ -30,7 +30,7 @@ const heapAt = (h, n) => { const b = h.b[n], { st } = h.made[n]; return b.k === 
 
 class View {   // one house
   constructor(group, h) {
-    const kit = theKit(); this.group = group; this.h = h; this.ball = new THREE.Sphere(new THREE.Vector3(h.x, h.y + h.top / 2, h.z), Math.sqrt((h.w * M.cell / 2 + 1) ** 2 + (h.d * M.cell / 2 + 1) ** 2 + (h.top / 2 + 1) ** 2)); this.is = h.b.map(() => 2); this.isNear = false; this.glazed = false; this.open = 0;
+    const kit = theKit(); this.group = group; this.h = h; this.close = [false, false]; this.ball = new THREE.Sphere(new THREE.Vector3(h.x, h.y + h.top / 2, h.z), Math.sqrt((h.w * M.cell / 2 + 1) ** 2 + (h.d * M.cell / 2 + 1) ** 2 + (h.top / 2 + 1) ** 2)); this.is = h.b.map(() => 2); this.isNear = false; this.glazed = false; this.open = 0;
     const order = h.b.map((_, n) => n).sort((a, b) => INNER.test(KINDS[h.b[a].k]) - INNER.test(KINDS[h.b[b].k]) || a - b), parts = h.b.map((b) => nodesOf(h, b));   // (what is inside comes last, so it can be left out from far)
     this.order = order;
     this.levels = ['_whole', '_far'].map((end, level) => {
@@ -83,16 +83,16 @@ class View {   // one house
   // the window as it is seen from far: a dark pane, or none
   wipe(w, gone) { const { mesh, all, panes } = this.levels[1], [from, to] = panes[w.n], ix = mesh.geometry.index; if (from === to) return; if (gone) ix.array.fill(all[from], from, to); else ix.array.set(all.subarray(from, to), from); ix.addUpdateRange(from, to - from); ix.needsUpdate = true; }
   glaze() { for (const w of this.windows) if (w.broken) { w.broken = 0; this.wipe(w, false); } this.open = 0; }
-  // eye: the camera; dark: whether its shadow may be seen
-  update(eye, seen, dark) {
-    const { h } = this, [x, z] = toHouse(h, eye.x, eye.z), d = Math.hypot(Math.max(0, Math.abs(x) - h.w * M.cell / 2), Math.max(0, Math.abs(z) - h.d * M.cell / 2), Math.max(0, eye.y - h.y - h.top)), [near, far] = this.levels; this.isNear = d < NEAR + (this.isNear ? BACK : 0); this.seen = seen;
+  // eye: the camera; dark: whether its shadow may be seen; who: 0 the picture's own camera, 1 the second one of split screen
+  update(eye, seen, dark, who = 0) {
+    const { h } = this, [x, z] = toHouse(h, eye.x, eye.z), d = Math.hypot(Math.max(0, Math.abs(x) - h.w * M.cell / 2), Math.max(0, Math.abs(z) - h.d * M.cell / 2), Math.max(0, eye.y - h.y - h.top)), [near, far] = this.levels; this.isNear = this.close[who] = d < NEAR + (this.close[who] ? BACK : 0); this.seen = seen;
     near.mesh.visible = seen && this.isNear; const on = seen && !this.isNear; far.mesh.visible = on || dark; far.mesh.castShadow = dark; const range = far.mesh.geometry.drawRange, dim = d > SHELL; range.start = dim ? 0 : far.glass; range.count = on ? (dim && !this.open ? far.shell : far.count - range.start) : 0; this.glazed = !dim; return (near.mesh.visible ? near.count : on ? range.count : 0) / 3;
   }
 }
 export class Houses {
   constructor(scene) {
     this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this.list = []; this.cut = EMPTY; this.cutKey = ''; this.triangles = 0; const kit = theKit(); this.mat = kit.near;
-    this.heaps = HEAPS.map((parts, i) => parts && this.heap(heapOf(parts, 77 + i), 1)); this.breaks = new Breaks(this.group, kit); this.panes = new Panes(this.group, kit.noise); this.stamp = 0; this.shatter = null;   // stamp: another number when anything about them changed; shatter(where, window): a pane broke
+    this.heaps = HEAPS.map((parts, i) => parts && this.heap(heapOf(parts, 77 + i), 1)); this.breaks = new Breaks(this.group, kit); this.noise = kit.noise; this.sets = [new Panes(this.group, kit.noise)]; this.stamp = 0; this.shatter = null;   // stamp: another number when anything about them changed; shatter(where, window): a pane broke
      const spare = new THREE.Mesh(empty(), kit.far); spare.visible = false; spare.receiveShadow = true; this.group.add(spare);   // (nothing: so that the far houses' shader is ready before the first is put up)
   }
   // room for so many heaps of a kind
@@ -120,10 +120,11 @@ export class Houses {
       list.forEach(([h, b], i) => { O.rotation.set(0, yawOf(h), 0); O.scale.set(1, 1, 1); O.position.set((b.i + 0.5) * M.cell - h.w * M.cell / 2, 0, (b.j + 0.5) * M.cell - h.d * M.cell / 2).applyAxisAngle(UP, O.rotation.y).add(HERE.set(h.x, h.y + b.f * M.storey, h.z)); O.rotateY(b.s * Math.PI / 2); O.updateMatrix(); o.mesh.setMatrixAt(i, O.matrix); o.mesh.setColorAt(i, LOOK.setRGB(h.m, 0, 0)); }); o.mesh.count = list.length; o.mesh.visible = list.length > 0; o.mesh.instanceMatrix.needsUpdate = o.mesh.instanceColor.needsUpdate = true; }
   }
   // which houses are in sight, or near enough to throw a shadow that is
-  update(camera, focus, reach) {
-    if (!this.list.length) { if (this.fresh) { this.fresh = false; this.panes.put([]); } return; } if (this.breaks.update()) this.stamp++; camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); this.triangles = 0; const eye = camera.position;
-    for (const v of this.list) { const seen = sight.intersectsSphere(v.ball), dark = Math.hypot(v.h.x - focus.x, v.h.z - focus.z) < reach + v.ball.radius + 12; this.triangles += v.update(eye, seen, dark); this.breaks.see(v.h, seen || dark, v.isNear, dark); }
-    let key = ''; for (const v of this.list) key += v.glazed ? 1 : 0; if (this.fresh || key !== this.key) { this.fresh = false; this.key = key; this.panes.put(this.list.flatMap((v) => (v.glazed ? v.windows.filter((w) => w.there) : []))); }
+  // who: as in View. Each camera has its own panes, or they would be put up anew twice in every picture
+  update(camera, focus, reach, who = 0) {
+    if (!this.list.length) { if (this.fresh) { this.fresh = false; for (const p of this.sets) p.put([]); } return; } if (!who && this.breaks.update()) this.stamp++; camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); if (!who) this.triangles = 0; const eye = camera.position;
+    for (const v of this.list) { const seen = sight.intersectsSphere(v.ball), dark = Math.hypot(v.h.x - focus.x, v.h.z - focus.z) < reach + v.ball.radius + 12; this.triangles += v.update(eye, seen, dark, who); this.breaks.see(v.h, seen || dark, v.isNear, dark); }
+    let key = ''; for (const v of this.list) key += v.glazed ? 1 : 0; if (this.fresh) { this.fresh = false; for (const p of this.sets) p.key = null; } const P = (this.sets[who] ||= new Panes(this.group, this.noise)); if (key !== P.key) { P.key = key; P.put(this.list.flatMap((v) => (v.glazed ? v.windows.filter((w) => w.there) : []))); } this.sets.forEach((p, i) => { p.mesh.visible = i === who && p.mesh.count > 0; });
   }
   // The second way for the camera indoors: it keeps its distance, and the blocks between it and the soldier are left out.
   // eye: the camera; s: the soldier; null: nothing is

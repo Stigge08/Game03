@@ -72,10 +72,10 @@ export class Spray {
     for (let i = 0; i < 1 + power * 3; i++) this.add(x + rnd(-0.15, 0.15), y + 0.1, z + rnd(-0.15, 0.15), vx * 0.3 + rnd(-0.4, 0.4), rnd(0.4, 1) * (0.5 + power), vz * 0.3 + rnd(-0.4, 0.4), rnd(0.45, 0.8), 0.22 + power * 0.4, 1);
   }
   // bodies: whoever may be standing in water
-  update(time, bodies, eye) {
+  update(time, bodies, eye, second = null) {
     const dt = time - this.time; this.time = time; if (dt < 0 || dt > 1) this.who.clear();
     for (const b of bodies) {
-      if ((b.x - eye.x) ** 2 + (b.z - eye.z) ** 2 > 3600) continue; const k = b.id ?? b, w = waterAt(this.map, b.x, b.z), depth = w === null ? 0 : w - Math.max(b.y, heightAt(this.map, b.x, b.z)); let q = this.who.get(k);
+      if ((b.x - eye.x) ** 2 + (b.z - eye.z) ** 2 > 3600 && !(second && (b.x - second.x) ** 2 + (b.z - second.z) ** 2 < 3600)) continue; const k = b.id ?? b, w = waterAt(this.map, b.x, b.z), depth = w === null ? 0 : w - Math.max(b.y, heightAt(this.map, b.x, b.z)); let q = this.who.get(k);
       if (!q) this.who.set(k, (q = { x: b.x, y: b.y, z: b.z, depth, gone: 0, idle: 0, seen: time, foot: 1 })); const mx = b.x - q.x, mz = b.z - q.z, moved = Math.hypot(mx, mz), vy = dt > 0 ? (b.y - q.y) / dt : 0; q.seen = time;
       if (depth > 0.03 && moved < 3) {
         const v = dt > 0 ? moved / dt : 0; q.gone += moved; q.idle += dt;

@@ -110,8 +110,8 @@ export class BaseView {
       this.all.push({ f, meshes, hangs });
     }
   }
-  update(map, dt, eye) {
-    if (map.houses?.list !== this.of) this.open(map); for (const b of this.all) b.meshes[1].visible = Math.hypot(eye.x - b.f.x, eye.z - b.f.z) < INDOORS; if ((this.t -= dt) > 0) return; this.t = 0.2;
+  update(map, dt, eye, second = null) {
+    if (map.houses?.list !== this.of) this.open(map); for (const b of this.all) b.meshes[1].visible = Math.hypot(eye.x - b.f.x, eye.z - b.f.z) < INDOORS || !!second && Math.hypot(second.x - b.f.x, second.z - b.f.z) < INDOORS; if ((this.t -= dt) > 0) return; this.t = 0.2;
     for (const b of this.all) for (const h of b.hangs) { const gone = h.b.st === GONE; if (gone === h.gone) continue; h.gone = gone; const o = b.meshes[h.mesh].geometry.index, whole = make().lots[b.meshes[h.mesh].name].g.index.array; for (let i = h.p.from; i < h.p.from + h.p.n; i++) o.array[i] = gone ? 0 : whole[i]; o.needsUpdate = true; }
   }
 }

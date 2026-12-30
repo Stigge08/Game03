@@ -147,12 +147,13 @@ export class Land {
     for (let b = -1; b <= c + 1; b++) for (let a = -1; a <= c + 1; a++, o++) { const e = a < 0 || b < 0 || a > c || b > c, i = t.i + Math.min(c, Math.max(0, a)) * s, j = t.j + Math.min(c, Math.max(0, b)) * s, k = j * n + i; P[o * 3] = i * CELL - half; P[o * 3 + 1] = (l ? this.bed(i, j, s) : h[k]) - (e ? 4 + s * 4 : 0); P[o * 3 + 2] = j * CELL - half; N.set(this.N.subarray(k * 3, k * 3 + 3), o * 3); A[o] = this.wet[k]; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('moist', new THREE.BufferAttribute(A, 1)); g.setIndex(this.index[l]); g.computeBoundingSphere(); return (t.geo[l] = g);
   }
-  update(eye) {
+  // who: 0 the picture's own camera, 1 the second one of split screen. Each remembers how fine it had every tile
+  update(eye, who = 0) {
     const above = eye.y - heightAt(this.map, eye.x, eye.z);
     let built = 0;
     for (const t of this.tiles) {
-      const d = Math.hypot(Math.max(0, Math.abs(eye.x - t.x) - 64), Math.max(0, Math.abs(eye.z - t.z) - 64), above); let l = 0; const most = t.wet ? 1 : 3; while (l < most && d > (this.compact ? MOBILE_FAR : FAR)[l] * (t.lod >= 0 && t.lod <= l ? 1.08 : 1)) l++;
-      if (l === t.lod || (t.mesh && !t.geo[l] && built >= 2)) continue; if (!t.geo[l]) built++;   // (a few new ones a frame: no hitch)
+      const d = Math.hypot(Math.max(0, Math.abs(eye.x - t.x) - 64), Math.max(0, Math.abs(eye.z - t.z) - 64), above); let l = 0; const most = t.wet ? 1 : 3; while (l < most && d > (this.compact ? MOBILE_FAR : FAR)[l] * (t.had?.[who] <= l ? 1.08 : 1)) l++;
+      if (t.mesh && !t.geo[l] && built >= 2) continue; (t.had ||= [])[who] = l; if (l === t.lod) continue; if (!t.geo[l]) built++;   // (a few new ones a frame: no hitch)
       if (!t.mesh) { t.mesh = new THREE.Mesh(this.geometry(t, l), this.bare ? this.plain : this.mat); t.mesh.receiveShadow = true; this.group.add(t.mesh); } else t.mesh.geometry = this.geometry(t, l);
       t.lod = l;
     }
@@ -324,6 +325,8 @@ export class World {
   // the woods (trees.js, loadTrees): added when their models are here
   addTrees(A, antialias = true) { this.trees = new Trees(A, SHADOW_ONLY, antialias); this.scene.add(this.trees.group); this.trees.setMap(this.map); }
   // the trees run down (shared/trees.js): they crack, fall and throw up what lies there
+  // second: the other camera of split screen, or null. What is made only once for both pictures goes by whoever is nearer to it
+  nearer(eye, p) { const e = this.second?.position; return e && (e.x - p.x) ** 2 + (e.z - p.z) ** 2 < (eye.x - p.x) ** 2 + (eye.z - p.z) ** 2 ? e : eye; }
   timber(down, dt, eye) {
     this.trees?.timber(down, dt, { crack: (x, y, z, r) => { this.sound?.snap(x, y, z, r); this.chips(x, y, z, eye, 14, 2.6); }, thud: (x, y, z, r, at) => { this.sound?.thud(x, y, z, r); for (const [a, b, c] of at) { this.chips(a, b + 0.3, c, eye, 5, 1.6); this.dust(a, b + 0.3, c, eye); } } });
   }
@@ -344,11 +347,11 @@ export class World {
     // plain ground: the land in one colour, lit as ever
     if (!!Q.off.land !== !!this.land.bare) this.land.strip(Q.off.land);
   }
-  chips(x, y, z, eye, n, v) { const F = this.fight, r = (a, b) => a + Math.random() * (b - a); if (!F || Math.hypot(x - eye.x, z - eye.z) > 110) return; for (let i = 0; i < n; i++) F.bit({ x: x + r(-0.4, 0.4), y: y + r(-0.2, 0.4), z: z + r(-0.4, 0.4), vx: r(-v, v), vy: r(0.5, v * 1.3), vz: r(-v, v), life: r(0.8, 2.2), size: r(0.015, 0.045), c: i % 3 ? [0.05, 0.08, 0.03] : [0.34, 0.24, 0.13], a: 1, kind: 2, fall: i % 3 ? 3 : 9.8, drag: i % 3 ? 2 : 0.4 }); }
-  dust(x, y, z, eye) { const F = this.fight, r = (a, b) => a + Math.random() * (b - a), white = SHADE.lying.value > 0.3; if (!F || Math.hypot(x - eye.x, z - eye.z) > 200) return; for (let i = 0; i < 2; i++) F.bit({ x: x + r(-0.8, 0.8), y, z: z + r(-0.8, 0.8), vx: r(-1.6, 1.6), vy: r(0.3, 1), vz: r(-1.6, 1.6), wind: F.wind(), life: r(1.2, 2.6), size: 0.5, grow: r(0.8, 1.6), c: white ? [0.88, 0.92, 0.97] : [0.32, 0.29, 0.2], a: white ? 0.35 : SHADE.wet.value > 0.35 ? 0.05 : 0.16, drag: 1.8 }); }
+  chips(x, y, z, eye, n, v) { eye = this.nearer(eye, { x, z }); const F = this.fight, r = (a, b) => a + Math.random() * (b - a); if (!F || Math.hypot(x - eye.x, z - eye.z) > 110) return; for (let i = 0; i < n; i++) F.bit({ x: x + r(-0.4, 0.4), y: y + r(-0.2, 0.4), z: z + r(-0.4, 0.4), vx: r(-v, v), vy: r(0.5, v * 1.3), vz: r(-v, v), life: r(0.8, 2.2), size: r(0.015, 0.045), c: i % 3 ? [0.05, 0.08, 0.03] : [0.34, 0.24, 0.13], a: 1, kind: 2, fall: i % 3 ? 3 : 9.8, drag: i % 3 ? 2 : 0.4 }); }
+  dust(x, y, z, eye) { eye = this.nearer(eye, { x, z }); const F = this.fight, r = (a, b) => a + Math.random() * (b - a), white = SHADE.lying.value > 0.3; if (!F || Math.hypot(x - eye.x, z - eye.z) > 200) return; for (let i = 0; i < 2; i++) F.bit({ x: x + r(-0.8, 0.8), y, z: z + r(-0.8, 0.8), vx: r(-1.6, 1.6), vy: r(0.3, 1), vz: r(-1.6, 1.6), wind: F.wind(), life: r(1.2, 2.6), size: 0.5, grow: r(0.8, 1.6), c: white ? [0.88, 0.92, 0.97] : [0.32, 0.29, 0.2], a: white ? 0.35 : SHADE.wet.value > 0.35 ? 0.05 : 0.16, drag: 1.8 }); }
   // the cars (car.js): drawn where client.cars() has them; own: which one is ours to drive, off: the correction to its place
   park(views, list, own, off, dt, eye, second = -1, secondOff = null) {
-    list.forEach((c, i) => { const v = views[i]; if (!v) return; v.update(c, dt, eye, i === own ? off : i === second ? secondOff : null); v.effects(dt, eye); }); const F = this.fight; if (F) { const hot = views.flatMap((v) => v.c && v.fire(dt)).filter(Boolean); F.blasts.wrecks = hot.filter((f) => f.size > 0); for (const f of hot) if (f.size) F.blasts.flame(f, dt, eye); else F.blasts.fume(f, dt, eye); } this.grass?.park(list, eye); this.cars = views;
+    list.forEach((c, i) => { const v = views[i]; if (!v) return; const e = this.nearer(eye, c); v.update(c, dt, e, i === own ? off : i === second ? secondOff : null); v.effects(dt, e); }); const F = this.fight; if (F) { const hot = views.flatMap((v) => v.c && v.fire(dt)).filter(Boolean); F.blasts.wrecks = hot.filter((f) => f.size > 0); for (const f of hot) if (f.size) F.blasts.flame(f, dt, this.nearer(eye, f)); else F.blasts.fume(f, dt, this.nearer(eye, f)); } this.grass?.park(list, eye); this.cars = views;
     let best = null, d = 130; for (const v of views) if (v.c?.seats[0] && v.c.brokenLights !== 3 && SHADE.night.value > 0.15) { const l = v.group.position.distanceTo(eye); if (l < d) { d = l; best = v; } } const B = SHADE.beamAt.value; if (!best) { B.w = 0; return; } const broken = best.c.brokenLights;
     best.lamps[broken === 1 ? 1 : 0].getWorldPosition(B1);
     if (!broken) { best.lamps[1].getWorldPosition(B2); B1.add(B2).multiplyScalar(0.5); }
@@ -394,13 +397,23 @@ export class World {
   // bodies: who stands in the grass. time: this page's own, for what moves; clock: the match's, for the hour and the weather
   update(camera, focus, time, bodies = [focus], clock = time) {
     const { map } = this, w = this.air.update(clock, time); if (this.air.jump) { this.air.jump = false; this.jumped = true; } this.land.shadows.update(w.hour, SHADE.lamp.value.y, this.land.compact ? 1 : 2); this.shroud(camera.position, true);
-    const off = Q.off; if (!off.water) this.spray.update(time, bodies, camera.position);
-    if (!off.grass) this.grass?.update(camera, time, bodies);
-    if (!off.weather) this.rain.update(time, this.map.half); this.land.tread(camera, focus, bodies); this.sparks.begin(); this.flashlights(bodies, camera.position, focus, camera); if (this.front) { if (!off.weather) this.front.update(clock, camera.position, w, this.scene.fog.density); if (!off.life) this.life.update(time, 0, camera.position, bodies, w); } this.fight?.draw(this.sparks); for (const v of this.cars || []) v.c && !v.secret && v.glare(this.sparks, camera.position); this.lamplight?.glares(this.sparks, camera.position); this.lamplight?.street.project(this.map, this.lamplight.streets, camera.position, bodies); this.sparks.end(this.scene.fog.density);
+    const off = Q.off; if (!off.water) this.spray.update(time, bodies, camera.position, this.second?.position);
+    this.now = time; this.stood = bodies; if (!off.grass) this.grass?.update(camera, time, bodies);
+    if (!off.weather) this.rain.update(time, this.map.half); this.land.tread(camera, focus, bodies); this.sparks.begin(); this.flashlights(bodies, camera.position, focus, camera); if (this.front) { if (!off.weather) this.front.update(clock, camera.position, w, this.scene.fog.density); if (!off.life) this.life.update(time, 0, camera.position, bodies, w); } this.sparks.mark(); this.glow(camera.position); this.lamplight?.street.project(this.map, this.lamplight.streets, camera.position, bodies); this.sparks.end(this.scene.fog.density);
     this.land.update(camera.position); this.water.mat.uniforms.time.value = time;
     this.sun.color.setRGB(...this.air.lampPower); this.open.color.setRGB(...this.air.amb); this.open.groundColor.setRGB(...this.air.land);
     const s = this.reach * 2 / this.sun.shadow.mapSize.x * 4, x = Math.round(focus.x / s) * s, z = Math.round(focus.z / s) * s, y = Math.round(focus.y / s) * s;   // (moved in whole steps: still shadows don't crawl)
-    this.sun.target.position.set(x, y, z); this.sun.position.set(x, y, z).addScaledVector(SHADE.lamp.value, 130); SHADE.shadowed.value.set(x, z, off.shadows ? 0 : this.reach); this.land.cast.mesh.visible = !off.land; if (!off.land && !off.shadows) this.land.cast.update(map, x, z, this.reach, SHADE.lamp.value); if (!off.trees) this.trees?.update(camera, this.sun.target.position, off.shadows ? -1e6 : this.reach, SHADE.lamp.value); if (!off.houses) this.houses.update(camera, this.sun.target.position, off.shadows ? -1e6 : this.reach);
+    this.sun.target.position.set(x, y, z); this.sun.position.set(x, y, z).addScaledVector(SHADE.lamp.value, 130); SHADE.shadowed.value.set(x, z, off.shadows ? 0 : this.reach); this.land.cast.mesh.visible = !off.land; if (!off.land && !off.shadows) this.land.cast.update(map, x, z, this.reach, SHADE.lamp.value); if (!off.trees) this.trees?.update(camera, this.sun.target.position, off.shadows ? -1e6 : this.reach, SHADE.lamp.value, this.second); if (!off.houses) this.houses.update(camera, this.sun.target.position, off.shadows ? -1e6 : this.reach);
+  }
+  // what burns, smokes and shines, as it is seen from one camera: how much smoke there is room for, how large a far light is drawn,
+  // which lamps shine this way
+  glow(eye, who = 0) { const S = this.sparks; this.fight?.draw(S, eye, who); for (const v of this.cars || []) v.c && !v.secret && v.glare(S, eye); this.lamplight?.glares(S, eye); }
+  // Split screen, between its two pictures: what `update` chose for the first camera is chosen again for the second one. The shadows
+  // are drawn by then (one map, round the first player), so nothing is picked only for its shadow. The next `update` puts it all back
+  again(camera) {
+    const off = Q.off, at = this.sun.target.position; this.shroud(camera.position); if (!off.land) this.land.update(camera.position, 1);
+    this.sparks.back(); this.glow(camera.position, 1); this.sparks.end(this.scene.fog.density);
+    if (!off.grass) this.grass?.update(camera, this.now, this.stood); if (!off.trees) this.trees?.update(camera, at, -1e6, SHADE.lamp.value); if (!off.houses) this.houses.update(camera, at, -1e6, 1);
   }
   // The air as seen from here: the weather's haze, and inside a smoke screen a mist so thick that nothing shows a few metres
   // off. Only numbers the shaders read anyway, so it costs nothing, and puffs left out close to the eye are not missed.

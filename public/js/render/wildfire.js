@@ -26,7 +26,7 @@ export class Wildfires {
         const black = ease(0.5, 6, t) * (1 - ease(ASH - GREEN, ASH, t)), hot = ease(0.5, 3, t) * (1 - ease(p.end * 0.5, p.end + 14, t)), slow = step / 4; p.black += Math.max(-slow, Math.min(slow, black - p.black)); p.hot += Math.max(-slow, Math.min(slow, hot - p.hot)); data[p.c * 2] = p.black * 255; data[p.c * 2 + 1] = p.hot * 255; this.texture.needsUpdate = true;
         if (p.wood) { const k = Math.min(p.black, ease(4, 20, t) || p.black); for (const i of p.trees) this.world.trees?.char(i, t > ASH ? p.black : k); } if (t > ASH && p.black < 0.004) { data[p.c * 2] = data[p.c * 2 + 1] = 0; for (const i of p.trees) this.world.trees?.char(i, 0); plots.delete(p.c); continue; }
       }
-      if (p.power < 0.02) continue; const d2 = (p.x - eye.x) ** 2 + (p.y - eye.y) ** 2 + (p.z - eye.z) ** 2; if (d2 > 810000) continue; p.far = Math.sqrt(d2);
+      if (p.power < 0.02) continue; const e = this.world.nearer(eye, p), d2 = (p.x - e.x) ** 2 + (p.y - e.y) ** 2 + (p.z - e.z) ** 2; if (d2 > 810000) continue; p.far = Math.sqrt(d2);
       p.share = p.power / (1 + p.far / 90); sum += p.share; list.push(p); const g = p.power / (40 + d2); lx += p.x * g; ly += p.y * g; lz += p.z * g; lw += g; big += p.power; if (!near || p.far < near.far) near = p;
     }
     this.near = near; F.blasts.wild = lw > 0 ? [{ x: lx / lw, y: ly / lw + 0.7, z: lz / lw, size: Math.min(3.4, 0.7 * Math.sqrt(big)) }] : null; if (!sum) return;

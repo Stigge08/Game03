@@ -73,7 +73,10 @@ export class Sparks {
     this.uniforms = { ...SHADE, thick: { value: 0 }, clouds: { value: CLOUDS } }; this.group = new THREE.Group();
     this.p = mesh(PUFFS, [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], [['at', 4], ['col', 4], ['kind', 3]], PUFF_VS, PUFF_FS, this.uniforms); this.s = mesh(STREAKS, [-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], [['from', 3], ['to', 3], ['col', 4], ['wide', 3]], STREAK_VS, STREAK_FS, this.uniforms); this.films = new Films(this.uniforms, 4.5); this.flames = new Films(this.uniforms, 5.5); this.g = mesh(GLINTS, [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], [['at', 4], ['col', 4], ['kind', 3]], PUFF_VS, GLINT_FS, this.uniforms); this.g.renderOrder = 4; this.group.add(this.g, this.p, this.s, this.films.mesh, this.flames.mesh); this.n = 0; this.m = 0; this.k = 0;
   }
-  begin() { this.n = this.m = this.k = 0; }
+  begin() { this.n = this.m = this.k = this.films.n = this.flames.n = 0; }
+  // what is there by now stays for the second picture of split screen: `back` takes away only what came after it
+  mark() { this.kept = [this.n, this.m, this.k, this.films.n, this.flames.n]; }
+  back() { [this.n, this.m, this.k, this.films.n, this.flames.n] = this.kept; }
   puff(x, y, z, size, r, g, b, a = 0, kind = 0, seed = 0, spin = 0) { const i = this.n; if (i >= PUFFS) return; this.n++; const A = this.p.geometry.attributes; A.at.setXYZW(i, x, y, z, size); A.col.setXYZW(i, r, g, b, a); A.kind.setXYZ(i, kind, seed, spin); }
   // a light under all smoke, so that any smoke in front hides it (the glint of a scope, fight.js)
   shine(x, y, z, size, r, g, b, spin = 0) { const i = this.k; if (i >= GLINTS) return; this.k++; const A = this.g.geometry.attributes; A.at.setXYZW(i, x, y, z, size); A.col.setXYZW(i, r, g, b, 0); A.kind.setXYZ(i, 0, 0, spin); }

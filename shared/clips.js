@@ -119,6 +119,12 @@ export const tosses = (id) => id !== 0 && (id === ID.throw_pack_medium || id ===
 // Clips that only the picture knows: played in place of another, with the pistol in his hand or crouched. The match runs by the
 // other one, whose length and markers they share (test/clips.test.js), so they need no number on the wire
 export const SEEN = { throw_pack_light: 'throw_pack_medium', throw_pack_crouch_medium: 'throw_pack_medium', throw_pack_crouch_light: 'throw_pack_medium', throw_pack_prone_light: 'throw_pack_prone', grenade_throw_prone_light: 'grenade_throw_prone' };
+// Shot down, sitting, with the pistol: played by the picture alone, going by what everyone is told anyway (weapon, aim, shots; `sidearm`
+// in soldier.js). How long they last counts in the match too (`lastStand` in sim.js). rate: played that many times as fast
+export const DOWNED = {
+  draw_downed_light: { dur: 1.5, rate: 1.25, marks: { attach_hand: 0.66 } }, stow_downed_light: { dur: 1.5, marks: { attach_stow: 0.84 } }, reload_downed_light: { dur: 2.366667, marks: { mag_out: 0.4, mag_in: 1.65 } },
+  aim_downed_light: { dur: 3, loop: true }, aim_downed_light_up: { dur: 3, loop: true }, aim_downed_light_down: { dur: 3, loop: true }, aim_downed_light_l: { dur: 3, loop: true }, aim_downed_light_r: { dur: 3, loop: true }, fire_downed_light: { dur: 0.5, add: true },
+};
 export const clipOf = (id) => CLIPS[id - 1] || null;
 // What the hands can hold, by number: 0 nothing, 1 medium (rifle), 2 light (pistol), 3 heavy (launcher), 4 the tool, 5 the binoculars.
 // A 0 below is a clip that doesn't exist yet: that slot changes hands at once or can't be aimed.
@@ -139,4 +145,4 @@ export const sticks = (id) => id !== 0 && (id === ID.stick_charge_wall || id ===
 export const CARRY = [0, ID.ready_medium, ID.ready_light, ID.aim_heavy, 0, 0];   // in hand, but not aimed
 export const AIM = [0, ID.aim_medium, ID.aim_light, ID.aim_heavy, 0, 0];
 // In the workbench's file already, but not used yet: each gets its line in CLIPS with the job that needs it
-export const LATER = 'skydive_idle skydive_dive parachute_open parachute_idle parachute_turn_l parachute_turn_r parachute_flare parachute_land rappel_hook rappel_slide rappel_land rappel_stop rappel_hang rappel_aim rappel_let_go rappel_shot draw_downed_light aim_downed_light aim_downed_light_up aim_downed_light_down aim_downed_light_l aim_downed_light_r fire_downed_light reload_downed_light stow_downed_light'.split(' ');
+export const LATER = 'skydive_idle skydive_dive parachute_open parachute_idle parachute_turn_l parachute_turn_r parachute_flare parachute_land rappel_hook rappel_slide rappel_land rappel_stop rappel_hang rappel_aim rappel_let_go rappel_shot'.split(' ');

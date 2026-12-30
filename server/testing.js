@@ -286,13 +286,15 @@ const THINGS = {
   } },
   freeze: { group: 'Match', name: 'All bots freeze, or go on', air: true, does: (t) => (t.game.battle?.rest === 'still' ? t.rest('', 'They go on') : t.rest('still', 'They stand still, and so does the match')) },
   back: { group: 'Match', name: 'Bots back', air: true, does: (t) => t.rest('', 'The match goes on, with 32') },
+  halfFar: { group: 'Match', name: 'Split screen · The other player to the flag furthest from me', does: (t, p) => { const o = t.half(p), l = t.game.battle?.places; if (!o) return NO('Start split screen first, and drop in with both'); if (!l?.length) return NO('No battle here'); const f = [...l].sort((a, b) => Math.hypot(b.x - p.s.x, b.z - p.s.z) - Math.hypot(a.x - p.s.x, a.z - p.s.z))[0], a = t.go(o, f); return a.ok ? YES('They are there') : NO('The other player must be on their feet'); } },
+  halfNear: { group: 'Match', name: 'Split screen · The other player to me', does: (t, p) => { const o = t.half(p); if (!o) return NO('Start split screen first, and drop in with both'); const a = t.go(o, p.s); return a.ok ? YES('They are here') : NO('The other player must be on their feet'); } },
   undo: { group: 'Remove', name: 'Remove the last one', does: (t) => t.undo(1) },
   clear: { group: 'Remove', name: 'Remove all I put down', does: (t) => t.undo(Infinity) },
 };
 // What a line does with the test before it. Most begin a new one, and what the last one put there goes first. FOLLOWS act on what
 // is there, or change only him or the picture. ADDS put down single things to build with: they add up, but end a test that runs
 const FOLLOWS = new Set(('streetnade streetrocket grenadeWarning flat bare whole repair wreck h_hurt h_down h_side h_tail t_mine t_rocket t_shell idea gather follow helmet down foedies side_foe side_mate side_now side_gone medic blast heavy gun fall mend material camera inside rain fire clothes sights full t_hurt t_empty t_blown t_hole ' +
-  'g_fill g_near g_foes t_foes hold_breach hold_bomb r_guns flares sounds radio mini_size mini_ahead mini_behind mini_all b_hole e_mend e_smoke f_low f_mend dusk repairs levelVillage square onwards away freeze back finishRound undo clear localPair localPads split').split(' '));
+  'halfFar halfNear g_fill g_near g_foes t_foes hold_breach hold_bomb r_guns flares sounds radio mini_size mini_ahead mini_behind mini_all b_hole e_mend e_smoke f_low f_mend dusk repairs levelVillage square onwards away freeze back finishRound undo clear localPair localPads split').split(' '));
 const ADDS = new Set('car h_put l_put t_put t_half house tall barn village cottage walls random targets far lineup aiming backs moves hold_show hold_low launch g_show range'.split(' '));
 export const kindOf = (id) => (FOLLOWS.has(id) || id.startsWith('class_') ? 'follows' : ADDS.has(id) || THINGS[id].model ? 'adds' : 'new');
 export class Testing {
@@ -349,6 +351,8 @@ export class Testing {
     if (b?.rest) { game.charges.clear(); game.sentries.clear(); game.screens.clear(); game.strikes.clear(); game.packs.list = []; game.combat.bullets = []; game.combat.nades = []; } return !!cars;
   }
   // to another place on the map, on his feet
+  // the other player of the same split screen (the guest's name is the host's with -Guest)
+  half(p) { const other = p.name.endsWith('-Guest') ? p.name.slice(0, -6) : p.name + '-Guest'; return [...this.game.players.values()].find((o) => o !== p && !o.bot && o.name === other); }
   go(p, to) { const { s } = p; if (s.hp <= 0 || s.ride) return NO('On your feet, please'); const at = landing(this.map, to.x + 3, to.z + 3); Object.assign(s, { x: Math.fround(at.x), z: Math.fround(at.z), y: Math.fround(groundAt(this.map, at.x, at.z, 1e4)), vx: 0, vy: 0, vz: 0 }); return YES('There'); }
   // to a military base: ours or theirs. where: 'yard', 'wake' in the barracks, 'drop' in the hangar, 'command' before the command building, 'gate' 25 m outside the front gate
   base(p, ours, where) {

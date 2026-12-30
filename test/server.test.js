@@ -256,3 +256,10 @@ test('solo testing keeps the live roster and map unchanged and closes on disconn
     assert.equal((await post('full')).status, 409);
   } finally { await t.end(client); }
 });
+
+test('split screen testing lines move the other half, and nobody else', () => {
+  const game = new Game({ hash: 'x', map: blankMap(512) }, { battle: 8, cars: false }), t = new Testing(game), man = (name, x) => ({ name, s: { x, y: 0, z: 0, hp: 100, ride: 0 } });
+  const host = man('Ada', 0), guest = man('Ada-Guest', 5), stranger = man('Bo', 9); game.players = new Map([host, guest, stranger].map((p, i) => [i + 1, p]));
+  assert.equal(t.half(host), guest); assert.equal(t.half(guest), host); assert.equal(t.half(stranger), undefined);
+  guest.s.x = 200; assert.ok(t.half(host) && t.go(guest, host.s).ok); assert.ok(Math.hypot(guest.s.x - host.s.x, guest.s.z - host.s.z) < 20); assert.equal(stranger.s.x, 9);
+});

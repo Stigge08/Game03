@@ -246,7 +246,7 @@ The Testing tab opens on Quick access. The shooting range supports single or gro
 - Something hit above the ground gets a burst of its own, but the ball that turns to smoke is the film made for the ground, so it always rises straight up. A film made for hits on walls and vehicles would be better (workbench).
 - The graphics panel has no button yet that tries each part in turn and lists what it costs. Low still draws the ground with all its detail.
 - Baking the ground's noise adds about half a second to loading on the M1 Air; it could be saved as files instead.
-- In split screen houses, trees, grass and sparks are chosen for player 1’s camera only (`Houses.update`, `Trees.update`, `Grass.update`), so player 2 misses what player 1 does not look at, walls included.
+- Split screen, player 2's half: real shadows fall only round player 1 (one shadow map); prints and soft ground are only round player 1; the one light of fires and blasts on the ground, the beams of flashlights and the nearest car's lamps are picked for player 1; all sounds go by player 1's ears.
 - A gamepad doesn’t rumble, its aim help is for a gun in the hands of someone on foot (not for launchers, vehicles or guns that stand) and has been tuned without a real gamepad, and with only a gamepad the sound may wait for a click. Everything was gone through with a made-up gamepad (`npm run test:pad`); nobody has tried a real one yet.
 - The buttons on a touch screen can't be moved or changed. Two actions share a gamepad button only where the game does it itself (Reload and Use). Whether hints show and what the keys do is kept in the browser, not between computers.
 - A score is remembered only until the battle ends, and only while the server runs.

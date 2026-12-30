@@ -117,12 +117,12 @@ function follow() {
   second.updateMatrixWorld();
   otherSight.setFromProjectionMatrix(PV.multiplyMatrices(second.projectionMatrix, second.matrixWorldInverse));
 }
-function pose() { if (layout !== 'single') follow(); A.physics.step(1 / 60); camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const p of team) { ball.center.set(p.s.x, p.s.y + 1, p.s.z); const t = v0(p) ? 1 / 60 : p.v.due(p.s, 1 / 60, camera.position, sight.intersectsSphere(ball) || (layout !== 'single' && otherSight.intersectsSphere(ball)), 1, false); if (t && !p.s.ride) p.v.update(p.s, t, map, camera.position); }   // (as main.js does it)
+function pose() { world.second = layout === 'single' ? null : second; if (layout !== 'single') follow(); A.physics.step(1 / 60); camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const p of team) { ball.center.set(p.s.x, p.s.y + 1, p.s.z); const t = v0(p) ? 1 / 60 : p.v.due(p.s, 1 / 60, camera.position, sight.intersectsSphere(ball) || (layout !== 'single' && otherSight.intersectsSphere(ball)), 1, false); if (t && !p.s.ride) p.v.update(p.s, t, map, camera.position); }   // (as main.js does it)
   lamps?.update(1 / 60, camera.position);
   if (camp) {
     const eye = camera.position;
     depots.update(map, 1 / 60, eye, fight);
-    camp.update(map, 1 / 60, eye);
+    camp.update(map, 1 / 60, eye, world.second?.position);
 
     posts.update(map.guns, 1 / 60, eye, { team: 1, fight, hidden: () => false });
   }
@@ -135,7 +135,7 @@ const stats = (v) => { const s = [...v].sort((a, b) => a - b), q = (p) => s[Math
 function paint() {
   if (layout === 'single') return world.render(renderer, camera);
   world.prepareFrame(renderer, camera);
-  renderPair(renderer, world.scene, camera, second, layout, innerWidth, innerHeight, () => world.shroud(second.position));
+  renderPair(renderer, world.scene, camera, second, layout, innerWidth, innerHeight, () => world.again(second));
 }
 function draw(m) {   // one frame, timed
   const t0 = performance.now(); pose(); const t1 = performance.now(); look(); world.update(camera, team[0].s, tick / 60, team.map((p) => p.s)); clocked(m, paint); const t2 = performance.now(); m.anim.push(t1 - t0); m.submit.push(t2 - t1); m.draws.push(renderer.info.render.calls); m.tris.push(renderer.info.render.triangles);

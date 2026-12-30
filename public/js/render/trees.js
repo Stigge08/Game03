@@ -80,7 +80,7 @@ async function readTrees(renderer) {
   const m = await json(DIR + 'manifest.json'), g = await models(renderer).loadAsync(DIR + m.files.model), parts = (name) => { const o = []; g.scene.getObjectByName(name).traverse((q) => { if (q.isMesh) o.push(q); }); return o; };
   return { m, kinds: m.variants.map((v) => ({ lods: v.lods.map((l) => parts(l.node)), card: parts(v.impostor.node)[0] })) };
 }
-const frustum = new THREE.Frustum(), M = new THREE.Matrix4(), ball = new THREE.Sphere(), shadeBox = new THREE.Box3(), fold = (v, H) => { v = Math.abs(((v + H) % (4 * H) + 4 * H) % (4 * H)); return (v > 2 * H ? 4 * H - v : v) - H; };
+const frustum = new THREE.Frustum(), aside = new THREE.Frustum(), M = new THREE.Matrix4(), ball = new THREE.Sphere(), shadeBox = new THREE.Box3(), fold = (v, H) => { v = Math.abs(((v + H) % (4 * H) + 4 * H) % (4 * H)); return (v > 2 * H ? 4 * H - v : v) - H; };
 export function many(geometry, tree, look, count = 0, fall = null) { const g = new THREE.InstancedBufferGeometry(); g.index = geometry.index; for (const k in geometry.attributes) g.setAttribute(k, geometry.attributes[k]); g.setAttribute('tree', tree); g.setAttribute('look', look); if (fall) g.setAttribute('fall', fall); g.instanceCount = count; return g; }
 export class Trees {
   constructor(A, shadowOnly, antialias = true) {
@@ -122,15 +122,16 @@ export class Trees {
   hue(k) { return this.burnt.size && this.burnt.has(k) ? -this.burnt.get(k) : this.T.turn[k] * 7.13 % 1; }
   put(l, k) { if (l.n >= l.room) return; const T = this.T, o = l.n++ * 4, a = l.tree.array, b = l.look.array; a[o] = T.x[k]; a[o + 1] = T.y[k]; a[o + 2] = T.z[k]; a[o + 3] = T.scale[k]; b[o] = this.sin[k]; b[o + 1] = this.cos[k]; b[o + 2] = this.hue(k); b[o + 3] = T.turn[k] * 31.7 % 1; const f = this.falls.size ? this.falls.get(k) : null, c = l.fall.array; if (f) { c[o] = f.sin; c[o + 1] = f.cos; c[o + 2] = f.a; c[o + 3] = f.slope; } else if (c[o + 2]) c[o + 2] = 0; }
   // focus, reach: where the real shadows fall, and how far; lamp: towards the light
-  update(camera, focus, reach, lamp) {
+  // second: another camera that sees the same shadows (split screen)
+  update(camera, focus, reach, lamp, second = null) {
     const { T, map, S, w } = this, e = camera.position, zoom = Math.tan(camera.fov * Math.PI / 360) / Math.tan(31 * Math.PI / 180) * Q.trees, R = FAR[2] / zoom + 8; this.uniforms.eye.value.copy(e); this.uniforms.zoom.value = zoom;
-    camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const q of this.kinds) { for (const l of q.lods) l.n = 0; q.cast.n = 0; }
+    camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); if (second) { second.updateMatrixWorld(); aside.setFromProjectionMatrix(M.multiplyMatrices(second.projectionMatrix, second.matrixWorldInverse)); } for (const q of this.kinds) { for (const l of q.lods) l.n = 0; q.cast.n = 0; }
     const seen = (this.seen ??= []); seen.length = 0; const c = (v) => Math.min(w - 1, Math.max(0, Math.floor((v + map.half) / S))), long = Math.min(60, 20 / Math.max(0.15, lamp.y)), lx = -lamp.x * long, lz = -lamp.z * long;
     for (let j = c(e.z - R), j1 = c(e.z + R); j <= j1; j++) for (let i = c(e.x - R), i1 = c(e.x + R); i <= i1; i++) for (const k of this.near.get(j * w + i) || []) {
       if (this.falls.size && this.falls.has(k)) continue;
       const x = T.x[k], y = T.y[k], z = T.z[k], s = T.scale[k], q = this.kinds[T.kind[k]], tall = KINDS[T.kind[k]].tall * s, d = Math.sqrt((x - e.x) ** 2 + (y + 4 * s - e.y) ** 2 + (z - e.z) ** 2) * zoom;
       // its shadow, if any of it falls where shadows are drawn and in view
-      if (lamp.y > 0.02) { const X0 = Math.min(x, x + lx) - 3, X1 = Math.max(x, x + lx) + 3, Z0 = Math.min(z, z + lz) - 3, Z1 = Math.max(z, z + lz) + 3; if (X1 > focus.x - reach && X0 < focus.x + reach && Z1 > focus.z - reach && Z0 < focus.z + reach) { shadeBox.min.set(X0, Math.min(y, y + tall - long * lamp.y) - 3, Z0); shadeBox.max.set(X1, y + tall + 1, Z1); if (frustum.intersectsBox(shadeBox)) this.put(q.cast, k); } }
+      if (lamp.y > 0.02) { const X0 = Math.min(x, x + lx) - 3, X1 = Math.max(x, x + lx) + 3, Z0 = Math.min(z, z + lz) - 3, Z1 = Math.max(z, z + lz) + 3; if (X1 > focus.x - reach && X0 < focus.x + reach && Z1 > focus.z - reach && Z0 < focus.z + reach) { shadeBox.min.set(X0, Math.min(y, y + tall - long * lamp.y) - 3, Z0); shadeBox.max.set(X1, y + tall + 1, Z1); if (frustum.intersectsBox(shadeBox) || second && aside.intersectsBox(shadeBox)) this.put(q.cast, k); } }
       if (d > FAR[2]) continue; ball.center.set(x, y + tall / 2, z); ball.radius = tall / 2 + 1; if (!frustum.intersectsSphere(ball)) continue;
       seen.push([d, k, q]);
     }

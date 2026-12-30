@@ -21,10 +21,10 @@ export class Ruins {
   first() { const done = new Set(); for (const h of this.world.map.houses?.list || []) { const soon = []; h.b.forEach((b, n) => { const g = b.f === 0 && kindOf(b) !== 'floor' && gridOf(b, h.m), key = b.k * 4 + h.m; if (!g || done.has(key)) return; done.add(key); const cells = solid(g, (g.low & ~g.none) >>> 0); if (cells.length) soon.push([n, cells]); }); this.slabs.ready(h, soon); } }
   // o: what the server told (net.js, onBroke)
   broke(o, eye, sound) {
-    const { h, why, list, was } = o, { map } = this.world, F = this.world.fight, S = this.slabs, far = Math.hypot(h.x - eye.x, h.y - eye.y, h.z - eye.z), here = Math.hypot(o.x - eye.x, o.y - eye.y, o.z - eye.z); this.sound = sound; this.eye.copy(eye);
+    const { h, why, list, was } = o, { map } = this.world, F = this.world.fight, S = this.slabs, loud = Math.hypot(h.x - eye.x, h.y - eye.y, h.z - eye.z), e = this.world.nearer(eye, h), far = Math.hypot(h.x - e.x, h.y - e.y, h.z - e.z), here = Math.hypot(o.x - eye.x, o.y - eye.y, o.z - eye.z); this.sound = sound; this.eye.copy(eye);
     if (why === 4) { this.world.houses.glaze(h); this.unmark(h, null); S.gone(h); this.list = this.list.filter((q) => { const [x, z] = toHouse(h, q.x, q.z); return Math.abs(x) > h.hx + 4 || Math.abs(z) > h.hz + 4; }); return; }   // (its pieces are back in the walls)
     if (why === 3) { const soon = []; h.b.forEach((b, n) => { const g = b.st !== GONE && gridOf(b, h.m); if (!g || (b.f === 0 && kindOf(b) === 'floor')) return; const now = outOf(g, b.st, b.m), cells = solid(g, (b.f ? g.all : outOf(g, GONE, b.m)) & ~now); if (cells.length && !(now === g.none && cells.length === g.solid)) soon.push([n, cells]); }); if (far < 110) S.ready(h, soon);
-      sound?.creak(h.x, h.y + 3, h.z, far); if (far < FAR && F) for (let i = 0; i < 10; i++) { const [x, z] = toWorld(h, rnd(-0.5, 0.5) * h.w * M.cell, rnd(-0.5, 0.5) * h.d * M.cell); this.puff(F, eye, x, h.y + rnd(1.5, h.n * M.storey), z, 0.35, 0.9, rnd(1, 2), 0.4, i * 0.06); } return; }
+      sound?.creak(h.x, h.y + 3, h.z, loud); if (far < FAR && F) for (let i = 0; i < 10; i++) { const [x, z] = toWorld(h, rnd(-0.5, 0.5) * h.w * M.cell, rnd(-0.5, 0.5) * h.d * M.cell); this.puff(F, eye, x, h.y + rnd(1.5, h.n * M.storey), z, 0.35, 0.9, rnd(1, 2), 0.4, i * 0.06); } return; }
     // what was there and is there no more: [number, block, its pieces that went, or null for all of it, was it whole?]
     const lost = []; list.forEach(([n, st, m], k) => {
       const b = h.b[n], [old, before] = was[k] || [], g = b && gridOf(b, h.m); if (!b || (b.f === 0 && kindOf(b) === 'floor') || b.k === K.barrels) return; if (!g) { if (st === GONE && old !== GONE) { lost.push([n, b, null, true]); } return; }
@@ -33,7 +33,7 @@ export class Ruins {
     if (!lost.length) return; this.unmark(h, lost); S.wake(h); for (const q of this.list) if (Math.abs(q.x - h.x) < h.r && Math.abs(q.z - h.z) < h.r) q.still = false; if (far > FAR) return;   // (what lay on it falls with it)
     const n = lost.reduce((a, [, , c]) => a + (c ? c.length : 6), 0), near = far < 110 && Q.effects > 0.3;
     if (why === 2) this.fall(o, lost, eye, near); else if (why === 1) this.part(h, lost, n, near); else this.hole(o, lost, n, near, why === 5);
-    if (why === 0) sound?.breaks(o.x, o.y, o.z, Math.min(1.6, n / 16), here); else if (why === 5) sound?.crumble(o.x, o.y, o.z, 0.35, here); else if (why === 2) sound?.crumble(h.x, h.y + 2, h.z, 3, far);
+    if (why === 0) sound?.breaks(o.x, o.y, o.z, Math.min(1.6, n / 16), here); else if (why === 5) sound?.crumble(o.x, o.y, o.z, 0.35, here); else if (why === 2) sound?.crumble(h.x, h.y + 2, h.z, 3, loud);
   }
   // Something struck it at o: what stood right there is lumps, the rest flies off in parts, away from the blast. One is to see
   // the wall break before the dust comes
@@ -78,7 +78,7 @@ export class Ruins {
   // a heavy part struck the ground: heard, felt, and dust driven out from under it
   landed(s, x, y, z, force) {
     const { eye } = this, d = Math.hypot(x - eye.x, y - eye.y, z - eye.z), F = this.world.fight, now = performance.now(); if (force < 0.4) return; if (now - this.heard > 55 || force > this.last * 1.6) { this.heard = now; this.last = force; this.sound?.slam(x, y, z, force, d); }
-    this.jolt = Math.min(0.8, this.jolt + force * 0.12 / (1 + (d / 13) ** 2)); if (!F || d > 160) return; const n = Math.min(9, 2 + Math.floor(force / 1.3)), r = Math.max(s.e[0], s.e[2]) * 0.8;
+    this.jolt = Math.min(0.8, this.jolt + force * 0.12 / (1 + (d / 13) ** 2)); const e = this.world.nearer(eye, { x, z }); if (!F || Math.hypot(x - e.x, y - e.y, z - e.z) > 160) return; const n = Math.min(9, 2 + Math.floor(force / 1.3)), r = Math.max(s.e[0], s.e[2]) * 0.8;
     for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, u = Math.cos(a), w = Math.sin(a); this.puff(F, eye, x + u * r * 0.4, y + 0.15, z + w * r * 0.4, 0.3, rnd(1, 1.9), rnd(0.8, 1.7), 0.75, 0, [u * rnd(2.5, 6), rnd(0.2, 1), w * rnd(2.5, 6)]); }
     if (force > 3) this.puff(F, eye, x, y + 0.4, z, 0.7, rnd(1.6, 2.6), rnd(2.2, 4), 0.55, 0.12, [rnd(-0.6, 0.6), rnd(0.2, 0.6), rnd(-0.6, 0.6)]);
   }
@@ -98,7 +98,7 @@ export class Ruins {
   seen(o) { return this.sight.containsPoint(v2.set(o.x, o.y, o.z)); }
   // a blast near by throws what lies there (blast.js)
   push(x, y, z, power, reach) { this.slabs.push(x, y, z, power, reach); for (const o of this.list) { const dx = o.x - x, dy = o.y - y + 0.3, dz = o.z - z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1; if (d > reach || o.t < 0.05) continue; const k = power * 1.6 * (1 - d / reach) / d; o.vx += dx * k; o.vy += dy * k + power * 0.3 * (1 - d / reach); o.vz += dz * k; o.spin = 3 + power * 0.5; o.still = false; o.k = 0; } }
-  puff(F, eye, x, y, z, size, grow, life, a, wait = 0, v = [0, 0, 0]) { const d = Math.hypot(x - eye.x, y - eye.y, z - eye.z); if (d < 2.5) return; const g = rnd(0.85, 1.1); F.bit({ x, y, z, vx: v[0], vy: v[1], vz: v[2], wait, wind: F.wind(), life, size, grow, c: DUST.map((q) => q * g), a: a * Math.min(1, 0.35 + d / 14), thick: 1, drag: 2.2 }); }
+  puff(F, eye, x, y, z, size, grow, life, a, wait = 0, v = [0, 0, 0]) { eye = this.world.nearer(eye, { x, z }); const d = Math.hypot(x - eye.x, y - eye.y, z - eye.z); if (d < 2.5) return; const g = rnd(0.85, 1.1); F.bit({ x, y, z, vx: v[0], vy: v[1], vz: v[2], wait, wind: F.wind(), life, size, grow, c: DUST.map((q) => q * g), a: a * Math.min(1, 0.35 + d / 14), thick: 1, drag: 2.2 }); }
   // the marks of bullets go with the wall they were in (lost: what is gone; null: all of the house's)
   unmark(h, lost) {
     const H = this.world.fight?.holes;

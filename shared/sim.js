@@ -20,6 +20,7 @@ import { REPAIRS, STROKE } from './repair.js';
 import { besideSentries, sentryOf, sentryWait } from './sentry.js';
 import { KINDS as BASE_GUNS, besideGuns, gunBullet, gunBy, limit } from './emplacement.js';
 import { CHARGE, carried, chargeOf, press } from './charges.js';
+import * as hook from './grapple.js';
 import { HELI, NOSE, PODS, clear, gunAim } from './heli.js';
 import { TANK, hatchAim, kick, layGun, mans } from './tank.js';
 import { SEAT as ROOF_SEAT, roofAim } from './roofgun.js';
@@ -32,7 +33,7 @@ export const BTN = { JUMP: 1, SPRINT: 2, WALK: 4, CROUCH: 8, AIM: 16, FIRE: 32, 
 // what an input can ask for once: 1..CLIPS.length plays that clip (the test panel), or one of these
 // HANDS + n: take slot n of clips.js in hand (0: put everything away). USE: whatever there is to do here: get up, get in, get out.
 // SEAT + n: move to seat n of the car (car.js), NEXT_SEAT: to the next seat a rider can take. GADGET: puts down what his class has for it (gadget in classes.js). DOORS: the side doors of a transport helicopter, for its pilot. CALL + n: what the next flare asks for (strike.js)
-export const CMD = { HANDS: 160, MEDIUM: 161, LIGHT: 162, HEAVY: 163, TOOL: 164, RELOAD: 170, GRENADE: 171, DOWN: 172, USE: 173, SEAT: 180, NEXT_SEAT: 179, RECON: 165, GADGET: 174, DROP_PACK: 175, SMOKE: 176, DOORS: 177, CALL: 190 };
+export const CMD = { HANDS: 160, MEDIUM: 161, LIGHT: 162, HEAVY: 163, TOOL: 164, RELOAD: 170, GRENADE: 171, DOWN: 172, USE: 173, SEAT: 180, NEXT_SEAT: 179, RECON: 165, GADGET: 174, DROP_PACK: 175, SMOKE: 176, DOORS: 177, HOOK: 178, CALL: 190 };
 export const MOVE = {
   walk: 1.4062, hip: 2.3, run: 3.92, sprint: 5.87, crouch: 1.35, stairs: 2.8,   // m/s
   aside: 1.1,   // sideways or backwards with the sights up
@@ -49,7 +50,7 @@ export function newSoldier(kit = 0) {   // kit: his class (classes.js)
   const C = CLASSES[kit]; return { kit, lightOff: false, lightBroken: false, helmet: C.helmet, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aimYaw: 0, aimPitch: 0, grounded: true, crouch: false, prone: false, aim: false, buttons: 0,
     weapon: 0, next: 0, launched: false, knockback: 0, act: 0, actT: 0, hit: 0, hitN: 0, ex: 0, ey: 0, ez: 0, ox: 0, oz: 0, hang: 0,
     eye: EYE.stand, side: EYE.hip, hp: 100, dead: false, mag: C.gun.mag, spare: C.gun.spare, mag2: GUNS[2].mag, spare2: GUNS[2].spare, mag3: GUNS[C.launcher]?.mag || 0, spare3: C.rockets, nades: C.nades, smokes: C.smokes, packs: isPack(C.tool) ? HAS : 0, lob: 0, pull: 0, cool: 0, heat: 0, up: 0, ready: 0, shots: 0, aid: 0, grab: 0, ride: 0, seat: 0, man: 0,   // man: which gun of a base he is at, counted from 1 (emplacement.js); ride: which car he sits in, counted from 1
-    air: 0, leg: 0, call: 1, flare: 0, wait: 0, laid: 0 };   // air: in the plane, falling, under a parachute (sky.js). call: what a flare asks for, flare: ticks since he began to fire one, wait: ticks until the next (strike.js), or until he has another pack (packs.js), of which he carries `packs`; lob: the grenade he throws is a smoke grenade (smokes: how many he has); laid: how many breach packs or proximity bombs he has used (charges.js)
+    air: 0, leg: 0, call: 1, flare: 0, wait: 0, laid: 0, grap: 0, grapT: 0, grapH: 0, grapB: 0, grapI: 0, grapC: 0, turn: 0 };   // air: in the plane, falling, under a parachute (sky.js). call: what a flare asks for, flare: ticks since he began to fire one, wait: ticks until the next (strike.js), or until he has another pack (packs.js), of which he carries `packs`; lob: the grenade he throws is a smoke grenade (smokes: how many he has); laid: how many breach packs or proximity bombs he has used (charges.js)
 }
 export function spawnSoldier(s, map, offset = [0, 0], from = map.meta.spawn) {
   const x = from.x + offset[0], z = from.z + offset[1];
@@ -226,7 +227,7 @@ function recoilDistance(map, s, way) {
   return distance;
 }
 export function knock(map, s, way = null, launched = false, sniper = false) {
-  if (s.ride) leave(map, s, true);
+  if (s.ride) leave(map, s, true); if (s.grap >= hook.HANGS) { way = s.yaw + Math.PI; hook.drop(s); }   // (from the grappling hook's rope: away from the wall, whoever hit him)
   const lay = s.prone;
   if (lay) {
     s.x -= Math.sin(s.yaw) * LIE; s.z -= Math.cos(s.yaw) * LIE;
@@ -269,8 +270,9 @@ function board(map, s) {
   Object.assign(s, { weapon: 0, next: 0, launched: false, knockback: 0, act: 0, actT: 0, up: 0, ready: 0, cool: 0, heat: 0, eye: EYE.stand, side: EYE.hip, ox: 0, oz: 0, grab: 0, flare: 0 }); sit(map, s, to); if (map.cars[to.car - 1].kind) return true; if (door) begin(s, ID.vehicle_enter_driver); else { Object.assign(s, { x, y, z }); hop(map, s); } ride(map, s); return true;
 }
 function command(map, s, cmd, shot) {
+  const hooks = cmd === CMD.HOOK; if (hooks) cmd = CMD.USE;   // (as USE, and the grappling hook if there is nothing else: whoever asks has its clips)
   if (cmd === CMD.USE) {   // (shot down: only someone else can help)
-    if (isDown(s)) { if (s.hp > 0) revive(map, s, s.hp); return; } if (s.grounded && toHelp(map, s)) return; const gun = !s.next && !busy(s) && gunBy(map, s); if (gun) { Object.assign(s, { man: gun, act: 0, actT: 0, up: 0, heat: 0, cool: Math.max(s.cool, 12), crouch: false, prone: false, aim: false, grab: 0, vx: 0, vz: 0 }); map.guns[gun - 1].who = s.id; return; } if (board(map, s)) return; const at = s.grounded && !busy(s) && switchAt(map, s); if (at) { map.flick?.(at.h, s); return; } if (map.cars?.length) s.grab = GRAB; return;   // (flick: only the server has it)
+    if (isDown(s)) { if (s.hp > 0) revive(map, s, s.hp); return; } if (s.grounded && toHelp(map, s)) return; const gun = !s.next && !busy(s) && gunBy(map, s); if (gun) { Object.assign(s, { man: gun, act: 0, actT: 0, up: 0, heat: 0, cool: Math.max(s.cool, 12), crouch: false, prone: false, aim: false, grab: 0, vx: 0, vz: 0 }); map.guns[gun - 1].who = s.id; return; } if (board(map, s)) return; const at = s.grounded && !busy(s) && switchAt(map, s); if (at) { map.flick?.(at.h, s); return; } const up = hooks && hookFor(map, s); if (up) { s.next = 0; if (s.weapon) putAway(s); return hook.begin(s, up); } if (map.cars?.length) s.grab = GRAB; return;   // (flick: only the server has it)
   }
   if (cmd >= 1 && cmd <= CLIPS.length) { s.prone = false; return play(map, s, cmd); }
   if (isDown(s)) { if (cmd === CMD.RELOAD && armed(s)) loadLow(s); return; }
@@ -450,7 +452,38 @@ function manning(map, s, input, shot) {
   if (input.cmd === CMD.USE) { Object.assign(s, { man: 0, up: 0, heat: 0 }); if (g.who === s.id) g.who = 0; return settle(s); }
   if (fire && !s.cool && !s.up) { s.cool = G.every; s.heat = Math.min(HOT, s.heat + (G.warms || 0)); if (shot) { const b = gunBullet(g, input.seq & 65535, s.aimYaw, s.aimPitch); b.base = s.man; shot(b, s); } } if (s.heat >= HOT) s.up = 1; else if (s.heat < 25) s.up = 0; settle(s);
 }
+// Where his hook would hold now, or null (also what the marker on the screen asks)
+export const hookFor = (map, s) => (hook.ready(s) && s.grounded && !s.aid && !s.man && !s.flare && !s.next && !s.aim && !s.dead && !busy(s) && !isDown(s) ? hook.hookAt(map, s, groundAt, houseHit, blockedAt) : null);
+const blockedAt = (map, s, x, z) => { const [a, b] = collide(map, s, x, z, MOVE.tall); return Math.abs(a - x) + Math.abs(b - z) > 0.02; };
+// On the hook: he shoots it, walks to the wall, clips on, and is on the rope (grapple.js). Hanging still he has his pistol
+function grappling(map, s, input, shot) {
+  const pressed = input.buttons & ~s.buttons, trigger = !!(input.buttons & BTN.FIRE), sights = !!(input.buttons & BTN.AIM), off = !!(pressed & BTN.CROUCH), use = input.cmd === CMD.USE || input.cmd === CMD.HOOK; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch; s.vx = s.vz = 0; s.aim = false;
+  const h = hook.houseOf(map, s), o = h && hook.openings(h).find((q) => q.n === s.grapB); if (s.hp <= 0 || s.dead || isDown(s) || !o || !hook.firm(h, o, s.ex, s.ez)) return hook.drop(s);
+  if (s.cool) s.cool--; s.heat = Math.max(0, s.heat - COOLING); s.eye += (EYE.stand - s.eye) * 0.14; s.crouch = false; hook.turnTo(s, o.yaw);
+  const k = clipOf(s.act); if (k) { s.actT += swaps(s.act) ? (s.grap === hook.HANGS && !stowing(s) ? 1 : QUICK) : 1; const rate = rateOf(s); if (reloading(s) && gunOf(s) && s.actT === Math.round(loadedAt(k) / rate * TICK_RATE)) fill(s, s.weapon); if (s.actT >= Math.round(k.dur / rate * TICK_RATE)) finish(map, s, k); }
+  const w = sights && s.weapon ? EYE.aim : EYE.hip; s.side += (besideWall(map, s, w) - s.side) * 0.17;
+  if (s.grap < hook.HANGS) {
+    if (s.act) return; s.grapT++; if (off || (use && s.grapT < hook.T.fires)) return hook.drop(s);
+    const [fx, fz] = [s.ex + o.ox * (hook.WALL - o.out), s.ez + o.oz * (hook.WALL - o.out)];
+    if (s.grap === hook.SHOOTS) { if (s.grapT >= hook.T.off) { s.grap = hook.WALKS; s.grapT = 0; } return; }
+    if (s.grap === hook.WALKS) {
+      const dx = fx - s.x, dz = fz - s.z, l = Math.hypot(dx, dz), d = Math.min(l, hook.PACE * DT); if (l < 0.02) { s.x = fx; s.z = fz; s.grap = hook.STARTS; s.grapT = 0; return; }
+      const [x, z] = collide(map, s, s.x + dx / l * d, s.z + dz / l * d, MOVE.tall); if (s.grapT > 300 || Math.hypot(x - s.x, z - s.z) < d * 0.2) return hook.drop(s); s.vx = (x - s.x) / DT; s.vz = (z - s.z) / DT; s.x = x; s.z = z; s.y = groundAt(map, x, z, s.y); return;
+    }
+    if (s.grapT >= hook.T.start) Object.assign(s, { grap: hook.HANGS, grapT: 0, ox: s.ey - s.y, oz: 0, turn: 0, grounded: false }); return;
+  }
+  const up = Math.abs(input.mz) > 0.3 ? clamp(input.mz, -1, 1) : 0, side = Math.abs(input.mx) > 0.3 ? -clamp(input.mx, -1, 1) : 0, hangs = s.grap === hook.HANGS;
+  if (hangs) {
+    s.pull = pressed & BTN.FIRE ? 20 : s.pull && s.pull - 1; s.ready = trigger ? READY : Math.max(0, s.ready - 1);
+    if (!s.act) { if (!s.weapon && (trigger || sights)) takeOut(s, 2); else if (s.weapon && (up || side || use) && !trigger && !sights) { s.next = 0; putAway(s); } else if (input.cmd === CMD.RELOAD && s.weapon) reload(s); }
+    s.aim = (sights || s.ready > 0) && s.weapon === 2 && !busy(s); s.up = s.aim ? Math.min(60, s.up + 1) : 0;
+  }
+  if (!hook.swing(map, s, { up, side, go: use, off }, !!s.weapon || !!s.act, groundAt)) { const down = s.grap === hook.WALKS, inside = s.grap === hook.ENTERS && !off; hook.drop(s); if (down || inside) { s.grounded = true; s.y = groundAt(map, s.x, s.z, s.y + 0.3); s.vx = s.vz = 0; } if (down && !s.weapon) s.next = THROW + 1; return; }
+  if (hangs && s.aim) shoot(map, s, shot, trigger, sights);
+}
 export function step(map, s, input, shot) {
+  if (s.grapC) s.grapC--;
+  if (s.grap) { if (s.ride || s.air) hook.drop(s); else { grappling(map, s, input, shot); return settle(s); } }
   if (s.wait || s.packs < HAS) more(s, classOf(s).tool);
   if (s.man) { if (map.guns?.[s.man - 1]?.hp > 0 && s.hp > 0 && !s.dead && !s.ride && !s.air) return manning(map, s, input, shot); s.man = s.up = 0; s.heat = 0; }
   if (s.air) { s.aid = 0; return sky(map, s, input); }
@@ -580,6 +613,6 @@ function stick(map, s, shot) {
 // the detonator: every breach pack of his that lies ready (server/charges.js)
 function detonate(s) { if (!s.pull || s.cool || !free(s) || s.next) return; s.pull = 0; begin(s, ID.press_detonator); }
 export { AIR };
-const F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'ex', 'ey', 'ez', 'ox', 'oz', 'hang', 'eye', 'side'];
+const F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'ex', 'ey', 'ez', 'ox', 'oz', 'hang', 'eye', 'side', 'turn'];
 export function settle(s) { for (const k of F) s[k] = Math.fround(s[k]); }   // as the snapshot carries them
 export const EXACT = F;

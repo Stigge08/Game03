@@ -61,7 +61,7 @@ export class RopeView {
       });
     });
     for (const [s, v] of people) if (v.tie && v.group.visible && !v.limp && near(v.group.position) < FAR) this.gear(v, TALL * fov / Math.max(0.5, 1.2 * near(v.group.position)));
-    S.end();
+    this.also?.(S); S.end();
   }
   // where things are on him now: his belt, hook and hands
   at(v) {

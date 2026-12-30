@@ -1,3 +1,4 @@
+import { HookHint } from './hook-hint.js';
 import { heightAt } from '/shared/terrain.js';
 import { SquadHud } from './squadhud.js';
 import { FIELD_MESSAGES } from '/shared/squad.js';
@@ -36,6 +37,7 @@ export class LocalCombat {
     this.recoil = recoilState();
     this.root = document.createElement('div');
     this.root.className = 'local-combat';
+    this.hooks = new HookHint();
     this.root.innerHTML = '<div class="binocular"></div><div class="equipment"></div><div class="prompt"></div>';
     [this.glass, this.equipment, this.prompt] = this.root.children;
     section.append(this.root);
@@ -135,14 +137,17 @@ export class LocalCombat {
     const cooldown = s.wait && !s.packs ? ' ' + Math.ceil(s.wait / TICK_RATE) + 's' : '';
     set(this.equipment, [held || 'Hands', 'Grenades ' + s.nades, 'Smoke ' + s.smokes, tool?.holds ? tool.name + ' ' + s.packs : gear && gear + cooldown].filter(Boolean).join('   ·   '));
     const help = s.hp > 0 && !s.ride && people.some(o => o.team === c.team && !o.dead && isDown(o) && toFallen(o, s.x, s.z) < REACH);
-    const action = s.dead ? '' : !s.hp ? 'Hold to give up' : isDown(s) ? 'Get up' : help ? 'Revive · ' + helpTime(s) + 's' :
+    let action = s.dead ? '' : !s.hp ? 'Hold to give up' : isDown(s) ? 'Get up' : help ? 'Revive · ' + helpTime(s) + 's' :
       s.air ? '' : s.hang > 0 ? '' : s.hold && atHand(c.map.cars[s.ride - 1], s, clear(c.map, c.map.cars[s.ride - 1])) === 'rope' ? 'Down the rope' : s.ride ? 'Get out' : s.man ? 'Leave gun' : gunBy(c.map, s) ? 'Use gun' :
       seatFor(c.map, s) ? 'Get in' : s.grounded && switchAt(c.map, s) ? 'Switch light' : '';
+    const grips = this.hooks.see(c.map, s, this.clips?.(), !!action);
+    if (grips) action = grips.text;
+    input.hook = !!grips?.shoots;
     input.helping = help;
-    input.near = !!action;
+    input.near = !!action && !input.hook;
     const hit = binocular && spotted(c.map, s);
     const range = hit ? Math.round(Math.hypot(hit.x - s.x, hit.y - s.y, hit.z - s.z)) + ' m   ·   ' : '';
     set(this.prompt, watching ? '' : binocular ? range + use + '  Spot' : reloads(s.act) ? 'Reloading…' :
-      action && s.hp ? use + '  ' + action : gun && s[MAG[s.weapon]] === 0 && s[SPARE[s.weapon]] > 0 ? (input.mode === 'pad' ? use : input.cap('reload')) + '  Reload' : '');
+      action && s.hp ? (input.hook && input.mode === 'pad' ? 'Hold ' : '') + use + '  ' + action : gun && s[MAG[s.weapon]] === 0 && s[SPARE[s.weapon]] > 0 ? (input.mode === 'pad' ? use : input.cap('reload')) + '  Reload' : '');
   }
 }

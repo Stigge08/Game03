@@ -10,6 +10,7 @@ import { army } from '../shared/houses.js';
 import { roomToLie } from '../shared/prone.js';
 import { heightAt } from '../shared/terrain.js';
 import { wrapAngle } from '../fieldkit/core/math.js';
+import { Climbers } from './climbers.js';
 import { Lookouts } from './lookouts.js';
 import { Rooms } from './rooms.js';
 
@@ -19,14 +20,14 @@ const STAYS = [16, 22], AGAIN = 35;                     // s at a window, and up
 const WHEELS = [8, 75], REST = 14;                      // m: from where to where he shoots at tyres; s before anybody shoots at those of the same car again
 export class Fieldcraft {
   constructor(bots) { this.bots = bots; this.game = bots.game; this.battle = bots.battle; this.luck = bots.luck; this.fresh(); }
-  fresh() { this.rooms = new Rooms(); this.lookouts = new Lookouts(this); this.later = new WeakMap(); this.shot = new WeakMap(); }
-  update() { this.rooms.update(); this.lookouts.update(); }
+  fresh() { this.rooms = new Rooms(); this.lookouts = new Lookouts(this); this.climbers = new Climbers(this); this.later = new WeakMap(); this.shot = new WeakMap(); }
+  update() { this.rooms.update(); this.lookouts.update(); this.climbers.update(); }
   // at a window or a lookout, where he has time to aim
   windows(flag) { return !!this.game.current.map.houses?.list.some((h) => !army(h.m) && Math.hypot(h.x - flag.x, h.z - flag.z) < HOUSE + 60); }
   posted(p) { const b = p.bot; return b.house?.phase === 'at' || !!b.watch?.there; }
-  inside(p) { const H = p.bot.house; return !!H && H.phase !== 'to'; }
+  inside(p) { const H = p.bot.house; return (!!H && H.phase !== 'to') || this.climbers.up(p); }
   // ---- a few times a second (bots.js, consider) ----  f: the flag he is for
-  look(p, f, flag, now) { this.window(p, f, flag, now); this.lookouts.look(p, f, flag, now); this.low(p, flag, now); this.wheel(p, now); }
+  look(p, f, flag, now) { this.climbers.look(p, f, flag, now); const C = p.bot.climb; if (C?.phase === 'on') return this.lookouts.look(p, f, flag, now); if (C) return; this.window(p, f, flag, now); this.lookouts.look(p, f, flag, now); this.low(p, flag, now); this.wheel(p, now); }
 
   // ---- lying down ----  b.lie: { till, why, yaw }
   low(p, flag, now) {

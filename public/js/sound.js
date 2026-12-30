@@ -20,7 +20,7 @@ const RADIO = { order: [660, 880, 880], idea: [700, 700], yes: [620, 830], no: [
 const OF = {
   weapons: ['shot', 'crack', 'impact', 'boom', 'ring', 'launch', 'cannon', 'breech', 'rocket', 'pin', 'clink', 'flare', 'whistle', 'casing', 'draw', 'struck', 'helmetOff', 'helmetLands', 'click', 'crumble', 'breaks', 'glass', 'slam', 'creak', 'sentry', 'mend', 'placed', 'stick', 'beep', 'glance', 'smoke', 'hiss'],
   vehicles: ['motors', 'motor', 'clatter', 'rotor', 'clang', 'crash', 'burst', 'rim', 'door', 'servo', 'aloft', 'slide', 'buzzer', 'jet'],
-  around: ['flick', 'happen', 'step', 'fall', 'landed', 'canopy', 'rustle', 'snap', 'thud', 'song', 'owl', 'blaze', 'burn', 'weather', 'update'],
+  around: ['grapple', 'flick', 'happen', 'step', 'fall', 'landed', 'canopy', 'rustle', 'snap', 'thud', 'song', 'owl', 'blaze', 'burn', 'weather', 'update'],
   radio: ['speak', 'radio', 'flag'], screen: ['marked', 'pick'],
 };
 export class Sound extends AudioCore {
@@ -326,6 +326,13 @@ export class Sound extends AudioCore {
   }
   // a charge is pressed against something: canvas and a click. And the proximity bomb that has woken: k 0 to 1, higher towards the end
   stick(x, y, z, own) { const c = own ? this._chain(null, 0.5, 0) : this._chain([x, y, z], 1.6, 45, 0.05); if (!c) return; const t = c.when; this._noise(c.out, t, 0.09, { type: 'lowpass', freq: 700, gain: 0.9, attack: 0.002, sweepTo: 180 }); this._noise(c.out, t + 0.14, 0.016, { freq: 3300, q: 3, gain: 0.7, attack: 0.0005 }); this._tone(c.out, t + 0.3, 0.05, 1500, 1500, 0.18); }
+  // the grappling hook: 'shot' (a puff of gas, and the thin rope running out), 'caught' (steel on stone), 'foot' (a boot against the wall)
+  grapple(what, x, y, z) {
+    const c = this._chain([x, y, z], what === 'foot' ? 0.9 : what === 'shot' ? 3 : 2.6, what === 'foot' ? 25 : 90, 0.06); if (!c) return; const t = c.when;
+    if (what === 'shot') { this._noise(c.out, t, 0.07, { type: 'lowpass', freq: 1500, q: 0.5, gain: 1, attack: 0.001, sweepTo: 240 }); this._tone(c.out, t, 0.08, 190, 70, 0.8); this._noise(c.out, t + 0.03, 0.34, { type: 'bandpass', freq: 3400, q: 1.6, gain: 0.22, attack: 0.03, sweepTo: 2100 }); }
+    else if (what === 'caught') { this._noise(c.out, t, 0.02, { type: 'highpass', freq: 2400, q: 0.6, gain: 0.8, attack: 0.0004 }); for (const [f, g] of [[1260, 0.4], [2130, 0.28], [3480, 0.16]]) this._tone(c.out, t, 0.12, f * rnd(0.97, 1.03), f * 0.98, g); this._noise(c.out, t + 0.09, 0.11, { type: 'bandpass', freq: 1700, q: 1.2, gain: 0.35, attack: 0.02, sweepTo: 900 }); }
+    else { this._noise(c.out, t, 0.05, { type: 'lowpass', freq: 420, q: 0.6, gain: 0.8, attack: 0.002, sweepTo: 140 }); this._noise(c.out, t + 0.02, 0.09, { type: 'bandpass', freq: rnd(1300, 2100), q: 0.8, gain: 0.16, attack: 0.015 }); }
+  }
   beep(x, y, z, k) { const c = this._chain([x, y, z], 5, 70, 0.08, false); if (!c) return; const t = c.when, f = 2050 + 420 * k; this._tone(c.out, t, 0.055, f, f, 0.55); this._tone(c.out, t, 0.055, f * 2, f * 2, 0.14); }
   // a stroke of the repair tool: the hiss of the flame, and its crackle where it is held on something (at)
   mend(x, y, z, own, at) {

@@ -1,10 +1,10 @@
 {
   "manifestVersion": 1,
-  "id": "character.rebel_vest",
+  "id": "character.rebel_assault",
   "type": "character",
-  "version": "0.2.2",
+  "version": "0.1.0",
   "bodyClass": "male_operator",
-  "template": "humanoid_base@1.9.1",
+  "template": "humanoid_base@1.17.0",
   "animations": {
     "id": "animations.male_operator",
     "versions": "^1.9.0"
@@ -13,15 +13,15 @@
     "lods": [
       {
         "level": 0,
-        "file": "rebel_vest_lod0.glb",
+        "file": "rebel_assault_lod0.glb",
         "screenHeightMin": 0.25
       },
       {
         "level": 1,
-        "file": "rebel_vest_lod1.glb"
+        "file": "rebel_assault_lod1.glb"
       }
     ],
-    "ragdoll": "rebel_vest_ragdoll.json"
+    "ragdoll": "rebel_assault_ragdoll.json"
   },
   "skeleton": {
     "root": "root",
@@ -36,7 +36,15 @@
     "socket_grenade_l",
     "socket_grenade_r",
     "socket_holster_r",
-    "socket_tool"
+    "socket_tool",
+    "socket_pack_l",
+    "socket_pack_r",
+    "socket_grenade_c",
+    "socket_smoke_l",
+    "socket_smoke_r",
+    "socket_flashlight",
+    "socket_charge_l",
+    "socket_charge_r"
   ],
   "meshNodes": [
     "body",
@@ -152,7 +160,11 @@
         "prone_crawl",
         "crouch_to_prone",
         "prone_to_crouch",
-        "reload_prone_medium"
+        "reload_prone_medium",
+        "grenade_throw_prone",
+        "throw_pack_medium",
+        "throw_pack_crouch_medium",
+        "throw_pack_prone"
       ],
       "offset": null,
       "magazine": "mag_out: parent node 'magazine' to socket_hand_l keeping its world transform; mag_in: return it to the weapon at its own local transform"
@@ -180,7 +192,11 @@
         "reload_prone_light",
         "fire_prone_light",
         "draw_prone_light",
-        "stow_prone_light"
+        "stow_prone_light",
+        "grenade_throw_prone_light",
+        "throw_pack_light",
+        "throw_pack_crouch_light",
+        "throw_pack_prone_light"
       ],
       "offset": null,
       "magazine": "mag_out: parent node 'magazine' to socket_hand_l keeping its world transform; mag_in: return it to the weapon at its own local transform"
@@ -221,7 +237,9 @@
       "handSocket": "socket_hand_r",
       "supportNode": null,
       "clips": [
-        "grenade_throw"
+        "grenade_throw",
+        "grenade_throw_prone",
+        "grenade_throw_prone_light"
       ],
       "offset": null
     },
@@ -251,7 +269,11 @@
         "fire_prone_pump",
         "reload_prone_shell_start",
         "reload_prone_shell_load",
-        "reload_prone_shell_end"
+        "reload_prone_shell_end",
+        "grenade_throw_prone",
+        "throw_pack_medium",
+        "throw_pack_crouch_medium",
+        "throw_pack_prone"
       ],
       "offset": null
     },
@@ -303,6 +325,48 @@
         "stick_charge_ground"
       ],
       "offset": null
+    },
+    {
+      "with": "weapon.medpack",
+      "versions": "^0.1.0",
+      "slot": "pack",
+      "stowSockets": [
+        "socket_pack_l",
+        "socket_pack_r"
+      ],
+      "handSocket": "socket_hand_l",
+      "handNode": "hand",
+      "supportNode": null,
+      "clips": [
+        "throw_pack_medium",
+        "throw_pack_crouch_medium",
+        "throw_pack_light",
+        "throw_pack_crouch_light",
+        "throw_pack_prone",
+        "throw_pack_prone_light"
+      ],
+      "offset": null
+    },
+    {
+      "with": "weapon.ammo_pack",
+      "versions": "^0.1.0",
+      "slot": "pack",
+      "stowSockets": [
+        "socket_pack_l",
+        "socket_pack_r"
+      ],
+      "handSocket": "socket_hand_l",
+      "handNode": "hand",
+      "supportNode": null,
+      "clips": [
+        "throw_pack_medium",
+        "throw_pack_crouch_medium",
+        "throw_pack_light",
+        "throw_pack_crouch_light",
+        "throw_pack_prone",
+        "throw_pack_prone_light"
+      ],
+      "offset": null
     }
   ],
   "provenance": {
@@ -313,116 +377,142 @@
     "license": "Original work of this project; MakeHuman-derived data is CC0",
     "authoredWith": "Blender 5.3.1"
   },
-  "notes": "0.2.2: Pairings: weapon.repair_tool, weapon.detonator, weapon.breach_pack and weapon.proximity_bomb with their clips. Meshes and textures are unchanged. 0.2.1: Pairings: weapon.pistol_generic with its prone clips. Meshes and textures are unchanged. 0.2.0: Pairings: weapon.launcher_generic 0.2 with its reload, shooting and prone clips, and weapon.grenadier_generic is new. Meshes and textures are unchanged. 0.1.1: stowFit: the long guns lie against the back and the pistol sits inside its holster; meshes, textures and clips unchanged. 0.1.0: first build: the rebel force, chosen by the owner from outline sketches (2026-12-24)",
+  "notes": "0.1.0: first build: the rebels' assault class, approved as a drawing (2026-12-29)",
   "stowFit": {
     "weapon.grenadier_generic": {
       "position": [
-        -0.0303,
+        0.0037,
         0.04,
-        0.01
+        0.02
       ],
       "quaternion": [
-        0,
-        -0.00873,
-        0,
-        0.99996
+        0.00038,
+        0.04362,
+        0.00872,
+        0.99901
       ]
     },
     "weapon.lmg_generic": {
       "position": [
-        -0.0383,
+        -0.0026,
         0,
         0
       ],
       "quaternion": [
-        0.00015,
-        -0.00873,
-        -0.01745,
-        0.99981
+        -0.00061,
+        0.01744,
+        -0.03489,
+        0.99924
       ]
     },
     "weapon.marksman_generic": {
       "position": [
-        -0.0359,
+        -0.0021,
         0.04,
-        -0.01
+        0.01
       ],
       "quaternion": [
-        0,
-        -0.01745,
-        0,
-        0.99985
+        0.0003,
+        0.01745,
+        0.01745,
+        0.9997
       ]
     },
     "weapon.rifle_generic": {
       "position": [
-        -0.0407,
+        0.0017,
         0,
         0
       ],
       "quaternion": [
-        0.0003,
-        -0.01745,
-        -0.01745,
-        0.9997
+        -0.00015,
+        0.01745,
+        -0.00873,
+        0.99981
       ]
     },
     "weapon.smg_generic": {
       "position": [
-        -0.0417,
+        0.0005,
         0,
-        0
+        0.01
       ],
       "quaternion": [
-        0.00015,
-        -0.00873,
-        -0.01745,
-        0.99981
+        0,
+        0.02618,
+        0,
+        0.99966
       ]
     },
     "weapon.launcher_generic": {
       "position": [
-        -0.0696,
-        0.0253,
+        -0.0302,
+        0.011,
         0
       ],
       "quaternion": [
-        0.01193,
-        0.0328,
+        0.04167,
+        0.11452,
         0,
-        0.99939
+        0.99255
       ],
       "over": {
         "weapon.grenadier_generic": {
           "position": [
-            -0.0535,
-            0.0195,
+            -0.0364,
+            0.0133,
             0
           ],
           "quaternion": [
-            0.02385,
-            0.06555,
+            0.03574,
+            0.09823,
             0,
-            0.99756
+            0.99452
           ]
         },
         "weapon.lmg_generic": {
           "position": [
-            -0.0654,
-            0.0238,
+            -0.0284,
+            0.0103,
             0
           ],
           "quaternion": [
-            0.01789,
-            0.04918,
+            0.04167,
+            0.11452,
             0,
-            0.99863
+            0.99255
           ]
         },
         "weapon.marksman_generic": {
           "position": [
-            -0.0492,
-            0.0179,
+            -0.0282,
+            0.0103,
+            0
+          ],
+          "quaternion": [
+            0.04167,
+            0.11452,
+            0,
+            0.99255
+          ]
+        },
+        "weapon.rifle_generic": {
+          "position": [
+            -0.0302,
+            0.011,
+            0
+          ],
+          "quaternion": [
+            0.04167,
+            0.11452,
+            0,
+            0.99255
+          ]
+        },
+        "weapon.smg_generic": {
+          "position": [
+            -0.0464,
+            0.0169,
             0
           ],
           "quaternion": [
@@ -430,32 +520,6 @@
             0.0819,
             0,
             0.99619
-          ]
-        },
-        "weapon.rifle_generic": {
-          "position": [
-            -0.0696,
-            0.0253,
-            0
-          ],
-          "quaternion": [
-            0.01193,
-            0.0328,
-            0,
-            0.99939
-          ]
-        },
-        "weapon.smg_generic": {
-          "position": [
-            -0.0764,
-            0.0278,
-            0
-          ],
-          "quaternion": [
-            0.01193,
-            0.0328,
-            0,
-            0.99939
           ]
         }
       }
@@ -473,5 +537,11 @@
         1
       ]
     }
+  },
+  "carries": {
+    "weapon.breach_pack": [
+      "socket_charge_l",
+      "socket_charge_r"
+    ]
   }
 }

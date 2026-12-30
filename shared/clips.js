@@ -25,7 +25,7 @@ export const CLIPS = [
   { name: 'aim_heavy', dur: 3, loop: true, upper: true, slot: 3 },
   { name: 'draw_heavy', dur: 2.03, upper: true, slot: 3, marks: { attach_hand_r: 0.36, attach_hand_l: 1, attach_hand: 1.2 } },
   { name: 'stow_heavy', dur: 2.03, upper: true, slot: 3, marks: { attach_hand_l: 0.85, attach_hand_r: 1.05, attach_stow: 1.69 } },
-  { name: 'grenade_throw', dur: 2.1, upper: true, marks: { grenade_spawn: 0.45, grenade_pin: 0.76, grenade_release: 1.22 } },
+  { name: 'grenade_throw', dur: 2.1, upper: true, marks: { grenade_spawn: 0.333, grenade_pin: 0.76, grenade_release: 1.22 } },
   { name: 'turn_l_90', dur: 1.1, soft: true, turn: 90 },
   { name: 'turn_r_90', dur: 1.1, soft: true, turn: -90 },
   { name: 'jump_start', dur: 0.5, marks: { takeoff: 0.4 } },
@@ -104,7 +104,7 @@ export const CLIPS = [
   { name: 'stick_charge_wall', dur: 2.33, rate: 2.2, upper: true, slot: 10, marks: { charge_stick: 0.733 } },
   { name: 'stick_charge_ground', dur: 2.6, rate: 2.2, upper: true, slot: 10, marks: { charge_stick: 0.933 } },   // (made on the legs of crouch_idle: he crouches for it, sim.js)
   // (made: no clip of the workbench's yet. `as`: played as that one; without it the pose is made in code, render/soldier.js)
-  { name: 'smoke_throw', made: true, as: 'grenade_throw', dur: 2.1, upper: true, marks: { grenade_spawn: 0.45, grenade_pin: 0.76, grenade_release: 1.22 } },
+  { name: 'smoke_throw', made: true, as: 'grenade_throw', dur: 2.1, upper: true, marks: { grenade_spawn: 0.333, grenade_pin: 0.76, grenade_release: 1.22 } },
   { name: 'pack_throw', made: true, dur: 0.95, upper: true, marks: { pack_take: 0.26, pack_release: 0.55 } },   // (with the left hand; what the right one holds stays there)
 ];
 export const ID = Object.fromEntries(CLIPS.map((c, i) => [c.name, i + 1]));
@@ -128,3 +128,5 @@ export const LOW_DRAW = ID.draw_prone_light, LOW_STOW = ID.stow_prone_light;
 export const sticks = (id) => id !== 0 && (id === ID.stick_charge_wall || id === ID.stick_charge_ground), counts = (id) => { const c = CLIPS[id - 1], m = c?.marks?.charge_stick ?? c?.marks?.detonate; return m === undefined ? 0 : Math.round(m / c.rate * 60); };
 export const CARRY = [0, ID.ready_medium, ID.ready_light, ID.aim_heavy, 0, 0];   // in hand, but not aimed
 export const AIM = [0, ID.aim_medium, ID.aim_light, ID.aim_heavy, 0, 0];
+// In the workbench's file already, but not used yet: each gets its line in CLIPS with the job that needs it
+export const LATER = 'grenade_throw_prone grenade_throw_prone_light skydive_idle skydive_dive parachute_open parachute_idle parachute_turn_l parachute_turn_r parachute_flare parachute_land throw_pack_medium throw_pack_crouch_medium throw_pack_light throw_pack_crouch_light throw_pack_prone throw_pack_prone_light rappel_hook rappel_slide rappel_land rappel_stop rappel_hang rappel_aim rappel_let_go rappel_shot'.split(' ');

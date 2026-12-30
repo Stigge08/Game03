@@ -11,12 +11,13 @@ const SPOTS = {
   socket_smoke_l: { bone: 'spine_01', at: [0.115, 1.115], from: 1, wide: 0.025, deep: 0.03 }, socket_smoke_r: { bone: 'spine_01', at: [-0.095, 1.115], from: 1, wide: 0.025, deep: 0.03 },
   socket_pack_l: { bone: 'pelvis', at: [0.125, 1.03], from: -1, wide: 0.08, deep: 0.062 }, socket_pack_r: { bone: 'pelvis', at: [-0.125, 1.03], from: -1, wide: 0.08, deep: 0.062 },
 };
+const OWN = [];   // places the characters bring that are used: none until the workbench's packs and cans are in, which they were made for
 export const PACK_SIZE = 0.52;   // (a pack is so much smaller on him than unfolded on the ground, until there are models made for both)
 // scene: the character standing as it was made; shape: its clothes; rest: the bones' inverses
 export function spotsOf(scene, shape, rig) {
   scene.updateMatrixWorld(true); const bone = (n) => scene.getObjectByName(n), i = rig.names.indexOf('pelvis'), to = new THREE.Matrix4().multiplyMatrices(bone('pelvis').matrixWorld, rig.rest[i]), m = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), out = {}; m.matrixWorld.copy(to); const ray = new THREE.Raycaster(), o = new THREE.Vector3(), d = new THREE.Vector3();
   for (const [name, S] of Object.entries(SPOTS)) {
-    const own = bone(name); if (own) { out[name] = { bone: own.parent.name, m: own.matrix.clone() }; continue; }
+    const own = OWN.includes(name) && bone(name); if (own) { out[name] = { bone: own.parent.name, m: own.matrix.clone() }; continue; }
     let z = -Infinity; for (const a of [-1, 0, 1]) for (const b of [-0.03, 0.03]) { ray.set(o.set(S.at[0] + a * S.wide, S.at[1] + b, S.from), d.set(0, 0, -S.from)); const hit = ray.intersectObject(m)[0]; if (hit) z = Math.max(z, hit.point.z * S.from); }
     if (z === -Infinity) z = 0.12; const at = new THREE.Matrix4().makeRotationY(S.from > 0 ? 0 : Math.PI).setPosition(S.at[0], S.at[1], (z + S.deep) * S.from); out[name] = { bone: S.bone, m: bone(S.bone).matrixWorld.clone().invert().multiply(at) };
   }

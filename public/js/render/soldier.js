@@ -21,7 +21,7 @@ import { helmetOf } from './helmets.js';
 import { ARMS, OUTFITS, outfitOf } from './outfits.js';
 import { lit } from './light.js';
 import { person } from './detail.js';
-import { json, models } from './load.js';
+import { apart, json, models, share } from './load.js';
 import { SHADOW_ONLY } from './world.js';
 import { rackOf } from './rack.js';
 import { pose } from './poses.js';
@@ -53,11 +53,11 @@ const FIRED = [[ID.fire_heavy, ID.fire_prone_heavy], [ID.fire_pump, ID.fire_pron
 const NEXT = [11, 24, 48], FAR = 3;   // (from level FAR on the fingers are part of the hand, closed as round a rifle: thirty bones fewer to work out, for three quarters of all soldiers in a battle)
 const FINGER = /^(index|middle|ring|pinky|thumb)_\d\d_[lr]$/;
 export async function loadSoldierAssets(renderer, compact = false) {
-  await simplifierReady; const L = models(renderer);
+  await simplifierReady; const L = models(renderer); share();
   // The one the clips and the vehicles go by is the first; the others are drawn on its bones
   const load = async (name) => { const dir = `${CHARS}${name}/`, m = await json(dir + 'manifest.json'), [doll, detail, lod1] = await Promise.all([json(dir + m.files.ragdoll), ...m.files.lods.map((l, i) => compact && i === 0 ? null : L.loadAsync(dir + l.file))]); return { name, m, doll, lod0: (detail ?? lod1).scene, lod1: lod1.scene }; };   // (both exports carry the same skeleton and attachments: with `compact` the smaller one is used up close too)
   const [people, [moves, anims], weapons] = await Promise.all([Promise.all(OUTFITS.map(load)), json(MOVES + 'manifest.json').then(async (q) => [q, await L.loadAsync(MOVES + q.files.animations)]), Promise.all(WEAPONS.map(async (w) => { const wm = await json(`/assets/weapons/${w}/manifest.json`), g = await L.loadAsync(`/assets/weapons/${w}/${wm.files.model}`); const whole = g.scene.getObjectByName('lens_rear') ? g.scene.clone(true) : null; return { name: w, id: wm.id, whole, scene: joinPieces(g.scene, MOVING[w] || MAGAZINE) }; }))]);
-  const { m, lod0 } = people[0];
+  apart(); const { m, lod0 } = people[0];
   // each clip split at the waist, so the legs can walk while the arms reload, and the fingers by themselves
   const upper = new Set(); lod0.getObjectByName('spine_01').traverse((o) => upper.add(o.name));
   const half = (n) => (FINGER.test(n) ? 'grip' : upper.has(n) ? 'up' : 'low'), part = (c, h) => new THREE.AnimationClip(`${c.name}|${h}`, c.duration, c.tracks.filter((t) => half(t.name.slice(0, t.name.lastIndexOf('.'))) === h));

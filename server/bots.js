@@ -8,7 +8,7 @@ import { GRAVITY, meet, shoulder } from '../shared/bullets.js';
 import { AIR, above } from '../shared/sky.js';
 import { planeAt } from '../shared/plane.js';
 import { CALLS, RECON } from '../shared/strike.js';
-import { CAR, speedOf } from '../shared/car.js';
+import { CAR, flies, heading, speedOf } from '../shared/car.js';
 import { burning } from '../shared/fire.js';
 import { M, housesAt, toHouse, pushOut } from '../shared/houses.js';
 import { wayOut } from './nav.js';
@@ -70,13 +70,13 @@ export class Bots {
   // does he stand still because all of them do (battle.js, rest)? free: not he, testing.js has a use for him
   still(p) { return (this.battle.rest === 'still' && !p.bot.free) || this.game.tick < p.bot.calm; }   // calm: till when he holds still, from the testing list
   // no input at all; a car he drives he brakes
-  idle(p) { const { s } = p, c = s.ride && this.game.current.map.cars?.[s.ride - 1], v = c ? speedOf(c) : 0; return { seq: 0, mx: 0, mz: c && !s.seat && Math.abs(v) > 0.5 ? -Math.sign(v) : 0, yaw: p.bot.yaw, pitch: p.bot.pitch || 0, buttons: c && !s.seat ? BTN.JUMP : 0, cmd: 0 }; }
+  idle(p) { const { s } = p, c = s.ride && this.game.current.map.cars?.[s.ride - 1], v = c ? speedOf(c) : 0; return { seq: 0, mx: 0, mz: c && !s.seat && Math.abs(v) > 0.5 ? -Math.sign(v) : 0, yaw: c && flies(c) && !s.seat ? heading(c) : p.bot.yaw, pitch: c && flies(c) ? 0 : p.bot.pitch || 0, buttons: c && !s.seat && !flies(c) ? BTN.JUMP : 0, cmd: 0 }; }
   // his class: one that nobody else in his squad has, people first; he keeps his own if he can
   kit(p) { const has = new Set([...this.battle.squads.members(p)].filter((q) => q !== p && (!q.bot || q.alive)).map((q) => q.kit)); if (p.bot.told && !has.has(p.kit)) return p.kit; const free = CLASSES.map((c, k) => k).filter((k) => !has.has(k)); p.bot.told = true; return free.length ? free[Math.floor(this.luck() * free.length)] : Math.floor(this.luck() * CLASSES.length); }
-  wake(p, place) { p.bot.request = null; p.bot.patrol = null; p.kit = this.kit(p); this.game.spawn(p, place); const b = p.bot, [near, far] = CLASSES[p.kit].bot.from; b.range = near + b.eager * (far - near); Object.assign(b, { close: false, yaw: p.s.x > 0 ? -1.5 : 1.5, pitch: 0, foe: null, seen: null, react: 0, track: 0, way: null, spot: null, cover: null, coverTill: 0, aid: null, stuck: 0, dodge: 0, dodgeTill: 0, throwing: 0, burst: 0, rest: 0, side: 1, sideTill: 0, low: 0, run: null, px: p.s.x, pz: p.s.z, again: 40 + this.luck() * 260, with: null, aimsFor: undefined, noAid: 0, calling: 0, hand: 0, shell: null, shelled: 0, fetch: 0, stare: null, under: 0, alarm: 0, heard: -99, notice: null, flank: 0, rocket: 0, trip: null, in: null }); }
+  wake(p, place) { p.bot.request = null; p.bot.patrol = null; p.bot.crew = false; p.kit = this.kit(p); this.game.spawn(p, place); const b = p.bot, [near, far] = CLASSES[p.kit].bot.from; b.range = near + b.eager * (far - near); Object.assign(b, { close: false, yaw: p.s.x > 0 ? -1.5 : 1.5, pitch: 0, foe: null, seen: null, react: 0, track: 0, way: null, spot: null, cover: null, coverTill: 0, aid: null, stuck: 0, dodge: 0, dodgeTill: 0, throwing: 0, burst: 0, rest: 0, side: 1, sideTill: 0, low: 0, run: null, px: p.s.x, pz: p.s.z, again: 40 + this.luck() * 260, with: null, aimsFor: undefined, noAid: 0, calling: 0, hand: 0, shell: null, shelled: 0, fetch: 0, stare: null, under: 0, alarm: 0, heard: -99, notice: null, flank: 0, rocket: 0, trip: null, in: null }); }
   update() {
     const { game } = this, now = game.tick; if (now % 15 === 0 || !this.told) { this.told = true; const w = matchWeatherAt(now / TICK_RATE, game.commander), night = (this.sunY = sunAt(w.hour)[1]) < 0 ? 0.6 : 1; this.sight = SIGHT * night * clamp(1.25 - w.haze * 0.13, 0.35, 1); }
-    if (now % TICK_RATE === 0) for (const p of this.all()) this.tune(p); this.whiz(now); for (const c of game.current.map.cars || []) if (c.horn) c.calls = now + 6 * TICK_RATE;
+    this.motor.crews.update(); if (now % TICK_RATE === 0) for (const p of this.all()) this.tune(p); this.whiz(now); for (const c of game.current.map.cars || []) if (c.horn) c.calls = now + 6 * TICK_RATE;
     for (const p of [...this.all()]) {
       const b = p.bot, s = p.s; if (!p.alive || (s.dead && now - p.deadAt > WAIT + b.again)) { this.wake(p, this.battle.winner ? null : this.back(p, now)); continue; } if (s.air) { step(game.current.map, s, this.fly(p, now)); b.px = s.x; b.pz = s.z; continue; } if (s.dead) continue;
       if (b.request) {
@@ -121,7 +121,7 @@ export class Bots {
     return i;
   }
   // where he drops in again: with those who are out on an order; with his leader if that is a person, by the plane or at the squad's flag
-  back(p, now) { const sent = this.battle.squads.party(p); if (sent) return sent.first && this.battle.squads.state(sent.first) === MATE.READY ? { mate: sent.first.id } : this.battle.flags[sent.flag]; const lead = this.battle.squads.guide(p); if (lead?.alive && !lead.s.dead) return this.battle.squads.state(lead) === MATE.READY ? { mate: lead.id } : { x: lead.s.x, z: lead.s.z }; return !lead && this.flies(now) ? { plane: true } : this.battle.flags[this.goal(p)]; }
+  back(p, now) { const sent = this.battle.squads.party(p); if (sent) return sent.first && this.battle.squads.state(sent.first) === MATE.READY ? { mate: sent.first.id } : this.battle.flags[sent.flag]; const lead = this.battle.squads.guide(p); if (lead?.alive && !lead.s.dead) return this.battle.squads.state(lead) === MATE.READY ? { mate: lead.id } : { x: lead.s.x, z: lead.s.z }; const post = !lead && this.motor.crews.waits(p, now); if (post) return post; return !lead && this.flies(now) ? { plane: true } : this.battle.flags[this.goal(p)]; }
   // ---- by plane: some of those who come back, when it is about to cross the map ----
   flies(now) { const P = planeAt(now, this.game.current.map.half); return (P.wait < 9 && P.left > 6) && this.luck() < 0.3; }
   // out over a flag that isn't theirs, then steers for it: far off he goes straight there, too high he circles

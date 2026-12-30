@@ -298,10 +298,11 @@ function bySide(map, c, s) {
   if (c.hp <= 0 || c.doom || Math.hypot(c.vx, c.vy, c.vz) > 2.5 || (s.team && c.seats.some((id) => id && id !== s.id && map.teamOf?.(id) !== s.team))) return null; const b = c.box, dx = s.x - b.x, dz = s.z - b.z; if (Math.abs(s.y + LIFTER.cog - b.y) > 1.6) return null; const a = dx * b.cos - dz * b.sin, d = dx * b.sin + dz * b.cos, free = holdSeat(map,c,s); let seat = -1, off = REACH_CAR;
   if (canBoard(map,s,c.seats[0])) { const [x, z] = LIFT_SEATS[0].door, l = Math.max(0, Math.hypot(Math.abs(a) - x, d - z) - 0.9); if (l < off) { off = l; seat = 0; } } if (seat < 0 && free >= 0 && Math.abs(a) < HOLD.wide + 0.6 && ((d < HOLD.hinge && d > HOLD.edge - 1.2)) || (seat < 0 && free >= 0 && bySill(c, a, d))) { seat = free; off = 0.4; } return seat < 0 ? null : { seat, off };
 }
-// a tank is climbed from any side while it stands or crawls; the best seat first: the gunner's before the machine gun's
+// a tank is climbed from any side while it stands or crawls; the best seat first: the gunner's before the machine gun's. A bot leaves
+// the main gun to a person who drives
 function byHatch(map, c, s) {
   if (c.hp <= 0 || Math.hypot(c.vx, c.vz) > 3 || (s.team && c.seats.some((id) => id && id !== s.id && map.teamOf?.(id) !== s.team))) return null; const b = c.box, B = TANK_BODY.box, dx = s.x - b.x, dz = s.z - b.z; if (Math.abs(s.y + TANK.cog - b.y) > 2.2) return null;
-  const a = dx * b.cos - dz * b.sin, d = dx * b.sin + dz * b.cos, bot = map.isBot?.(s.id), seat = TANK_SEATS.findIndex((_, k) => canBoard(map,s,c.seats[k]) && (!bot || k === 2)), off = Math.hypot(Math.max(0, Math.abs(a) - B.side), Math.max(0, d - B.front, B.back - d)) * 0.8; return seat < 0 || off >= REACH_CAR ? null : { seat, off };
+  const a = dx * b.cos - dz * b.sin, d = dx * b.sin + dz * b.cos, bot = map.isBot?.(s.id), seat = TANK_SEATS.findIndex((_, k) => canBoard(map,s,c.seats[k]) && (!bot || k === 2 || !c.seats[0] || map.isBot(c.seats[0]))), off = Math.hypot(Math.max(0, Math.abs(a) - B.side), Math.max(0, d - B.front, B.back - d)) * 0.8; return seat < 0 || off >= REACH_CAR ? null : { seat, off };
 }
 export function sit(map, s, { car, seat }) { const c = map.cars[car - 1]; if (!makeRoom(map,c,s,seat)) return; if (!c.kind && !upright(c)) stand(map, c, c.x, c.z, heading(c)); c.seats[seat] = s.id; s.ride = car; s.seat = seat; c.still = 0; s.weapon = slotOf(c, seat); s.ox = s.oz = 0; s.up = s.cool = s.heat = 0; if (isHold(c, seat)) { const b = boxOf(c), dx = s.x - b.x, dz = s.z - b.z; settleIn(c, s, Math.abs(s.y + LIFTER.cog - b.y) < 1.7 ? bySill(c, dx * b.cos - dz * b.sin, dx * b.sin + dz * b.cos) : null); } return ride(map, s); }
 // someone comes to stand in the hold: on his seat's place, or where he stepped in (at)

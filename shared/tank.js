@@ -6,6 +6,7 @@ import { dry } from './fuel.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from './terrain.js';
 import { groundAt } from './sim.js';
+import { GUNS } from './weapons.js';
 import { against, boxOf } from './car.js';
 import { yields } from './car.js';
 import { M, army, housesAt, partTop, partsBy, toHouse, toWorld as inWorld } from './houses.js';
@@ -116,6 +117,11 @@ export function muzzle(c, s) {
   if (s.weapon === CANNON) return [...tip(c), s.aimYaw, s.aimPitch]; const [x, y, z] = place(c, swing(RING, c.gy)), d = way(s.aimYaw, s.aimPitch); return [x + d[0] * 1.75, y + 0.04 + d[1] * 1.75, z + d[2] * 1.75, s.aimYaw, s.aimPitch];
 }
 export const breech = (c) => place(c, swing(TANK.trunnion, c.gy));   // (from here to the tip nothing may be in the way)
+// How a shell aimed at p must leave the gun: [yaw, pitch] in the world, for its fall and the tank's own speed. from: the gun's pivot
+export function toHit(c, from, p) {
+  let t = 0, x = 0, y = 0, z = 0; for (let i = 0; i < 3; i++) { x = p.x - from[0] - c.vx * t; y = p.y - from[1] - c.vy * t + G * GUNS[14].falls * t * t / 2; z = p.z - from[2] - c.vz * t; t = Math.max(0, Math.hypot(x, y, z) - TANK.barrel - 0.1) / GUNS[14].speed; }   // (it leaves at the barrel's end)
+  return [Math.atan2(x, z), Math.atan2(y, Math.hypot(x, z))];
+}
 // A blast at (x, y, z) that would push it to v m/s: it slides away and rocks on its springs, the struck side up. What goes off
 // beneath it throws it into the air, the end it was under first. Far more than so heavy a thing would do, so that a hit is seen and felt
 export function jolt(c, x, y, z, v) {

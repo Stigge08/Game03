@@ -1,7 +1,7 @@
 // In a tank: where the shell or the machine gun will strike, how far the reload is, how hot the gun is, how the hull is doing,
 // which way the turret stands on the hull, and what to do when something is wrong. Also the warning at an enemy base, which a
 // helicopter gets too. Speed and seats stand in the panel all vehicles have (main.js).
-import { CANNON, HATCH, TANK, mans, muzzle } from '../../shared/tank.js';
+import { CANNON, HATCH, TANK, mans, muzzle, toHit } from '../../shared/tank.js';
 import { SMOKE } from '../../shared/smoke.js';
 import { GUNS } from '../../shared/weapons.js';
 import { GRACE, trespass } from '../../shared/battle.js';
@@ -9,11 +9,7 @@ import { heightAt } from '../../shared/terrain.js';
 
 const el = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; };
 const SHELL = GUNS[14], G = 9.81;
-// How a shell aimed at p must leave the gun: [yaw, pitch] in the world, for its fall and the tank's own speed. from: the gun's pivot
-export function toHit(c, from, p) {
-  let t = 0, x = 0, y = 0, z = 0; for (let i = 0; i < 3; i++) { x = p.x - from[0] - c.vx * t; y = p.y - from[1] - c.vy * t + G * SHELL.falls * t * t / 2; z = p.z - from[2] - c.vz * t; t = Math.max(0, Math.hypot(x, y, z) - TANK.barrel - 0.1) / SHELL.speed; }   // (it leaves at the barrel's end)
-  return [Math.atan2(x, z), Math.atan2(y, Math.hypot(x, z))];
-}
+export { toHit };
 // Where a shell fired now would come by at `range` m, or strike the ground before that. out: kept from picture to picture
 export function lands(map, c, s, range, out = {}, dt = 1) {
   const [x, y, z, yaw, pitch] = muzzle(c, s), k = Math.cos(pitch), vx = Math.sin(yaw) * k * SHELL.speed + c.vx, vy = Math.sin(pitch) * SHELL.speed + c.vy, vz = Math.cos(yaw) * k * SHELL.speed + c.vz, high = (t) => y + vy * t - G * SHELL.falls * t * t / 2, over = (t) => high(t) - heightAt(map, x + vx * t, z + vz * t);

@@ -5,7 +5,7 @@ import { TARGETS, DISTANCES } from '../../shared/range.js';
 const areas = {
   'Explosives': ['Explosives range', 'Breach packs and bombs'],
   'Weapons': ['Firing range', 'Ammunition', 'Weapons', 'Launchers', 'Scopes', 'Base guns'],
-  'Soldiers': ['Soldiers', 'Helmet', 'Classes', 'Class tools', 'Grapple hook', 'Grapple hook bots', 'Tools in hand', 'Packs and grenades', 'Engineer', 'Engineer bots', 'Bots on foot', 'Windows', 'Clothes and guns', 'Death camera', 'Changing side'],
+  'Soldiers': ['Soldiers', 'Helmet', 'Classes', 'Class tools', 'Grapple hook', 'Grapple hook bots', 'Tools in hand', 'Packs and grenades', 'Engineer', 'Engineer bots', 'Bots on foot', 'Windows', 'Parachute', 'Clothes and guns', 'Death camera', 'Changing side'],
   'Vehicles': ['Vehicles', 'Bot crews', 'Bots against vehicles', 'Roof gun', 'Tyres', 'Tank', 'Helicopter', 'Transport helicopter', 'Transport doors and jumping', 'Ropes', 'Fuel'],
   'Environment': ['Weather', 'Lighting', 'Destruction', 'Trees and plants', 'Rocks', 'Houses', 'Village', 'Military base'],
   'Effects & audio': ['Blasts & fire', 'Effects', 'Breaking and effects'],

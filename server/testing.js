@@ -211,6 +211,10 @@ const THINGS = {
   bf_watch: { group: 'Bots on foot', name: 'Our Recon goes to a lookout and watches the flag; I stand beside', does: (t, p) => t.observer(p, { ours: true }) },
   bf_sniper: { group: 'Bots on foot', name: 'An enemy Recon lies on a lookout and I stand at the flag', does: (t, p) => t.observer(p, { ours: false }) },
   bf_window: { group: 'Bots on foot', name: 'Our Recon goes to a window of a house', does: (t, p) => t.observer(p, { ours: true, window: true }) },
+  pa_high: { group: 'Parachute', name: 'I fall from 350 m: dive, open with Jump, steer, land', does: (t, p, l) => t.drop(p, l, 350, 2) },
+  pa_low: { group: 'Parachute', name: 'I hang under one, 45 m up: the landing', does: (t, p, l) => t.drop(p, l, 45, 3) },
+  pa_mate: { group: 'Parachute', name: 'Four mates come down with parachutes ahead of me', does: (t, p, l) => t.drops(p, l, 4, 90) },
+  pa_wave: { group: 'Parachute', name: 'Twelve of both sides fall and open theirs', does: (t, p, l) => t.drops(p, l, 12, 220) },
   vw_out: { group: 'Windows', name: 'Before a window with glass: run and jump, or stand close and jump', does: (t, p) => t.window(p, false) },
   vw_in: { group: 'Windows', name: 'Inside, before a window with glass', does: (t, p) => t.window(p, true) },
   vw_up: { group: 'Windows', name: 'Upstairs, before a window: jump down', does: (t, p) => t.window(p, true, 1) },
@@ -605,6 +609,15 @@ export class Testing {
   }
   // a Recon by himself at a lookout or a window (server/lookouts.js, fieldcraft.js): ours, and he looks on; or theirs, and he stands at the flag
   // before a window of a house near by, another one each time, so that its glass is whole
+  // into the air over where he stands: falling (2) or already under his parachute (3)
+  drop(p, { yaw }, up, air) {
+    const { s } = p, { map } = this; if (s.ride || s.hp <= 0) return NO('On your feet, please'); if (!p.bot && this.game.battle) this.afield(p); Object.assign(s, { y: heightAt(map, s.x, s.z) + up, air, up: air === 3 ? 100 : 0, grounded: false, vx: Math.sin(yaw) * 9, vz: Math.cos(yaw) * 9, vy: air === 3 ? -5 : -20, yaw, act: 0, actT: 0, next: 0, crouch: false, prone: false, ox: 0, oz: 0, ex: 0, ey: 0, ez: 0 }); return YES(air === 3 ? 'Steer with left and right; back brakes' : 'Forward and look down to dive; Jump opens the parachute');
+  }
+  // bots in the air ahead of him, of his side or of both
+  drops(p, l, n, up) {
+    const { s } = p, { game } = this; if (!game.battle) return NO('Only in a battle'); if (s.ride || s.hp <= 0 || s.air) return NO('On your feet, please'); this.bring(p, n < 5, n); this.afield(p); const all = [...game.battle.bots.all()].filter((o) => this.fit(o) && !o.s.ride && (n > 4 || o.team === p.team)).slice(0, n); if (!all.length) return NO('No bot is free: Match, Bots back');
+    all.forEach((o, i) => { const a = s.yaw + (i % 4 - 1.5) * 0.22, d = 30 + Math.floor(i / 4) * 16 + i % 3 * 5; this.stand(o, { x: s.x + Math.sin(a) * d, z: s.z + Math.cos(a) * d }, s.y, a + Math.PI); this.drop(o, { yaw: a + Math.PI + i * 0.3 }, up + i * 7, 2); }); return { ...YES(`${all.length} in the air: look up`), yaw: s.yaw, pitch: 0.5 };
+  }
   window(p, inside, floor = 0) {
     const { map } = this, { s } = p; if (s.hp <= 0 || s.ride || s.air) return NO('On your feet, please'); const all = [];
     for (const h of map.houses?.list || []) if (!army(h.m)) h.b.forEach((b, n) => {

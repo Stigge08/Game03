@@ -2,7 +2,7 @@
 // predicts). Same state and inputs, same result; everything a step reads is in the snapshot's own part (protocol.js).
 // The soldier faces +Z at yaw 0 and a growing yaw turns it left, as the asset contract has it.
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
-import { CLIPS, ID, LOW_DRAW, LOW_STOW, counts, sticks, clipOf, DRAW, STOW, RELOADS, AFTER, loadedAt, reloads, shells, throws, tosses, AIM } from './clips.js';
+import { DOWNED, CLIPS, ID, LOW_DRAW, LOW_STOW, counts, sticks, clipOf, DRAW, STOW, RELOADS, AFTER, loadedAt, reloads, shells, throws, tosses, AIM } from './clips.js';
 import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { GUNS, HOT, LOBS, MAG, SPARE, gunIn, gunOf, rateOf } from './weapons.js';
@@ -139,7 +139,8 @@ function beginTravel(map, s, id, x, z, yaw) { s.flare = 0;   // over the clip th
 const DOWN = new Set([ID.downed, ID.downed_recover, ID.downed_wave]);
 export const isDown = (s) => DOWN.has(s.act);
 // Sitting up shot down he can draw the pistol, by firing or aiming (`lastStand`): it is then in his hand (weapon 2) while the act goes on
-const SAT = Math.round(CLIPS[ID.downed_recover - 1].marks.downed_elbow * TICK_RATE), DRAWS = 40, UP_AT = 12, LOADS = 150, KEEPS = 200, SWING = 1.25, SCOOT = 0.026;   // ticks: on his elbow, drawing, before the end of which the arm comes up, loading with one hand, kept out after the last shot; radians: how far he points to either side, how fast he shuffles round (a tick)
+const SAT = Math.round(CLIPS[ID.downed_recover - 1].marks.downed_elbow * TICK_RATE), lasts = (c) => Math.round(c.dur / (c.rate || 1) * TICK_RATE), DRAWS = lasts(DOWNED.draw_downed_light), UP_AT = 12, LOADS = lasts(DOWNED.reload_downed_light), KEEPS = 200, SCOOT = 0.026;   // ticks: on his elbow, drawing, before the end of which the arm comes up, loading with one hand, kept out after the last shot; radians: how far he points to either side, how fast he shuffles round (a tick)
+export const SWING = 0.9;   // (the clips reach 45 degrees, the spine does the rest)
 export const sits = (s) => !s.dead && (s.act === ID.downed_wave || (s.act === ID.downed_recover && s.actT > SAT));
 export const armed = (s) => s.weapon === 2 && sits(s);
 export const fights = (s) => !s.dead && (s.hp > 0 || armed(s));   // someone to reckon with
@@ -293,7 +294,7 @@ function play(map, s, id) {   // the test panel: any clip, with whatever it need
 }
 // Shot down and sitting up: the pistol comes out as he fires or aims, and goes away again when he has let it be. What he held
 // before waits in `next`. He points it to either side as far as his arm goes, and shuffles round after it, but not while someone
-// kneels beside him. There is no clip for loading here: it only takes long. Gives whether the pistol points where he looks
+// kneels beside him. Loading and drawing take as long as their clips (DOWNED in clips.js). Gives whether the pistol points where he looks
 const tended = (map, s) => !!map.people && map.people().some((o) => o.id !== s.id && (o.act === ID.revive_other_enter || o.act === ID.revive_other_loop) && Math.hypot(o.x - s.x, o.z - s.z) < 1.4);
 function loadLow(s) { if (s.cool || s.mag2 >= GUNS[2].mag || !s.spare2) return; fill(s, 2); s.cool = LOADS; s.pull = 0; }
 function lastStand(map, s, trigger, sights) {

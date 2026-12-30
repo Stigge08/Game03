@@ -29,11 +29,16 @@ test('weapons: draw, swap, reload, stow; downed, asks for help, revived', () => 
   run(m, s, 5, { cmd: CMD.RELOAD }); assert.equal(s.act, 0, 'it is full'); s.mag2 = 3; run(m, s, 5, { cmd: CMD.RELOAD }); assert.equal(s.act, ID.reload_light); run(m, s, 140); assert.equal(s.act, 0); run(m, s, 100, { cmd: CMD.LIGHT }); assert.equal(s.weapon, 2, 'asking for what is in hand keeps it'); run(m, s, 100, { cmd: CMD.HANDS }); assert.equal(s.weapon, 0);
   run(m, s, 60, { cmd: CMD.DOWN, mz: 1 }); assert.ok(isDown(s)); const z = s.z; run(m, s, 400, { mz: 1 }); assert.equal(s.act, ID.downed_wave); assert.ok(Math.abs(s.z - z - LIE) < 1e-6, 'sat up where the hips lay, and stays there'); run(m, s, 60, { cmd: CMD.USE, mz: 1 }); assert.ok(s.z > z + LIE);
 });
-test('changing weapon: quick, the last choice counts, and it breaks off a reload; the tool works without clips', () => {
+test('changing weapon: quick, the last choice counts, and it breaks off a reload; the tool too', () => {
   const m = flat(), s = Object.assign(newSoldier(4), { x: 7.5 }); run(m, s, 60, { cmd: CMD.MEDIUM }); assert.equal(s.weapon, 1); run(m, s, 90, { cmd: CMD.LIGHT }); assert.equal(s.weapon, 2, 'a swap within 1.5 s');
   run(m, s, 10, { cmd: CMD.MEDIUM }); run(m, s, 120, { cmd: CMD.HEAVY }); assert.equal(s.weapon, 3); run(m, s, 120, { cmd: CMD.MEDIUM }); s.mag = 3; run(m, s, 30, { cmd: CMD.RELOAD }); assert.equal(s.act, ID.reload_medium);
-  run(m, s, 120, { cmd: CMD.TOOL }); assert.equal(s.weapon, 4); assert.equal(s.act, 0); run(m, s, 5, { buttons: BTN.AIM }); assert.equal(s.aim, false); run(m, s, 200, { cmd: CMD.GRENADE }); assert.equal(s.weapon, 4); assert.equal(s.next, 0); run(m, s, 60, { cmd: CMD.LIGHT }); assert.equal(s.weapon, 2);
+  run(m, s, 120, { cmd: CMD.TOOL }); assert.equal(s.weapon, 4); assert.equal(s.act, 0); run(m, s, 5, { buttons: BTN.AIM }); assert.equal(s.aim, false); run(m, s, 200, { cmd: CMD.GRENADE }); assert.equal(s.weapon, 4); assert.equal(s.next, 0); run(m, s, 100, { cmd: CMD.LIGHT }); assert.equal(s.weapon, 2);
   run(m, s, 5, { buttons: BTN.FIRE }); assert.ok(s.aim, 'fire brings the weapon up');
+});
+test('what hangs on his thigh is taken and put back with clips; straight to the detonator, and with none left, nothing plays', () => {
+  const m = flat(), get = (kit, cmd) => { const s = Object.assign(newSoldier(kit), { x: 7.5 }); run(m, s, 60, { cmd: CMD.MEDIUM }); run(m, s, 1, { cmd }); const seen = new Set(); for (let i = 0; i < 110; i++) { run(m, s, 1); seen.add(s.act); } return { s, seen }; };
+  for (const [kit, cmd, slot] of [[0, CMD.GADGET, 10], [3, CMD.GADGET, 10], [4, CMD.TOOL, 4]]) { const { s, seen } = get(kit, cmd); assert.ok(seen.has(ID.draw_breach), `class ${kit}`); assert.deepEqual([s.weapon, s.act, s.next], [slot, 0, 0]); run(m, s, 1, { cmd: CMD.LIGHT }); assert.equal(s.act, ID.stow_breach); run(m, s, 110); assert.equal(s.weapon, 2); }
+  const { s } = get(0, CMD.GADGET); run(m, s, 1, { cmd: CMD.TOOL }); assert.equal(s.weapon, 4, 'the detonator at once'); run(m, s, 1, { cmd: CMD.GADGET }); assert.equal(s.act, ID.draw_breach); run(m, s, 60); s.laid = 3; run(m, s, 1, { cmd: CMD.LIGHT }); assert.notEqual(s.act, ID.stow_breach);
 });
 test('gun switches finish in both directions on the expected tick, before firing', () => {
   const m = flat();

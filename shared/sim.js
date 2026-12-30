@@ -2,7 +2,7 @@
 // predicts). Same state and inputs, same result; everything a step reads is in the snapshot's own part (protocol.js).
 // The soldier faces +Z at yaw 0 and a growing yaw turns it left, as the asset contract has it.
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
-import { DOWNED, CLIPS, ID, LOW_DRAW, LOW_STOW, counts, sticks, clipOf, DRAW, STOW, RELOADS, AFTER, loadedAt, reloads, shells, throws, tosses, AIM } from './clips.js';
+import { DOWNED, THIGH_DRAW, THIGH_STOW, CLIPS, ID, LOW_DRAW, LOW_STOW, counts, sticks, clipOf, DRAW, STOW, RELOADS, AFTER, loadedAt, reloads, shells, throws, tosses, AIM } from './clips.js';
 import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { GUNS, HOT, LOBS, MAG, SPARE, gunIn, gunOf, rateOf } from './weapons.js';
@@ -33,7 +33,7 @@ export const BTN = { JUMP: 1, SPRINT: 2, WALK: 4, CROUCH: 8, AIM: 16, FIRE: 32, 
 // what an input can ask for once: 1..CLIPS.length plays that clip (the test panel), or one of these
 // HANDS + n: take slot n of clips.js in hand (0: put everything away). USE: whatever there is to do here: get up, get in, get out.
 // SEAT + n: move to seat n of the car (car.js), NEXT_SEAT: to the next seat a rider can take. GADGET: puts down what his class has for it (gadget in classes.js). DOORS: the side doors of a transport helicopter, for its pilot. CALL + n: what the next flare asks for (strike.js)
-export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113, SEAT: 120, NEXT_SEAT: 119, RECON: 105, GADGET: 114, DROP_PACK: 115, SMOKE: 116, DOORS: 117, HOOK: 118, CALL: 130 };
+export const CMD = { HANDS: 160, MEDIUM: 161, LIGHT: 162, HEAVY: 163, TOOL: 164, RELOAD: 170, GRENADE: 171, DOWN: 172, USE: 173, SEAT: 180, NEXT_SEAT: 179, RECON: 165, GADGET: 174, DROP_PACK: 175, SMOKE: 176, DOORS: 177, HOOK: 178, CALL: 190 };
 export const MOVE = {
   walk: 1.4062, hip: 2.3, run: 3.92, sprint: 5.87, crouch: 1.35, stairs: 2.8,   // m/s
   aside: 1.1,   // sideways or backwards with the sights up
@@ -132,7 +132,7 @@ function vaultAhead(map, s, dir) {
 function begin(s, id) { s.launched = false; s.knockback = 0; s.act = id; s.actT = 0; }
 function beginTravel(map, s, id, x, z, yaw) { s.flare = 0;   // over the clip the soldier moves from the clip's start to its end; (ox, oz): how far off that start it stood
   const T = CLIPS[id - 1].travel, fx = Math.sin(yaw), fz = Math.cos(yaw);
-  if (s.act && DRAW.includes(s.act)) s.next = THROW + clipOf(s.act).slot;   // (half out: comes out again afterwards)
+  if (drawing(s)) s.next = THROW + drawing(s);   // (half out: comes out again afterwards)
   if (s.weapon) s.next = 0;   // (still in hand: putting it away is called off)
   begin(s, id); s.yaw = yaw; s.ex = x; s.ez = z; s.ey = s.y; s.ox = s.x - x; s.oz = s.z - z; s.crouch = false;
   s.vx = fx * CLIPS[id - 1].ref; s.vz = fz * CLIPS[id - 1].ref; s.vy = groundAt(map, x + fx * T, z + fz * T, s.y) - s.y;   // (vy: the climb over the whole clip)
@@ -152,7 +152,11 @@ const busy = (s) => { const c = clipOf(s.act); return !!c && !c.soft && !c.loop;
 // A throw needs both hands: put the weapon away, throw, take it out again. `next` holds the weapon to come back to, + THROW.
 export const THROW = 16; const QUICK = 2, GUN_SWAP = 3;
 const shoots = (s, k) => k < THROW && !!gunIn(s, k), changingGun = (s) => shoots(s, s.next) && s.next !== s.weapon && (!s.weapon || shoots(s, s.weapon));
-const draws = (id) => !!id && (DRAW.includes(id) || id === LOW_DRAW), swaps = (id) => draws(id) || (!!id && (STOW.includes(id) || id === LOW_STOW)), stowing = (s) => !!s.act && STOW.includes(s.act), reloading = (s) => reloads(s.act);
+// what hangs on his thigh as slot k (a breach pack, a proximity bomb, the repair tool), with clips of its own for taking it and putting it back
+const onLeg = (s, k) => (k === TOOL ? classOf(s).tool === REPAIRS : k === CHARGE && gadgetOf(s) > 1 && carried(s, gadgetOf(s)) > 0);
+export const drawing = (s) => (!s.act ? 0 : s.act === THIGH_DRAW ? (classOf(s).tool === REPAIRS ? TOOL : CHARGE) : draws(s.act) ? clipOf(s.act).slot : 0);   // the slot he is just taking out, or 0
+const drawOf = (s, k) => (onLeg(s, k) ? THIGH_DRAW : DRAW[k]), stowOf = (s) => (onLeg(s, s.weapon) && !(s.next === TOOL && classOf(s).tool === DETONATOR) ? THIGH_STOW : STOW[s.weapon]);   // (to the detonator at once: the pack goes to its place by itself)
+const draws = (id) => !!id && (DRAW.includes(id) || id === LOW_DRAW || id === THIGH_DRAW), putsBack = (id) => !!id && (STOW.includes(id) || id === THIGH_STOW), swaps = (id) => draws(id) || putsBack(id) || (!!id && id === LOW_STOW), stowing = (s) => putsBack(s.act), reloading = (s) => reloads(s.act);
 // lying down he changes between a long gun and the pistol; for all else he gets up first (controls.js)
 export const staysLow = (from, k) => from === k || (k === 2 && (from === 1 || from === 3)) || (from === 2 && (k === 1 || k === 3));
 const DONE = 9, laidIt = (s) => counts(s.act) > 0 && s.actT > counts(s.act) + DONE;   // (what the clip is for has happened: his hands may go on to something else)
@@ -169,8 +173,8 @@ function take(s, k) {
   if (s.prone) { s.next = k; if (k === 2) { s.weapon = 0; begin(s, LOW_DRAW); } else begin(s, LOW_STOW); return; }
   if (s.next > THROW) s.next = THROW + k; else if (stowing(s)) s.next = k; else if (s.weapon) { s.next = k; putAway(s); } else takeOut(s, k);
 }
-function takeOut(s, k) { s.next = 0; if (DRAW[k]) begin(s, DRAW[k]); else s.weapon = k; }
-function putAway(s) { if (STOW[s.weapon]) begin(s, STOW[s.weapon]); else { begin(s, 0); emptied(s); } }
+function takeOut(s, k) { s.next = 0; const id = drawOf(s, k); if (id) begin(s, id); else s.weapon = k; }
+function putAway(s) { const id = stowOf(s); if (id) begin(s, id); else { begin(s, 0); emptied(s); } }
 function emptied(s) {
   const swap = changingGun(s);
   s.weapon = 0;
@@ -186,7 +190,7 @@ export const oneHand = (s) => s.weapon < 3 || (s.weapon === 3 && classOf(s).laun
 function toss(s) { if (oneHand(s)) begin(s, s.prone ? ID.throw_pack_prone : ID.throw_pack_medium); else if (!s.prone) { s.lob = 2; s.next = THROW + s.weapon; putAway(s); } }
 function grenade(s, smoke) { if (s.next > THROW) return; s.lob = smoke ? 1 : 0; if (stowing(s)) { if (s.next <= THROW) s.next = THROW + (s.next || s.weapon); } else if (s.weapon) { s.next = THROW + s.weapon; putAway(s); } else begin(s, throwing(s)); }
 // (what he had, or was about to have, in his hands: kept while he lies there, so that he has it when he is up again)
-const kept = (s) => (s.weapon ? 0 : s.next > THROW ? s.next : draws(s.act) ? THROW + clipOf(s.act).slot : 0);
+const kept = (s) => (s.weapon ? 0 : s.next > THROW ? s.next : drawing(s) ? THROW + drawing(s) : 0);
 const rearm = (s) => { if (s.next > THROW && !s.weapon) takeOut(s, s.next - THROW); };
 function reload(s) { const w = s.weapon, g = gunOf(s); if (!g || !MAG[w] || !(s[MAG[w]] < g.mag && s[SPARE[w]] > 0)) return; const id = RELOADS[g.loads || 'magazine'][s.prone ? 1 : 0]; if (id) { s.pull = 0; begin(s, id); } }
 // Shells, one after another: to the next one, or done when it is full, nothing is left, or he has pulled the trigger meanwhile
@@ -291,7 +295,7 @@ function play(map, s, id) {   // the test panel: any clip, with whatever it need
   if (c.add) { s.hit = HITS.indexOf(id) + 1; s.hitN = (s.hitN + 1) & 255; return; }
   if (!s.grounded) return;
   s.next = 0;
-  s.weapon = c.slot && !DRAW.includes(id) ? c.slot : id === ID.vault_medium ? 1 : 0;   // (that vault is made with the rifle in hand)
+  s.weapon = c.slot && !draws(id) ? c.slot : id === ID.vault_medium ? 1 : 0;   // (that vault is made with the rifle in hand)
   if (id === ID.jump_start) { begin(s, 0); jump(s); s.actT = 0; } else if (c.travel) beginTravel(map, s, id, s.x, s.z, s.yaw); else begin(s, id);
 }
 // Shot down and sitting up: the pistol comes out as he fires or aims, and goes away again when he has let it be. What he held
@@ -307,12 +311,12 @@ function lastStand(map, s, trigger, sights) {
   return s.cool <= UP_AT && Math.abs(off) < SWING;
 }
 function finish(map, s, c) {
-  const id = s.act; begin(s, 0);
+  const id = s.act, slot = drawing(s); begin(s, 0);
   if (c.turn) s.yaw = wrapAngle(s.yaw + c.turn * Math.PI / 180);
   else if (c.travel) { s.vy = 0; s.y = groundAt(map, s.x, s.z, s.y + 0.3); rearm(s); }
-  else if (draws(id)) { s.weapon = c.slot; s.next = 0; }
+  else if (draws(id)) { s.weapon = slot; s.next = 0; }
   else if (id === LOW_STOW) { s.weapon = s.next; s.next = 0; }
-  else if (STOW.includes(id)) emptied(s);
+  else if (putsBack(id)) emptied(s);
   else if (AFTER[id] && gunOf(s)) onward(s, id);
   else if (throws(id) || tosses(id)) rearm(s);
   else if (id === ID.prone_to_crouch && s.prone) { s.prone = false; s.crouch = true; }

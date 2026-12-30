@@ -203,7 +203,7 @@ export class Bots {
   }
   // Recon lays a proximity bomb where he holds a flag, with nobody there to shoot at
   lays(p) {
-    const b = p.bot, s = p.s; if (b.lay || gadgetOf(s) !== NEAR || carried(s, NEAR) < 1 || !b.spot || b.foe || b.run || b.aid || b.calling || s.act || !s.grounded || this.luck() > 0.12) return; if (!this.game.charges.list.some((q) => (friends(p, q) || q.by === p) && Math.hypot(q.x - s.x, q.z - s.z) < 9)) b.lay = this.game.tick + 3 * TICK_RATE;
+    const b = p.bot, s = p.s; if (b.lay || gadgetOf(s) !== NEAR || carried(s, NEAR) < 1 || !b.spot || b.foe || b.run || b.aid || b.calling || s.act || !s.grounded || this.luck() > 0.12) return; if (!this.game.charges.list.some((q) => (friends(p, q) || q.by === p) && Math.hypot(q.x - s.x, q.z - s.z) < 9)) b.lay = this.game.tick + 5 * TICK_RATE;
   }
   // hurt or short of rounds, with one of ours lying near by: there first, until he has had enough
   fetches(p) {

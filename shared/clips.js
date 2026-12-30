@@ -111,6 +111,10 @@ export const CLIPS = [
   // a pack, with the left hand; what the right one holds stays there
   { name: 'throw_pack_medium', dur: 1.8, rate: 2, upper: true, marks: { pack_take: 0.5, pack_release: 1.067 } },
   { name: 'throw_pack_prone', dur: 2, rate: 2, marks: { pack_take: 0.667, pack_release: 1.233 } },
+  // what hangs on his left thigh (breach pack, proximity bomb, repair tool): the left hand takes it and gives it to the right one, and back.
+  // These two stand for all of them on the wire; which one is played goes by what he has and whether he crouches (`thighClip`)
+  { name: 'draw_breach', dur: 1.7, upper: true, slot: 10, marks: { attach_hand_l: 0.5, attach_hand: 1.2 } },
+  { name: 'stow_breach', dur: 1.7, upper: true, slot: 10, marks: { attach_hand_l: 0.5, attach_stow: 1.2 } },
 ];
 export const ID = Object.fromEntries(CLIPS.map((c, i) => [c.name, i + 1]));
 export const throws = (id) => id !== 0 && (id === ID.grenade_throw || id === ID.smoke_throw || id === ID.grenade_throw_prone || id === ID.smoke_throw_prone);   // (a grenade or a smoke grenade)
@@ -118,7 +122,11 @@ export const smokes = (id) => id === ID.smoke_throw || id === ID.smoke_throw_pro
 export const tosses = (id) => id !== 0 && (id === ID.throw_pack_medium || id === ID.throw_pack_prone);   // (a pack)
 // Clips that only the picture knows: played in place of another, with the pistol in his hand or crouched. The match runs by the
 // other one, whose length and markers they share (test/clips.test.js), so they need no number on the wire
-export const SEEN = { throw_pack_light: 'throw_pack_medium', throw_pack_crouch_medium: 'throw_pack_medium', throw_pack_crouch_light: 'throw_pack_medium', throw_pack_prone_light: 'throw_pack_prone', grenade_throw_prone_light: 'grenade_throw_prone' };
+export const SEEN = { throw_pack_light: 'throw_pack_medium', throw_pack_crouch_medium: 'throw_pack_medium', throw_pack_crouch_light: 'throw_pack_medium', throw_pack_prone_light: 'throw_pack_prone', grenade_throw_prone_light: 'grenade_throw_prone',
+  ...Object.fromEntries(['draw', 'stow'].flatMap((w) => ['crouch_breach', 'bomb', 'crouch_bomb', 'repair', 'crouch_repair'].map((n) => [`${w}_${n}`, `${w}_breach`]))) };
+export const THIGH_DRAW = ID.draw_breach, THIGH_STOW = ID.stow_breach, fromThigh = (id) => id !== 0 && (id === THIGH_DRAW || id === THIGH_STOW);
+// what: 'breach', 'bomb' or 'repair'
+export const thighClip = (id, what, crouch) => `${id === THIGH_DRAW ? 'draw' : 'stow'}_${crouch ? 'crouch_' : ''}${what}`;
 // Shot down, sitting, with the pistol: played by the picture alone, going by what everyone is told anyway (weapon, aim, shots; `sidearm`
 // in soldier.js). How long they last counts in the match too (`lastStand` in sim.js). rate: played that many times as fast
 export const DOWNED = {
@@ -149,4 +157,4 @@ export const ROPED = 'rappel_hook rappel_slide rappel_land rappel_stop rappel_ha
 // On the grappling hook (grapple.js): also the picture's alone
 export const HOOKED = 'draw_grapple grapple_start grapple_climb grapple_hang grapple_side_l grapple_side_r grapple_aim_r grapple_aim_up grapple_aim_l grapple_aim_down grapple_pistol_draw grapple_pistol_stow grapple_pistol_reload grapple_window grapple_roof'.split(' ');
 // In the workbench's file already, but not used yet: each gets its line in CLIPS with the job that needs it
-export const LATER = 'draw_breach stow_breach draw_crouch_breach stow_crouch_breach draw_bomb stow_bomb draw_crouch_bomb stow_crouch_bomb draw_repair stow_repair draw_crouch_repair stow_crouch_repair stow_grapple skydive_idle skydive_dive parachute_open parachute_idle parachute_turn_l parachute_turn_r parachute_flare parachute_land rappel_let_go rappel_shot'.split(' ');
+export const LATER = 'vault_window vault_window_run break_window swim_enter swim_idle swim_slow swim_fast swim_shot swim_exit swim_climb dive_down dive_idle dive_swim dive_up stow_grapple skydive_idle skydive_dive parachute_open parachute_idle parachute_turn_l parachute_turn_r parachute_flare parachute_land rappel_let_go rappel_shot'.split(' ');

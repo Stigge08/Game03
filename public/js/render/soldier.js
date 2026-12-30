@@ -5,7 +5,7 @@ import { END, HOOK, HOOKS, SWUNG, dangles, hooks, under as ropeGap } from '/shar
 import { REPAIRS } from '/shared/repair.js';
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { CLIPS, ID, clipOf, AIM, CARRY, DRAW, STOW, LOW_DRAW, LOW_STOW, counts, sticks, shells, throws, DOWNED, HOOKED, ROPED, SEEN, smokes, tosses } from '/shared/clips.js';
+import { CLIPS, ID, clipOf, AIM, CARRY, DRAW, STOW, LOW_DRAW, LOW_STOW, counts, sticks, shells, throws, DOWNED, HOOKED, ROPED, SEEN, THIGH_DRAW, fromThigh, thighClip, smokes, tosses } from '/shared/clips.js';
 import { DOORSTEP, HOP, SEATS, hopDoor, hopPath } from '/shared/car.js';
 import { mirrored } from './mirror.js';
 import * as grapple from '/shared/grapple.js';
@@ -50,7 +50,7 @@ const LIGHT = { [ID.prone_idle]: ID.prone_idle_light, [ID.aim_prone_medium]: ID.
 const BOMB = 6, TOOLS = { [REPAIRS]: 'repair_tool', [DETONATOR]: 'detonator', 5: 'breach_pack', [BOMB]: 'proximity_bomb' }, HOLD = { [REPAIRS]: ID.ready_repair, [DETONATOR]: ID.ready_detonator, 5: ID.ready_charge, [BOMB]: ID.ready_charge };
 const toolOf = (s) => (s.weapon === TOOL && classOf(s).tool >= REPAIRS ? classOf(s).tool : s.weapon === CHARGE && gadgetOf(s) > 1 ? 3 + gadgetOf(s) : 0);
 export const letGo = [];   // charges that have just left somebody's hand: { m, at }, from where they go to their place (charges.js)
-const LEVEL = new Set([ID.aim_heavy, ID.draw_heavy, ID.stow_heavy, ID.fire_heavy, ID.reload_heavy, ...Object.values(HOLD), ID.aim_repair, ID.use_repair, ID.press_detonator, ID.stick_charge_wall, ID.stick_charge_ground]);   // played as upright as they were made, see `upright`
+const LEVEL = new Set([ID.aim_heavy, ID.draw_heavy, ID.stow_heavy, ID.fire_heavy, ID.reload_heavy, ...Object.values(HOLD), ID.aim_repair, ID.use_repair, ID.press_detonator, ID.stick_charge_wall, ID.stick_charge_ground, ID.draw_breach, ID.stow_breach, ...Object.keys(SEEN).filter((n) => fromThigh(ID[SEEN[n]])).map((n) => OWN[n])]);   // played as upright as they were made, see `upright`
 const FIRED = [[ID.fire_heavy, ID.fire_prone_heavy], [ID.fire_pump, ID.fire_prone_pump]];
 
 const SMALL = new Set(['medpack', 'ammo_pack', 'smoke_grenade', 'flashlight']);
@@ -87,10 +87,11 @@ export async function loadSoldierAssets(renderer, compact = false) {
   // what he throws from his body, and his lamp: inHand: how a pack lies in his left hand
   const good = (name) => { const { scene } = held[WEAPONS.indexOf(name)]; scene.position.set(0, 0, 0); scene.quaternion.identity(); scene.updateMatrixWorld(true); let mesh = null; scene.traverse((q) => { if (q.isMesh) mesh ??= q; }); return { scene, mesh, inHand: scene.getObjectByName('hand')?.matrixWorld.clone().invert() }; };
   const goods = { [MEDPACK]: good('medpack'), [AMMO]: good('ammo_pack'), smoke: good('smoke_grenade'), lamp: good('flashlight') };
-  const all = { m, goods, doors, hips, roped, hook, later: false, tools, tracks, launchers, physics: null, lod0, bodies, rig, gear, clips, weapons: [null, ...held.slice(0, 4)], arms: ARMS.map((n) => held[WEAPONS.indexOf(n)]) };
+  const passed = Object.fromEntries(moves.clips.filter((c) => c.held).map((c) => [c.name, { p: new THREE.Vector3(...c.held.position), q: new THREE.Quaternion(...c.held.quaternion) }]));   // how a thing from his thigh lies in the left hand
+  const all = { m, goods, passed, doors, hips, roped, hook, later: false, tools, tracks, launchers, physics: null, lod0, bodies, rig, gear, clips, weapons: [null, ...held.slice(0, 4)], arms: ARMS.map((n) => held[WEAPONS.indexOf(n)]) };
   all.ready = rest.then((more) => {
-    CLIPS.forEach((c, i) => { if (late.has(c.as || c.name) && clips[i]) clips[i] = halves(clipBy(c.as || c.name, more)); }); for (const n in OWN) if (late.has(n)) clips[OWN[n] - 1] = { ...halves(clipBy(n, more)), loop: HOOKED.includes(n) && loops.has(n) };
-    clips[MIRROR - 1] = halves(mirrored(lod0, clipBy('vehicle_enter_driver', more), 1.5, HOP.end / 60)); for (const n in roped) roped[n].dur = clips[OWN[n] - 1].low.duration; all.later = true;
+    CLIPS.forEach((c, i) => { if (late.has(c.as || c.name) && clips[i]) clips[i] = halves(clipBy(c.as || c.name, more)); }); for (const n in OWN) if (late.has(n)) clips[OWN[n] - 1] = { ...halves(clipBy(n, more)), loop: !!DOWNED[n]?.loop || HOOKED.includes(n) && loops.has(n) };
+    clips[MIRROR - 1] = halves(mirrored(lod0, clipBy('vehicle_enter_driver', more), 1.5, HOP.end / 60)); for (const n in roped) roped[n].dur = clips[OWN[n] - 1].low.duration; for (const id in hips) if (late.has(CLIPS[id - 1]?.as || CLIPS[id - 1]?.name || Object.keys(OWN).find((n) => OWN[n] === +id))) { const q = clips[id - 1].low.tracks.find((t) => t.name === 'pelvis.quaternion'); if (q) hips[id].fromArray(q.values, 0); } all.later = true;
   }).catch((e) => console.error('The later animations did not load', e));
   return all;
 }
@@ -485,6 +486,7 @@ export class SoldierView {
     let up = low, uo = { ...lo }; if (on && low === on.id && v <= 0.12) { up = ID.idle; uo = {}; }
     if (c?.turn && s.aim && AIM[s.weapon]) { up = AIM[s.weapon === 3 && !slung ? 1 : s.weapon]; uo = {}; }
     else if (tosses(s.act) && c.upper) { up = s.crouch ? (s.weapon === 1 || s.weapon === 3 ? OWN.throw_pack_crouch_medium : OWN.throw_pack_crouch_light) : s.weapon === 1 || s.weapon === 3 ? s.act : OWN.throw_pack_light; uo = { time: t }; }   // (with his hands empty, as with the pistol)
+    else if (fromThigh(s.act)) { const n = this.thighNow(s); up = ID[n] || OWN[n]; uo = { time: t, fade: 0.15 }; }
     else if (c?.upper) { up = s.act; uo = c.loop ? {} : { time: t }; if (shells(s.act) && shells(this.act)) uo.fade = 0.04; }
     else if (tool && !full && !s.prone && low !== ID.fall) { up = this.mends(s, tool, dt); uo = { fade: 0.22 }; }
     else if (!full && !s.prone && AIM[s.weapon] && low !== ID.fall) { up = (s.aim ? AIM : CARRY)[s.weapon === 3 && !slung ? 1 : s.weapon]; uo = {}; if (this.shot) { up = this.shot.id; uo = { time: this.shot.t, fade: 0.08 }; } }
@@ -592,14 +594,23 @@ export class SoldierView {
     if (t < T || !this.spot) this.spot = chargeOf(map, s, gadgetOf(s)) || this.spot; const q = this.spot, a = clamp((t - T * 0.25) / (T * 0.7), 0, 1), b = clamp((t - T - 0.12) / 0.6, 0, 1), w = a * a * (3 - 2 * a) * (1 - b * b * (3 - 2 * b)); if (!q || w <= 0.01) return;
     this.group.updateMatrixWorld(true); const palm = this.bones.socket_hand_r.getWorldPosition(new THREE.Vector3()), to = new THREE.Vector3(q.x + q.nx * 0.12, q.y + q.ny * 0.12, q.z + q.nz * 0.12).sub(this.moved); this.reach('r', palm.lerp(to, w));
   }
+  thighNow(s) { return thighClip(s.act, { [REPAIRS]: 'repair', [BOMB]: 'bomb' }[this.carried.of.tool] || 'breach', s.crouch); }
+  // Taking it from his thigh or putting it back: which hand has it at t (null: it hangs in its place), and it is put there. On the way it grows
+  // from the size it hangs in to its own, or shrinks to it
+  pass(s, t) {
+    const M = clipOf(s.act).marks, out = s.act === THIGH_DRAW, a = M.attach_hand_l, b = out ? M.attach_hand : M.attach_stow, at = t < a ? (out ? null : 'right') : t < b ? 'left' : out ? 'right' : null, kind = this.carried.of.tool, o = this.tools[kind], T = this.A.tools[kind]; if (!o || !at) return at;
+    if (at === 'right') { this.toRight(kind); return at; } const H = this.A.passed[this.thighNow(s)], small = this.carried.next?.getWorldScale(v2).x || 1, k = clamp((t - a) / (b - a), 0, 1), e = k * k * (3 - 2 * k);
+    if (o.parent !== this.bones.socket_hand_l) this.bones.socket_hand_l.add(o); this.inLeft = kind; o.position.copy(H.p); o.quaternion.copy(H.q); o.scale.setScalar(lerp(small, 1, out ? e : 1 - e)); return at;
+  }
+  toRight(kind) { if (this.inLeft !== kind) return; this.inLeft = 0; const o = this.tools[kind], T = this.A.tools[kind]; this.over = undefined; if (!o) return; this.bones[T.socket].add(o); T.inHand.decompose(o.position, o.quaternion, o.scale); }
   // the tool itself; a charge leaves his hand at the clip's mark and is drawn by charges.js from there
   inHand(s, tool, t) {
-    const c = clipOf(s.act), gone = sticks(s.act) && t >= c.marks.charge_stick, C = this.carried, own = this.tools[C.of.tool], had = !!own?.visible; for (const k in this.tools) this.tools[k].visible = +k === tool && !gone && !(tool > DETONATOR && s.laid >= CHARGES[tool - 3].has && !sticks(s.act));
+    const c = clipOf(s.act), gone = sticks(s.act) && t >= c.marks.charge_stick, C = this.carried, own = this.tools[C.of.tool], had = !!own?.visible, way = fromThigh(s.act) && !this.limp && !s.dead, hand = way ? this.pass(s, t) : null; if (!way) this.toRight(C.of.tool); for (const k in this.tools) this.tools[k].visible = way ? +k === C.of.tool && !!hand : +k === tool && !gone && !(tool > DETONATOR && s.laid >= CHARGES[tool - 3].has && !sticks(s.act));
     // (the movement to the ground is made for the bomb: the pack would come down on its face, so he turns it over on the way)
     if (tool === 5 && this.tools[5]) { const o = this.tools[5], T = this.A.tools[5], k = s.act === ID.stick_charge_ground ? clamp((t - 0.15) / 0.55, 0, 1) : 0; if (k !== this.over) { this.over = k; m1.copy(T.inHand); if (k) { T.hand ??= T.inHand.clone().invert(); v2.setFromMatrixPosition(T.hand); m1.multiply(m2.makeTranslation(v2.x, v2.y, v2.z)).multiply(m2.makeRotationZ(Math.PI * k * k * (3 - 2 * k))).multiply(m2.makeTranslation(-v2.x, -v2.y, -v2.z)); } m1.decompose(o.position, o.quaternion, o.scale); } }
     if (gone && !this.placed && this.tools[tool]) { const o = this.tools[tool]; this.group.updateMatrixWorld(true); const m = o.matrixWorld.clone(); m.elements[12] += this.moved.x; m.elements[13] += this.moved.y; m.elements[14] += this.moved.z; letGo.push({ m, at: performance.now() }); if (letGo.length > 8) letGo.shift(); } this.placed = gone;
-    // between his thigh and his hand: no clip takes these, so they go over by themselves, quickly
-    if (own && own.visible !== had) { const on = own.visible, leg = C.next; this.stock(s, t, c?.marks); if (this.wasOut !== undefined && this.lod < 3 && !gone && leg && (on || leg.visible)) { this.group.updateMatrixWorld(true); if (on) C.come(own, leg.matrixWorld, this.group, 0.22); else C.come(leg, own.matrixWorld, this.group, 0.22); } } this.wasOut = own?.visible;
+    // between his thigh and his hand: what no clip takes goes over by itself, quickly
+    if (own && own.visible !== had) { const on = own.visible, leg = C.next; this.stock(s, t, c?.marks); if (this.wasOut !== undefined && this.lod < 3 && !gone && leg && (on || leg.visible)) { this.group.updateMatrixWorld(true); if (on) C.come(own, leg.matrixWorld, this.group, way ? 0.1 : 0.22); else C.come(leg, own.matrixWorld, this.group, way ? 0.1 : 0.22); } } this.wasOut = own?.visible;
   }
   // the nozzle of the repair tool in the world, or null
   nozzle(v) { const o = this.tools?.[REPAIRS]; return o?.visible ? o.getObjectByName('muzzle').getWorldPosition(v).add(this.moved) : null; }

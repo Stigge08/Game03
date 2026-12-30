@@ -23,6 +23,7 @@ const AFOOT = 110, SEATED = 70;          // how far one walks to an empty one, a
 const THEIRS = 25 * TICK_RATE;           // so long an empty one is left to the people of that side
 const LOW_FUEL = 18, WORN = 35;          // %: home for fuel; a helicopter so broken goes home
 const FLY = 38, HOVER = 13, SHY = 30;    // m over the ground on the way; over the drop; how far round an enemy gun's reach
+const SALVO = 5;                         // rockets at a vehicle in one run
 const LOOK = 12;                         // ticks between two looks for something to shoot at
 const flying = (c) => c.kind === HELICOPTER || c.kind === LIFT;
 export class Crews {
@@ -62,7 +63,7 @@ export class Crews {
         const x = (c || q.s).x, z = (c || q.s).z, d = Math.hypot(x - from[0], z - from[2]); if (d > most || d < 4) continue; const loud = now - (q.fired ?? -999) < 60, sight = bots.sight * (c ? 2.4 : loud ? 1.7 : q.s.prone ? 0.5 : q.s.crouch ? 0.8 : 1.25) * (c || loud ? 1 : bots.exposure(q.s)); if (d > sight) continue; list.push([d / w * (q === T?.who || (c && c === T?.c) ? 0.6 : 1), q, c, d]);
       }
       list.sort((a, b) => a[0] - b[0]); let best = null; for (const [, q, c, d] of list.slice(0, 4)) if (this.sees(map, own, from, q, c, d, now)) { best = { who: q, c, d }; break; }
-      if (best) { const same = T && (T.who === best.who || (T.c && T.c === best.c)); best.n = (same ? T.n : 0) + LOOK * p.bot.skill; best.at = now; I.prey = best; } else if (T && now - T.at > 50) I.prey = null;
+      if (best) { const same = T && (T.who === best.who || (T.c && T.c === best.c)); best.n = (same ? T.n : 0) + LOOK * p.bot.skill; best.at = now; I.prey = best; if (best.c) bots.hunters.sight(p, best.c, now); } else if (T && now - T.at > 50) I.prey = null;
     }
     const P = I.prey; if (!P || !P.who.alive || !fights(P.who.s) || (P.c && P.c.hp <= 0) || P.n < 20) return null; const o = P.c || P.who.s; return Object.assign(P, { x: o.x, y: P.c ? o.y : o.y + (o.prone ? 0.3 : 0.9), z: o.z, vx: o.vx, vy: o.vy || 0, vz: o.vz, d: Math.hypot(o.x - from[0], o.y - from[1], o.z - from[2]) });
   }
@@ -95,13 +96,17 @@ export class Crews {
   least(way, c) { const { nav } = this.motor; let best = way[nav.at(c.x, c.z)] ?? Infinity; for (let b = -2; b <= 2 && best === Infinity; b++) for (let a = -2; a <= 2; a++) best = Math.min(best, way[nav.at(c.x + a * 4, c.z + b * 4)] ?? Infinity); return best; }
   // the way home for a tank from everywhere: worked out in slices the first time somebody asks (nav.js, flood)
   wheels(c, team) { const key = `${team} ${Math.round(c.home.x)} ${Math.round(c.home.z)}`; let w = this.homes.get(key); if (!w) this.homes.set(key, (w = { run: this.motor.nav.flood(c.home.x, c.home.z, Infinity, 500), d: null })); if (!w.d) w.d = w.run.next().value || null; return w.d || this.motor.ways?.[0]; }
+  // may he fire a shell at it? At a vehicle one crew at a time (hunters.js), and with a breath between two shells
+  heavy(p, I, P, now) { if (!P.c) return true; const { hunters } = this.battle.bots; if (now < (I.next || 0) || !hunters.claim(p, P.c, now)) return false; I.shot = P.c; I.wide = null; I.next = now + (7 + this.luck() * 3) * hunters.level(p) * TICK_RATE; return true; }
+  // the first shell at a vehicle mostly strikes beside it: so many m to one side
+  beside(p, I, P) { if (I.wide?.c !== P.c) I.wide = { c: P.c, w: I.shot === P.c || this.luck() > 0.75 ? 0 : (this.luck() < 0.5 ? -1 : 1) * (5.5 + this.luck() * 2) }; return I.wide.w; }
   // the main gun: I.on is what he is at. Vehicles before people, people best when there are several; never with one of ours beside them
   cannon(p, i, c, I, now) {
     const { map } = this.game.current, s = p.s, from = breech(c), P = this.prey(p, I, [c.x, c.y + 1.9, c.z], c, 260, (q, o) => (!o ? 1 : o.kind === ARMOUR ? 3.2 : flying(o) ? (o.down || Math.hypot(o.vx, o.vy, o.vz) < 9 ? 0.8 : 0) : 2), now); I.on = P;
     I.yaw ??= heading(c); I.pitch ??= 0; if (!P) { I.yaw = wrapAngle(heading(c) + Math.sin(now * 0.004 + p.id) * 0.5); i.yaw = I.yaw; i.pitch = 0; return i; }
-    const t = P.d / GUNS[14].speed, [a, b, d] = this.shake(p, I, P.d * (P.c && flying(P.c) && !P.c.down ? 1.8 : 1), P.n), at = { x: P.x + P.vx * t + a, y: P.y - (P.c ? 0.2 : 0.6) + P.vy * t + b * 0.5, z: P.z + P.vz * t + d }; [i.yaw, i.pitch] = toHit(c, from, at);
+    const t = P.d / GUNS[14].speed, [a, b, d] = this.shake(p, I, P.d * (P.c && flying(P.c) && !P.c.down ? 1.8 : 1), P.n), w = P.c ? this.beside(p, I, P) : 0, sx = (P.z - c.z) / P.d * w, sz = (c.x - P.x) / P.d * w, at = { x: P.x + P.vx * t + a + sx, y: P.y - (P.c ? 0.2 : 0.6) + P.vy * t + b * 0.5, z: P.z + P.vz * t + d + sz }; [i.yaw, i.pitch] = toHit(c, from, at);
     if (P.n < (P.c && flying(P.c) && !P.c.down ? 190 : P.c ? 70 : 60 + P.d * 0.6) || c.load || s.cool || Math.abs(wrapAngle(i.yaw - s.aimYaw)) > 0.012 || Math.abs(i.pitch - s.aimPitch) > 0.012 || P.d < 11 || this.mates(p, P.x, P.z, 8.5)) return i;
-    const m = muzzle(c, s), hit = meet(map, m[0], m[1], m[2], at.x, at.y, at.z, true); if (!hit || hit.of === P.c || Math.hypot(hit.x - P.x, hit.z - P.z) < 4.5) i.buttons |= BTN.FIRE; return i;
+    const m = muzzle(c, s), hit = meet(map, m[0], m[1], m[2], at.x, at.y, at.z, true); if ((!hit || hit.of === P.c || Math.hypot(hit.x - P.x, hit.z - P.z) < 4.5 + Math.abs(w)) && this.heavy(p, I, P, now)) i.buttons |= BTN.FIRE; return i;
   }
 
   // ---- flying ----  towards (x, z), `high` metres over what lies on the way, at most `fast` m/s; face: where the nose looks (none: ahead)
@@ -146,7 +151,8 @@ export class Crews {
       const flat = Math.hypot(P.x - c.x, P.z - c.z); if (flat < 60) { this.leaves(c, I, now, P, p.team); return this.attack2(c, i, I, p); }
       const v = Math.hypot(c.vx, c.vz), t = P.d / (GUNS[10].speed + v), [a, b, e] = this.shake(p, I, P.d, P.n), x = P.x + (P.vx - c.vx) * t + a, y = P.y - 0.3 + (P.vy - c.vy) * t + GRAVITY * GUNS[10].falls * t * t / 2 + b, z = P.z + (P.vz - c.vz) * t + e, want = Math.atan2(x - c.x, z - c.z), tip = Math.atan2(y - c.y, Math.hypot(x - c.x, z - c.z));
       this.steer(c, i, P.x, P.z, flat > 200 ? 42 : 30, flat > 170 ? 40 : 30, want); const F = placeOn(c, [0, 1.55, 100]), B = placeOn(c, [0, 1.55, 0]), nose = Math.atan2(F[1] - B[1], Math.hypot(F[0] - B[0], F[2] - B[2])), yaw = Math.atan2(F[0] - B[0], F[2] - B[2]); I.trim = clamp((I.trim || 0) + (tip - nose) * 0.02, -0.35, 0.35); i.pitch = clamp(tip + I.trim, -0.7, 0.4); if (flat < 230) i.mz = Math.max(i.mz, 0.55);
-      const wide = 0.016 + 2.2 / P.d; if (P.n > 50 && P.d < 230 && Math.abs(wrapAngle(want - yaw)) < wide && Math.abs(tip - nose) < wide && !this.mates(p, P.x, P.z, 9)) i.buttons |= BTN.FIRE; return i;
+      const wide = 0.016 + 2.2 / P.d; if (P.n > 50 && P.d < 230 && Math.abs(wrapAngle(want - yaw)) < wide && Math.abs(tip - nose) < wide && !this.mates(p, P.x, P.z, 9) && (!P.c || battle.bots.hunters.claim(p, P.c, now))) i.buttons |= BTN.FIRE;
+      if (P.c) { I.full ??= c.pods; if (I.full - c.pods >= SALVO) { I.full = undefined; this.leaves(c, I, now, P, p.team); } } return i;
     }
     // nobody in sight: to the flag, round about it, looking down
     I.trim = 0; if (I.till === undefined || now > I.till) { I.flag = this.busiest(p); I.till = now + (12 + this.luck() * 10) * TICK_RATE; I.turn = this.luck() < 0.5 ? -1 : 1; } const f = battle.flags[I.flag], d = Math.hypot(f.x - c.x, f.z - c.z);
@@ -167,7 +173,7 @@ export class Crews {
     const eye = placeOn(c, SIGHT), P = this.prey(p, I, eye, c, 260, (q, o) => (!o ? 1.3 : o.kind === ARMOUR ? (q.s.seat === 2 ? 0.5 : 0) : 1.6), now); I.yaw ??= heading(c); I.pitch ??= -0.15; let yaw = heading(c), pitch = -0.12;
     if (P) { const t = P.d / (GUNS[11].speed * 0.94), [a, b, e] = this.shake(p, I, P.d, P.n), x = P.x + (P.vx - c.vx) * t + a * 0.8 - eye[0], y = P.y + (P.vy - c.vy) * t + GRAVITY * t * t / 2 + b * 0.8 - eye[1], z = P.z + (P.vz - c.vz) * t + e * 0.8 - eye[2]; yaw = Math.atan2(x, z); pitch = Math.atan2(y, Math.hypot(x, z)); }
     I.yaw = wrapAngle(I.yaw + clamp(wrapAngle(yaw - I.yaw) * 0.2, -0.07, 0.07)); I.pitch += clamp((pitch - I.pitch) * 0.2, -0.05, 0.05); i.yaw = I.yaw; i.pitch = I.pitch; if (!P || P.n < 45 || Math.abs(wrapAngle(yaw - s.aimYaw)) > 0.02 + 0.6 / P.d || Math.abs(pitch - s.aimPitch) > 0.02 + 0.6 / P.d) return i;
-    if (now > (I.rest || 0)) { I.burst = (I.burst || 0) + 1; if (I.burst > 40) { I.burst = 0; I.rest = now + (22 + this.luck() * 40) * p.bot.pause; } i.buttons |= BTN.FIRE; } return i;
+    if (now > (I.rest || 0) && (!P.c || this.battle.bots.hunters.claim(p, P.c, now))) { I.burst = (I.burst || 0) + 1; if (I.burst > 40) { I.burst = 0; I.rest = now + (22 + this.luck() * 40 + (P.c ? 110 : 0)) * p.bot.pause; } i.buttons |= BTN.FIRE; } return i;
   }
 
   // ---- the transport helicopter ----  waits for the others, flies them to a flag that isn't ours, hangs over it until they are down their ropes, and comes home for more

@@ -30,6 +30,7 @@ import { matchWeatherAt } from '../shared/commander.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { WAIT } from './combat.js';
 import { veiled } from '../shared/smoke.js';
+import { Hunters } from './hunters.js';
 import { Motor } from './motor.js';
 
 const NAMES = 'Alba Berg Costa Dahl Eriksen Falk Garcia Hale Ito Jansen Kaya Lund Moreau Novak Okoye Petrov Quist Rossi Silva Tanaka Ueda Varga Weber Xu Yilmaz Zeller Adler Brandt Cruz Duval Engel Foss Grant Hossain Ivers Joshi Kovac Leclerc Mbeki Nilsen Ortega Park Reyes Sato Tran Vik Wolf Zhou'.split(' ');
@@ -55,9 +56,9 @@ export function evadeGrenades(p,nades,now) {
 }
 
 export class Bots {
-  constructor(game, battle, luck) { this.game = game; this.battle = battle; this.luck = luck; this.motor = new Motor(game, battle, luck); this.fresh(); }
+  constructor(game, battle, luck) { this.game = game; this.battle = battle; this.luck = luck; this.motor = new Motor(game, battle, luck); this.hunters = new Hunters(this); this.fresh(); }
   open() { this.motor.open(); }
-  fresh() { this.squads = new Map(); this.called = [0, 0, 0]; this.sight = SIGHT; this.sunY = 1; }
+  fresh() { this.squads = new Map(); this.called = [0, 0, 0]; this.sight = SIGHT; this.sunY = 1; this.hunters.fresh(); }
   *all() { for (const p of this.game.players.values()) if (p.bot && !p.target) yield p; }   // (targets: practice.js)
   add(team) {
     const used = new Set([...this.game.players.values()].map((p) => p.name)), free = NAMES.filter((n) => !used.has(n)), p = this.game.add(free[Math.floor(this.luck() * free.length)] || `Bot ${this.game.players.size}`, null); p.squad = this.battle.squads.place(team); p.team = p.s.team = team; this.battle.clean(p);
@@ -73,10 +74,10 @@ export class Bots {
   idle(p) { const { s } = p, c = s.ride && this.game.current.map.cars?.[s.ride - 1], v = c ? speedOf(c) : 0; return { seq: 0, mx: 0, mz: c && !s.seat && Math.abs(v) > 0.5 ? -Math.sign(v) : 0, yaw: c && flies(c) && !s.seat ? heading(c) : p.bot.yaw, pitch: c && flies(c) ? 0 : p.bot.pitch || 0, buttons: c && !s.seat && !flies(c) ? BTN.JUMP : 0, cmd: 0 }; }
   // his class: one that nobody else in his squad has, people first; he keeps his own if he can
   kit(p) { const has = new Set([...this.battle.squads.members(p)].filter((q) => q !== p && (!q.bot || q.alive)).map((q) => q.kit)); if (p.bot.told && !has.has(p.kit)) return p.kit; const free = CLASSES.map((c, k) => k).filter((k) => !has.has(k)); p.bot.told = true; return free.length ? free[Math.floor(this.luck() * free.length)] : Math.floor(this.luck() * CLASSES.length); }
-  wake(p, place) { p.bot.request = null; p.bot.patrol = null; p.bot.crew = false; p.kit = this.kit(p); this.game.spawn(p, place); const b = p.bot, [near, far] = CLASSES[p.kit].bot.from; b.range = near + b.eager * (far - near); Object.assign(b, { close: false, yaw: p.s.x > 0 ? -1.5 : 1.5, pitch: 0, foe: null, seen: null, react: 0, track: 0, way: null, spot: null, cover: null, coverTill: 0, aid: null, stuck: 0, dodge: 0, dodgeTill: 0, throwing: 0, burst: 0, rest: 0, side: 1, sideTill: 0, low: 0, run: null, px: p.s.x, pz: p.s.z, again: 40 + this.luck() * 260, with: null, aimsFor: undefined, noAid: 0, calling: 0, hand: 0, shell: null, shelled: 0, fetch: 0, stare: null, under: 0, alarm: 0, heard: -99, notice: null, flank: 0, rocket: 0, trip: null, in: null }); }
+  wake(p, place) { p.bot.request = null; p.bot.patrol = null; p.bot.crew = false; p.kit = this.kit(p); this.game.spawn(p, place); const b = p.bot, [near, far] = CLASSES[p.kit].bot.from; b.range = near + b.eager * (far - near); Object.assign(b, { close: false, yaw: p.s.x > 0 ? -1.5 : 1.5, pitch: 0, foe: null, seen: null, react: 0, track: 0, way: null, spot: null, cover: null, coverTill: 0, aid: null, stuck: 0, dodge: 0, dodgeTill: 0, throwing: 0, burst: 0, rest: 0, side: 1, sideTill: 0, low: 0, run: null, px: p.s.x, pz: p.s.z, again: 40 + this.luck() * 260, with: null, aimsFor: undefined, noAid: 0, calling: 0, hand: 0, shell: null, shelled: 0, fetch: 0, stare: null, under: 0, alarm: 0, heard: -99, notice: null, flank: 0, rocket: 0, trip: null, in: null, hunt: null, creep: null, raid: null }); }
   update() {
     const { game } = this, now = game.tick; if (now % 15 === 0 || !this.told) { this.told = true; const w = matchWeatherAt(now / TICK_RATE, game.commander), night = (this.sunY = sunAt(w.hour)[1]) < 0 ? 0.6 : 1; this.sight = SIGHT * night * clamp(1.25 - w.haze * 0.13, 0.35, 1); }
-    this.motor.crews.update(); if (now % TICK_RATE === 0) for (const p of this.all()) this.tune(p); this.whiz(now); for (const c of game.current.map.cars || []) if (c.horn) c.calls = now + 6 * TICK_RATE;
+    this.motor.crews.update(); this.hunters.update(); if (now % TICK_RATE === 0) for (const p of this.all()) this.tune(p); this.whiz(now); for (const c of game.current.map.cars || []) if (c.horn) c.calls = now + 6 * TICK_RATE;
     for (const p of [...this.all()]) {
       const b = p.bot, s = p.s; if (!p.alive || (s.dead && now - p.deadAt > WAIT + b.again)) { this.wake(p, this.battle.winner ? null : this.back(p, now)); continue; } if (s.air) { step(game.current.map, s, this.fly(p, now)); b.px = s.x; b.pz = s.z; continue; } if (s.dead) continue;
       if (b.request) {
@@ -147,7 +148,7 @@ export class Bots {
     // out of the way of grenades and fire
     b.run = evadeGrenades(p,game.combat.nades,now);
     if (!b.run) for (const q of game.charges.list) if (q.lit && q.lit < 72 - (p.id * 37 + q.id * 11) % 60 && !friends(q, p) && Math.abs(q.y - s.y) < 3 && Math.hypot(q.x - s.x, q.z - s.z) < 7.5) { b.run = [s.x - q.x || 0.1, s.z - q.z]; break; }   // (and of what beeps, once he has understood: 0.3 to 1.3 s)
-    for (const c of map.cars || []) if (c.kind === 2 && c.hp > 0 && !b.run) { const v = Math.hypot(c.vx, c.vz), x = s.x - c.x, z = s.z - c.z, d = Math.hypot(x, z); if (v < 1 || d > 7 + v * 1.6) continue; const on = (x * c.vx + z * c.vz) / v, off = (x * c.vz - z * c.vx) / v; if (on > -2 && Math.abs(off) < 3.4) b.run = [c.vz / v * (off < 0 ? -1 : 1), -c.vx / v * (off < 0 ? -1 : 1)]; }   // (nor in the way of a tank, whoever's it is)
+    for (const c of map.cars || []) if (c.kind === 2 && c.hp > 0 && !b.run && c !== b.creep?.c) { const v = Math.hypot(c.vx, c.vz), x = s.x - c.x, z = s.z - c.z, d = Math.hypot(x, z); if (v < 1 || d > 7 + v * 1.6) continue; const on = (x * c.vx + z * c.vz) / v, off = (x * c.vz - z * c.vx) / v; if (on > -2 && Math.abs(off) < 3.4) b.run = [c.vz / v * (off < 0 ? -1 : 1), -c.vx / v * (off < 0 ? -1 : 1)]; }   // (nor in the way of a tank, whoever's it is)
     const sec = Math.floor(now / TICK_RATE) & 65535; if (map.fire?.size && !b.run) { let x = 0, z = 0; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, u = Math.sin(a) * 4.5, v = Math.cos(a) * 4.5; if (burning(map, s.x + u, heightAt(map, s.x + u, s.z + v), s.z + v, sec)) { x -= u; z -= v; } } b.hot = x || z ? [x, z] : null; if (burning(map, s.x, s.y, s.z, sec)) b.run = b.hot || [Math.sin(s.yaw), Math.cos(s.yaw)]; } else b.hot = null;
     if (!b.run && b.bold < 0.6) { const q = this.game.strikes.near(p); if (q) b.run = [s.x - q.x || 1, s.z - q.z]; }
     // calls in fire on several of them together, far enough off; one a minute for each side
@@ -161,22 +162,23 @@ export class Bots {
     // cover: shot at, hurt, or an empty magazine with someone there. The bold sometimes stand and fight; from cover some go round
     if (b.seen && now > b.coverTill && now - b.seen.at < 3 * TICK_RATE && ((b.alarm && this.luck() < b.alarm - b.bold * 0.35) || s.hp < 45 || (b.foe && s.weapon === 1 && s.mag === 0))) { b.cover = this.cover(p, b.seen); b.coverTill = now + (b.cover ? 2.6 + this.luck() * 2.6 + (s.hp < 45 ? 2 : 0) : 1.5) * TICK_RATE; } b.alarm = 0;
     if (b.cover && now > b.coverTill) { b.cover = null; if (this.luck() < 0.45) { b.flank = now + (4 + this.luck() * 3) * TICK_RATE; b.round = this.luck() < 0.5 ? -1 : 1; } }
-    // a rocket for a car: when it is a danger, one of us at a time, and not again for a while. The grenade launcher is no more than a help there, from close by
-    if (b.foe?.s.ride && !b.rocket && !b.aid && s.mag3 + s.spare3 > 0) { const lobs = classOf(s).launcher === LOBS, late = lobs ? 'pelted' : 'quiet', c = map.cars[b.foe.s.ride - 1]; if (c && c.hp > 0 && !(lobs && c.kind === 2) && b.far > 17 && b.far < (lobs ? 50 : 80) && now > (c[late] || 0) && (b.far < 50 || now < b.under) && this.luck() < 0.3 && ![...game.players.values()].some((q) => friends(p, q) && q.alive && !q.s.dead && Math.hypot(q.s.x - c.x, q.s.z - c.z) < 10)) { c[late] = now + (lobs ? 5 + this.luck() * 5 : c.kind === 2 ? 6 + this.luck() * 5 : 13 + this.luck() * 9) * TICK_RATE; b.rocket = now + (s.mag3 ? 5 : 9) * TICK_RATE; b.had = s.mag3 + s.spare3; } }
+    // the grenade launcher against a car or a helicopter: no more than a help, from close by, one of us at a time and not again for a while. (Rockets and breach packs: hunters.js)
+    if (b.foe?.s.ride && classOf(s).launcher === LOBS && !b.rocket && !b.aid && !b.creep && s.mag3 + s.spare3 > 0) { const c = map.cars[b.foe.s.ride - 1]; if (c && c.hp > 0 && c.kind !== 2 && b.far > 17 && b.far < 50 && now > (c.pelted || 0) && this.luck() < 0.3 && !this.motor.crews.mates(p, c.x, c.z, 10)) { c.pelted = now + (5 + this.luck() * 5) * TICK_RATE; b.rocket = now + (s.mag3 ? 5 : 9) * TICK_RATE; b.had = s.mag3 + s.spare3; } }
     if (b.rocket && (now > b.rocket || !b.foe?.s.ride || s.mag3 + s.spare3 < b.had)) b.rocket = 0;
-    this.shells(p, now); this.gives(p, now); this.glints(p, now); this.lays(p);
+    this.shells(p, now); this.gives(p, now); this.glints(p, now); this.lays(p); this.hunters.look(p, now);
     // a car to get into
-    if (b.foe && b.far < b.range) b.trip = null; else if (!b.run && !b.cover && !b.aid && !b.trip) b.trip = this.motor.wants(p, f, now); if (b.aid || b.run) b.trip = null;
+    if (b.foe && b.far < b.range) b.trip = null; else if (!b.run && !b.cover && !b.aid && !b.trip && !b.creep) b.trip = this.motor.wants(p, f, now); if (b.aid || b.run) b.trip = null;
     // the way on: with the leader, if he is a person, or on his order with the first of those he sent; else to the flag, and round about it
     b.with = this.turnBack(p, lead) || (sent ? sent.first === p ? this.gather(p, flag, now) : this.beside(p, sent.first, flag) : this.beside(p, lead, flag) || this.home(p, lead)); if (b.with) { b.spot = null; b.way = b.with.way; }
     else if (inZone(flag, s) || Math.hypot(flag.x - s.x, flag.z - s.z) < ZONE * 0.8) { if (!b.spot || b.spotAt !== f || now > b.spotTill) { const a = this.luck() * Math.PI * 2, r = 3 + this.luck() * 9, x = flag.x + Math.sin(a) * r, z = flag.z + Math.cos(a) * r; if (battle.nav.open(x, z)) { b.spot = [x, z]; b.spotAt = f; b.spotTill = now + (5 + this.luck() * 9) * TICK_RATE; } } b.way = b.spot; }
     else { b.spot = null; const w = battle.nav.next(battle.ways[f], s.x, s.z, 3); b.way = w && [w[0] + Math.sin(b.off + now * 0.002) * 2.6, w[1] + Math.cos(b.off * 1.7 + now * 0.0017) * 2.6]; if (b.way && !battle.nav.free(s.x, s.z, ...b.way)) b.way = w;
       if (now < b.flank && b.seen && b.way) { const x = b.seen.x - s.x, z = b.seen.z - s.z, l = Math.hypot(x, z), a = Math.atan2(x, z) + b.round * 1.05, X = s.x + Math.sin(a) * 9, Z = s.z + Math.cos(a) * 9; if (l > 22 && battle.nav.open(X, Z)) b.way = [X, Z]; } }
+    if (b.raid && (!b.with || b.raid.told)) { const w = this.hunters.way(p); if (w) { b.way = w; b.spot = b.with = null; b.trip = null; } }
     this.fetches(p);
     b.leaves = false; if (map.houses) { const out = wayOut(map, s); if (out) { b.way = out; b.leaves = true; } }   // (bots have no business indoors yet)
     // stuck: something the squares don't know of
     if (b.moving && Math.hypot(s.x - b.px, s.z - b.pz) < 0.12) { if (++b.stuck > 4) { if (!(Math.hypot(s.x - b.jx, s.z - b.jz) < 3)) { b.jams = 0; b.jx = s.x; b.jz = s.z; } b.dodge = (this.luck() < 0.5 ? -1 : 1) * (b.jams++ < 2 ? 1.6 : 0.4 + this.luck() * 2.7);   // (still there after two tries: any way at all, as out of a hole in a stream bed)
-      b.dodgeTill = now + 45; b.stuck = 0; b.hop = true; } } else b.stuck = 0; b.px = s.x; b.pz = s.z;
+      b.dodgeTill = now + 45; b.stuck = 0; b.hop = true; if (b.trip && b.jams > 3) { b.trip = null; b.noCar = now + 40 * TICK_RATE; } } } else b.stuck = 0; b.px = s.x; b.pz = s.z;
     // a grenade at someone who has gone behind something
     if (b.seen && !b.foe && s.nades && !b.throwing && s.weapon === 1 && !s.act && now - b.seen.at > 50 && now - b.seen.at < 260 && this.luck() < 0.14) { const d = Math.hypot(b.seen.x - s.x, b.seen.z - s.z); if (d > 11 && d < 27 && ![...game.players.values()].some((q) => friends(p, q) && q.alive && Math.hypot(q.s.x - b.seen.x, q.s.z - b.seen.z) < 9)) { b.throwing = now + 75; b.lob = [Math.atan2(b.seen.x - s.x, b.seen.z - s.z), clamp(Math.asin(Math.min(1, GRAVITY * d / 272)) / 2 - 0.16 + Math.atan2(b.seen.y - s.y, d) * 0.8, -0.6, 0.7)]; b.cast = b.hides = false; } }
     // smoke: between them and one of ours whom he is about to help up, or himself when he is badly hurt out in the open
@@ -349,6 +351,7 @@ export class Bots {
         if (s.mag3 && !s.act && s.up >= g.raise && Math.abs(wrapAngle(to - b.yaw)) < 0.02 && Math.abs(up - b.pitch) < 0.015 && now % 10 < 5) { const c = Math.cos(b.pitch) * 12; if (meet(map, x, y, z, x + Math.sin(b.yaw) * c, y + Math.sin(b.pitch) * 12, z + Math.cos(b.yaw) * c, true)) M.till = 0; else i.buttons |= BTN.FIRE; } return i;   // (not into the wall he stands at)
       }
     }
+    if ((b.hunt || b.creep) && this.hunters.act(p, i, now)) return i;
     if (!s.act && !s.next && s.weapon !== slot) i.cmd = CMD.HANDS + slot;
     if (b.throwing) { if (now > b.throwing) b.throwing = 0; else { this.turn(b, b.lob[0], b.lob[1], 0.14); i.yaw = b.yaw; i.pitch = b.pitch; if (!b.cast && Math.abs(wrapAngle(b.lob[0] - b.yaw)) < 0.04) { i.cmd = b.hides ? CMD.SMOKE : CMD.GRENADE; b.cast = true; } if (!b.run) return i; } }
     if (b.run) { go = b.run; fast = true; } else if (b.aid) { const q = b.aid.s, d = toFallen(q, s.x, s.z); if (q.hp > 0 || q.dead) b.aid = null; else if (d < REACH - 0.35) { i.buttons |= BTN.USE; look = [Math.atan2(q.x - s.x, q.z - s.z), -0.6]; } else { go = [q.x + Math.sin(q.yaw) * 0.9 - s.x, q.z + Math.cos(q.yaw) * 0.9 - s.z]; fast = d > 5; } }
@@ -375,7 +378,7 @@ export class Bots {
   // towards (x, z), round trunks, cars, fire and each other
   walk(p, i, [x, z], fast, now, map) {
     const s = p.s, b = p.bot; let a = Math.atan2(x, z); if (now < b.dodgeTill) a += b.dodge; else if (fast && now < b.under && !b.trip) a += Math.sin(now * 0.085 + b.off) * 0.42; if ((now + b.think) % 5 === 0 || b.bend === undefined) {
-      b.bend = 0; const sec = Math.floor(now / TICK_RATE) & 65535, free = (r) => { const u = Math.sin(a + r), v = Math.cos(a + r); for (const l of [0.9, 1.9]) { const X = s.x + u * l, Z = s.z + v * l; if (nearbyLights(map,X,Z)?.some(f => f.down == null && (X-f.px)**2+(Z-f.pz)**2 < .7**2) || treeAt(map, X, Z, 0.42) || (map.houses && pushOut(map, X, Z, s.y + 0.4, s.y + 1.8, 0.3)[0] !== X)) return false; for (const c of map.cars || []) if (Math.hypot(c.x - X, c.z - Z) < (c.kind === 2 ? 3.9 : 2.2) && Math.abs(c.y - CAR.cog - s.y) < 2) return false; } return b.run || !map.fire?.size || !burning(map, s.x + u * 3.2, heightAt(map, s.x + u * 3.2, s.z + v * 3.2), s.z + v * 3.2, sec); }; for (const r of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) if (free(r)) { b.bend = r; break; }
+      b.bend = 0; const sec = Math.floor(now / TICK_RATE) & 65535, free = (r) => { const u = Math.sin(a + r), v = Math.cos(a + r); for (const l of [0.9, 1.9]) { const X = s.x + u * l, Z = s.z + v * l; if (nearbyLights(map,X,Z)?.some(f => f.down == null && (X-f.px)**2+(Z-f.pz)**2 < .7**2) || treeAt(map, X, Z, 0.42) || (map.houses && pushOut(map, X, Z, s.y + 0.4, s.y + 1.8, 0.3)[0] !== X)) return false; for (const c of map.cars || []) if (c !== b.creep?.c && Math.hypot(c.x - X, c.z - Z) < (c.kind === 2 ? 3.9 : 2.2) && Math.abs(c.y - CAR.cog - s.y) < 2) return false; } return b.run || !map.fire?.size || !burning(map, s.x + u * 3.2, heightAt(map, s.x + u * 3.2, s.z + v * 3.2), s.z + v * 3.2, sec); }; for (const r of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) if (free(r)) { b.bend = r; break; }
       b.ax = b.az = 0; for (const q of this.game.players.values()) { if (q === p || !q.alive || q.s.dead || q === b.aid) continue; const u = s.x - q.s.x, v = s.z - q.s.z, d2 = u * u + v * v; if (d2 < 4 && d2 > 1e-4) { b.ax += u / d2; b.az += v / d2; } } }
     a += b.bend; const u = Math.sin(a) + (b.ax || 0) * 0.5, v = Math.cos(a) + (b.az || 0) * 0.5, l = Math.hypot(u, v) || 1, S = Math.sin(i.yaw), C = Math.cos(i.yaw); i.mz = (u * S + v * C) / l; i.mx = (-u * C + v * S) / l; b.moving = true; if (fast && i.mz > 0.5) i.buttons = (i.buttons | BTN.SPRINT) & ~BTN.CROUCH & ~BTN.AIM;
   }

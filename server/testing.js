@@ -107,6 +107,11 @@ const THINGS = {
   bc_cannon: { group: 'Bot crews', name: 'A bot drives the tank, I am its gunner', does: (t, p, l) => t.crewed(p, l, { kind: 2, mine: 1 }) },
   bc_ferry: { group: 'Bot crews', name: 'A bot flies us to a flag: I stand in the hold with five bots', does: (t, p, l) => t.crewed(p, l, { kind: LIFT, mine: CREW, crew: 6 }) },
   bc_watch: { group: 'Bot crews', name: 'I watch the same from the ground', does: (t, p, l) => t.crewed(p, l, { kind: LIFT, d: 60, crew: 7, ours: true }) },
+  bv_tank: { group: 'Bots against vehicles', name: 'I drive a tank; three enemies with rocket launchers ahead', does: (t, p, l) => t.hunted(p, l, { kind: 2 }) },
+  bv_car: { group: 'Bots against vehicles', name: 'I drive a car; three enemies with rocket launchers ahead', does: (t, p, l) => t.hunted(p, l, { kind: 0 }) },
+  bv_heli: { group: 'Bots against vehicles', name: 'I fly the attack helicopter; three with rocket launchers below', does: (t, p, l) => t.hunted(p, l, { kind: 1 }) },
+  bv_pack: { group: 'Bots against vehicles', name: 'My tank stands still; an enemy comes from behind with a breach pack', does: (t, p, l) => t.hunted(p, l, { kind: 2, n: 1, kit: 0, d: -22 }) },
+  bv_raid: { group: 'Bots against vehicles', name: 'Two mates go and shoot a gun of the enemy’s base to pieces, beside me', does: (t, p) => t.raid(p) },
   onfoot: { group: 'Soldiers', name: 'Squad mate on foot, 60 m ahead', does: (t, p, l) => t.onfoot(p, l) },
   wounded: { group: 'Soldiers', name: 'A wounded mate in front of me', does: (t, p, l) => t.wounded(p, l) },
   enemy: { group: 'Soldiers', name: 'An enemy 20 m in front of me', does: (t, p, l) => t.enemy(p, l) },
@@ -270,7 +275,7 @@ const THINGS = {
 };
 // What a line does with the test before it. Most begin a new one, and what the last one put there goes first. FOLLOWS act on what
 // is there, or change only him or the picture. ADDS put down single things to build with: they add up, but end a test that runs
-const FOLLOWS = new Set(('streetnade streetrocket h_side h_tail grenadeWarning flat bare whole repair wreck h_hurt h_down t_mine t_rocket t_shell idea gather follow helmet down foedies side_foe side_mate side_now side_gone medic blast heavy gun fall mend material camera inside rain fire clothes sights full t_hurt t_empty t_blown t_hole ' +
+const FOLLOWS = new Set(('streetnade streetrocket grenadeWarning flat bare whole repair wreck h_hurt h_down h_side h_tail t_mine t_rocket t_shell idea gather follow helmet down foedies side_foe side_mate side_now side_gone medic blast heavy gun fall mend material camera inside rain fire clothes sights full t_hurt t_empty t_blown t_hole ' +
   'g_fill g_near g_foes t_foes hold_breach hold_bomb r_guns flares sounds radio mini_size mini_ahead mini_behind mini_all b_hole e_mend e_smoke f_low f_mend dusk repairs levelVillage square onwards away freeze back finishRound undo clear localPair localPads split').split(' '));
 const ADDS = new Set('car h_put l_put t_put t_half house tall barn village cottage walls random targets far lineup aiming backs moves hold_show hold_low launch g_show range'.split(' '));
 export const kindOf = (id) => (FOLLOWS.has(id) || id.startsWith('class_') ? 'follows' : ADDS.has(id) || THINGS[id].model ? 'adds' : 'new');
@@ -517,16 +522,40 @@ export class Testing {
     const { map } = this, { s } = p; let n = 0; [[1, 20, 0.12], [2, 70, -0.1], [3, 160, 0.08], [4, 300, -0.05]].forEach(([call, d, a]) => { const tx = s.x + Math.sin(yaw + a) * d, tz = s.z + Math.cos(yaw + a) * d; if (Math.max(Math.abs(tx), Math.abs(tz)) > map.half - 5) return; n++; writeFlare(this.game.events.push(), NOBODY, { call, x: s.x, y: s.y + 1.95, z: s.z, tx, ty: Math.max(heightAt(map, tx, tz), waterAt(map, tx, tz) ?? -1e9), tz }); });
     return n ? YES('Look ahead') : NO('The edge of the map is there: look another way');
   }
+  // out of a base, to the nearest flag (not among its walls)
+  afield(p) { const { map, game } = this, { s } = p, home = game.battle.bases.find((b) => Math.hypot(b.x - s.x, b.z - s.z) < 100); if (home) { const f = [...game.battle.places].sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0], a = Math.atan2(home.x - f.x, home.z - f.z), at = landing(map, f.x + Math.sin(a) * 14, f.z + Math.cos(a) * 14); this.stand(p, at, heightAt(map, at.x, at.z), wrapAngle(a + Math.PI)); } }
   // a vehicle with bots who really drive, fly and fight (server/crews.js). mine: my seat in it, or an enemy's; crew: how many bots
   crewed(p, { yaw }, { kind, d = 16, crew = 1, mine = -1, ours = mine >= 0 }) {
     const { map, game } = this, { s } = p; if (!game.battle) return NO('Only in a battle'); if (map.cars.length + 1 > MOST_CARS) return NO('Too many vehicles: take some away first'); if (s.ride || s.hp <= 0 || s.air) return NO('On your feet, please');
-    const home = game.battle.bases.find((b) => Math.hypot(b.x - s.x, b.z - s.z) < 100); if (home) { const f = [...game.battle.places].sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0], a = Math.atan2(home.x - f.x, home.z - f.z), at = landing(map, f.x + Math.sin(a) * 14, f.z + Math.cos(a) * 14); this.stand(p, at, heightAt(map, at.x, at.z), wrapAngle(a + Math.PI)); }   // (not among the walls of a base)
+    this.afield(p);
     this.bring(p, ours, crew); const who = [...game.battle.bots.all()].filter((q) => this.fit(q) && !q.s.ride && (ours ? q.team === p.team : q.team !== p.team)).slice(0, crew); if (!who.length) return NO(ours ? 'No bot of ours is free: Match, Bots back' : 'No enemy is free: Match, Bots back');
     for (let far = d; far > d * 0.4 && far < d + (mine >= 0 ? 180 : 80); far += d > 40 ? -4 : 4) for (const a of [0, 0.25, -0.25, 0.5, -0.5, 0.9, -0.9, 1.4, -1.4, 2.2, -2.2]) {
       const x = s.x + Math.sin(yaw + a) * far, z = s.z + Math.cos(yaw + a) * far, w = waterAt(map, x, z), y = heightAt(map, x, z), wide = kind === LIFT ? 13 : kind === 1 ? 9 : 5; if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 40 || (w !== null && w > y - 0.2) || treeAt(map, x, z, wide) || map.cars.some((c) => Math.hypot(c.x - x, c.z - z) < wide + 8) || map.houses?.list.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + wide) || [[4, 0], [-4, 0], [0, 4], [0, -4]].some(([u, v]) => Math.abs(heightAt(map, x + u, z + v) - y) > 1.4)) continue;
       const up = kind === 1 && mine < 0, c = kind === 2 ? newTank(map, x, z, ours ? yaw : yaw + Math.PI) : newHeli(map, x, z, yaw + Math.PI, kind); if (up) aloft(map, c, x, y + 45, z, yaw + Math.PI); c.idle = c.alone = 0; c.put = true; map.cars.push(c); this.own++; this.order.push('car'); const put = (q, seat) => { game.garage.out(q); Object.assign(q.s, { next: 0, act: 0, actT: 0, crouch: false, prone: false, air: 0 }); sit(map, q.s, { car: map.cars.length, seat }); };
       if (mine >= 0) put(p, mine); for (const q of who) { const seat = kind === LIFT ? [0, 3, 4, 5, 6, 7, 8, 9, 1, 2].find((k) => !c.seats[k]) : [0, 1, 2].find((k) => !c.seats[k]); put(q, seat); Object.assign(q.bot, { crew: true, free: true, calm: 0, in: null, trip: null }); } this.game.garage.told(); return YES(ours ? `${who[0].name} ${kind === 2 ? 'drives' : 'flies'}` : `${who[0].name} is coming for you`);
     } return NO('No open ground there: look another way');
+  }
+  // he sits in a vehicle, and n enemies of one class who really fight stand d metres ahead (server/hunters.js)
+  hunted(p, l, { kind, n = 3, kit = 2, d = 62 }) {
+    const { map, game } = this, { s } = p; if (!game.battle) return NO('Only in a battle'); if (s.ride || s.hp <= 0 || s.air) return NO('On your feet, please'); this.afield(p); this.bring(p, false, n);
+    const got = kind === 2 ? this.tank(p, l, { seat: 0 }) : kind === 1 ? this.heli(p, l, { up: 40, seat: 0 }) : this.wheel(p, l); if (!got.ok) return got; const c = map.cars[s.ride - 1], who = [...game.battle.bots.all()].filter((q) => this.fit(q) && !q.s.ride && q.team !== p.team).slice(0, n); if (!who.length) return NO('No enemy is free: Match, Bots back');
+    const { nav, bots } = game.battle, seen = (a, r) => { const x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r; return nav.open(x, z) && bots.motor.crews.sees(map, null, [x, heightAt(map, x, z) + 1.6, z], p, c, r, game.tick); };
+    let yaw = l.yaw; if (kind !== 1) for (const [a, k] of [0, 0.3, -0.3, 0.6, -0.6, 1, -1, 1.5, -1.5].flatMap((a) => [[a, 1], [a, 0.75], [a, 0.55]])) if (seen(l.yaw + a + (d < 0 ? Math.PI : 0), Math.abs(d) * k)) { yaw = l.yaw + a; d *= k; break; }   // (from where they see it)
+    who.forEach((q, k) => { const side = (k - (n - 1) / 2) * 8, X = c.x + Math.sin(yaw) * d + Math.cos(yaw) * side, Z = c.z + Math.cos(yaw) * d - Math.sin(yaw) * side; this.armed(q, kit, X, Z, Math.atan2(c.x - X, c.z - Z)); Object.assign(q.bot, { hold: 0, free: true }); }); return YES(kit ? 'They have rocket launchers' : 'He has breach packs');
+  }
+  // a bot as one of a certain class, put on his feet there
+  armed(q, kit, x, z, yaw) { const { map, game } = this, at = landing(map, x, z); q.kit = q.s.kit = kit; spawnSoldier(q.s, map, [0, 0], at); q.s.kit = kit; game.combat.fresh(q); q.safeTill = 0; this.stand(q, at, heightAt(map, at.x, at.z), yaw); Object.assign(q.bot, { yaw, pitch: 0, foe: null, seen: null, trip: null, in: null, hunt: null, creep: null, raid: null, bold: 0.9, calm: 0, with: null }); }
+  // at the wheel of a car
+  wheel(p, { yaw }) {
+    const { map } = this, { s } = p; if (map.cars.length >= MOST_CARS) return NO(`${MOST_CARS} vehicles is the most`); for (let d = 5; d < 34; d += 3) for (const a of [0, 0.4, -0.4, 0.9, -0.9]) { const x = s.x + Math.sin(yaw + a) * d, z = s.z + Math.cos(yaw + a) * d, w = waterAt(map, x, z); if ((w !== null && w > heightAt(map, x, z)) || treeAt(map, x, z, 3) || map.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 7) || map.houses?.list.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + 3)) continue; const c = newCar(map, x, z, yaw); if (!upright(c)) continue;
+      c.idle = c.alone = 0; c.put = true; map.cars.push(c); this.own++; this.order.push('car'); Object.assign(s, { next: 0, act: 0, actT: 0, crouch: false, prone: false }); sit(map, s, { car: map.cars.length, seat: 0 }); return YES('You have it'); } return NO('No room in front of you');
+  }
+  // two of ours with rocket launchers on their way to a gun of the enemy's base, and he beside them
+  raid(p) {
+    const { map, game } = this, { s } = p, b = game.battle; if (!b || !map.guns) return NO('No military base on this map: start the server without MAP'); if (s.ride || s.hp <= 0 || s.air) return NO('On your feet, please'); this.bring(p, true, 2); const H = b.bots.hunters, R = H.raids[p.team], who = [...b.bots.all()].filter((q) => this.fit(q) && !q.s.ride && q.team === p.team).slice(0, 2); if (who.length < 2) return NO('No bot of ours is free: Match, Bots back');
+    const base = b.bases[other(p.team) - 1], l = Math.hypot(base.x, base.z), at = landing(map, base.x * (1 - 135 / l), base.z * (1 - 135 / l)), yaw = Math.atan2(base.x, base.z); who.forEach((q, k) => { this.armed(q, 2, at.x + 3 + k * 3, at.z + 3, yaw); q.bot.free = true; }); if (R.on) for (const q of R.on.who) q.bot.raid = null; R.on = null; const was = [R.guns, R.depots]; R.guns = 0; R.depots = 1; const O = H.send(p.team, who, R, game.tick, 240); [R.guns, R.depots] = was; if (!O) return NO('No gun left there: make them whole again'); O.told = true;   // (although they are of his squad)
+    let from = at, least = Infinity; for (let r = 40; r <= 70; r += 10) for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12, x = O.spot[0] + Math.sin(a) * r, z = O.spot[1] + Math.cos(a) * r, w = waterAt(map, x, z), v = Math.abs(r - 50) - Math.hypot(x - base.x, z - base.z); if (v >= least || !b.nav.free(x, z, ...O.spot) || !b.nav.open(x + 4, z + 4) || (w !== null && w > heightAt(map, x, z))) continue; least = v; from = { x, z }; }   // (dry, and with open ground to where they fire from)
+    const look = Math.atan2(O.spot[0] - from.x, O.spot[1] - from.z); this.stand(p, from, heightAt(map, from.x, from.z), look); who.forEach((q, k) => { this.stand(q, landing(map, from.x + 2 + k * 2, from.z + 2), 1e4, look); q.bot.yaw = look; }); return { ...YES(`${who[0].name} and ${who[1].name}: go with them`), yaw: look, pitch: 0 };
   }
   // something to shoot at with the main gun: a helicopter and a car standing 60 m ahead or further, then the tank round him
   prey(p, l) {

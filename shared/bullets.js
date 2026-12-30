@@ -100,7 +100,7 @@ const LEVEL = [0, 0], FALLEN = Math.round(CLIPS[ID.downed - 1].marks.downed_grou
 const KNEELS = { [ID.revive_other_enter]: [0.35, 1e9], [ID.revive_other_loop]: [-1, 1e9], [ID.revive_other_exit]: [-1, 0.5] };   // (seconds of the clip)
 export const kneels = (s) => { const k = KNEELS[s.act]; return !!k && s.actT > k[0] * 60 && s.actT < k[1] * 60; };
 const RISES = (t) => (t < 0.45 ? 'prop' : t < 0.95 ? 'rise' : t < 1.65 ? 'kneel' : 'stand');   // (getting up)
-const stance = (s) => (s.hang > 0 ? 'stand' : s.ride && !outside(s) ? 'ride' : s.act === ID.downed ? (s.actT > FALLEN ? 'down' : 'stand') : s.act === ID.downed_recover || s.act === ID.downed_wave ? (s.weapon === 2 ? 'sidearm' : 'prop') : s.act === ID.downed_get_up ? RISES(secondsIn(s)) : lies(s) ? 'prone' : kneels(s) ? 'kneel' : s.crouch ? 'crouch' : Math.hypot(s.vx, s.vz) > 2.5 ? 'run' : Math.hypot(s.vx, s.vz) > 0.4 ? 'walk' : 'stand');
+const stance = (s) => (s.hang > 0 || s.grap > 3 ? 'stand' : s.ride && !outside(s) ? 'ride' : s.act === ID.downed ? (s.actT > FALLEN ? 'down' : 'stand') : s.act === ID.downed_recover || s.act === ID.downed_wave ? (s.weapon === 2 ? 'sidearm' : 'prop') : s.act === ID.downed_get_up ? RISES(secondsIn(s)) : lies(s) ? 'prone' : kneels(s) ? 'kneel' : s.crouch ? 'crouch' : Math.hypot(s.vx, s.vz) > 2.5 ? 'run' : Math.hypot(s.vx, s.vz) > 0.4 ? 'walk' : 'stand');
 // Where the way from a to b enters soldier s: { t, part, arm (-1 right, 1 left, 0) } or null
 export function strike(s, ax, ay, az, bx, by, bz, map = null) {
   const dx = bx - ax, dy = by - ay, dz = bz - az, l2 = dx * dx + dy * dy + dz * dz || 1e-9, m = clamp(((s.x - ax) * dx + (s.y + 0.9 - ay) * dy + (s.z - az) * dz) / l2, 0, 1);

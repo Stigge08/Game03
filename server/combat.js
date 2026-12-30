@@ -1,3 +1,4 @@
+import { HANGS, SHAKEN, drop } from '../shared/grapple.js';
 import { rattle } from '../shared/heli.js';
 import { explosiveUse, fired, hitEnemy } from './service.js';
 import { contribute, count } from './statistics.js';
@@ -98,6 +99,7 @@ export class Combat {
       if (flags & 6 && stood) this.game.battle?.felled(p, by, !!(flags & 4), source); if (flags & 4) this.die(p, way); if (flags & 6) writeFell(this.game.events.push(), by.id, p.id, flags | (from !== by.s && this.game.sentries.list.some((q) => q.s === from) ? 64 : 0));
       if (!p.bot) writeHurt(p.events.push(), from.x, from.z, Math.min(255, n));
     }
+    if (p.s.grap >= HANGS && n >= SHAKEN && p.s.hp > 0 && !this.harmless) drop(p.s);   // (hit that badly he can't hold on)
     if (!by.bot && by !== p && !(flags & 32 && !(flags & 6))) writeHit(by.events.push(), p.id, flags);
   }
   // something goes off. straight: it struck a car itself, which is worse for the car

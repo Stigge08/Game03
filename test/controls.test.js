@@ -158,8 +158,9 @@ test('the height meter: whole metres, level when nearly still, and red when it c
   assert.deepEqual(reading(41.6, 0.2), { metres: 42, climb: 0, danger: false }); assert.equal(reading(-0.1, 0).metres, 0); assert.equal(reading(100, -8).danger, false); assert.equal(reading(12, -8).danger, true); assert.equal(reading(3, -2).danger, false); assert.equal(reading(50, 0.45).climb, 1);
 });
 
-test('lying down, a pack is thrown as he lies; a grenade gets him up first', () => {
+test('lying down, a pack and a grenade are thrown as he lies; with the rocket launcher in his hands he gets up first', () => {
   const s = { ...newSoldier(1), kit: 1, weapon: 1, packs: 2, prone: true, crouch: true }, o = new Orders(s); o.prone = o.crouch = true; o.held = 1; o.want = null;
   o.cmd = CMD.DROP_PACK; const i = o.input({ mx: 0, mz: 0 }); assert.equal(i.cmd, CMD.DROP_PACK); assert.ok(i.buttons & BTN.PRONE);
-  o.cmd = CMD.GRENADE; const j = o.input({ mx: 0, mz: 0 }); assert.equal(j.cmd, 0); assert.ok(!(j.buttons & BTN.PRONE));
+  for (const cmd of [CMD.GRENADE, CMD.SMOKE]) { o.cmd = cmd; const j = o.input({ mx: 0, mz: 0 }); assert.equal(j.cmd, cmd); assert.ok(j.buttons & BTN.PRONE); }
+  s.kit = 2; s.weapon = 3; for (const cmd of [CMD.DROP_PACK, CMD.GRENADE]) { o.prone = true; o.cmd = cmd; const j = o.input({ mx: 0, mz: 0 }); assert.equal(j.cmd, 0); assert.ok(!(j.buttons & BTN.PRONE)); }
 });

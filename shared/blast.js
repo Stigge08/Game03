@@ -36,9 +36,10 @@ export function nearGrenade(s,g) {
 }
 const R = 0.045, REST = { vx: 0, vy: 0, vz: 0 };
 
+export const LOW_ARM = 0.85;   // (lying down his arm has less behind it)
 // a grenade leaving soldier s's hand, the way he looks and a little up, with some of his own speed
 export function grenadeOf(map, s) {
-  const p = clamp(s.aimPitch + 0.16, -1.2, 1.35), c = Math.cos(p), fx = Math.sin(s.aimYaw), fz = Math.cos(s.aimYaw), y = s.y + (s.crouch ? 1.15 : 1.62), g = { nade: true, x: s.x + fx * 0.4 - fz * 0.15, y, z: s.z + fz * 0.4 + fx * 0.15, vx: fx * c * THROW + s.vx * 0.6, vy: Math.sin(p) * THROW, vz: fz * c * THROW + s.vz * 0.6, t: 0, still: false, rang: 0 };
+  const p = clamp(s.aimPitch + 0.16, -1.2, 1.35), v = s.prone ? THROW * LOW_ARM : THROW, c = Math.cos(p), fx = Math.sin(s.aimYaw), fz = Math.cos(s.aimYaw), ahead = s.prone ? 0.68 : 0.4, side = s.prone ? 0.27 : 0.15, y = s.y + (s.prone ? 0.97 : s.crouch ? 1.15 : 1.62), g = { nade: true, x: s.x + fx * ahead - fz * side, y, z: s.z + fz * ahead + fx * side, vx: fx * c * v + s.vx * 0.6, vy: Math.sin(p) * v, vz: fz * c * v + s.vz * 0.6, t: 0, still: false, rang: 0 };
   if (meet(map, s.x, y, s.z, g.x, y, g.z, true)) { g.x = s.x; g.z = s.z; } return g;   // (not through the wall he stands at)
 }
 // one step of it: flies, bounces (off a car as the car moves), rolls to rest. g.rang: how hard it struck something in this step (m/s), g.on: what

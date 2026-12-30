@@ -91,10 +91,10 @@ export class Grass {
   }
   // cars: the two nearest press it flat, and so do things put down to look at (this.laid, props.js)
   park(cars, e) { const l = [...cars.filter((c) => !c.kind || c.down), ...(this.laid || [])].sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z)); this.uniforms.under.value.forEach((v, i) => { const c = l[i]; if (c) { const h = c.turn ?? heading(c); v.set(c.x, c.z, Math.sin(h), Math.cos(h)); } else v.set(1e6, 0, 0, 1); }); }
-  // bodies: [{ x, y, z }] whoever stands in it; the nearest few press it down
+  // bodies: [{ x, y, z }] whoever stands in it; the nearest few press it down, and so do the packs that lie about (this.packs)
   update(camera, time, bodies) {
     const { n, h, half } = this.map, e = camera.position, G = this.grows, L = this.levels, near1 = (this.uniforms.nearer.value = Q.grass), R = END / near1; this.uniforms.time.value = time;   // (nearer: every distance counts as so much longer)
-    const near = bodies.flatMap((p) => (p.prone ? [-0.6, 0, 0.6].map((k) => ({ x: p.x + Math.sin(p.yaw) * k, y: p.y, z: p.z + Math.cos(p.yaw) * k })) : [p])).map((p) => ({ p, d: (p.x - e.x) ** 2 + (p.z - e.z) ** 2 })).sort((a, b) => a.d - b.d); this.uniforms.bent.value.forEach((v, i) => { const p = near[i]?.p; if (p) v.set(p.x, p.y, p.z); else v.set(0, -1e4, 0); });
+    const near = [...bodies, ...(this.packs || [])].flatMap((p) => (p.prone ? [-0.6, 0, 0.6].map((k) => ({ x: p.x + Math.sin(p.yaw) * k, y: p.y, z: p.z + Math.cos(p.yaw) * k })) : [p])).map((p) => ({ p, d: (p.x - e.x) ** 2 + (p.z - e.z) ** 2 })).sort((a, b) => a.d - b.d); this.uniforms.bent.value.forEach((v, i) => { const p = near[i]?.p; if (p) v.set(p.x, p.y, p.z); else v.set(0, -1e4, 0); });
     camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); for (const l of L) l.count = 0;
     // Use the live texture so adding or removing a house takes effect immediately.
     // Four dry corners give zero growth even at the largest noise offset (+.45).

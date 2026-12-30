@@ -31,7 +31,7 @@ export class Fieldcraft {
   // ---- lying down ----  b.lie: { till, why, yaw }
   low(p, flag, now) {
     const b = p.bot, s = p.s, { map } = this.game.current, lead = b.with && this.battle.squads.guide(p), down = lead?.alive && lead.s.prone;
-    const up = b.run || b.aid || b.trip || b.cover || b.throwing || b.hand || b.calling || b.shell || b.rocket || b.hunt || b.creep || b.mend || b.post || b.lay || b.house || b.leaves || b.fetch || b.with?.way || (b.foe && (b.far < CLOSE || (b.foe.s.y - s.y) / b.far > HIGH));
+    const up = b.run || b.aid || b.trip || b.cover || b.calling || b.shell || b.rocket || b.hunt || b.creep || b.mend || b.post || b.lay || b.house || b.leaves || b.fetch || b.with?.way || (b.foe && (b.far < CLOSE || (b.foe.s.y - s.y) / b.far > HIGH));
     if (b.lie) { const L = b.lie; if (up || (L.why === 'lead' ? !down : L.why === 'watch' ? !b.watch?.there : now > L.till || (L.why === 'foe' && !b.seen)) || (L.why === 'guard' && !inZone(flag, s))) { b.lie = null; b.lieAt = now + (L.why === 'lead' ? 1 : 7 + this.luck() * 9) * TICK_RATE; } return; }
     if (up || now < (b.lieAt || 0) || !s.grounded || s.act || s.next || s.weapon !== 1) return; const own = classOf(s).bot, likes = own.low ?? 0.35, far = own.from[0] > 80, under = now < b.under; let why = '', yaw = b.yaw, till = 0;
     if (down) { why = 'lead'; yaw = lead.s.aimYaw; } else if (b.with && !under) return;

@@ -39,11 +39,11 @@ test('shot down he stays where he lay; both ends count alike', () => {
   for (let i = 0; i < 90; i++) { const q = { buttons: LIE | (i > 60 ? BTN.FIRE : 0), mz: 1, yaw: i / 90 }; run(m, s, 1, q); run(m, t, 1, q); assert.ok(Math.abs(s.x - t.x) + Math.abs(s.z - t.z) + Math.abs(s.yaw - t.yaw) < 1e-4, `at ${i}`); }
   const h = { x: s.x, z: s.z }; knock(m, s, 2); assert.ok(!s.prone && Math.hypot(s.x + Math.sin(s.yaw) - h.x, s.z + Math.cos(s.yaw) - h.z) < 0.01, 'his hips stay');
 });
-test('the keys: C crouches at once, held it lies him down; Z; another weapon, a grenade or using something gets him up first', () => {
+test('the keys: C crouches at once, held it lies him down; Z; a grenade is thrown as he lies; using something gets him up first', () => {
   const m = flat(), s = man(m), o = new Orders(s), play = (n, h = {}) => { for (let i = 0; i < n; i++) { const q = o.input({ mx: 0, mz: 0, ...h }); o.sent(); step(m, s, { ...idle, ...q }); } };
   o.low(); play(1, { low: true }); assert.ok(s.crouch, 'at once'); play(5); assert.ok(o.crouch && !o.prone); o.low(); play(3, { low: true }); play(2); assert.ok(!o.crouch, 'stands up'); play(30); o.low(); play(40, { low: true }); assert.ok(o.prone); play(120); assert.ok(s.prone && !s.act);
   o.low(); play(2, { low: true }); assert.ok(!o.prone && o.crouch); play(100, { low: true }); assert.ok(s.crouch && !s.prone, 'one step at a time'); o.lie(); play(130); assert.ok(s.prone); o.take(2); play(60); assert.ok(s.prone && s.weapon === 2, `holds ${s.weapon}`); o.take(1); play(60); assert.ok(s.prone && s.weapon === 1); o.take(2); play(10); o.rise(); play(120); assert.ok(!s.prone && s.weapon === 2, 'up in the middle of it: it is in his hand'); o.take(1); play(120); o.lie(); play(200); assert.ok(s.prone && s.weapon === 1);
-  const n = s.nades; o.cmd = CMD.GRENADE; play(330); assert.equal(s.nades, n - 1); assert.ok(!s.prone);
+  const n = s.nades; o.cmd = CMD.GRENADE; play(120); assert.equal(s.nades, n - 1); assert.ok(s.prone && !s.act && s.weapon === 1); o.cmd = CMD.USE; play(120); assert.ok(!s.prone);
 });
 
 test('from prone, he changes to the pistol as he lies, and other slots wait for the crouch', () => {

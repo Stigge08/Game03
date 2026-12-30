@@ -1,4 +1,4 @@
-// What a class puts down for its own side (`tool` in classes.js): he throws it ahead with his left hand (pack_throw in sim.js), whatever
+// What a class puts down for its own side (`tool` in classes.js): he throws it ahead with his left hand (`toss` in sim.js), whatever
 // the right one holds. He carries HAS of them, seen on his body (s.packs), and gets one back every `wait` seconds. The server keeps the
 // packs and hands out what is in them (server/packs.js); everyone is told where they lie, and of which side.
 import { TICK_RATE, groundAt } from './sim.js';

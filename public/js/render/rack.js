@@ -25,9 +25,9 @@ class Pile {   // one kind of piece at one distance
 }
 class Rack {
   constructor(scene) { this.scene = scene; this.kinds = new Map(); this.views = new Set(); const was = scene.onBeforeRender; scene.onBeforeRender = (r, s, camera, ...a) => { was.call(scene, r, s, camera, ...a); this.fill(camera, r.domElement.height); }; }
-  // view: a SoldierView; pieces: [{ o, lods }], the meshes on his bones; unseen: the material of what only casts a shadow
+  // view: a SoldierView; pieces: [{ o, lods }], the meshes on his bones (lods.small: too small on him for a shadow of its own); unseen: the material of what only casts a shadow
   add(view, pieces, unseen) {
-    const list = pieces.map(({ o, lods }) => { const g = lods[0]; if (!this.kinds.has(g)) { g.computeBoundingSphere(); this.kinds.set(g, { size: g.boundingSphere.radius * 2, near: lods.map((l) => new Pile(this.scene, l, o.material, false)), dark: new Pile(this.scene, lods[2], unseen, true) }); } return { o, kind: this.kinds.get(g), on: true }; });
+    const list = pieces.map(({ o, lods }) => { const g = lods[0]; if (!this.kinds.has(g)) { g.computeBoundingSphere(); this.kinds.set(g, { size: g.boundingSphere.radius * 2, near: lods.map((l) => new Pile(this.scene, l, o.material, false)), dark: lods.small ? null : new Pile(this.scene, lods[2], unseen, true) }); } return { o, kind: this.kinds.get(g), on: true }; });
     view.root.traverse((o) => { if (o.isBone && !o.parent.isBone) o.visible = false; });
     const one = { view, list, follow() { for (const p of list) { p.on = true; for (let q = p.o; p.on && q && !q.isBone; q = q.parent) p.on = q.visible; } } }; this.views.add(one); one.free = () => this.views.delete(one); return one;
   }
@@ -39,9 +39,9 @@ class Rack {
       const by = view.moved, e = view.group.matrixWorld.elements; at.set(e[12] + by.x, e[13] + by.y, e[14] + by.z); ball.center.set(at.x, at.y + 1, at.z); ball.radius = TALL;
       const seen = all || sight.intersectsSphere(ball), dark = all || Math.abs(at.x - S.x) < reach && Math.abs(at.z - S.y) < reach && (seen || this.falls()); view.shaded = view.shade.castShadow = dark;
       if (!seen && !dark || Q.off.weapons) continue; const px = dots / Math.max(1, at.distanceTo(eye));
-      for (const { o, kind, on } of list) { if (!on && !all) continue; const m = o.matrixWorld.elements; if (all) for (const p of kind.near) p.put(m); else if (seen && kind.size * px > DOT) kind.near[view.lod].put(m, by); if (dark) kind.dark.put(m, by); }
+      for (const { o, kind, on } of list) { if (!on && !all) continue; const m = o.matrixWorld.elements; if (all) for (const p of kind.near) p.put(m); else if (seen && kind.size * px > DOT) kind.near[view.lod].put(m, by); if (dark) kind.dark?.put(m, by); }
     }
-    for (const k of this.kinds.values()) { for (const p of k.near) p.done(); k.dark.done(); }
+    for (const k of this.kinds.values()) { for (const p of k.near) p.done(); k.dark?.done(); }
   }
   // whether the shadow of someone out of view may fall into it: looks along where it lies, wider further off, since the land rises and falls
   falls() {

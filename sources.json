@@ -8,7 +8,7 @@
   "assets": {
     "repo": "https://github.com/Stigge08/Game-Asset-Workbench",
     "branch": "main",
-    "commit": "ed793211b5211e2a6d0e2fd84b1a7e9902c24051",
+    "commit": "8277cec06468a0abc4c86d0ff9f0f07c35a7e4e2",
     "packages": {
       "art/characters/rugged_operator/export": "assets/characters/rugged_operator",
       "art/characters/iron_medic/export": "assets/characters/iron_medic",
@@ -48,6 +48,10 @@
       "art/weapons/detonator/export": "assets/weapons/detonator",
       "art/weapons/breach_pack/export": "assets/weapons/breach_pack",
       "art/weapons/proximity_bomb/export": "assets/weapons/proximity_bomb",
+      "art/weapons/medpack/export": "assets/weapons/medpack",
+      "art/weapons/ammo_pack/export": "assets/weapons/ammo_pack",
+      "art/weapons/smoke_grenade/export": "assets/weapons/smoke_grenade",
+      "art/weapons/flashlight/export": "assets/weapons/flashlight",
       "art/effects/explosion/export": "assets/effects/explosion",
       "art/effects/dust_ring/export": "assets/effects/dust_ring",
       "art/effects/water_burst/export": "assets/effects/water_burst",

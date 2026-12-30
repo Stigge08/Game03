@@ -5,6 +5,8 @@ import { Game } from '../server/game.js';
 import { BTN, CMD, canTake, newSoldier, outfit, spawnSoldier, step } from '../shared/sim.js';
 import { AMMO, HAS, MEDPACK, PACKS, readPacks } from '../shared/packs.js';
 import { CLASSES } from '../shared/classes.js';
+import { ID } from '../shared/clips.js';
+import { onThigh } from '../shared/charges.js';
 import { GUNS, LOBS, gunId, gunIn } from '../shared/weapons.js';
 import { BLASTS, BOOM } from '../shared/blast.js';
 import { bulletOf, fly, lost } from '../shared/bullets.js';
@@ -55,6 +57,7 @@ import { Controls } from '../public/js/controls.js';
 import { nearGrenade, FUSE } from '../shared/blast.js';
 import { evadeGrenades } from '../server/bots.js';
 
+// (the rocket launcher takes both hands: it goes to his back first, and comes out again)
 test('slot four immediately drops the correct pack in front and keeps the selected weapon', () => {
   for (const [kit,weapon] of [[1,2],[2,3]]) {
     const {g,all:[p],run}=match([1,kit,0,0]);
@@ -64,15 +67,16 @@ test('slot four immediately drops the correct pack in front and keeps the select
     Controls.prototype.do.call({orders},'take',4);
     const cmd=orders.input(idle).cmd;
     assert.equal(cmd,CMD.DROP_PACK);
-    run(34,[t=>({cmd:t ? 0 : cmd,yaw:Math.PI/2})]);
+    run(weapon===3 ? 100 : 34,[t=>({cmd:t ? 0 : cmd,yaw:Math.PI/2})]);
     assert.equal(s.packs,HAS-1);
     const q=g.packs.list[0];
     assert.equal(q.kind,kit);
     assert.ok(Math.abs(q.x-s.x-2.3)<.01 && Math.abs(q.z-s.z)<.01);
+    if(weapon===3) run(130,[{yaw:Math.PI/2}]);
     assert.equal(s.weapon,weapon);
     run(10,[{cmd}]);
     assert.equal(g.packs.list[0].id,q.id);
-    assert.equal(s.weapon,weapon);
+    if(weapon!==3) assert.equal(s.weapon,weapon);
   }
   for(const kit of [0,3,4]) {
     const {g,run}=match([1,kit,0,0]);
@@ -103,4 +107,22 @@ test('grenade warning precedes bot evasion even when an old grenade just entered
   assert.deepEqual(evadeGrenades(p,[g],190),[-4,0]);
   g.t=FUSE;
   assert.equal(evadeGrenades(p,[g],191),null);
+});
+
+test('lying down he throws grenades, smoke and packs as he lies, with the gun in his other hand, and both ends agree', () => {
+  for (const [cmd, act, left] of [[CMD.GRENADE, 'grenade_throw_prone', 'nades'], [CMD.SMOKE, 'smoke_throw_prone', 'smokes'], [CMD.DROP_PACK, 'throw_pack_prone', 'packs']]) for (const weapon of [1, 2]) {
+    const map = flat(), s = Object.assign(newSoldier(1), { x: 0, z: 0, weapon, id: 1 }); const low = BTN.CROUCH | BTN.PRONE, out = [], go = (n, o = {}) => { for (let i = 0; i < n; i++) step(map, s, { seq: i, mx: 0, mz: 0, yaw: 0, pitch: 0, buttons: low, cmd: 0, ...o }, (b) => out.push(b)); };
+    go(150); assert.ok(s.prone && !s.act); const had = s[left]; go(1, { cmd }); assert.equal(s.act, ID[act]); assert.equal(s.weapon, weapon, 'the gun stays with him');
+    const w = new Writer(400); writeSelf(w, { id: 1, s, lastSeq: 1, alive: true }); const o = readSelf(new Reader(w.bytes())).s; for (let i = 0; i < 20; i++) { go(1); step(map, o, { seq: 0, mx: 0, mz: 0, yaw: 0, pitch: 0, buttons: low, cmd: 0 }); } assert.deepEqual([o.act, o.actT, o.lob, o.yaw], [s.act, s.actT, s.lob, s.yaw]);
+    go(120); assert.equal(s[left], had - 1); assert.equal(out.length, 1); assert.ok(s.prone && !s.act && s.weapon === weapon); if (left !== 'packs') { assert.equal(!!out[0].smoke, left === 'smokes'); assert.ok(out[0].y < s.y + 1); }
+    go(1, { cmd }); go(10); go(5, { buttons: 0 }); assert.equal(s.act, ID.prone_to_crouch); go(150, { buttons: 0 }); assert.equal(s[left], had - 1, 'getting up breaks it off, and nothing is thrown');
+  }
+});
+test('with the rocket launcher he puts it on his back, throws the pack and takes it out again', () => {
+  const map = flat(), s = Object.assign(newSoldier(2), { x: 0, z: 0, weapon: 3 }), seen = []; for (let i = 0; i < 400; i++) { step(map, s, { seq: i, mx: 0, mz: 0, yaw: 0, pitch: 0, buttons: 0, cmd: i ? 0 : CMD.DROP_PACK }); if (seen.at(-1) !== s.act) seen.push(s.act); }
+  assert.deepEqual(seen, [ID.stow_heavy, ID.throw_pack_medium, ID.draw_heavy, 0]); assert.equal(s.weapon, 3); assert.equal(s.packs, HAS - 1);
+});
+test('everyone is told how many things hang on his thigh, whatever his class has there', () => {
+  const told = (kit, o) => { const s = Object.assign(newSoldier(kit), o), w = new Writer(200).u8(1); writePlayer(w, { id: 4, s, alive: true, team: 1, name: 'x' }); const q = readPlayers(new Reader(w.bytes())).get(4); return [onThigh(q), onThigh(s)]; };
+  assert.deepEqual(told(0, { laid: 1 }), [2, 2]); assert.deepEqual(told(0, {}), [3, 3]); assert.deepEqual(told(1, { packs: 1 }), [1, 1]); assert.deepEqual(told(2, {}), [2, 2]); assert.deepEqual(told(3, { laid: 2 }), [0, 0]); assert.deepEqual(told(4, {}), [1, 1]);
 });

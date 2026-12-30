@@ -45,10 +45,18 @@ export const floorAt = (c, z) => HOLD.floor + (z < HOLD.hinge ? (HOLD.hinge - z)
 
 // ---- the ropes ----  four, two outside each side door: [left, up, ahead], where each hangs from. Whoever goes down one keeps his place in
 // the hold (ox, oz: the rope's top) and hangs s.hang metres under its sill. c.hung: which are in use, one bit each
-export const ROPES = [[1.8, 2.75, 0.65], [1.8, 2.75, 1.85], [-1.8, 2.75, 0.65], [-1.8, 2.75, 1.85]], END = ROPE + 1.8, HUNG = 2.03;   // END: as far as one gets; HUNG: his feet under the top when he takes hold
+export const ROPES = [[1.8, 2.75, 0.65], [1.8, 2.75, 1.85], [-1.8, 2.75, 0.65], [-1.8, 2.75, 1.85]], HUNG = 2.03, DROP = 1.1, END = ROPE + 1.8 - DROP;   // HUNG: his feet under the top when he takes hold; DROP: how much deeper they are once he has swung out; END: as far as one gets from there
 // First he hooks on to the bar over the door, a second and a half in which s.hang only creeps up to HOOK; then he slides, without stopping.
 // Where the rope ends in the air he hangs, and there (`dangles`) he has his gun: he is no passenger then but somebody with a weapon (`seated`)
-export const HOOK = 0.1, HOOKS = 1.5, hooks = (s) => s.hang > 0 && s.hang < HOOK, dangles = (s) => s.hang >= END - 1e-3, seated = (s) => s.ride > 0 && !dangles(s), below = (s) => HUNG + Math.max(0, s.hang - HOOK);
+// How he swings out of the door while he hooks on, as the workbench's clip has it (rappel_hook, `rootPath`): [seconds in it, metres out from
+// where he stood, up, degrees he has turned to his left]. The clip is 1.8 s long and played in HOOKS
+export const OUT = [[0, 0, 0, 0], [0.5, 0.02, 0, 0], [0.6, 0.034, 0, -13.9], [0.7, 0.071, 0, -38.4], [0.8, 0.183, 0, -72.1], [0.9, 0.334, 0, -106.8], [1, 0.594, 0, -146.3], [1.067, 0.75, 0, -167.9], [1.133, 0.8, 0, -176.6], [1.267, 0.77, 0, -180], [1.367, 0.914, -0.049, -180], [1.467, 1.065, -0.162, -180], [1.6, 1.18, -0.45, -180], [1.7, 1.222, -0.743, -180], [1.8, 1.24, -DROP, -180]], SWUNG = 1.8;
+export function swing(t) { let i = 1; while (i < OUT.length - 1 && OUT[i][0] < t) i++; const a = OUT[i - 1], b = OUT[i], k = clamp((t - a[0]) / (b[0] - a[0]), 0, 1); return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k]; }
+// He stands at STAND to begin with; on the rope it comes down AHEAD of him, once he has swung back to it (over the first 5 m)
+export const STAND = 1.3, AHEAD = 0.29, away = (hang) => { const k = clamp((hang - HOOK) / 5, 0, 1), e = clamp(END - hang, 0, 1); return (AHEAD + (STAND + OUT[OUT.length - 1][1] - ROPES[0][0] - AHEAD) * (1 - k * k * (3 - 2 * k))) * e; };
+// how far to the side of the helicopter his feet are
+const beside = (s) => Math.sign(s.ox) * (s.hang < HOOK ? Math.abs(s.ox) + swing(s.hang / HOOK * SWUNG)[0] : ROPES[0][0] + away(s.hang));
+export const HOOK = 0.1, HOOKS = 1.5, hooks = (s) => s.hang > 0 && s.hang < HOOK, dangles = (s) => s.hang >= END - 1e-3, seated = (s) => s.ride > 0 && !dangles(s), below = (s) => HUNG + (s.hang < HOOK ? -swing(s.hang / HOOK * SWUNG)[1] : DROP + s.hang - HOOK);
 export const ropeOf = (s) => (s.ox < 0 ? 2 : 0) + (s.oz > SIDE.mid ? 1 : 0);
 // a point so far down a rope; flying, it trails behind
 export function onRope(c, ox, oz, down) {
@@ -67,8 +75,8 @@ export function under(map, c, s) { const [x, y, z] = standing(c, s); return y - 
 // a tick on the rope: he slides by himself, fast, and only slower over the last metres. off: he asks to let go, which he can where it ends. true: he is off it
 export function slide(map, c, s, off) {
   if (c.doom || c.hp <= 0) return true; const gap = under(map, c, s), left = END - s.hang; if (gap <= 0.05) return true; if (dangles(s)) return off;
-  if (hooks(s)) {   // (to the sill, and out to the rope at the end of it)
-    const [x, , z] = ROPES[ropeOf(s)], to = s.hang > HOOK * 0.7 ? x : Math.sign(x) * SIDE.sill, by = 1.6 * DT; s.ox = clamp(to, s.ox - by, s.ox + by); s.oz = clamp(z, s.oz - by, s.oz + by); s.hang += HOOK / HOOKS * DT; if (s.hang >= HOOK) { s.hang = HOOK; s.ox = x; s.oz = z; } return false;
+  if (hooks(s)) {   // (to where one stands for it, and on the rope at the end of it, falling as fast as he swung out)
+    const [x, , z] = ROPES[ropeOf(s)], to = Math.sign(x) * STAND, by = 1.6 * DT; s.ox = clamp(to, s.ox - by, s.ox + by); s.oz = clamp(z, s.oz - by, s.oz + by); s.hang += HOOK / HOOKS * DT; if (s.hang >= HOOK) { s.hang = HOOK; s.ox = x; s.oz = z; s.ez = 4.5; } return false;
   }
   if (left < 0.04) { s.hang = END; s.ez = 0; return false; }
   const v = Math.min(9.5, Math.max(2.2, gap * 4), Math.max(1, left * 5)); s.ez += clamp(v - s.ez, -45 * DT, 16 * DT); s.hang = Math.min(END, s.hang + Math.max(0, s.ez) * DT); return false;
@@ -78,7 +86,7 @@ export function slide(map, c, s, off) {
 // where he stands in the world: ox, oz are his place in it, ex which way he faces against its nose
 // (on the ground the last half metre out of a side door is the step up to its sill, so nobody jumps up or down in the picture)
 const REACHES = SIDE.out - SIDE.sill; export const stepped = (c, ox) => (c.down && Math.abs(ox) > SIDE.sill ? Math.max(0, 1 - (Math.abs(ox) - SIDE.sill) / REACHES) : 1);
-export const standing = (c, s) => s.hang > 0 ? onRope(c, s.ox, s.oz, below(s)) : placeOn(c, [s.ox, floorAt(c, s.oz) * stepped(c, s.ox), s.oz]);
+export const standing = (c, s) => s.hang > 0 ? onRope(c, beside(s), s.oz, below(s)) : placeOn(c, [s.ox, floorAt(c, s.oz) * stepped(c, s.ox), s.oz]);
 // a tick on his feet. yaw: where he looks, against the helicopter's nose, so that both ends move him alike however it turns.
 // true: he has gone over the edge of the ramp, or out by a side door
 export function walk(map, c, s, input, yaw) {

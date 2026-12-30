@@ -3,12 +3,11 @@
 // jump, the guns in the windows and a hold one can walk about in.
 import * as THREE from 'three';
 import { headingOf } from '/shared/heli.js';
-import { END, HOLD, HUNG, KIND, below, PIVOT, RISES, ROPE, ROPES, SAFE, SIDE, STEP, floorAt, onRope, rampSlope, slidOpen } from '/shared/transport.js';
-import { groundAt } from '/shared/sim.js';
-import { lit } from './light.js';
+import { AHEAD, DROP, HOLD, HOOK, KIND, OUT, STAND, below, PIVOT, RISES, ROPE, ROPES, SAFE, SIDE, STEP, floorAt, onRope, rampSlope, ropeOf, slidOpen, swing } from '/shared/transport.js';
 import { clamp, wrapAngle } from '/fieldkit/core/math.js';
 import { HeliView, loadFlyer } from './heli.js';
 import { seated } from './seats.js';
+import { loadRopes } from './ropes.js';
 
 const DIR = '/assets/vehicles/transport_heli_generic/', F = HOLD.floor, TOP = F + HOLD.tall, rad = Math.PI / 180, SLIDE = 2.42, REST = Math.atan(RISES);
 // where the wreck burns and how large; next: from how far off each simpler model does; ball: a ball round all of it
@@ -19,32 +18,14 @@ const MADE = { dir: DIR, wreck: WRECK, next: [20, 60, 160], ball: [0, 3, -1.4, 1
 const PILOT = { at: [6.2, 1.5, 0.48], pelvis: -17, spine: [-13, -8, -4, 2, 2], shoulders: 12, legs: { r: { heel: [6.93, 1, 0.38], up: 28, out: 0.1 }, l: { heel: [6.93, 1, 0.58], up: 28, out: 0.1 } }, hands: { r: { palm: [6.553, 1.63, 0.442], fingers: [1, 0, 0.25], thumb: [-0.1, 1, 0], curl: [60, 105, 130] }, l: { palm: [6.27, 1.425, 0.77], fingers: [1, -0.25, 0], thumb: [0, 0, -1], curl: [62, 105, 115] } } };
 const GRIP = [-0.375, 0.005, 0.067], GUNNER = { at: [-0.8, 0.58, 0], pelvis: -4, spine: [0, 4, 8, 6, 2], shoulders: 10, legs: { l: { heel: [-0.62, 0, 0.14], up: 0 }, r: { heel: [-1.06, 0, -0.16], up: 0, yaw: 20 } }, hands: { l: { palm: [GRIP[0], PIVOT[1] - F + GRIP[1], GRIP[2]], fingers: [1, 0.7, -0.25], thumb: [-0.7, 1, 0], curl: [60, 105, 130] }, r: { palm: [GRIP[0], PIVOT[1] - F + GRIP[1], -GRIP[2]], fingers: [1, 0.7, 0.25], thumb: [-0.7, 1, 0], curl: [60, 105, 130] } } };
 
-export async function loadTransport(renderer, soldier) { const g = new THREE.Group(), gunner = seated(soldier, g, 'gunner', GUNNER); return loadFlyer(renderer, MADE, () => [seated(soldier, g, 'pilot', PILOT), gunner, gunner]); }
-const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), UP = new THREE.Vector3(0, 1, 0), RED = [1, 0.06, 0.03], GREEN = [0.06, 1, 0.2];
-// The ropes, made in code until there is a model: straight while somebody is on one, thrown out and hauled in, in a loose coil where
-// one lies on the ground. All four of a helicopter are one draw call
-const LINKS = 26, COIL = 9, FULL = END + HUNG + 0.5; let twist = null;
-const cord = () => (twist ??= { g: new THREE.CylinderGeometry(1, 1, 1, 6, 1, true).translate(0, 0.5, 0), m: lit(new THREE.MeshStandardMaterial({ color: 0x3f3a2c, roughness: 0.95 }), { rim: true }) });
-const m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), s1 = new THREE.Vector3(), q2 = new THREE.Quaternion();
+export async function loadTransport(renderer, soldier) { const g = new THREE.Group(), gunner = seated(soldier, g, 'gunner', GUNNER); const [A, ropes] = await Promise.all([loadFlyer(renderer, MADE, () => [seated(soldier, g, 'pilot', PILOT), gunner, gunner]), loadRopes(renderer)]); return Object.assign(A, { ropes }); }
+const q2 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), UP = new THREE.Vector3(0, 1, 0), RED = [1, 0.06, 0.03], GREEN = [0.06, 1, 0.2];
 export class TransportView extends HeliView {
   constructor(A, world, physics = null) {
-    super(A, world, physics); this.kind = KIND; this.go = false; this.out = [0, 0, 0, 0]; this.ropes = new THREE.InstancedMesh(cord().g, cord().m, 4 * (LINKS + COIL)); this.ropes.count = 0; this.ropes.visible = false; this.ropes.frustumCulled = false; this.ropes.castShadow = true; this.group.add(this.ropes); this.ear = new THREE.Vector3(); this.guns = ['l', 'r'].map((n, i) => ({ n, k: i ? -1 : 1, yaw: (i ? -1 : 1) * Math.PI / 2, pitch: -0.25, kick: 0 }));
+    super(A, world, physics); this.kind = KIND; this.go = false; this.ear = new THREE.Vector3(); this.guns = ['l', 'r'].map((n, i) => ({ n, k: i ? -1 : 1, yaw: (i ? -1 : 1) * Math.PI / 2, pitch: -0.25, kick: 0 }));
   }
   hide() {}
-  line(c, dt, eye) {
-    const R = this.ropes; let n = 0; if (!c.hung && !this.out.some(Boolean)) { R.visible = false; return; } this.group.updateMatrixWorld(true); m2.copy(this.group.matrixWorld).invert(); const map = this.world.map;
-    const link = (a, b, r) => { s1.set(r, v2.copy(b).sub(a).length() + r * 0.5, r); R.setMatrixAt(n++, m1.compose(a, q2.setFromUnitVectors(UP, v2.normalize()), s1).premultiply(m2)); }, a = new THREE.Vector3(), b = new THREE.Vector3();
-    ROPES.forEach(([x, , z], k) => {
-      const on = (c.hung || 0) >> k & 1; let L = (this.out[k] = clamp(this.out[k] + (on ? 26 : -11) * dt, 0, FULL)); if (!L) return; const top = onRope(c, x, z, 0), end = onRope(c, x, z, L), low = groundAt(map, end[0], end[2], end[1] + 3) + 0.03, lies = end[1] < low; if (lies) L *= clamp((top[1] - low) / (top[1] - end[1]), 0, 1);
-      const free = on ? 0.05 : 0.3, t = performance.now() / 1000, at = (o, j) => { const f = j / LINKS, p = onRope(c, x, z, L * f), w = free * f * f; return o.set(p[0] + Math.sin(t * 2.1 + f * 5 + k) * w, p[1], p[2] + Math.cos(t * 1.7 + f * 4 + k * 2) * w); };
-      at(a, 0); for (let j = 1; j <= LINKS; j++) { at(b, j); link(a, b, Math.max(0.019, a.distanceTo(eye) * 0.0006)); a.copy(b); }
-      if (lies) for (let j = 1; j <= COIL; j++) { const r = 0.12 + j * 0.03, u = j * 1.25 + k; b.set(end[0] + Math.cos(u) * r, low + 0.01 * (j & 1), end[2] + Math.sin(u) * r); link(a, b, 0.019); a.copy(b); }
-    });
-    R.count = n; R.visible = n > 0; R.instanceMatrix.needsUpdate = true;
-  }
-  update(c, dt, eye, off) { super.update(c, dt, eye, off); if (this.burnt) this.ropes.visible = false; else this.line(c, dt, eye); }
-  dispose() { super.dispose(); this.ropes.dispose(); }
-  busy(c) { return c.hung || this.out.some(Boolean) || c.seats[1] || c.seats[2] || c.ramp !== this.was?.ramp || c.slid !== this.was?.slid || this.guns.some((g) => g.kick > 0.01); }
+  busy(c) { return c.hung || c.seats[1] || c.seats[2] || c.ramp !== this.was?.ramp || c.slid !== this.was?.slid || this.guns.some((g) => g.kick > 0.01); }
   // what moves on it besides the rotors
   parts(c, dt, spin, ahead) {
     this.was = { ramp: c.ramp, slid: c.slid }; this.of('ramp').bone.quaternion.copy(this.of('ramp').quat).multiply(q1.setFromAxisAngle(X, Math.atan(rampSlope(c)) - REST));
@@ -63,9 +44,19 @@ export class TransportView extends HeliView {
   // where a gunner's hand goes: the grips, however the gun is tipped
   hand(q, v, seat) { const g = this.guns[seat - 1], b = this.bones[`gun_${g.n}_pitch`]; b.updateWorldMatrix(true, false); return b.localToWorld(v.set(GRIP[0] * g.k, GRIP[1], (q === 'l' ? -1 : 1) * g.k * GRIP[2])); }
   // someone on his feet in the hold, and how far the camera can go back in it: as in the plane (plane.js)
-  hold(o, x, z, yaw, hang = 0, armed = 0) {
-    if (hang > 0) { const [X, Y, Z] = onRope(this.c, x, z, below({ hang })), [a, b, d] = onRope(this.c, x, z, 0); q2.setFromUnitVectors(UP, v1.set(a - X, b - Y, d - Z).normalize()); o.quaternion.setFromAxisAngle(UP, yaw).premultiply(q2); o.position.set(X, Y, Z).add(v2.set(-0.24 * armed, 0, -0.21 + 0.09 * armed).applyQuaternion(o.quaternion)); return; }   // (the rope goes down before his chest; with his gun up, past his left side)
+  hold(o, x, z, yaw) {
     this.group.updateMatrixWorld(); o.position.set(x, floorAt(this.c, z), z).applyMatrix4(this.group.matrixWorld); o.quaternion.copy(this.group.quaternion).multiply(q1.setFromAxisAngle(UP, yaw - headingOf(this.c))); }
+  // Somebody on a rope (G: soldier.js, `onLine`): out of the door along the clip's own path, then a little behind the rope with his
+  // face to the helicopter, swinging back to it as he slides; at its end he turns about it to where he looks, the rope past his left side
+  tie(o, s, G) {
+    const c = this.c, side = Math.sign(s.ox) || 1, h = headingOf(c), [x, , z] = ROPES[ropeOf(s)]; this.group.updateMatrixWorld();
+    if (G.id === 'rappel_hook') {
+      const [out, up, turn] = swing(G.t), out_ = h + side * Math.PI / 2, w = clamp(G.t / 0.35, 0, 1), yaw = G.yaw + wrapAngle(out_ - G.yaw) * w * w * (3 - 2 * w); o.position.set(side * (Math.abs(s.ox) + out), F + up, s.oz).applyMatrix4(this.group.matrixWorld);
+      q2.copy(this.group.quaternion).multiply(q1.setFromAxisAngle(UP, -h)).slerp(q1.identity(), clamp(-up / DROP, 0, 1)); o.quaternion.copy(q2).multiply(q1.setFromAxisAngle(UP, yaw + turn * Math.PI / 180)); return;
+    }
+    const deep = below(s), p = onRope(c, x, z, deep), top = onRope(c, x, z, 0), e = G.turn * G.turn * (3 - 2 * G.turn), face = h - side * Math.PI / 2, yaw = face + wrapAngle(s.yaw - face) * e, k = G.k * G.k * (3 - 2 * G.k), slack = clamp(1 - (s.hang - HOOK) / 5, 0, 1), swung = (STAND + OUT[OUT.length - 1][1] - x * side - AHEAD) * slack * slack * (3 - 2 * slack);
+    q2.setFromUnitVectors(UP, v1.set(top[0] - p[0], top[1] - p[1], top[2] - p[2]).normalize()); o.quaternion.setFromAxisAngle(UP, yaw).premultiply(q2); o.position.set(...p).add(v2.set(-0.22 * k, 0, -(AHEAD + 0.05 * e + swung)).applyQuaternion(o.quaternion));
+  }
   // does a line from a along b go out by an open side door (or begin on its sill)
   by(a, b) { if (!slidOpen(this.c)) return false; const k = Math.abs(a.x) > 1.24 ? 0 : Math.abs(b.x) < 0.05 ? 9 : (Math.sign(b.x) * 1.35 - a.x) / b.x, z = a.z + b.z * k, y = a.y + b.y * k; return z > SIDE.from + 0.15 && z < SIDE.to - 0.15 && y < HOLD.floor + 1.85; }
   room(from, dir, most) { const a = this.group.worldToLocal(from.clone()), b = this.group.worldToLocal(from.clone().add(dir)).sub(a), out = this.c.ramp > 0.5, W = this.by(a, b) ? 6 : 1.24; let t = most; for (const [p, d, lo, hi] of [[a.x, b.x, -W, W], [a.y, b.y, floorAt(this.c, Math.max(HOLD.edge, a.z)) + 0.2, TOP - 0.1], [a.z, b.z, out ? -40 : HOLD.hinge + 0.1, HOLD.front + 0.1]]) if (Math.abs(d) > 1e-4) t = Math.min(t, ((d > 0 ? hi : lo) - p) / d); return Math.max(0.2, t); }

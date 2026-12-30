@@ -414,7 +414,8 @@ function lifted(map, s, input, shot) {
 // On a rope: both hands are on it as he hooks on and slides. Hanging still where it ends in the air he has his gun, as on his feet: he can
 // aim, fire, reload and change between long gun and pistol
 function roping(map, s, input, shot) {
-  const c = map.cars[s.ride - 1], pressed = input.buttons & ~s.buttons, trigger = !!(input.buttons & BTN.FIRE), sights = !!(input.buttons & BTN.AIM); s.buttons = input.buttons; s.aimYaw = wrapAngle(input.yaw + heading(c)); s.aimPitch = input.pitch; s.ex = wrapAngle(s.ex + clamp(wrapAngle(input.yaw - s.ex), -0.12, 0.12));
+  const c = map.cars[s.ride - 1], pressed = input.buttons & ~s.buttons, trigger = !!(input.buttons & BTN.FIRE), sights = !!(input.buttons & BTN.AIM); s.buttons = input.buttons; s.aimYaw = wrapAngle(input.yaw + heading(c)); s.aimPitch = input.pitch; s.ex = wrapAngle(s.ex + clamp(wrapAngle((dangles(s) ? input.yaw : -Math.sign(s.ox) * Math.PI / 2) - s.ex), -0.12, 0.12));   // (his face to the helicopter on the way down)
+ 
   if (s.cool) s.cool--; s.heat = Math.max(0, s.heat - COOLING); if (slide(map, c, s, !!(pressed & BTN.JUMP) || input.cmd === CMD.USE)) { leave(map, s); return settle(s); }
   ride(map, s); s.eye += (EYE.stand - s.eye) * 0.14; if (!dangles(s)) { s.act = s.actT = s.weapon = s.next = s.up = s.pull = s.ready = 0; s.side += (EYE.hip - s.side) * 0.17; return settle(s); }
   s.pull = pressed & BTN.FIRE ? 20 : s.pull && s.pull - 1; s.ready = trigger ? READY : Math.max(0, s.ready - 1); if (s.pull && shells(s.act)) { s.pull = 20; s.ready = READY; }

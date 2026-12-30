@@ -144,5 +144,7 @@ export const LOW_DRAW = ID.draw_prone_light, LOW_STOW = ID.stow_prone_light;
 export const sticks = (id) => id !== 0 && (id === ID.stick_charge_wall || id === ID.stick_charge_ground), counts = (id) => { const c = CLIPS[id - 1], m = c?.marks?.charge_stick ?? c?.marks?.detonate; return m === undefined ? 0 : Math.round(m / c.rate * 60); };
 export const CARRY = [0, ID.ready_medium, ID.ready_light, ID.aim_heavy, 0, 0];   // in hand, but not aimed
 export const AIM = [0, ID.aim_medium, ID.aim_light, ID.aim_heavy, 0, 0];
+// Down the rope from the transport helicopter: only the picture knows these too, and picks them by how far down he is (soldier.js, `tied`)
+export const ROPED = 'rappel_hook rappel_slide rappel_land rappel_stop rappel_hang rappel_aim'.split(' ');
 // In the workbench's file already, but not used yet: each gets its line in CLIPS with the job that needs it
-export const LATER = 'skydive_idle skydive_dive parachute_open parachute_idle parachute_turn_l parachute_turn_r parachute_flare parachute_land rappel_hook rappel_slide rappel_land rappel_stop rappel_hang rappel_aim rappel_let_go rappel_shot'.split(' ');
+export const LATER = 'skydive_idle skydive_dive parachute_open parachute_idle parachute_turn_l parachute_turn_r parachute_flare parachute_land rappel_let_go rappel_shot'.split(' ');

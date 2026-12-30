@@ -21,6 +21,7 @@ import { Yards } from './yards.js';
 const HELICOPTER = 1, ARMOUR = 2;
 const AFOOT = 110, SEATED = 70;          // how far one walks to an empty one, and to one with a free seat (m)
 const THEIRS = 25 * TICK_RATE;           // so long an empty one is left to the people of that side
+const BURNING = 15;                      // %: so little left that nobody should be asked to get in
 const LOW_FUEL = 18, WORN = 35;          // %: home for fuel; a helicopter so broken goes home
 const FLY = 38, HOVER = 13, SHY = 30;    // m over the ground on the way; over the drop; how far round an enemy gun's reach
 const SALVO = 5;                         // rockets at a vehicle in one run
@@ -74,6 +75,20 @@ export class Crews {
   // how far beside it he aims, this moment: his hand settles the longer he is on it (n), and shakes less the better he is. In m at d m
   shake(p, I, d, n) { const k = I.k ??= this.luck() * 99, t = this.game.tick * 0.021 + k, wide = (0.35 + d * 0.011 + d * 0.05 * Math.exp(-n / 60)) / p.bot.skill; return [Math.sin(t) * wide, (Math.sin(t * 1.7 + 2) * 0.35) * wide, Math.cos(t * 0.8 + 1) * wide]; }
   mates(p, x, z, r) { for (const q of this.game.players.values()) if (q !== p && q.alive && !q.s.dead && friends(p, q) && !(q.s.ride && q.s.ride === p.s.ride) && Math.hypot(q.s.x - x, q.s.z - z) < r) return true; return false; }
+
+  // ---- "I need a ride!" (squads.js) ----  can p, who drives, take that person along? { wait: s he waits, spot: where he lands }, or null
+  lift(p, who) {
+    const { map } = this.game.current, c = map.cars[p.s.ride - 1], { players } = this.game, m = who.s; if (!c || c.hp < BURNING || dry(c) || !seatsOf(c).some((_, k) => !c.seats[k] || players.get(c.seats[k])?.bot)) return null; const d = Math.hypot(c.x - m.x, c.z - m.z); if (!flying(c)) return { wait: 12 + d / 5 }; if (c.down) return { wait: 15 + d / 5 };
+    let spot = null, least = Infinity; for (let r = 14; r <= 70; r += 8) for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6 + r, x = m.x + Math.sin(a) * r, z = m.z + Math.cos(a) * r, v = r + Math.hypot(x - c.x, z - c.z) * 0.1; if (v >= least || Math.max(Math.abs(x), Math.abs(z)) > map.half - 40 || this.covered(p.team, x, z, SHY) || !this.level(map, x, z, c.kind === LIFT ? 9 : 6) || map.cars.some((o) => o !== c && Math.hypot(o.x - x, o.z - z) < 14) || !this.free(map, x, z)) continue; least = v; spot = { x, z }; }
+    return spot && { wait: 45, spot };
+  }
+  level(map, x, z, r) { const y = heightAt(map, x, z); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; if (Math.abs(heightAt(map, x + Math.sin(a) * r, z + Math.cos(a) * r) - y) > r * 0.2) return false; } return true; }
+  // every tick until that person is in it: a tank stands (and may still fire), a helicopter comes down beside them and stays there
+  fetch(p, i, c, now) {
+    const b = p.bot, I = b.in ??= { since: now, still: 0, tries: 0, back: 0 }, Q = b.request; if (c.kind === ARMOUR) { if (!c.seats[1]) this.cannon(p, i, c, I, now); return i; } i.yaw = heading(c); i.pitch = 0; i.mx = i.mz = 0; i.buttons = 0; if (c.hp < WORN && !c.down) return null;
+    if (c.kind === LIFT) { I.phase = 'go'; I.drop = null; I.sure = false; } if (c.down) { if (!Q.landed) { Q.landed = true; Q.until = Math.max(Q.until, now + 15 * TICK_RATE); } i.buttons = BTN.CROUCH; return i; } if (!Q.spot) return null;
+    const { x, z } = Q.spot, d = Math.hypot(x - c.x, z - c.z); this.steer(c, i, x, z, d > 6 ? 22 : 0, 32, d < 16 ? i.yaw : undefined); if (d < 2.5 && Math.hypot(c.vx, c.vz) < 1.6) { i.buttons &= ~BTN.JUMP; this.rise(c, i, clear(this.game.current.map, c) > 10 ? -3.5 : -1.4); } else if (d <= 6) { i.buttons &= ~BTN.CROUCH; this.rise(c, i, 0); } return i;
+  }
 
   // ---- the tank ----
   // the driver: to the flag, stops to fight, stays in the ring until it is ours, and home when the fuel runs low

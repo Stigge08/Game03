@@ -17,7 +17,8 @@
 //   gadget   what V, or the cross down on a gamepad, puts down or takes in hand: its number in GADGETS below, 0: nothing yet
 //   nades, smokes, rockets   carried (smokes: smoke grenades, two at most: there are two places for them on the body); rockets: rounds for the launcher, besides what is loaded
 //   bot      how bots fight with it: from: metres, how far off they open fire; close: nearer than this they take the pistol; hold: ticks in a burst;
-//            low: how often they crouch; sees: how much farther they see; shakes: how much of the usual shaking of their hands is left
+//            low: how often they crouch; sees: how much farther they see; shakes: how much of the usual shaking of their hands is left;
+//            watches: how readily they look for a place to watch a flag from (server/lookouts.js); posted, rests: there and at a window, how far off they shoot (m) and how much of the shaking is left
 export const CLASSES = [{
   name: 'Assault', gunName: 'Rifle', text: 'Good at every distance. A grenade launcher, and breach packs that stick to vehicles and walls, with a detonator', launcher: 9, tool: 4, gadget: 2, nades: 3, smokes: 1, rockets: 3, calls: false, helmet: true, bot: { from: [44, 70], hold: [14, 34], shakes: 0.93 },
   gun: { id: 1, name: 'Rifle', every: 5, mag: 30, spare: 210, speed: 820, drag: 0.0009, damage: [27, 17], near: 60, far: 250, legs: 0.85,
@@ -34,7 +35,7 @@ export const CLASSES = [{
     aimed: 0.17, hip: 2.4, moving: 1.4, heat: 0.4, kick: [0.5, 0.36], raise: 11, warms: 14, steady: [0.5, 0.2], take: 'rifle_shot_heavy', rate: 0.92, loud: 1.1, cross: 'wide', reload: 0.52, pace: 0.9,
     scope: { zoom: [43], dist: 1.5, lift: 7.5, reticle: 'bars' } },
 }, {
-  name: 'Recon', gunName: 'Long rifle', text: 'One shot at a time, far away. Calls in fire. A proximity bomb that beeps before it goes off. No launcher', launcher: 0, tool: 0, gadget: 3, nades: 2, smokes: 1, rockets: 0, calls: true, helmet: false, bot: { from: [95, 140], close: 14, hold: [1, 1], low: 0.75, sees: 1.25, shakes: 0.64 },
+  name: 'Recon', gunName: 'Long rifle', text: 'One shot at a time, far away. Calls in fire. A proximity bomb that beeps before it goes off. No launcher', launcher: 0, tool: 0, gadget: 3, nades: 2, smokes: 1, rockets: 0, calls: true, helmet: false, bot: { from: [95, 140], close: 14, hold: [1, 1], low: 0.75, watches: 0.7, posted: 150, rests: 0.4, sees: 1.25, shakes: 0.64 },
   gun: { id: 8, name: 'Long rifle', once: true, every: 32, mag: 10, spare: 50, speed: 900, drag: 0.0005, damage: [62, 54], near: 120, far: 450, legs: 0.8,
     aimed: 0.012, hip: 3.4, moving: 2.6, heat: 0.25, kick: [1.9, 0.5], raise: 15, take: 'rifle_shot_loud', rate: 0.86, loud: 1.25, cross: 'thin', reload: 0.85, pace: 0.98,
     scope: { zoom: [15, 7.5], through: true, lift: 9, reticle: 'marks', look: 1.1, sway: 0.24, breath: 4 } },

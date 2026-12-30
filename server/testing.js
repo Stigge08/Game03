@@ -17,6 +17,7 @@ import { CLASSES, gadgetOf } from '../shared/classes.js';
 import { CHARGE, NEAR, chargeOf } from '../shared/charges.js';
 import { MATE, SQUAD } from '../shared/squad.js';
 import { gunIn } from '../shared/weapons.js';
+import { fits } from '../shared/prone.js';
 import { midOf, plotOf } from '../shared/fire.js';
 import { bulletOf, meet } from '../shared/bullets.js';
 import { treeAt } from '../shared/trees.js';
@@ -193,6 +194,15 @@ const THINGS = {
   en_foe: { group: 'Engineer bots', name: 'An enemy 32 m ahead puts up a sentry gun against me', does: (t, p, l) => t.gunner(p, l) },
   en_wall: { group: 'Engineer bots', name: 'A house at a flag has a hole; a mate builds it up again', does: (t, p) => t.engineer(p, 'wall') },
   en_depot: { group: 'Engineer bots', name: 'Our hangar’s fuel is gone; a mate builds it up again', does: (t, p) => t.engineer(p, 'depot') },
+  bf_watch: { group: 'Bots on foot', name: 'Our Recon goes to a lookout and watches the flag; I stand beside', does: (t, p) => t.observer(p, { ours: true }) },
+  bf_sniper: { group: 'Bots on foot', name: 'An enemy Recon lies on a lookout and I stand at the flag', does: (t, p) => t.observer(p, { ours: false }) },
+  bf_window: { group: 'Bots on foot', name: 'Our Recon goes to a window of a house', does: (t, p) => t.observer(p, { ours: true, window: true }) },
+  bf_lie: { group: 'Bots on foot', name: 'An enemy far off lies down and shoots at me', does: (t, p, l) => t.lowly(p, l, false) },
+  bf_fire: { group: 'Bots on foot', name: 'A squad mate in the open is shot at from far off: cover, or down', does: (t, p, l) => t.lowly(p, l, true, true) },
+  bf_mate: { group: 'Bots on foot', name: 'A squad mate lies down when I do', does: (t, p, l) => t.lowly(p, l, true) },
+  bf_tyres: { group: 'Bots on foot', name: 'I have a car; enemies shoot at its tyres as I drive past', does: (t, p, l) => { const r = t.hunted(p, l, { kind: 0, n: 2, kit: 0, d: 48 }); return r.ok ? YES('Drive past them') : r; } },
+  bf_tank: { group: 'Bots on foot', name: 'A mate drives a tank (a car stops alike): aim at it and ask for a ride', does: (t, p, l) => t.crewed(p, l, { kind: 2, d: 34, ours: true }) },
+  bf_heli: { group: 'Bots on foot', name: 'A mate flies a helicopter: aim at it and ask for a ride', does: (t, p, l) => t.crewed(p, l, { kind: 1, d: 60, ours: true }) },
   launch: { group: 'Launchers', name: 'Both launchers: four soldiers fire, load and lie down', does: (t, p, l) => t.lineup(p, l, 'launch') },
   t_lobs: { group: 'Launchers', name: 'An enemy fires a grenade launcher at me', does: (t, p, l) => t.lobbed(p, l) },
   g_show: { group: 'Packs and grenades', name: 'Four soldiers throw all they carry', does: (t, p, l) => t.lineup(p, l, 'throw') },
@@ -537,8 +547,8 @@ export class Testing {
     this.bring(p, ours, crew); const who = [...game.battle.bots.all()].filter((q) => this.fit(q) && !q.s.ride && (ours ? q.team === p.team : q.team !== p.team)).slice(0, crew); if (!who.length) return NO(ours ? 'No bot of ours is free: Match, Bots back' : 'No enemy is free: Match, Bots back');
     for (let far = d; far > d * 0.4 && far < d + (mine >= 0 ? 180 : 80); far += d > 40 ? -4 : 4) for (const a of [0, 0.25, -0.25, 0.5, -0.5, 0.9, -0.9, 1.4, -1.4, 2.2, -2.2]) {
       const x = s.x + Math.sin(yaw + a) * far, z = s.z + Math.cos(yaw + a) * far, w = waterAt(map, x, z), y = heightAt(map, x, z), wide = kind === LIFT ? 13 : kind === 1 ? 9 : 5; if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 40 || (w !== null && w > y - 0.2) || treeAt(map, x, z, wide) || map.cars.some((c) => Math.hypot(c.x - x, c.z - z) < wide + 8) || map.houses?.list.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + wide) || [[4, 0], [-4, 0], [0, 4], [0, -4]].some(([u, v]) => Math.abs(heightAt(map, x + u, z + v) - y) > 1.4)) continue;
-      const up = kind === 1 && mine < 0, c = kind === 2 ? newTank(map, x, z, ours ? yaw : yaw + Math.PI) : newHeli(map, x, z, yaw + Math.PI, kind); if (up) aloft(map, c, x, y + 45, z, yaw + Math.PI); c.idle = c.alone = 0; c.put = true; map.cars.push(c); this.own++; this.order.push('car'); const put = (q, seat) => { game.garage.out(q); Object.assign(q.s, { next: 0, act: 0, actT: 0, crouch: false, prone: false, air: 0 }); sit(map, q.s, { car: map.cars.length, seat }); };
-      if (mine >= 0) put(p, mine); for (const q of who) { const seat = kind === LIFT ? [0, 3, 4, 5, 6, 7, 8, 9, 1, 2].find((k) => !c.seats[k]) : [0, 1, 2].find((k) => !c.seats[k]); put(q, seat); Object.assign(q.bot, { crew: true, free: true, calm: 0, in: null, trip: null }); } this.game.garage.told(); return YES(ours ? `${who[0].name} ${kind === 2 ? 'drives' : 'flies'}` : `${who[0].name} is coming for you`);
+      const up = kind === 1 && mine < 0, c = !kind ? newCar(map, x, z, yaw + Math.PI / 2) : kind === 2 ? newTank(map, x, z, ours ? yaw : yaw + Math.PI) : newHeli(map, x, z, yaw + Math.PI, kind); if (up) aloft(map, c, x, y + 45, z, yaw + Math.PI); c.idle = c.alone = 0; c.put = true; map.cars.push(c); this.own++; this.order.push('car'); const put = (q, seat) => { game.garage.out(q); Object.assign(q.s, { next: 0, act: 0, actT: 0, crouch: false, prone: false, air: 0 }); sit(map, q.s, { car: map.cars.length, seat }); };
+      if (mine >= 0) put(p, mine); for (const q of who) { const seat = kind === LIFT ? [0, 3, 4, 5, 6, 7, 8, 9, 1, 2].find((k) => !c.seats[k]) : [0, 1, 2].find((k) => !c.seats[k]); put(q, seat); Object.assign(q.bot, { crew: true, free: true, calm: 0, in: null, trip: null }); } this.game.garage.told(); return YES(ours ? `${who[0].name} ${kind === 1 || kind === LIFT ? 'flies' : 'drives'}` : `${who[0].name} is coming for you`);
     } return NO('No open ground there: look another way');
   }
   // he sits in a vehicle, and n enemies of one class who really fight stand d metres ahead (server/hunters.js)
@@ -568,6 +578,24 @@ export class Testing {
     let at = null; for (const r of what === 'depot' ? [9, 11, 7, 13, 6] : [5, 7, 3, 9]) { for (let k = 0; k < 16 && !at; k++) { const a = k * Math.PI / 8, x = to.x + Math.sin(a) * r, z = to.z + Math.cos(a) * r; if ((what === 'depot' ? b.bots.engineers.straight({ x, z }, to.x + Math.sin(a) * 4, to.z + Math.cos(a) * 4) : b.nav.open(x, z) && b.nav.free(x, z, to.x + Math.sin(a) * 4, to.z + Math.cos(a) * 4)) && !(look && b.bots.engineers.shut(map, x, z, look.x, (look.y ?? heightAt(map, look.x, look.z) + 1.2), look.z, look.h))) at = { x, z }; } if (at) break; } at ||= to; const X = (look || to).x, Z = (look || to).z, yaw = Math.atan2(X - at.x, Z - at.z);
     const mine = what === 'depot' ? at : landing(map, at.x + 1.5, at.z + 1.5); this.stand(p, mine, heightAt(map, mine.x, mine.z), yaw); this.armed(q, ENGINEER, at.x, at.z, yaw); if (what === 'depot') { const by = { x: at.x + Math.sin(yaw) * 1.5, z: at.z + Math.cos(yaw) * 1.5 }; this.stand(q, by, heightAt(map, by.x, by.z), yaw); } Object.assign(q.bot, { free: true, hold: 0, gunAt: what === 'gun' ? 0 : Infinity }); if (what === 'wall') game.ruins.blast(BOOM.rocket, look.x, look.y, look.z, null);
     return { ...YES(what === 'gun' ? `${q.name} looks for a place for it` : `${q.name} is on to it`), yaw, pitch: 0 };
+  }
+  // a Recon by himself at a lookout or a window (server/lookouts.js, fieldcraft.js): ours, and he looks on; or theirs, and he stands at the flag
+  observer(p, { ours, window = false }) {
+    const { map, game } = this, { s } = p, b = game.battle; if (!b) return NO('Only in a battle'); if (s.ride || s.hp <= 0 || s.air) return NO('On your feet, please'); const { craft } = b.bots, far = (o) => Math.hypot(o.x - s.x, o.z - s.z); let f = -1, at = null, stand = null;
+    if (window) { let least = Infinity; for (const [n, flag] of b.flags.entries()) for (const h of map.houses?.list || []) { if (army(h.m) || Math.hypot(h.x - flag.x, h.z - flag.z) > 24 || far(h) >= least) continue; least = far(h); f = n; at = h; } if (!at) return NO('No house by a flag on this map'); }
+    else { let least = Infinity; craft.lookouts.places.forEach((list, n) => { for (const o of list) if (o.lies && far(o) < least) { least = far(o); f = n; at = o; } }); if (!at) return NO(craft.lookouts.run ? 'Not looked for yet: try again in some seconds' : 'No lookout on this map'); }
+    this.bring(p, ours); const q = [...b.bots.all()].find((o) => this.fit(o) && !o.s.ride && (o.team === p.team) === ours); if (!q) return NO(`No ${ours ? 'bot of ours' : 'enemy'} is free: Match, Bots back`); const flag = b.flags[f], l = Math.hypot(flag.x - at.x, flag.z - at.z), u = (flag.x - at.x) / l, v = (flag.z - at.z) / l;
+    const open = (x, z, r0) => { for (let r = r0; r < r0 + 14; r += 2) for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, X = x + Math.sin(a) * r, Z = z + Math.cos(a) * r; if (b.nav.open(X, Z) && (window || at.field[b.nav.at(X, Z)] < Infinity)) return { x: X, z: Z }; } return { x, z }; }, from = window ? open(at.x, at.z, at.r + 3) : open(at.x - u * 6, at.z - v * 6, 5); stand = window ? open(flag.x, flag.z, 4) : ours ? open(at.x - u * 5 - v * 2.5, at.z - v * 5 + u * 2.5, 0) : open(flag.x, flag.z, 1);
+    q.squad = (p.squad + 1) % 4; this.armed(q, 3, from.x, from.z, Math.atan2(u, v)); Object.assign(q.bot, { free: true, hold: 0, wants: { f, window, till: Infinity, to: window ? stand : null }, lookAt: 0, indoors: 0, watch: null, watched: null, house: null, lie: null, lieAt: 0 }); b.bots.squads.set(b.squads.key(q), { flag: f, till: Infinity, took: Infinity }); if (!window) craft.lookouts.send(q, at, game.tick);
+    const see = at, yaw = Math.atan2(see.x - stand.x, see.z - stand.z); this.stand(p, landing(map, stand.x, stand.z), 1e4, yaw); return { ...YES(window ? `${q.name} is on the way to a window` : ours ? `${q.name} watches flag ${letter(f)}` : `${q.name} is over there, ${Math.round(l)} m off`), yaw, pitch: 0 };
+  }
+  // lying down: an enemy with a machine gun some way off, or a mate who does as he does
+  lowly(p, l, mate, fire = false) {
+    const { map, game } = this, { s } = p, b = game.battle; if (!b) return NO('Only in a battle'); if (s.ride || s.hp <= 0 || s.air) return NO('On your feet, please'); this.afield(p); const q = mate ? this.handy(p) : (this.bring(p, false), [...b.bots.all()].find((o) => this.fit(o) && !o.s.ride && o.team !== p.team)); if (!q) return NO(`No ${mate ? 'bot of ours' : 'enemy'} is free: Match, Bots back`);
+    for (const d of mate ? [4, 6] : [62, 54, 46, 38]) for (let k = 0; k < 16; k++) { const a = l.yaw + (k & 1 ? -1 : 1) * Math.ceil(k / 2) * 0.4, x = s.x + Math.sin(a) * d, z = s.z + Math.cos(a) * d; if (!b.nav.open(x, z)) continue; const y = heightAt(map, x, z), yaw = Math.atan2(s.x - x, s.z - z); if (!mate && (meet(map, s.x, s.y + 1.3, s.z, x, y + 0.5, z) || b.bots.clear(map, { x, y, z }, s, d, y + 0.55, s.y + 1.3) < 0.6 || !fits(map, { x, y, z, id: q.id }, x, z, yaw))) continue;
+      this.armed(q, 2, x, z, mate ? l.yaw : yaw); Object.assign(q.bot, { free: true, hold: 0, lie: null, lieAt: 0, watch: null, house: null, range: 85, seen: mate ? null : { who: p, x: s.x, y: s.y, z: s.z, at: game.tick } }); if (fire) { let k = 0; const from = { x: x + Math.sin(l.yaw) * 70, y: y + 1.4, z: z + Math.cos(l.yaw) * 70 }, by = { id: 0, alive: true, s: { ...from, dead: false, hp: 100 } }, again = setInterval(() => { if (++k > 12 || !q.alive || q.s.dead) return clearInterval(again); b.bots.shotAt(q, by, from, 0.65, game.tick); }, 250); again.unref?.(); return { ...YES(`${q.name} hears bullets pass`), yaw: a, pitch: 0 }; }
+      return { ...YES(mate ? `Lie down: ${q.name} does the same` : `${q.name}, ${d} m ahead`), yaw: mate ? l.yaw : a, pitch: 0 }; }
+    return NO('No open ground there: look another way');
   }
   // an enemy Engineer who sees him, and has his sentry gun ready
   gunner(p, l) {

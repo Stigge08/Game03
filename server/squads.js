@@ -19,6 +19,7 @@ import { CALM } from './combat.js';
 // The places tried beside a mate, best first: [metres behind him, how far round from straight behind (radians, + on his left)].
 // Just left of straight behind him he stands clear of the newcomer's own back; wider, and at last all round, where that is taken
 const PLACES = []; for (const wide of [0.18, 0, -0.18, 0.4, -0.4, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2, 2.8, -2.8]) for (const r of [4.5, 5, 4, 6, 3.4, 7.5, 9.5]) PLACES.push([r, wide]); PLACES.sort((a, b) => cost(a) - cost(b)); function cost([r, w]) { return Math.abs(r - 4.5) * 0.12 + Math.abs(w - 0.18); }
+const WIDE = [2, 4, 2.7, 6], CALLS = [80, 160, 100, 160];   // by kind of vehicle: how near the middle of it he must aim, and from how far he may ask for a ride, m
 const MOST = 8, QUIET = 5 * TICK_RATE, CLEAR = 35, WAY = 130, ALONG = 45, SLICE = 2500;   // squads on a side; ticks since he was hurt or shot at; metres to the nearest enemy; metres round the leader within which the others find their way to him; how near him they must be to go with him when he goes where he sent them; squares of the way home worked out in one tick
 // from his eyes, and from the shoulder the view goes over, turned to him as he will be (facing in shared/battle.js)
 function sees(map, x, h, z, s, y) { const l = Math.hypot(s.x - x, s.z - z), rx = -(s.z - z) / l * 0.42, rz = (s.x - x) / l * 0.42; return !meet(map, x, h + 1.58, z, s.x, y, s.z) && !meet(map, x + rx, h + 1.58, z + rz, s.x, y, s.z); }
@@ -115,14 +116,14 @@ export class Squads {
       const m = q.s;
       if (p === q || !q.alive || q.team !== p.team || q.target || m.dead || !m.hp || m.air) continue;
       const car = m.ride ? map.cars?.[m.ride - 1] : null;
-      if (m.ride && (!car || car.kind || car.seats[0] !== q.id)) continue;
+      if (m.ride && (!car || car.hp <= 0 || car.doom || car.seats[0] !== q.id)) continue;
       const tool = classOf(m).tool;
       const kind = car ? SAY.RIDE : tool === MEDPACK ? SAY.MEDIC : tool === AMMO ? SAY.AMMO : 0;
       if (!kind) continue;
-      const at = car || m, h = car ? 0.4 : m.prone ? 0.4 : m.crouch ? 0.9 : 1.25;
+      const at = car || m, wide = WIDE[car?.kind || 0], h = car ? 0.4 : m.prone ? 0.4 : m.crouch ? 0.9 : 1.25;
       const dx = at.x - x, dy = at.y + h - y, dz = at.z - z, along = dx*ax + dy*ay + dz*az;
-      if (along <= 0 || along >= nearest || along > (car ? 80 : 50)) continue;
-      if (Math.hypot(dx - along*ax, dy - along*ay, dz - along*az) > (car ? 2 : 0.85) + along * 0.014) continue;
+      if (along <= 0 || along >= nearest || along > (car ? CALLS[car.kind || 0] : 50)) continue;
+      if (Math.hypot(dx - along*ax, dy - along*ay, dz - along*az) > (car ? wide : 0.85) + along * 0.014) continue;
       const hit = meet(map, x, y, z, at.x, at.y + h, at.z, true);
       if (hit && (!car || (hit.car !== car && hit.of !== car))) continue;
       nearest = along;
@@ -157,7 +158,8 @@ export class Squads {
         p.requestUntil = now + 2 * TICK_RATE;
         if (q.bot) {
           if (q.bot.request || (!q.s.ride && !q.s.packs)) return reply(SAY.BUSY);
-          q.bot.request = { caller: p, ride: q.s.ride, kit: q.s.kit, until: now + 12 * TICK_RATE };
+          const lift = q.s.ride ? this.battle.bots.motor.crews.lift(q, p) : { wait: 12 }; if (!lift) return reply(SAY.BUSY);   // (no place in it, or nowhere to land)
+          q.bot.request = { caller: p, ride: q.s.ride, kit: q.s.kit, spot: lift.spot, until: now + lift.wait * TICK_RATE };
         } else writeSaid(q.events.push(), kind, p.id, q.id);
         return writeSaid(p.events.push(), kind, p.id, q.id);
       }

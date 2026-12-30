@@ -6,8 +6,9 @@ import { Connection } from '../../fieldkit/client/connection.js';
 import { InputQueue, absorbError, decayError } from '../../fieldkit/client/predict.js';
 import { Writer } from '../../fieldkit/wire/codec.js';
 import { lerp, lerpAngle } from '../../fieldkit/core/math.js';
-import { isDown, newSoldier, person, step, TICK_RATE } from '../../shared/sim.js';
+import { BTN, CMD, isDown, newSoldier, person, step, windowFor, TICK_RATE } from '../../shared/sim.js';
 import { ID } from '../../shared/clips.js';
+import { IN } from '../../shared/windows.js';
 import { travels } from '../../shared/car.js';
 import { standing } from '../../shared/transport.js';
 import { outside, planeAt } from '../../shared/plane.js';
@@ -78,6 +79,7 @@ export class Client {
   drop(place) { if (this.alive) this.net.send(writePlace(new Writer(8).u8(C.DROP).u8(this.kit), place).bytes()); }
   input(raw) {   // once a tick
     if (!this.alive || !this.map || this.net.state !== 'open') return false;
+    if (raw.buttons & BTN.JUMP && !raw.cmd && this.glass) { const w = windowFor(this.map, this.s, raw); if (w?.id === IN && this.glass(w.h, w.n)) raw = { ...raw, cmd: CMD.SMASH }; }   // (a window he can't run through is knocked in first. glass(house, block): only the picture knows)
     const see = Math.round(this.seen() * 4), i = quantizeInput({ ...raw, seq: ++this.seq, see }); i.at = see / 4; step(this.map, this.s, i, this.onShot); this.pending.push(i);
     const l = this.pending.list.slice(-3), w = new Writer(40).u8(C.INPUT).u8(l.length); for (const q of l) writeInput(w, q); this.net.send(w.bytes()); return true;
   }

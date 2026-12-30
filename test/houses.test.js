@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { goesIn } from '../shared/windows.js';   // (over a sill, on his way through a window)
 import assert from 'node:assert/strict';
 import { blankMap } from '../shared/terrain.js';
 import { BTN, collide, groundAt, newSoldier, step } from '../shared/sim.js';
@@ -40,7 +41,7 @@ test('up the stairs and down again, by the keys', () => {
 test('nobody gets through a wall, whatever way he runs', () => {
   const [map, h] = put('house', 7919); let seed = 5; const luck = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const wallAt = (a, b, y) => h.solids.some((p) => !p.flat && a > p.x0 && a < p.x1 && b > p.z0 && b < p.z1 && Math.min(p.b0, p.b1) < y + 1.6 && Math.max(p.t0, p.t1) > y + 0.5 && !p.axis);
-  for (let k = 0; k < 40; k++) { const s = newSoldier(), a = luck() * 6.28; Object.assign(s, { x: h.x + Math.sin(a) * 9, z: h.z + Math.cos(a) * 9, y: 20 }); s.y = groundAt(map, s.x, s.z, 30); let yaw = a + Math.PI; for (let t = 0; t < 500; t++) { if (t % 45 === 0 && t) yaw += (luck() - 0.5) * 3; step(map, s, { mx: 0, mz: 1, yaw, pitch: 0, buttons: BTN.SPRINT | (luck() < 0.03 ? BTN.JUMP : 0), cmd: 0 }); const [u, v] = toHouse(h, s.x, s.z); assert.ok(!wallAt(u, v, s.y - h.y), `inside a wall at ${u}, ${v}`); } }
+  for (let k = 0; k < 40; k++) { const s = newSoldier(), a = luck() * 6.28; Object.assign(s, { x: h.x + Math.sin(a) * 9, z: h.z + Math.cos(a) * 9, y: 20 }); s.y = groundAt(map, s.x, s.z, 30); let yaw = a + Math.PI; for (let t = 0; t < 500; t++) { if (t % 45 === 0 && t) yaw += (luck() - 0.5) * 3; step(map, s, { mx: 0, mz: 1, yaw, pitch: 0, buttons: BTN.SPRINT | (luck() < 0.03 ? BTN.JUMP : 0), cmd: 0 }); const [u, v] = toHouse(h, s.x, s.z); assert.ok(goesIn(s.act) || !wallAt(u, v, s.y - h.y), `inside a wall at ${u}, ${v}`); } }
 });
 test('bullets stop in walls and go through windows and doors', () => {
   const [map, h] = put('cottage', 15838); let through = 0, stopped = 0;

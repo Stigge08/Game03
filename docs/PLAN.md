@@ -134,6 +134,7 @@ The Testing tab opens on Quick access. The shooting range supports single or gro
 
 ## Known gaps
 
+- Through windows (2026-12-30): bags on the hip sink 8 to 15 cm into the sill for a moment (the animation's); who joins later sees a window whole that somebody went through before; in split screen the hint is not shown; the breaking bars have no sound of their own; the clips are made for the rifle and are used with every weapon but the launchers, which go on the back; a hook's way in doesn't knock the window out yet (`glass` in `render/hook.js` is to call `houses.knock`).
 - Shot tyres (2026-12-29): the rubber that comes off flies away as scraps, not as a whole tyre; a bare rim leaves the same track as a tyre; bots neither aim at tyres nor change them; the sounds are made in code.
 - The gun on the car's roof (2026-12-29): no recoil of its own but a short push back, the belt doesn't run, and the gunner stands in a pose made in code, with his hands led to the grips, until there is a clip.
 

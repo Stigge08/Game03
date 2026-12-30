@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { K, KINDS, M, RUBBLE, bit, gridOf, houseHit, toHouse, yawOf } from '/shared/houses.js';
 import { CELL } from '/shared/terrain.js';
 import { Breaks } from './breaks.js';
+import { Openings } from './windows.js';
 import { Panes, middle, through, windowOf } from './panes.js';
 import { Pile, S, empty, lumpOf, nodesOf, theKit } from './masonry.js';
 
@@ -28,9 +29,11 @@ function holds(g, m) { for (let c = 0; c < g.n; c++) { if (!bit(g.none, c)) cont
 function shown(h, n) { const b = h.b[n], { st } = h.made[n]; if (!st) return 2; if (st > 2) return 0; if (b.k === K.floor && b.f === 0) return 2; const g = gridOf(b, h.m); return g ? (frames.has(b.k) && holds(g, b.m || 0) ? 1 : 0) : st === 1 ? 2 : 0; }
 const heapAt = (h, n) => { const b = h.b[n], { st } = h.made[n]; return b.k === K.floor && b.f === 0 && (st === 1 || st === 2) ? st : 0; };
 
+// what is drawn of a block's corners [from, fit, to]: all, only what is fitted, only the wall (its window is knocked in: windows.js), or nothing
+const NAKED = 3, part = (is, [from, fit, to]) => (is === 2 ? [from, to] : is === 1 ? [fit, to] : is === NAKED ? [from, fit] : [from, from]);
 class View {   // one house
   constructor(group, h) {
-    const kit = theKit(); this.group = group; this.h = h; this.close = [false, false]; this.ball = new THREE.Sphere(new THREE.Vector3(h.x, h.y + h.top / 2, h.z), Math.sqrt((h.w * M.cell / 2 + 1) ** 2 + (h.d * M.cell / 2 + 1) ** 2 + (h.top / 2 + 1) ** 2)); this.is = h.b.map(() => 2); this.isNear = false; this.glazed = false; this.open = 0;
+    const kit = theKit(); this.group = group; this.h = h; this.close = [false, false]; this.ball = new THREE.Sphere(new THREE.Vector3(h.x, h.y + h.top / 2, h.z), Math.sqrt((h.w * M.cell / 2 + 1) ** 2 + (h.d * M.cell / 2 + 1) ** 2 + (h.top / 2 + 1) ** 2)); this.is = h.b.map(() => 2); this.isNear = false; this.glazed = false; this.open = 0; this.knocked = new Set();
     const order = h.b.map((_, n) => n).sort((a, b) => INNER.test(KINDS[h.b[a].k]) - INNER.test(KINDS[h.b[b].k]) || a - b), parts = h.b.map((b) => nodesOf(h, b));   // (what is inside comes last, so it can be left out from far)
     this.order = order;
     this.levels = ['_whole', '_far'].map((end, level) => {
@@ -47,9 +50,10 @@ class View {   // one house
   dispose() { for (const { mesh } of this.levels) { this.group.remove(mesh); mesh.geometry.dispose(); } }
   // which of its blocks are to be seen. cut: those that the camera looks through
   show(h, cut, on) {
+    this.cut = cut;
     for (const w of this.windows) { const there = !cut.has(h.b[w.n]) && shown(h, w.n) > 0; if (w.there && !there && on && !cut.has(h.b[w.n])) for (let k = 0; k < 4; k++) this.smash(w, k, on); w.there = there; }
     this.h = h; const low = [1e9, 1e9], high = [0, 0]; h.b.forEach((b, n) => {
-      const is = cut.has(b) ? 0 : shown(h, n); if (is === this.is[n]) return; this.is[n] = is; for (const [l, { mesh, all, at }] of this.levels.entries()) { const [from, fit, to] = at[n], ix = mesh.geometry.index; if (from === to) continue; if (is === 2) ix.array.set(all.subarray(from, to), from); else { ix.array.fill(all[from], from, to); if (is) ix.array.set(all.subarray(fit, to), fit); } low[l] = Math.min(low[l], from); high[l] = Math.max(high[l], to); }
+      let is = cut.has(b) ? 0 : shown(h, n); if (is && this.knocked.has(n)) is = is === 2 ? NAKED : 0; if (is === this.is[n]) return; this.is[n] = is; for (const [l, { mesh, all, at }] of this.levels.entries()) { const [from, , to] = at[n], ix = mesh.geometry.index; if (from === to) continue; const [a, z] = part(is, at[n]); ix.array.fill(all[from], from, to); ix.array.set(all.subarray(a, z), a); low[l] = Math.min(low[l], from); high[l] = Math.max(high[l], to); }
     });
     // After a collapse most triangles are degenerate. Repack from the original
     // ranges, leaving the glass prefix in place for wipe() and the shadow pass.
@@ -62,9 +66,9 @@ class View {   // one house
           level.shell = glass;
           for (const n of this.order) {
             if (!this.is[n]) continue;
-            const [from, fit, to] = at[n], start = this.is[n] === 2 ? from : fit;
-            ix.array.set(all.subarray(start, to), end);
-            end += to - start;
+            const to = at[n][2], [start, stop] = part(this.is[n], at[n]);
+            ix.array.set(all.subarray(start, stop), end);
+            end += stop - start;
             if (to <= outer) level.shell = end;
           }
           ix.array.fill(0, end);   // shelter also reads beyond the draw range
@@ -82,7 +86,9 @@ class View {   // one house
   smash(w, k, on) { if (w.broken >> k & 1) return false; w.broken |= 1 << k; this.open = 1; this.wipe(w, true); on?.(middle(w, k), w); return true; }
   // the window as it is seen from far: a dark pane, or none
   wipe(w, gone) { const { mesh, all, panes } = this.levels[1], [from, to] = panes[w.n], ix = mesh.geometry.index; if (from === to) return; if (gone) ix.array.fill(all[from], from, to); else ix.array.set(all.subarray(from, to), from); ix.addUpdateRange(from, to - from); ix.needsUpdate = true; }
-  glaze() { for (const w of this.windows) if (w.broken) { w.broken = 0; this.wipe(w, false); } this.open = 0; }
+  // somebody comes through it, or knocks it in: glass, bars and all
+  knock(w, on) { this.knocked.add(w.n); for (let k = 0; k < 4; k++) this.smash(w, k, k % 3 ? null : on); w.broken = 31; this.show(this.h, this.cut || EMPTY, null); }
+  glaze() { const { size } = this.knocked; this.knocked.clear(); if (size) this.show(this.h, this.cut || EMPTY, null); for (const w of this.windows) if (w.broken) { w.broken = 0; this.wipe(w, false); } this.open = 0; }
   // eye: the camera; dark: whether its shadow may be seen; who: 0 the picture's own camera, 1 the second one of split screen
   update(eye, seen, dark, who = 0) {
     const { h } = this, [x, z] = toHouse(h, eye.x, eye.z), d = Math.hypot(Math.max(0, Math.abs(x) - h.w * M.cell / 2), Math.max(0, Math.abs(z) - h.d * M.cell / 2), Math.max(0, eye.y - h.y - h.top)), [near, far] = this.levels; this.isNear = this.close[who] = d < NEAR + (this.close[who] ? BACK : 0); this.seen = seen;
@@ -92,16 +98,26 @@ class View {   // one house
 export class Houses {
   constructor(scene) {
     this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this.list = []; this.cut = EMPTY; this.cutKey = ''; this.triangles = 0; const kit = theKit(); this.mat = kit.near;
-    this.heaps = HEAPS.map((parts, i) => parts && this.heap(heapOf(parts, 77 + i), 1)); this.breaks = new Breaks(this.group, kit); this.noise = kit.noise; this.sets = [new Panes(this.group, kit.noise)]; this.stamp = 0; this.shatter = null;   // stamp: another number when anything about them changed; shatter(where, window): a pane broke
+    this.heaps = HEAPS.map((parts, i) => parts && this.heap(heapOf(parts, 77 + i), 1)); this.breaks = new Breaks(this.group, kit); this.openings = new Openings(this.group, kit); this.time = 0; this.noise = kit.noise; this.sets = [new Panes(this.group, kit.noise)]; this.stamp = 0; this.shatter = null;   // stamp: another number when anything about them changed; shatter(where, window): a pane broke
      const spare = new THREE.Mesh(empty(), kit.far); spare.visible = false; spare.receiveShadow = true; this.group.add(spare);   // (nothing: so that the far houses' shader is ready before the first is put up)
   }
   // room for so many heaps of a kind
   heap(shape, room) { const m = new THREE.InstancedMesh(shape, this.mat, room); m.setColorAt(0, LOOK.setRGB(0, 0, 0)); m.count = 0; m.visible = false; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); return { shape, room, mesh: m }; }
   set(map) {
-    for (const v of this.list) v.dispose(); this.list = (map.houses?.list || []).map((h) => new View(this.group, h)); this.cut = EMPTY; this.cutKey = ''; this.group.visible = this.list.length > 0; this.breaks.clear(); for (const v of this.list) { v.show(v.h, this.cut); this.breaks.change(v.h); } this.pile(); this.stamp++; this.fresh = true;
+    for (const v of this.list) v.dispose(); this.list = (map.houses?.list || []).map((h) => new View(this.group, h)); this.cut = EMPTY; this.cutKey = ''; this.group.visible = this.list.length > 0; this.breaks.clear(); this.openings.clear(); this.openings.update(0); for (const v of this.list) { v.show(v.h, this.cut); this.breaks.change(v.h); } this.pile(); this.stamp++; this.fresh = true;
   }
   // one of them is not as it was
   change(h) { const v = this.list.find((o) => o.h === h); if (!v) return; v.show(h, this.cut, this.shatter); this.breaks.change(h); this.pile(); this.stamp++; this.fresh = true; }
+  // Whoever is at (x, y, z), facing `yaw`, comes through the window there or knocks it in. land: how high the ground is at a place
+  knock(x, y, z, yaw, land) {
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    for (const v of this.list) { if (Math.hypot(v.h.x - x, v.h.z - z) > v.ball.radius + 2) continue; for (const w of v.windows) {
+      if (!w.there || v.knocked.has(w.n) || Math.abs(w.mid.y - 1.6 - y) > 1.1) continue; const dx = w.mid.x - x, dz = w.mid.z - z, ahead = dx * fx + dz * fz; if (Math.abs(ahead) > 1.4 || Math.abs(dx * fz - dz * fx) > 0.5) continue;
+      const e = w.at.elements, out = e[8] * fx + e[10] * fz > 0; v.knock(w, this.shatter); this.openings.burst(w.at, v.h.m, out, land(w.mid.x + fx * 1.3, w.mid.z + fz * 1.3, e[13]) - e[13]); this.fresh = true; return true; } }
+    return false;
+  }
+  // is there glass in it, or a frame in the way
+  whole(h, n) { const v = this.list.find((o) => o.h === h), w = v?.windows.find((o) => o.n === n); return !!w && w.there && !v.knocked.has(n); }
   // it is whole again, its windows too
   glaze(h) { this.list.find((v) => v.h === h)?.glaze(); this.fresh = true; }
   // something flew from a to b: what panes it broke on its way
@@ -122,9 +138,9 @@ export class Houses {
   // which houses are in sight, or near enough to throw a shadow that is
   // who: as in View. Each camera has its own panes, or they would be put up anew twice in every picture
   update(camera, focus, reach, who = 0) {
-    if (!this.list.length) { if (this.fresh) { this.fresh = false; for (const p of this.sets) p.put([]); } return; } if (!who && this.breaks.update()) this.stamp++; camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); if (!who) this.triangles = 0; const eye = camera.position;
+    if (!this.list.length) { if (this.fresh) { this.fresh = false; for (const p of this.sets) p.put([]); this.openings.put([]); } return; } if (!who && this.breaks.update()) this.stamp++; camera.updateMatrixWorld(); sight.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); if (!who) this.triangles = 0; const eye = camera.position;
     for (const v of this.list) { const seen = sight.intersectsSphere(v.ball), dark = Math.hypot(v.h.x - focus.x, v.h.z - focus.z) < reach + v.ball.radius + 12; this.triangles += v.update(eye, seen, dark, who); this.breaks.see(v.h, seen || dark, v.isNear, dark); }
-    let key = ''; for (const v of this.list) key += v.glazed ? 1 : 0; if (this.fresh) { this.fresh = false; for (const p of this.sets) p.key = null; } const P = (this.sets[who] ||= new Panes(this.group, this.noise)); if (key !== P.key) { P.key = key; P.put(this.list.flatMap((v) => (v.glazed ? v.windows.filter((w) => w.there) : []))); } this.sets.forEach((p, i) => { p.mesh.visible = i === who && p.mesh.count > 0; });
+    let key = ''; for (const v of this.list) key += v.glazed ? 1 : 0; if (this.fresh) { this.fresh = false; for (const p of this.sets) p.key = null; this.openings.put(this.list.flatMap((v) => (v.knocked.size ? v.windows.filter((w) => w.there && v.knocked.has(w.n)).map((w) => [w.at, v.h.m]) : []))); } const P = (this.sets[who] ||= new Panes(this.group, this.noise)); if (key !== P.key) { P.key = key; P.put(this.list.flatMap((v) => (v.glazed ? v.windows.filter((w) => w.there) : []))); } this.sets.forEach((p, i) => { p.mesh.visible = i === who && p.mesh.count > 0; });
   }
   // The second way for the camera indoors: it keeps its distance, and the blocks between it and the soldier are left out.
   // eye: the camera; s: the soldier; null: nothing is

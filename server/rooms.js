@@ -4,6 +4,7 @@
 import { K, M, GONE, cellAt, overhead, pushOut, toHouse, toWorld } from '../shared/houses.js';
 import { meet } from '../shared/bullets.js';
 import { groundAt } from '../shared/sim.js';
+import { STEP_UP } from '../shared/windows.js';
 import { heightAt } from '../shared/terrain.js';
 
 const STEP = 0.5, SLICE = 40, AFRESH = 8 * 60;   // m; places looked at in one tick; ticks before a house that was hit is looked at again
@@ -30,10 +31,20 @@ export class Rooms {
       if ((b.k !== K.window && b.k !== K.wide) || b.st === GONE) continue; const [cx, cz] = cellAt(h, b), [u, v] = OUT[b.s], i = Math.round((cx + u) / STEP), j = Math.round((cz + v) / STEP), n = known.get(key(i, j, h.y + b.f * M.storey)); if (n === undefined) continue;
       const o = at[n], q = toWorld(h, cx + u * 14, cz + v * 14), yaw = Math.atan2(q[0] - o.x, q[1] - o.z), y = o.y + 1.58; if (meet(map, o.x, y, o.z, q[0], y - (b.f ? 1.2 : 0), q[1])) continue; posts.push({ n, x: o.x, y: o.y, z: o.z, yaw, floor: b.f }); yield;   // (not one with a wall or a hill before it)
     }
-    return { again, at, posts };
+    // the windows one can climb in by from the ground: out: where he starts his run; n: the place inside
+    const wins = []; for (const [k, b] of h.b.entries()) {
+      if (b.k !== K.window || b.st === GONE || b.f) continue; const [cx, cz] = cellAt(h, b), [u, v] = OUT[b.s], y = h.y; let n; for (const d of [0.5, 0, 1]) n ??= known.get(key(Math.round((cx + u * d) / STEP), Math.round((cz + v * d) / STEP), y)); if (n === undefined) continue;
+      const out = [3.9, 2.9].map((d) => { const a = cx + u * d, c = cz + v * d, [x, z] = toWorld(h, a, c); return stands(a, c, heightAt(map, x, z)); }); if (out.every((o) => o && o.y < y + 0.3 && o.y > y - STEP_UP + 0.08)) wins.push({ block: k, n, out: { ...out[0], win: k } }); yield;
+    }
+    return { again, at, posts, wins };
   }
   // the way in to place n, from outside the door: [[x, z, y] ...]
   way(plan, n) { const l = []; for (let k = n; k >= 0; k = plan.at[k].from) l.push(plan.at[k]); return l.reverse(); }
+  // the same for one who comes from s: by the door, or by a window if that is `spare` metres shorter
+  by(plan, n, s, spare = 2) {
+    const door = this.way(plan, n), long = (l) => l.reduce((m, o, k) => m + (k ? Math.hypot(o.x - l[k - 1].x, o.z - l[k - 1].z) : Math.hypot(o.x - s.x, o.z - s.z)), 0); let best = door, least = long(door) - spare;
+    for (const w of plan.wins) { const up = this.way(plan, w.n); if (up[0] !== door[0]) continue; let k = 0; while (k + 1 < up.length && k + 1 < door.length && up[k + 1] === door[k + 1]) k++; const l = [w.out, ...up.slice(k).reverse(), ...door.slice(k + 1)], d = long(l); if (d < least) { least = d; best = l; } } return best;
+  }
   // the place of the plan he stands nearest to, or -1
   nearest(plan, s, most = 1.2) { let best = -1, least = most; plan.at.forEach((o, k) => { if (Math.abs(o.y - s.y) > 0.7) return; const d = Math.hypot(o.x - s.x, o.z - s.z); if (d < least) { least = d; best = k; } }); return best; }
   // the house he is in, or null

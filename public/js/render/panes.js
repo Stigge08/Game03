@@ -16,7 +16,9 @@ float spikes(float s, float seed){ float i = floor(s * 13.), k = fract(s * 13.),
 void main(){
   bool right = vAt.x > 0., top = vAt.y > ${f(BAR)}; float nr = (right ? 1. : 0.) + (top ? 2. : 0.), seed = vState.y * 57. + nr * 7.3;
   vec2 lo = vec2(right ? ${f(PANE.in)} : ${f(-X)}, top ? ${f(BAR)} : ${f(Y0)}), hi = vec2(right ? ${f(X)} : ${f(-PANE.in)}, top ? ${f(Y1)} : ${f(BAR)}), a = vAt - lo, b = hi - vAt; float edge = min(min(a.x, a.y), min(b.x, b.y)), rim = 0.;
-  if (mod(floor(vState.x / exp2(nr) + .01), 2.) > .5) { float left = max(max(spikes(vAt.y, seed) - a.x, spikes(vAt.y, seed + 31.) - b.x), max(spikes(vAt.x, seed + 53.) * 1.3 - a.y, spikes(vAt.x, seed + 71.) - b.y)); if (left < 0.) discard; rim = 1. - smoothstep(.002, .007, left); }
+  bool knocked = vState.x > 15.5; if (knocked && !top) discard;   // (somebody came through: bars and all, windows.js)
+  if (knocked) { float left = max(spikes(vAt.y, seed) - (right ? b.x : a.x), spikes(vAt.x, seed + 71.) - b.y); if (left < 0.) discard; rim = 1. - smoothstep(.002, .007, left); }   // (only what sits in the frame itself)
+  else if (mod(floor(vState.x / exp2(nr) + .01), 2.) > .5) { float left = max(max(spikes(vAt.y, seed) - a.x, spikes(vAt.y, seed + 31.) - b.x), max(spikes(vAt.x, seed + 53.) * 1.3 - a.y, spikes(vAt.x, seed + 71.) - b.y)); if (left < 0.) discard; rim = 1. - smoothstep(.002, .007, left); }
   // old glass: every pane hangs a little differently and is not quite flat, so what it mirrors breaks at the bars and swims as one passes
   vec3 q = vec3(vAt * .16 + seed * .37, .5); vec2 wave = vec2(texture(tNoise, q).r, texture(tNoise, q + .43).r) - .5, tilt = (vec2(hash(seed), hash(seed + 5.)) - .5) * .05 + wave * .09;
   vec3 ray = vPos - cameraPosition; float d = length(ray); ray /= d; bool within = dot(ray, vOut) > 0.; vec3 N = normalize(vOut * (within ? -1. : 1.) + vSide * tilt.x + vec3(0., tilt.y, 0.)), r = reflect(ray, N);

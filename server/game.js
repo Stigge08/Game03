@@ -41,6 +41,7 @@ export class Game {
     }
   riders(map) {
     map.flick = (h, s) => { if (!this.players.get(s.id)?.bot) h.dark = !h.dark; };   // (a light switch, shared/lights.js: bots leave them alone)
+    const opened = new WeakMap(); map.entered = (h, n) => { if (!opened.has(h)) opened.set(h, new Set()); opened.get(h).add(n); }; map.opened = (h, n) => !!opened.get(h)?.has(n);   // (windows somebody went through, windows.js: bots don't knock those in again)
     map.teamOf = (id) => this.players.get(id)?.team || 0;
     map.isBot = (id) => !!this.players.get(id)?.bot;
     map.moveRider = (id, seat) => {

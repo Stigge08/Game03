@@ -6,7 +6,7 @@ import { contribute, count } from './statistics.js';
 // bullet flies among them as they were that much earlier (at most MAX_BACK ticks).
 import { helpTime } from '../shared/classes.js';
 import { blastTyres, hitTyre } from './tyres.js';
-import { shootLights, shootHeadlights, blastLights, hitsFlashlight } from './lighting.js';
+import { shootLights, shootHeadlights, blastLights, blastPosts, meetPost, hitsFlashlight } from './lighting.js';
 import { fly, lost, strike } from '../shared/bullets.js';
 import { AIR, BTN, DT, REACH, TICK_RATE, getsUp, hipsOf, isDown, toFallen, flinch, knock, perish, revive } from '../shared/sim.js';
 import { GUNS, damageAt } from '../shared/weapons.js';
@@ -60,7 +60,8 @@ export class Combat {
           if (hitsFlashlight(this.at(p, now - b.back), ax, ay, az, bx, by, bz, end)) p.s.lightBroken = true;
         }
       }
-      const kind = GUNS[b.gun].blast; if (kind !== undefined && (hit || met)) { const t = hit ? Math.max(0, hit.t - 0.02) : 1, v = Math.hypot(b.vx, b.vy, b.vz) || 1, off = hit ? 0 : 0.15; ends.push([kind, ax + (bx - ax) * t - b.vx / v * off, ay + (by - ay) * t - b.vy / v * off, az + (bz - az) * t - b.vz / v * off, b.by, !hit && met.what === 'metal', { kit: b.kit, service: b.service }]); return false; }
+      const kind = GUNS[b.gun].blast, pole = kind === undefined || this.harmless ? -1 : meetPost(map, ax, ay, az, bx, by, bz, hit?.t ?? 1); if (pole >= 0) { ends.push([kind, ax + (bx - ax) * pole, ay + (by - ay) * pole, az + (bz - az) * pole, b.by, false, { kit: b.kit, service: b.service }]); return false; }   // (the post of a streetlight)
+      if (kind !== undefined && (hit || met)) { const t = hit ? Math.max(0, hit.t - 0.02) : 1, v = Math.hypot(b.vx, b.vy, b.vz) || 1, off = hit ? 0 : 0.15; ends.push([kind, ax + (bx - ax) * t - b.vx / v * off, ay + (by - ay) * t - b.vy / v * off, az + (bz - az) * t - b.vz / v * off, b.by, !hit && met.what === 'metal', { kit: b.kit, service: b.service }]); return false; }
       if (!hit && met?.house && !this.harmless) { game.ruins.bullet(met.house, met.block, met.x, met.y, met.z, b.by); game.barrels?.bullet(met.house, met.block, met.x, met.z, b.by); }
       if (!hit && met?.sentry && !this.harmless && !b.from && game.sentries.struck(met.sentry, b) && !b.by.bot) writeHit(b.by.events.push(), 0, 0);
       if (!hit && met?.of && !this.harmless && !this.ours(b.by, met.of)) { const g = GUNS[b.gun], tank = met.of.kind === 2, n = tank ? (g.metal || 0) * 0.05 : g.metal ?? (met.of.kind ? g.damage[0] * 0.018 : 0); if (tank && met.radar) met.of.radar = Math.max(0, met.of.radar - g.damage[0]);   // (bullets do nothing to a tank but shoot off its radar)
@@ -109,7 +110,7 @@ export class Combat {
     }
     if (this.harmless) return; if (B.heat && y - heightAt(map, x, z) < 2.5) game.fire.kindle(x, z, B.heat, by, B.lights);
     for (const c of map.cars || []) { const tank = c.kind === 2, l = alongOf(c).map((q) => toWorld(c, q)).reduce((m, q) => Math.min(m, Math.hypot(q[0] - x, q[1] - y, q[2] - z)), 99), k = fades(B, Math.max(0, l - 0.7)); if (!k) continue; blastTyres(c, kind, x, y, z); shove(map, c, x, y, z, B.push * 0.12 * k); if (tank && Math.abs(y - c.y - 1.8) < 1.8 && k > 0.4 && B.tank > 8 && Math.hypot(x - c.x, z - c.z) > 1) c.radar = Math.max(0, c.radar - (y > c.y + 1 ? 60 : 20)); game.garage.hurt(c, tank ? B.tank * k * weak(c, x, y, z) : B.car * k * (straight ? 1 : 0.7), by, straight && kind === BOOM.shell, source?.kit); }
-    blastLights(map, B, x, y, z);
+    blastLights(map, B, x, y, z); blastPosts(map, B, x, y, z);
     game.ruins.blast(kind, x, y, z, by); game.sentries.blast(kind, x, y, z, by); game.guns.blast(kind, x, y, z, by); game.depots?.blast(kind, x, y, z, by); game.barrels?.blast(kind, x, y, z, by); game.charges.blast(kind, x, y, z);
     if (map.trees) for (const i of near(map, x, z, B.reach)) { const T = map.trees, dx = T.x[i] - x, dz = T.z[i] - z, d = Math.hypot(dx, dz) || 1, k = 1 - d / B.reach; if (k > 0 && y - T.y[i] < 5) fell(map, i, (B.fells ?? B.push) * k * k, dx / d, dz / d); }
   }

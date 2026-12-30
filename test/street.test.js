@@ -104,3 +104,59 @@ test('falling streetlight lands once and settles after the bounce', () => {
   assert.ok(f.still);
   assert.equal(f.a,f.end);
 });
+
+import { blastPosts, meetPost } from '../server/lighting.js';
+import { kindOf } from '../server/testing.js';
+
+test('grenades and rockets throw a post over, away from the blast, and everybody is told', () => {
+  const map=load(), remote=load(), f=fixtures(map).streets[0], B=BLASTS[BOOM.grenade];
+  blastPosts(map,B,f.px+4.5,f.ground+.05,f.pz);
+  assert.ok(f.down==null,'too far for a grenade');
+  blastPosts(map,BLASTS[BOOM.sentry],f.px+.5,f.ground+1,f.pz);
+  assert.ok(f.down==null,'far too weak');
+  const game=new Game({hash:'x',map},{battle:8});
+  for (const [kind,d,h] of [[BOOM.grenade,1.5,.05],[BOOM.launched,1.5,.05],[BOOM.rocket,3,.1],[BOOM.shell,3,.1]]) {
+    game.combat.blast(kind,f.px+d,f.ground+h,f.pz,null);
+    assert.equal(f.down,192,`${kind} throws it away from where it went off`);
+    assert.ok(f.broken);
+    tellFixtures(remote,readFixtures(new Reader(writeFixtures(new Writer(512),map).bytes())));
+    assert.equal(fixtures(remote).streets[0].down,192);
+    resetFixtures(map);
+  }
+});
+test('what explodes goes off against a post or its lamp; beside it, over it or past one that lies it flies on', () => {
+  const map=load(), f=fixtures(map).streets[0], y=f.ground+2, at=(side,up=y,x=0)=>meetPost(map,f.px+x-4,up,f.pz+side,f.px+x+4,up,f.pz+side,1);
+  assert.ok(Math.abs(at(0)-.5)<.01);
+  assert.equal(at(.4),-1);
+  assert.equal(at(0,f.y+1),-1);
+  assert.equal(meetPost(map,f.px-4,y,f.pz,f.px+4,y,f.pz,.3),-1,'something else was struck first');
+  assert.ok(meetPost(map,f.x,f.y-3,f.z,f.x,f.y+3,f.z,1)>=0,'the lamp from below');
+  f.down=0;
+  assert.equal(at(0),-1);
+});
+test('the testing lines for lamps and helicopters leave what is there', () => {
+  for (const id of ['streetnade','streetrocket','h_side','h_tail']) assert.equal(kindOf(id),'follows');
+  const map=load(), game=new Game({hash:'x',map},{battle:8}), t=new Testing(game), f=fixtures(map).streets[0], p={id:1,s:{x:f.px+6,y:f.ground,z:f.pz,hp:100}};
+  assert.ok(t.streetBlast(p,BOOM.rocket).ok);
+  assert.ok(f.down!=null);
+});
+
+import { bulletOf } from '../shared/bullets.js';
+import { outfit } from '../shared/sim.js';
+import { heightAt } from '../shared/terrain.js';
+
+test('a player’s own launcher, shot at the post, at the lamp and at the ground beside it', () => {
+  const map=load(), g=new Game({hash:'x',map},{battle:2}), p=g.add('Ada',{send(){},bufferedAmount:0,open:true});
+  g.battle.enlist(p); g.spawn(p,null); g.battle.rest='still';
+  const f=fixtures(map).streets.find(q=>!map.houses.list.some(h=>Math.hypot(h.x-q.px,h.z-q.pz)<h.r+12)), s=p.s;
+  for (const kit of [0,2]) for (const [name,x,y,z] of [['post',f.px,f.ground+2,f.pz],['lamp',f.x,f.y,f.z],['ground',f.px+1,f.ground,f.pz]]) {
+    resetFixtures(map);
+    outfit(s,kit);
+    Object.assign(s,{x:f.px+f.dx*18,z:f.pz+f.dz*18,ride:0,air:0,weapon:3,vx:0,vz:0,hp:100,crouch:false,prone:false}); s.y=heightAt(map,s.x,s.z);
+    s.aimYaw=Math.atan2(x-s.x,z-s.z); s.aimPitch=0;
+    let b; for (let k=0;k<4;k++) { b=bulletOf(map,s,0,true); const d=Math.hypot(x-b.x,z-b.z), v=Math.hypot(b.vx,b.vy,b.vz), t=d/v; s.aimYaw=Math.atan2(x-b.x,z-b.z); s.aimPitch=Math.atan2(y-b.y+4.9*t*t*(kit?0:1),d); }
+    b=bulletOf(map,s,0,true); b.by=p; b.kit=kit; b.back=0; g.combat.bullets.push(b);
+    for (let k=0;k<180 && f.down==null;k++) g.combat.update();
+    assert.ok(f.down!=null && f.broken,`${kit ? 'rocket' : 'launched grenade'} at the ${name}`);
+  }
+});

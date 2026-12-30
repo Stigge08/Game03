@@ -232,6 +232,8 @@ const THINGS = {
   streetcar: { group: 'Lighting', name: 'Streetlights · Run over a post with a car', does: (t,p) => t.streetDrive(p,false) },
   streettank: { group: 'Lighting', name: 'Streetlights · Run over a post with a tank', does: (t,p) => t.streetDrive(p,true) },
   streetlights: { group: 'Lighting', name: 'Streetlights · Night shooting test', does: (t,p) => t.streetTest(p,false) },
+  streetnade: { group: 'Lighting', name: 'Streetlights · A grenade at the foot of the nearest', does: (t,p) => t.streetBlast(p,BOOM.grenade) },
+  streetrocket: { group: 'Lighting', name: 'Streetlights · A rocket into the nearest', does: (t,p) => t.streetBlast(p,BOOM.rocket) },
   streetdusk: { group: 'Lighting', name: 'Streetlights · Dusk sequence and house lights', does: (t,p) => t.streetTest(p,true) },
   floodlights: { group: 'Lighting', name: 'Night · Shoot individual floodlights', does: (t, p) => {
     if (!p.s.hp || p.s.ride || p.s.air) return NO('Stand on foot first');
@@ -273,7 +275,7 @@ const THINGS = {
 };
 // What a line does with the test before it. Most begin a new one, and what the last one put there goes first. FOLLOWS act on what
 // is there, or change only him or the picture. ADDS put down single things to build with: they add up, but end a test that runs
-const FOLLOWS = new Set(('grenadeWarning flat bare whole repair wreck h_hurt h_down h_side h_tail t_mine t_rocket t_shell idea gather follow helmet down foedies side_foe side_mate side_now side_gone medic blast heavy gun fall mend material camera inside rain fire clothes sights full t_hurt t_empty t_blown t_hole ' +
+const FOLLOWS = new Set(('streetnade streetrocket grenadeWarning flat bare whole repair wreck h_hurt h_down h_side h_tail t_mine t_rocket t_shell idea gather follow helmet down foedies side_foe side_mate side_now side_gone medic blast heavy gun fall mend material camera inside rain fire clothes sights full t_hurt t_empty t_blown t_hole ' +
   'g_fill g_near g_foes t_foes hold_breach hold_bomb r_guns flares sounds radio mini_size mini_ahead mini_behind mini_all b_hole e_mend e_smoke f_low f_mend dusk repairs levelVillage square onwards away freeze back finishRound undo clear localPair localPads split').split(' '));
 const ADDS = new Set('car h_put l_put t_put t_half house tall barn village cottage walls random targets far lineup aiming backs moves hold_show hold_low launch g_show range'.split(' '));
 export const kindOf = (id) => (FOLLOWS.has(id) || id.startsWith('class_') ? 'follows' : ADDS.has(id) || THINGS[id].model ? 'adds' : 'new');
@@ -717,6 +719,12 @@ export class Testing {
       return {...YES('Drive straight ahead into the streetlight'),yaw,pitch:0,hour:23};
     }
     return NO('No clear approach to a streetlight');
+  }
+  streetBlast(p, kind) {
+    const f = fixtures(this.map).streets.filter(q => q.down == null).sort((a,b) => Math.hypot(a.px-p.s.x,a.pz-p.s.z)-Math.hypot(b.px-p.s.x,b.pz-p.s.z))[0];
+    if (!f || Math.hypot(f.px-p.s.x,f.pz-p.s.z) > 60) return NO('No standing streetlight within 60 m');
+    this.game.combat.blast(kind, f.px+f.dx*.9, f.ground+(kind === BOOM.rocket ? 1.6 : .1), f.pz+f.dz*.9, p);
+    return YES('Down');
   }
   streetTest(p, dusk) {
     if (!p.s.hp || p.s.ride || p.s.air) return NO('Stand on foot first');

@@ -4,6 +4,7 @@ import { fixtures, setBroken } from '../shared/lights.js';
 import { cogOf } from '../shared/car.js';
 import { meet } from '../shared/bullets.js';
 import { fades } from '../shared/blast.js';
+import { heightAt } from '../shared/terrain.js';
 
 function intersects(x, y, z, radius, dx, dy, dz, length2, end) {
   const t = Math.max(0, Math.min(end, (x*dx + y*dy + z*dz) / length2));
@@ -26,6 +27,33 @@ export function blastLights(map, B, x, y, z) {
     if (fades(B, d) * B.damage < 10) continue;
     if (!meet(map, x, y, z, f.x, f.y, f.z, true)) setBroken(f, true);
   }
+}
+
+// How hard a blast must push (BLASTS) to throw a streetlight's post over: a hand grenade within 3 m of it, a rocket within 5
+const TOPPLES = 24000, THICK = .16;
+export function blastPosts(map, B, x, y, z) {
+  if (!(B.push >= TOPPLES)) return;
+  for (const f of fixtures(map).streets) {
+    if (f.down != null || Math.abs(f.px-x) > B.reach || Math.abs(f.pz-z) > B.reach) continue;
+    const h = Math.max(f.ground+.4, Math.min(f.y, y)), dx = f.px-x, dz = f.pz-z;
+    if (fades(B, Math.hypot(dx, h-y, dz)) * B.push < TOPPLES || meet(map, x, Math.max(y, heightAt(map,x,z)+.3), z, f.px, h, f.pz, true)) continue;
+    f.down = Math.round((Math.hypot(dx,dz) > .05 ? Math.atan2(dx,dz) : Math.atan2(f.dx,f.dz))*128/Math.PI) & 255;
+    setBroken(f, true);
+  }
+}
+// Where on its way (0 to 1) something that explodes meets a post or its lamp; -1: nowhere. Bullets fly past, as before.
+export function meetPost(map, ax, ay, az, bx, by, bz, end) {
+  const dx = bx-ax, dy = by-ay, dz = bz-az, flat = dx*dx+dz*dz, all = flat+dy*dy || 1; let first = -1;
+  for (const f of fixtures(map).streets) {
+    if (f.down != null || f.px < Math.min(ax,bx)-2.5 || f.px > Math.max(ax,bx)+2.5 || f.pz < Math.min(az,bz)-2.5 || f.pz > Math.max(az,bz)+2.5) continue;
+    const t = flat ? Math.max(0, Math.min(end, ((f.px-ax)*dx+(f.pz-az)*dz)/flat)) : 0, y = ay+dy*t;
+    const u = Math.max(0, Math.min(end, ((f.x-ax)*dx+(f.y-ay)*dy+(f.z-az)*dz)/all));
+    const post = y > f.ground && y < f.y && (ax+dx*t-f.px)**2+(az+dz*t-f.pz)**2 < THICK**2;
+    const lamp = (ax+dx*u-f.x)**2+(ay+dy*u-f.y)**2+(az+dz*u-f.z)**2 < f.radius**2;
+    const at = post && lamp ? Math.min(t,u) : post ? t : lamp ? u : -1;
+    if (at >= 0 && (first < 0 || at < first)) first = at;
+  }
+  return first;
 }
 
 // The server has stance and aim, not the browser's animated bones. A small

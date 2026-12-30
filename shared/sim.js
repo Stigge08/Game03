@@ -34,7 +34,7 @@ export const BTN = { JUMP: 1, SPRINT: 2, WALK: 4, CROUCH: 8, AIM: 16, FIRE: 32, 
 // SEAT + n: move to seat n of the car (car.js), NEXT_SEAT: to the next seat a rider can take. GADGET: puts down what his class has for it (gadget in classes.js). DOORS: the side doors of a transport helicopter, for its pilot. CALL + n: what the next flare asks for (strike.js)
 export const CMD = { HANDS: 100, MEDIUM: 101, LIGHT: 102, HEAVY: 103, TOOL: 104, RELOAD: 110, GRENADE: 111, DOWN: 112, USE: 113, SEAT: 120, NEXT_SEAT: 119, RECON: 105, GADGET: 114, DROP_PACK: 115, SMOKE: 116, DOORS: 117, CALL: 130 };
 export const MOVE = {
-  walk: 1.4062, hip: 2.3, run: 3.92, sprint: 5.87, crouch: 0.838, stairs: 2.8,   // m/s
+  walk: 1.4062, hip: 2.3, run: 3.92, sprint: 5.87, crouch: 1.35, stairs: 2.8,   // m/s
   aside: 1.1,   // sideways or backwards with the sights up
   jump: 3.9, gravity: 11.5, step: 0.4, radius: 0.3, tall: 1.86, low: 1.3, slope: 1.05, wade: 1.3, margin: 12,
 };
@@ -503,7 +503,7 @@ export function step(map, s, input, shot) {
   // walking
   const water = waterAt(map, s.x, s.z), depth = water === null ? 0 : water - s.y;
   let speed = s.crouch ? MOVE.crouch : (s.aim && sights) || s.flare || (input.buttons & BTN.WALK) ? MOVE.walk : s.aim ? MOVE.hip : input.buttons & BTN.SPRINT ? MOVE.sprint : MOVE.run;
-  if (speed === MOVE.walk && s.aim && mz < 0.5) speed = MOVE.aside;
+  if ((speed === MOVE.walk || s.crouch) && s.aim && mz < 0.5) speed = MOVE.aside;
   if (s.weapon === 1) speed *= classOf(s).gun.pace ?? 1;
   const treads = s.grounded && slowedByStairs(map, s.x, s.z, dx, dz, s.y); if (treads) speed = Math.min(speed, treads);
   if (depth > 0.25) speed *= 1 - 0.6 * clamp((depth - 0.25) / 0.9, 0, 1);

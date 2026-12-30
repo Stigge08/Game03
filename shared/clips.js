@@ -158,5 +158,7 @@ export const CARRY = [0, ID.ready_medium, ID.ready_light, ID.aim_heavy, 0, 0];  
 export const AIM = [0, ID.aim_medium, ID.aim_light, ID.aim_heavy, 0, 0];
 // Down the rope from the transport helicopter: only the picture knows these too, and picks them by how far down he is (soldier.js, `tied`)
 export const ROPED = 'rappel_hook rappel_slide rappel_land rappel_stop rappel_hang rappel_aim'.split(' ');
+// Falling, under the parachute and landing with it, and letting go of the rope: the picture's own as well (soldier.js, `jumps`)
+export const JUMPED = 'skydive_idle skydive_dive parachute_open parachute_idle parachute_turn_l parachute_turn_r parachute_flare parachute_land rappel_let_go'.split(' ');
 // In the workbench's file already, but not used yet: each gets its line in CLIPS with the job that needs it
-export const LATER = 'swim_enter swim_idle swim_slow swim_fast swim_shot swim_exit swim_climb dive_down dive_idle dive_swim dive_up draw_grapple stow_grapple grapple_start grapple_climb grapple_hang grapple_side_l grapple_side_r grapple_aim_r grapple_aim_up grapple_aim_l grapple_aim_down grapple_pistol_draw grapple_pistol_stow grapple_pistol_reload grapple_window grapple_roof skydive_idle skydive_dive parachute_open parachute_idle parachute_turn_l parachute_turn_r parachute_flare parachute_land rappel_let_go rappel_shot'.split(' ');
+export const LATER = 'swim_enter swim_idle swim_slow swim_fast swim_shot swim_exit swim_climb dive_down dive_idle dive_swim dive_up draw_grapple stow_grapple grapple_start grapple_climb grapple_hang grapple_side_l grapple_side_r grapple_aim_r grapple_aim_up grapple_aim_l grapple_aim_down grapple_pistol_draw grapple_pistol_stow grapple_pistol_reload grapple_window grapple_roof rappel_shot'.split(' ');

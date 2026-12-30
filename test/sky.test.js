@@ -48,3 +48,10 @@ test('over the wire', () => {
 test('bots jump too, and reach the ground alive', () => {
   let landed = 0; const flew = new Set(); for (let seed = 5; seed < 8 && landed < 3; seed++) { const g = new Game({ hash: 'x', map: flat() }, { cars: false, battle: 16, luck: dice(seed) }); for (let i = 0; i < TICK_RATE * 240; i++) { const was = new Map([...g.players.values()].map((p) => [p, p.s.air])); g.update(); for (const p of g.players.values()) { if (p.s.air === AIR.CHUTE) flew.add(p); if (was.get(p) === AIR.CHUTE && !p.s.air && p.s.hp > 0) landed++; } } } assert.ok(landed > 2, `${flew.size} ${landed}`);
 });
+test('the testing list drops people and bots, and all land unhurt', () => {
+  const m = flat(), s = aboard(m, 0); for (const [air, up] of [[AIR.FALL, 350], [AIR.CHUTE, 45]]) { Object.assign(s, { x: 0, z: 0, y: heightAt(m, 0, 0) + up, air, up: air === AIR.CHUTE ? 100 : 0, vx: 0, vz: 9, vy: air === AIR.CHUTE ? -5 : -20, hp: 100, ey: 0 }); until(m, s, 0, () => !s.air); assert.ok(s.grounded && s.hp === 100 && !s.fell); }
+});
+test('every outfit has a harness, with a place on the chest for its gun', async () => {
+  const { readFileSync } = await import('node:fs'), kit = JSON.parse(readFileSync(new URL('../assets/equipment/parachute_generic/manifest.json', import.meta.url))), src = readFileSync(new URL('../public/js/render/outfits.js', import.meta.url), 'utf8'), { OUTFITS, ARMS } = await import('data:text/javascript,' + encodeURIComponent(src.replace(/^import .*$/gm, '')));
+  for (const n of OUTFITS) { const w = kit.wearers[`character.${n}`]; assert.ok(w, n); for (const g of ARMS) assert.ok(w.chest.places[`weapon.${g}`], `${n} ${g}`); }
+});

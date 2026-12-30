@@ -64,7 +64,8 @@
       "art/sounds/world/export": "assets/sounds/world",
       "art/sounds/ambience/export": "assets/sounds/ambience",
       "art/sounds/radio/export": "assets/sounds/radio",
-      "art/equipment/rappel_rope_generic/export": "assets/equipment/rappel_rope_generic"
+      "art/equipment/rappel_rope_generic/export": "assets/equipment/rappel_rope_generic",
+      "art/equipment/parachute_generic/export": "assets/equipment/parachute_generic"
     }
   }
 }

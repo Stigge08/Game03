@@ -18,7 +18,7 @@ export class Nav {
     }
     if (map.houses) this.around();
   }
-  // no way through houses (bots walk round them for now): the squares they stand on are closed, and a car would rather not scrape along the walls
+  // no way through houses (inside, rooms.js knows the way): the squares they stand on are closed, and a car would rather not scrape along the walls
   around() {
     const { map } = this; if (this.bare) this.cost.set(this.bare); else this.bare = this.cost.slice(); const more = this.wheels ? 2.5 : 1.2, near = this.wheels ? 2.5 : 0;
     for (const h of map.houses?.list || []) { if (army(h.m)) { this.cast(h); continue; } const X = h.w * M.cell / 2 + more, Z = h.d * M.cell / 2 + more, r = Math.hypot(X, Z) + near, a = this.at(h.x - r, h.z - r), b = this.at(h.x + r, h.z + r); if (a < 0 || b < 0) continue;

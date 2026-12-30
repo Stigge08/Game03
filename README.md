@@ -180,7 +180,7 @@ A transport plane crosses the map all the time, a new line each pass. Press **Ju
 
 ## Calling in fire
 
-**Field requests** — Aim at a friendly medic or Support soldier within 50 m and tap **F** to ask for a pack. Aim at a friendly car within 80 m to ask for a ride. A bot driver brakes for up to 12 seconds or until you board. Human recipients see your name and request. With no eligible target, tapping **F** still selects a flag. Hold **F** to answer the squad.
+**Field requests** — Aim at a friendly medic or Support soldier within 50 m and tap **F** to ask for a pack. Aim at a friendly vehicle to ask for a ride: a car within 80 m, a tank within 100 m, a helicopter within 160 m. A bot driver stops and waits until you board, for 12 seconds and the time it takes to walk there; a helicopter lands near you. If all seats are taken by people, or there is nowhere to land, the answer is that it is busy. Human recipients see your name and request. With no eligible target, tapping **F** still selects a flag. Hold **F** to answer the squad.
 
 **Streetlights** — At dusk the village lights up first, then the roads out to checkpoints and bases. House lights follow at staggered times. Streetlights switch off at dawn. Bots see a standing soldier about 31 m away in clear, deep darkness with their flashlight off. Streetlights, room lights, base floodlights and a flashlight aimed toward the bot increase that range. Shots and scope glints can still give you away. Use Game Commander to set the match time when testing bot vision. Local lighting previews only change your view. Shoot the lamp head or use a blast to darken an approach. Cars and tanks knock the whole post over, even if the bulb was already broken.
 

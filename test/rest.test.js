@@ -296,7 +296,10 @@ test('the line for a pilot who flies off: up with whoever hangs there, and down 
 test('a new test ends the one before it: its vehicles and soldiers go, he stands on the ground whole; what follows on it or adds to a scene ends nothing', async () => {
   const { g, map, p, ask, bots, run } = field(); ask('away'); run(1); const n = map.cars.length; let a = await ask('car'); assert.ok(a.ok, a.said); a = await ask('car', { yaw: 1.5 }); assert.ok(a.ok, a.said); assert.equal(map.cars.length, n + 2, 'single things add up');
   a = await ask('h_fly'); assert.ok(a.ok, a.said); assert.equal(map.cars.length, n + 1, 'only the helicopter'); assert.equal(p.s.ride, n + 1); p.s.hp = 40;
-  a = await ask('h_hurt'); assert.ok(a.ok, a.said); assert.equal(map.cars[n].hp, 28, 'this one follows on it');
+  a = await ask('h_hurt'); assert.ok(a.ok, a.said); assert.equal(map.cars[n].hp, 28, 'this one follows on it'); a = await ask('h_side'); assert.ok(a.ok, a.said); assert.equal(p.s.ride, n + 1, 'and so does a rocket into its side');
   a = await ask('foe'); assert.ok(a.ok, a.said); assert.equal(map.cars.length, n, 'it is gone'); assert.ok(!p.s.ride && p.s.hp === 100 && p.s.grounded, 'on his feet'); assert.equal(bots().length, 1);
   const was = bots()[0]; a = await ask('foe'); assert.ok(a.ok, a.said); assert.equal(bots().length, 1); assert.notEqual(bots()[0], was, 'a new enemy, not two'); g.players.get(p.id).s.hp = 0; a = await ask('enemy'); assert.ok(a.ok, a.said); assert.equal(p.s.hp, 100, 'shot down he can begin again');
+});
+test('the lines for bots against vehicles put him in the vehicle and them ahead of it, and they do shoot', async () => {
+  const { g, map, p, ask, bots, run } = field(); ask('away'); run(1); for (const [id, kind, n] of [['bv_tank', 2, 3], ['bv_car', 0, 3], ['bv_heli', 1, 3], ['bv_pack', 2, 1]]) { Object.assign(p.s, { hp: 100 }); const a = await ask(id); assert.ok(a.ok, `${id}: ${a.said}`); const c = map.cars[p.s.ride - 1]; assert.equal(c?.kind || 0, kind, id); assert.equal(bots().length, n, id); let did = false; for (let k = 0; k < 60 && !did; k++) { run(0.5); did = bots().some((q) => q.bot.hunt || q.bot.creep); } assert.ok(did, `${id}: nobody does anything`); }
 });

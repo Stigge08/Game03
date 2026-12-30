@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { blankMap, decodeMap, heightAt } from '../shared/terrain.js';
-import { alongOf, asTold, boxOf, drive, heading, newCar, seatFor, sit, toWorld } from '../shared/car.js';
-import { ALONG, EXACT, GLASS, HELI, NOSE, PLATES, PODS, SEATS, ahead, aloft, clear, fly, gunAim, newHeli } from '../shared/heli.js';
+import { alongOf, asTold, boxOf, drive, heading, newCar, seatFor, shove, sit, toWorld } from '../shared/car.js';
+import { ALONG, EXACT, GLASS, HELI, NOSE, PLATES, PODS, SEATS, ahead, aloft, buffet, clear, fly, gunAim, newHeli, placeOn, rattle } from '../shared/heli.js';
 import { BTN, CMD, newSoldier, spawnSoldier, step } from '../shared/sim.js';
 import { carHit, shellHit } from '../shared/car.js';
 import { plant } from '../shared/trees.js';
@@ -64,4 +64,25 @@ test('the ring that shows where the rockets land glides over the ground, without
 test('drawn between two ticks it is between them', () => {
   const m = flat(), c = aloft(m, newHeli(m, 0, 0, 0), 0, 60, 0, 0); for (let i = 0; i < 40; i++) fly(m, c, { mx: 0.4, mz: 1, up: 0.5, yaw: 1, pitch: -0.3 }); const half = ahead(c, 1 / 120), next = ahead(c, 1 / 60), was = { ...c }; fly(m, c, { mx: 0.4, mz: 1, up: 0.5, yaw: 1, pitch: -0.3 });
   for (const k of ['x', 'y', 'z', 'qx', 'qy', 'qz', 'qw']) { assert.ok(Math.abs(next[k] - c[k]) < 0.004, k); assert.ok(Math.abs(half[k] - (was[k] + c[k]) / 2) < 0.004, k); }
+});
+
+// what one hit does to a helicopter that hovers `up` m high, turned to yaw: the most it tips and turns (degrees), how far it drops, how hard it strikes something, and how it is `n` ticks later
+const struck = (at, { kind = 1, up = 40, yaw = 0.7, push = 95000 * 0.12, n = 240, pilot = true } = {}) => {
+  const m = flat(), c = aloft(m, newHeli(m, 0, 0, 0, kind), 0, up, 0, yaw), y0 = c.y, i = pilot ? stick({ yaw }) : null, high = (a) => placeOn(c, a)[1], o = { up: 0, side: 0, front: 0, turn: 0, drop: 0, hit: 0 }; shove(m, c, ...placeOn(c, at), push);
+  for (let t = 0; t < n; t++) { fly(m, c, i); const side = high([2, 2, 0]) - high([-2, 2, 0]), front = high([0, 2, 2]) - high([0, 2, -2]), deg = (v) => Math.asin(v / 4) * 180 / Math.PI; if (Math.abs(side) > Math.abs(o.up)) o.up = side; o.side = Math.max(o.side, Math.abs(deg(side))); o.front = Math.max(o.front, Math.abs(deg(front))); o.turn = Math.max(o.turn, Math.abs(heading(c) - yaw) * 180 / Math.PI); o.drop = Math.max(o.drop, y0 - c.y); o.hit = Math.max(o.hit, c.hit); }
+  return Object.assign(o, { c });
+};
+test('a rocket knocks it off its level, the struck side up, and it comes level again', () => {
+  const left = struck([1.6, 1.8, 0.5]), right = struck([-1.6, 1.8, 0.5]), nose = struck([0, 1.6, 4.5]), tail = struck([0.8, 2, -5.5]), lift = struck([1.6, 1.8, 0.5], { kind: 3 });
+  if (process.env.SHOW) for (const [k, q] of Object.entries({ left, right, nose, tail, lift, pod: struck([1.6, 1.8, 0.5], { push: 3600 }) })) console.log(k, ['side', 'front', 'turn', 'drop', 'hit'].map((w) => `${w} ${q[w].toFixed(1)}`).join(', '));
+  assert.ok(left.up > 0 && right.up < 0, 'the struck side goes up'); for (const q of [left, right]) assert.ok(q.side > 12 && q.side < 35, `${q.side} degrees`); assert.ok(nose.front > 8 && tail.front > 8); assert.ok(tail.turn > 5, `${tail.turn} degrees off its line`);
+  assert.ok(lift.side > 4 && lift.side < left.side * 0.7, 'the heavy one less'); for (const q of [left, right, nose, tail, lift]) { assert.ok(q.drop > 0.3 && q.drop < 3, `${q.drop} m`); assert.ok(level(q.c) > 0.998, 'level again'); near(heading(q.c), 0.7, 0.05, 'back on its line'); assert.equal(q.hit, 0); }
+});
+test('low over the ground or standing on it, one hit alone never ends it', () => {
+  for (const kind of [1, 3]) for (const up of [2.3, 3, 4, 6, 9]) for (const at of [[1.6, 1.8, 0.5], [-1.6, 1.8, 0.5], [0, 1.6, 4.5], [0.8, 2, -5.5], [0, 5, 0], [0, 0.5, 0]]) { const q = struck(at, { kind, up }); assert.ok(q.hit < 4.6, `${kind}, ${up} m up, ${at}: ${q.hit} m/s`); }
+  for (const kind of [1, 3]) { const m = flat(), c = newHeli(m, 0, 0, 0.7, kind), x = c.x, y = c.y; go(m, c, 60, null); shove(m, c, ...placeOn(c, [1.6, 1.8, 0.5]), 95000 * 0.12); let least = 1, hit = 0; for (let t = 0; t < 300; t++) { fly(m, c, null); least = Math.min(least, level(c)); hit = Math.max(hit, c.hit); } assert.ok(least < 0.9995, 'it rocks'); assert.ok(level(c) > 0.9999 && c.vx === 0 && c.wx === 0, 'and stands still again'); assert.ok(Math.abs(c.y - y) < 0.05 && Math.abs(c.x - x) < 1.5 && hit < 4.6, `${hit}`); }
+});
+test('heavy bullets shake it, and never tip it over', () => {
+  const m = flat(), c = aloft(m, newHeli(m, 0, 0, 0), 0, 40, 0, 0); let most = 1; for (let t = 0; t < 300; t++) { if (t % 6 === 0) rattle(c, c.x + 1, c.z, 2.4); fly(m, c, stick()); most = Math.min(most, level(c)); } const deg = Math.acos(most) * 180 / Math.PI; assert.ok(deg > 1 && deg < 12, `${deg} degrees`);
+  for (let t = 0; t < 40; t++) shove(m, c, c.x + 1, c.y, c.z, 95000 * 0.12); assert.ok([c.wx, c.wy, c.wz].every((v) => Math.abs(v) <= 7));
 });

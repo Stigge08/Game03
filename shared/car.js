@@ -9,7 +9,7 @@ import { heightAt, waterAt } from './terrain.js';
 import { CLIPS, ID } from './clips.js';
 import { groundAt } from './sim.js';
 import { ALONG as LIFT_ALONG, CHUTE, CREW, GLASS as LIFT_GLASS, HOLD, KIND as LIFT, LIFTER, RIMS as LIFT_RIMS, SEATS as LIFT_SEATS, SHUT, SIDE, STEP, bySill, climbs, floorAt, freePlace, isHold, platesOf as liftPlates, ropeOf, slotAt as doorSlot, standing, under as ropeGap } from './transport.js';
-import { ALONG, EXACT as HELI_EXACT, LIFT_EXACT, GLASS, HELI, PLATES as HELI_PLATES, RIMS, SEATS as HELI_SEATS, clear, fly, land, slotAt } from './heli.js';
+import { ALONG, EXACT as HELI_EXACT, LIFT_EXACT, GLASS, HELI, PLATES as HELI_PLATES, RIMS, SEATS as HELI_SEATS, buffet, clear, fly, land, slotAt } from './heli.js';
 import { ALONG as TANK_ALONG, BODY as TANK_BODY, EXACT as TANK_EXACT, FALLEN, HULL as TANK_HULL, OFF, RADAR, SEATS as TANK_SEATS, TANK, TURRET, park, roll, seatAt, slotAt as tankSlot, jolt, HATCH } from './tank.js';
 import { SEAT as ROOF_SEAT, onRoof, round } from './roofgun.js';
 import { K as KINDS_OF, M, WOOD, partTop, partsBy, pushOut, toHouse, toWorld as inWorld } from './houses.js';
@@ -423,8 +423,8 @@ export function upRamp(map, s) {
 }
 
 // thrown by a blast at (x, y, z): away and up, turning as it goes. push: kg m/s
-export function shove(c, x, y, z, push) {
-  const dx = c.x - x, dy = c.y + 0.8 - y, dz = c.z - z, l = Math.hypot(dx, dy, dz) || 1, v = push / massOf(c); c.still = 0; if (c.kind === 2) return jolt(c, x, y, z, v); if (c.kind) { c.vx += dx / l * v; c.vy += dy / l * v; c.vz += dz / l * v; return; } c.vx += dx / l * v; c.vy += Math.max(0.35, dy / l) * v; c.vz += dz / l * v; c.wx += dz / l * v * 0.35; c.wz -= dx / l * v * 0.35;
+export function shove(map, c, x, y, z, push) {
+  const dx = c.x - x, dy = c.y + 0.8 - y, dz = c.z - z, l = Math.hypot(dx, dy, dz) || 1, v = push / massOf(c); c.still = 0; if (c.kind === 2) return jolt(c, x, y, z, v); if (c.kind) return buffet(map, c, x, y, z, v); c.vx += dx / l * v; c.vy += Math.max(0.35, dy / l) * v; c.vz += dz / l * v; c.wx += dz / l * v * 0.35; c.wz -= dx / l * v * 0.35;
 }
 // ---- where they stand when the match begins ----
 export function parked(map) {

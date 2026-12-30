@@ -44,7 +44,7 @@ function under(map, c, x, z, yaw, y) {
   const s = Math.sin(yaw), k = Math.cos(yaw), G3 = of(c).gear, [l, r, t] = G3.map(([a, d]) => groundAt(map, x + k * a + s * d, z - s * a + k * d, y)), front = (l + r) / 2, long = G3[0][1] - G3[2][1], rise = (front - t) / long; return { nose: Math.atan(rise), lean: Math.atan2(l - r, G3[0][0] * 2), y: front - rise * G3[0][1] };
 }
 export function land(map, c, x, z, yaw) {   // on its wheels, its rotor still
-  const H = of(c), g = under(map, c, x, z, yaw, 1e4); Object.assign(c, { x, y: g.y + H.cog, z, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, rev: 0, doom: 0, pods: H.pods, load: 0, down: 1, ramp: 1, open: 1, slid: 1, sides: 1, band: 0, hung: 0 }); turned(c, yaw, g.nose, g.lean); const [X, Y, Z] = spot(c, 0, 0, 0); c.x += x - X; c.y += g.y - Y; c.z += z - Z; settle(c); c.box = boxOf(c); return c;
+  const H = of(c), g = under(map, c, x, z, yaw, 1e4); Object.assign(c, { x, y: g.y + H.cog, z, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, rev: 0, doom: 0, pods: H.pods, load: 0, down: 1, ramp: 1, open: 1, slid: 1, sides: 1, band: 0, hung: 0, rocks: 0 }); turned(c, yaw, g.nose, g.lean); const [X, Y, Z] = spot(c, 0, 0, 0); c.x += x - X; c.y += g.y - Y; c.z += z - Z; settle(c); c.box = boxOf(c); return c;
 }
 // a wreck that has come down tips over onto the ground it lies on, a little more each tick; true once it lies still
 export function slump(map, c) {
@@ -59,6 +59,19 @@ export function clear(map, c) { const w = waterAt(map, c.x, c.z); return c.y - o
 // How far its nose follows his eyes down or up: hovering only a little, since its rotor carries it level; the faster it flies
 // ahead, the more. So whoever wants to aim down at something flies at it
 const aimed = (H, pitch, fast) => { const k = smooth(fast, ...H.runs), { dip, rise } = H; return clamp(pitch, -(dip[0] + (dip[1] - dip[0]) * k), rise[0] + (rise[1] - rise[0]) * k); };
+// Struck by a blast at (x, y, z) that would push it to v m/s: it is thrown away from it, the struck side up and its nose off its
+// line, and drops a little; its springs and its pilot bring it level again (fly). Only its speeds are touched, which its pilot is
+// sent exactly, so nothing more is told. Standing, it rocks on its wheels. Far more than so heavy a thing would do, as for the tank
+// (jolt). One hit alone never throws it into the ground: close to it, it drops and tips less
+export function buffet(map, c, x, y, z, v) {
+  const s = Math.sin(headingOf(c)), k = Math.cos(headingOf(c)), dx = x - c.x, dz = z - c.z, a = dx * k - dz * s, d = dx * s + dz * k, l = Math.hypot(a, d) || 1, far = Math.hypot(a, d, y - c.y) || 1, high = c.down ? 0 : smooth(clear(map, c), 1, 9), tip = Math.min(6.5, v * 4.2) * (c.down ? 0.75 : 0.4 + 0.6 * high), side = Math.min(1, l / 1.2);
+  c.vx -= dx / far * v * 1.6; c.vz -= dz / far * v * 1.6; if (!c.down) c.vy -= Math.min(3.2, v * 2) * high; else c.rocks = 90;
+  c.wx = clamp(c.wx + d / l * tip * side, -7, 7); c.wz = clamp(c.wz + a / l * tip * side, -7, 7); if (!c.down) c.wy = clamp(c.wy - clamp(a, -1, 1) * clamp((d + 1.5) / 2, -1, 1) * tip * 0.35, -2.6, 2.6);
+}
+// a heavy bullet that did n harm met it at (x, z): it shudders
+export function rattle(c, x, z, n) {
+  if (c.down) return; const s = Math.sin(headingOf(c)), k = Math.cos(headingOf(c)), dx = x - c.x, dz = z - c.z, a = dx * k - dz * s, d = dx * s + dz * k, l = Math.hypot(a, d) || 1, v = Math.min(0.35, n * 0.09) * HELI.mass / of(c).mass; c.wx = clamp(c.wx + d / l * v, -5, 5); c.wz = clamp(c.wz + a / l * v, -5, 5);
+}
 // ---- one tick ----
 // i: { mx, mz } as walking, up: -1 to 1, yaw, pitch: where the pilot looks, which its nose follows; null: nobody flies it, and it
 // sinks and lands by itself. c.hit: how hard it struck something in this tick (m/s), 99: that was the end
@@ -66,7 +79,7 @@ export function fly(map, c, i) {
   if (dry(c)) i = c.down || !i ? null : { ...i, up: Math.min(i.up, -0.45), mx: i.mx * 0.5, mz: i.mz * 0.5 };   // (its rotor still carries it down, softly enough if one looks where)
   const H = of(c), P = angles(c); let { yaw, nose, lean } = P; c.hit = 0; const air = !c.down, on = !!i && c.hp > 0 && !c.doom;
   if (c.load && !--c.load) c.pods = H.pods;
-  c.rev = clamp(c.rev + (on ? 1 / H.spin : c.doom || !air ? -1 / 400 : c.rev > 0.8 ? -1 / 500 : 0), 0, 1); if (!on && !air && !c.rev && c.down) { c.vx = c.vy = c.vz = c.wx = c.wy = c.wz = 0; if (H === LIFTER) { moveDoors(c, 0); settle(c); } return; }   // (it stands: it costs nothing)
+  c.rev = clamp(c.rev + (on ? 1 / H.spin : c.doom || !air ? -1 / 400 : c.rev > 0.8 ? -1 / 500 : 0), 0, 1); if (c.rocks) c.rocks--; if (!on && !air && !c.rev && c.down && !c.rocks) { c.vx = c.vy = c.vz = c.wx = c.wy = c.wz = 0; if (H === LIFTER) { moveDoors(c, 0); settle(c); } return; }   // (it stands: it costs nothing)
   const lift = c.doom ? 0 : smooth(c.rev, 0.6, 0.8), up = on ? i.up : c.down ? -1 : -0.55, s = Math.sin(yaw), k = Math.cos(yaw), firm = c.down && up <= 0, h = clear(map, c); if (c.doom) c.doom = Math.min(60000, c.doom + 1);
   const l = on && !firm ? Math.max(1, Math.hypot(i.mx, i.mz)) : 1, mx = on && !firm ? i.mx / l : 0, mz = on && !firm ? i.mz / l : 0, ahead = mz * (mz > 0 ? H.top : H.back), right = mx * H.side;
   // towards the speed asked for, no faster than the rotor can pull it

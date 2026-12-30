@@ -144,7 +144,7 @@ export class Garage {
     }
     c.credit = c.contributors = null;
     c.wreckedAt = this.game.tick; c.horn = false;
-    for (const p of inside) { if (!p.alive) continue; leave(this.game.current.map, p.s, true); combat.harm(p, by || p, 255, c.wy, 16, c, source); } c.seats.fill(0); if (c.kind === TANK_KIND) c.wx += 0.8; else if (c.kind) { if (c.down) { c.vx = clamp(c.vx, -5, 5); c.vz = clamp(c.vz, -5, 5); c.vy = 6.5; c.wy = c.wreckedAt % 2 ? 1.1 : -1.1; c.wx += 0.5; c.down = 0; } c.rev = 0; c.doom = 1; c.hit = 0; } else shove(c, c.x + 0.3, c.y - 1.5, c.z + 0.2, CAR.mass * 5.5); combat.blast(BOOM.car, c.x, c.y + 0.3, c.z, by, false, source);   // (a helicopter that stood there is thrown up too)
+    for (const p of inside) { if (!p.alive) continue; leave(this.game.current.map, p.s, true); combat.harm(p, by || p, 255, c.wy, 16, c, source); } c.seats.fill(0); if (c.kind === TANK_KIND) c.wx += 0.8; else if (c.kind) { if (c.down) { c.vx = clamp(c.vx, -5, 5); c.vz = clamp(c.vz, -5, 5); c.vy = 6.5; c.wy = c.wreckedAt % 2 ? 1.1 : -1.1; c.wx += 0.5; c.down = 0; } c.rev = 0; c.doom = 1; c.hit = 0; } else shove(this.game.current.map, c, c.x + 0.3, c.y - 1.5, c.z + 0.2, CAR.mass * 5.5); combat.blast(BOOM.car, c.x, c.y + 0.3, c.z, by, false, source);   // (a helicopter that stood there is thrown up too)
   }
   watched(c) { for (const p of this.game.players.values()) if (!p.bot && p.alive && Math.hypot(p.s.x - c.x, p.s.z - c.z) < 90) return true; return false; }
   regrow(map) {   // (sooner when the list is nearly full)

@@ -64,6 +64,8 @@ const THINGS = {
   h_gun: { group: 'Helicopter', name: 'I am its gunner; it hovers', does: (t, p, l) => t.heli(p, l, { up: 30, seat: 1 }) },
   h_foe: { group: 'Helicopter', name: 'An empty one hovers ahead, to shoot at', does: (t, p, l) => t.heli(p, l, { up: 18, d: 70 }) },
   h_hurt: { group: 'Helicopter', name: 'Damage it: 28 left, it burns', does: (t, p, l) => t.with(p, l, (c) => { if (!c.kind || c.hp <= 0) return NO('Not a helicopter'); c.hp = 28; return YES('28 left'); }) },
+  h_side: { group: 'Helicopter', name: 'A rocket into its side: the one I look at, or sit in', does: (t, p, l) => t.strike(p, l, [2.2, 1.6, 1]) },
+  h_tail: { group: 'Helicopter', name: 'A rocket into its tail', does: (t, p, l) => t.strike(p, l, [0.8, 2, -5.5]) },
   h_down: { group: 'Helicopter', name: 'Shoot it down', does: (t, p, l) => t.with(p, l, (c) => { if (!c.kind || c.hp <= 0) return NO('Not a helicopter'); t.game.garage.hurt(c, 200, p); return YES('Shot down'); }) },
   h_burnt: look('Helicopter', 'Its wreck, to look at', 14, { kind: 'wreck', dir: '/assets/vehicles/attack_heli_generic_wreck/' }),
   tank_burnt: look('Vehicles', 'Burnt-out tank', 12, { kind: 'wreck', dir: '/assets/vehicles/tank_generic_wreck/' }),
@@ -496,6 +498,8 @@ export class Testing {
     const crew = all(); for (let i = 0; i < n * 5 && crew.length; i++) { const q = crew.pop(); game.garage.out(q); Object.assign(q.s, { next: 0, act: 0, actT: 0, crouch: false, prone: false }); q.bot.calm = game.tick + 60 * TICK_RATE; q.bot.in = q.bot.trip = null; sit(map, q.s, { car: from + 1 + (i % n), seat: (i / n | 0) === 1 ? 4 : (i / n | 0) > 1 ? (i / n | 0) - 1 : 0 }); } return YES(`${n} cars, ${Math.min(n * 5, map.cars.slice(from).reduce((a, c) => a + c.seats.filter(Boolean).length, 0))} people in them`);
   }
   // a helicopter: standing ahead; up: in the air there, seat: with him in it. One without a pilot keeps its place (hold, garage.js)
+  // (whole again first, so that it can be done over and over)
+  strike(p, look, at) { return this.with(p, look, (c) => { if (!c.kind || c.kind === 2 || c.hp <= 0) return NO('Not a helicopter'); c.hp = 100; const [x, y, z] = onCar(c, at); this.game.combat.blast(BOOM.rocket, x, y, z, p, true); return YES(`${Math.round(c.hp)} left`); }); }
   heli(p, { yaw }, { up = 0, seat = -1, d = 14, kind = 1, crew = 0, sides = false, first = 1, flees = false, bobs = false } = {}) {
     const { map } = this, { s } = p; if (map.cars.length >= MOST_CARS) return NO(`${MOST_CARS} vehicles is the most`); if (this.leaving) return NO('One moment'); if (s.hp <= 0 || (s.ride && !(s.hold && seat >= 0))) return NO('On your feet, please');
     for (const turn of up > 15 && !sides ? [0] : [0, 0.35, -0.35, 0.7, -0.7, 1.2, -1.2, 1.9, -1.9, 2.8]) for (let far = d; far < d + (kind === LIFT ? 100 : 40); far += 2) { const x = s.x + Math.sin(yaw + turn) * far, z = s.z + Math.cos(yaw + turn) * far, w = waterAt(map, x, z), y = heightAt(map, x, z); if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 40) break; if (map.cars.some((c) => Math.hypot(c.x - x, c.z - z) < (kind === LIFT || c.kind === LIFT ? 20 : 12) && Math.abs(c.y - y - up) < 8)) continue;

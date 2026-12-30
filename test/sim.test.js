@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blankMap } from '../shared/terrain.js';
-import { LIE, newSoldier, spawnSoldier, step, BTN, CMD, isDown, stairAt } from '../shared/sim.js';
+import { LIE, newSoldier, spawnSoldier, step, BTN, MOVE, CMD, isDown, stairAt } from '../shared/sim.js';
 import { CLIPS, ID } from '../shared/clips.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { readSelf, writeSelf } from '../shared/protocol.js';
@@ -18,11 +18,11 @@ test('up the stairs, across and down, with the feet on the line the clips use', 
 });
 test('stairs: 2.8 m/s at a run or a sprint, up and down; never faster than on the flat', () => {
   const pace = (buttons) => { const m = flat(), s = at(-1.5, 0), v = []; run(m, s, 700, { mz: 1, buttons }, () => { if (stairAt(m, s.x, s.z)) v.push(Math.hypot(s.vx, s.vz)); assert.ok(s.grounded); }); assert.ok(s.z > 8); return [Math.max(...v.slice(8)), v.sort((a, b) => a - b)[v.length >> 1]]; };
-  for (const b of [0, BTN.SPRINT]) { const [most, half] = pace(b); assert.ok(Math.abs(half - 2.8) < 0.03, `${half}`); assert.ok(most < 3.2, `${most}`); } assert.ok(pace(BTN.WALK)[0] < 1.42); assert.ok(pace(BTN.CROUCH)[0] < 0.85);
+  for (const b of [0, BTN.SPRINT]) { const [most, half] = pace(b); assert.ok(Math.abs(half - 2.8) < 0.03, `${half}`); assert.ok(most < 3.2, `${most}`); } assert.ok(pace(BTN.WALK)[0] < 1.42); assert.ok(pace(BTN.CROUCH)[0] < 1.37);
 });
 test('the 1.35 m bar needs a crouch, and you stay down under it', () => {
   const m = flat(); let s = at(4.5, 13.5); run(m, s, 200, { mz: 1 }); assert.ok(s.z < 14.3);
-  s = at(4.5, 13.6); run(m, s, 60, { mz: 1, buttons: BTN.CROUCH }); run(m, s, 1); while (s.z < 14.5) run(m, s, 1, { mz: 1, buttons: BTN.CROUCH }); run(m, s, 30); assert.ok(s.crouch); run(m, s, 120, { mz: 1 }); assert.ok(!s.crouch && s.z > 15);
+  s = at(4.5, 13.6); run(m, s, 30, { mz: 1, buttons: BTN.CROUCH }); run(m, s, 1); while (s.z < 14.5) run(m, s, 1, { mz: 1, buttons: BTN.CROUCH }); run(m, s, 30); assert.ok(s.crouch); run(m, s, 120, { mz: 1 }); assert.ok(!s.crouch && s.z > 15);
 });
 test('weapons: draw, swap, reload, stow; downed, asks for help, revived', () => {
   const m = flat(), s = at(7.5, 0); run(m, s, 100, { cmd: CMD.MEDIUM }); assert.equal(s.weapon, 1); run(m, s, 200, { cmd: CMD.LIGHT }); assert.equal(s.weapon, 2);
@@ -106,3 +106,9 @@ test('aiming, the body keeps to the aim: aside, back and in between; without aim
   s = go(-1, 1, A); assert.equal(deg(s), 45); assert.ok(Math.abs(Math.hypot(s.vx, s.vz) - 1.4062) < 0.02); s = go(-1, -1, A); assert.equal(deg(s), -45); s = go(-1, 0, 0); assert.equal(deg(s), 90);
 });
 test('spawning puts the feet on the ground', () => { const m = flat(); m.h.fill(12); m.meta.course = null; const s = newSoldier(); spawnSoldier(s, m); assert.equal(s.y, 12); });
+
+test('crouched he moves almost as fast as walking, never faster than standing', () => {
+  const pace = (i) => { const m = flat(), s = newSoldier(); spawnSoldier(s, m); Object.assign(s, { x: 40, z: 40 }); run(m, s, 90, i); return Math.hypot(s.vx, s.vz); }, down = BTN.CROUCH || 0;
+  const s = newSoldier(), m = flat(); spawnSoldier(s, m); Object.assign(s, { x: 40, z: 40 }); run(m, s, 90, { mz: 1, buttons: down }); if (s.crouch) { const v = Math.hypot(s.vx, s.vz); assert.ok(v > 1.2 && v < MOVE.walk, `${v} m/s`); } else assert.fail('not crouched');
+  for (const [mx, mz] of [[0, 1], [1, 0], [0, -1]]) assert.ok(pace({ mx, mz, buttons: down | BTN.AIM }) <= pace({ mx, mz, buttons: BTN.AIM }) + 1e-3, `aiming, ${mx} ${mz}`);
+});

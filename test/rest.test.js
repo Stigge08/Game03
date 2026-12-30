@@ -35,7 +35,7 @@ test('the lines for the helmet and the death camera bring theirs too', () => {
 test('all bots freeze: none moves, turns or shoots, they can be shot and drop in again, and go on when let loose', () => {
   const { g, b, p, run, ask, bots, map } = field(); run(6); const driver = bots().find((q) => q.alive && !q.s.ride && !q.s.air && q.s.hp > 0), c = newCar(map, 40, 40, 0); map.cars.push(c); Object.assign(driver.s, { act: 0 }); sit(map, driver.s, { car: map.cars.length, seat: 0 }); c.vz = 12; c.still = 0;
   assert.ok(ask('freeze').ok); run(5); const at = bots().filter((q) => q.alive && !q.s.dead && !q.s.air).map((q) => ({ q, x: q.s.x, z: q.s.z, yaw: q.s.yaw })), was = [...b.tickets]; assert.ok(at.length > 25); assert.ok(Math.abs(speedOf(c)) < 0.3, `the car still does ${speedOf(c)}`); g.combat.bullets = [];
-  const victim = at.find((o) => !o.q.s.ride && o.q !== driver).q; g.combat.harm(victim, p, 500, 0); run(10); assert.equal(g.combat.bullets.length, 0); assert.equal(g.combat.nades.length, 0); for (const o of at) if (o.q !== victim && o.q !== driver) { assert.ok(Math.hypot(o.q.s.x - o.x, o.q.s.z - o.z) < 0.05, `${o.q.name} moved`); assert.ok(Math.abs(o.q.s.yaw - o.yaw) < 0.02, `${o.q.name} turned`); }
+  const victim = at.find((o) => !o.q.s.ride && o.q !== driver).q; g.combat.harm(victim, p, 500, 0); run(10); assert.equal(g.combat.bullets.length, 0); assert.equal(g.combat.nades.length, 0); for (const o of at) if (o.q !== victim && o.q !== driver) { assert.ok(Math.hypot(o.q.s.x - o.x, o.q.s.z - o.z) < (map.cars[o.q.s.ride - 1]?.down === 0 ? 0.3 : 0.05), `${o.q.name} moved`); assert.ok(Math.abs(o.q.s.yaw - o.yaw) < 0.02, `${o.q.name} turned`); }
   run(30); assert.ok(victim.alive && !victim.s.dead, 'dropped in again'); assert.deepEqual(b.tickets, was); assert.equal(g.players.size, 32); const X = victim.s.x; run(3); assert.ok(Math.abs(victim.s.x - X) < 0.05);
   assert.ok(ask('freeze').ok); run(5); assert.ok(at.filter((o) => Math.hypot(o.q.s.x - o.x, o.q.s.z - o.z) > 1).length > 15, 'they go on');
 });
@@ -191,12 +191,12 @@ test('field call testing shortcuts wait for the player', () => {
   }
 });
 
-test('both take-the-wheel shortcuts provide the requested friendly crew in solo testing', () => {
+test('both take-the-wheel shortcuts provide the requested friendly crew in solo testing', async () => {
   const {p,ask,map,run}=field();
   ask('away');
   Object.assign(p.s,{x:0,z:0,hp:100});
   for (const [what,yaw,count] of [['yieldDriver',0,1],['yieldFull',Math.PI,5]]) {
-    assert.ok(ask(what,{yaw}).ok);
+    assert.ok((await ask(what,{yaw})).ok);
     run(.3);
     const car=map.cars.at(-1);
     assert.equal(car.seats.filter(Boolean).length,count);
@@ -291,4 +291,12 @@ test('bots go down the ropes of a helicopter that hovers low, and all reach the 
 test('the line for a pilot who flies off: up with whoever hangs there, and down again', () => {
   const { p, ask, run, map } = field(); ask('away'); Object.assign(p.s, { x: 0, z: 0, hp: 100 }); assert.ok(ask('r_flee').ok); const c = map.cars.at(-1), y = c.y; run(3); assert.ok(Math.abs(c.y - y) < 1, 'waits for him');
   p.s.hang = 21.8; p.s.ox = 1.8; p.s.oz = 1.85; run(30); assert.ok(c.y - y > 60, `${c.y - y}`); assert.ok(p.s.ride && p.s.hang > 20); run(45); assert.ok(c.y - y < 5 || !p.s.ride, `${c.y - y}`);
+});
+
+test('a new test ends the one before it: its vehicles and soldiers go, he stands on the ground whole; what follows on it or adds to a scene ends nothing', async () => {
+  const { g, map, p, ask, bots, run } = field(); ask('away'); run(1); const n = map.cars.length; let a = await ask('car'); assert.ok(a.ok, a.said); a = await ask('car', { yaw: 1.5 }); assert.ok(a.ok, a.said); assert.equal(map.cars.length, n + 2, 'single things add up');
+  a = await ask('h_fly'); assert.ok(a.ok, a.said); assert.equal(map.cars.length, n + 1, 'only the helicopter'); assert.equal(p.s.ride, n + 1); p.s.hp = 40;
+  a = await ask('h_hurt'); assert.ok(a.ok, a.said); assert.equal(map.cars[n].hp, 28, 'this one follows on it');
+  a = await ask('foe'); assert.ok(a.ok, a.said); assert.equal(map.cars.length, n, 'it is gone'); assert.ok(!p.s.ride && p.s.hp === 100 && p.s.grounded, 'on his feet'); assert.equal(bots().length, 1);
+  const was = bots()[0]; a = await ask('foe'); assert.ok(a.ok, a.said); assert.equal(bots().length, 1); assert.notEqual(bots()[0], was, 'a new enemy, not two'); g.players.get(p.id).s.hp = 0; a = await ask('enemy'); assert.ok(a.ok, a.said); assert.equal(p.s.hp, 100, 'shot down he can begin again');
 });

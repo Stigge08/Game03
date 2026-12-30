@@ -346,6 +346,8 @@ export class SoldierView {
 
   // In a car (car.js, a CarView): the seat's own pose, carried along with it
   sit(s, car, eye, dt = 0) {
+    if (this.inside !== car) { this.inside = car; if (typeof this.sat === 'number') this.sat = -1; }   // (the same place in another vehicle is another pose)
+    if (!car.A.poses[s.seat] && !(s.hold && car.hold)) return;   // (his vehicle was just replaced, and the old one is still in the picture for a moment)
     if (s.hold && car.hold) { if (this.sat !== undefined) { this.mixer.stopAllAction(); for (const q of [this.low, this.up, this.hands]) { q.on.clear(); q.id = 0; } this.rise_(); } return this.aloft(s, dt, car.world.map, eye, null, car); }   // (on his feet in a transport helicopter)
     if (car.kind) return this.aboard(s, car, eye);
     if (s.act !== ID.vehicle_enter_driver) this.leap = null; else if (this.leap || s.seat || (this.sat === undefined && (s.actT > 30 || s.ox || s.oz))) return this.hop(s, car, eye, dt);

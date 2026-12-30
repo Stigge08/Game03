@@ -111,7 +111,7 @@ const THINGS = {
   bv_car: { group: 'Bots against vehicles', name: 'I drive a car; three enemies with rocket launchers ahead', does: (t, p, l) => t.hunted(p, l, { kind: 0 }) },
   bv_heli: { group: 'Bots against vehicles', name: 'I fly the attack helicopter; three with rocket launchers below', does: (t, p, l) => t.hunted(p, l, { kind: 1 }) },
   bv_pack: { group: 'Bots against vehicles', name: 'My tank stands still; an enemy comes from behind with a breach pack', does: (t, p, l) => t.hunted(p, l, { kind: 2, n: 1, kit: 0, d: -22 }) },
-  bv_raid: { group: 'Bots against vehicles', name: 'Two mates go and shoot a gun of the enemy’s base to pieces, beside me', does: (t, p) => t.raid(p) },
+  bv_raid: { group: 'Bots against vehicles', name: 'Two mates go and shoot a gun of the enemy’s base to pieces, beside me', does: (t, p) => t.march(p) },
   onfoot: { group: 'Soldiers', name: 'Squad mate on foot, 60 m ahead', does: (t, p, l) => t.onfoot(p, l) },
   wounded: { group: 'Soldiers', name: 'A wounded mate in front of me', does: (t, p, l) => t.wounded(p, l) },
   enemy: { group: 'Soldiers', name: 'An enemy 20 m in front of me', does: (t, p, l) => t.enemy(p, l) },
@@ -187,6 +187,12 @@ const THINGS = {
   t_burning: { group: 'Engineer', name: 'A damaged car in front of me', does: (t, p, l) => { const a = t.car(p, l); if (a.ok) t.map.cars.at(-1).hp = 32; return a; } },
   t_heli: { group: 'Engineer', name: 'A damaged helicopter in front of me', does: (t, p, l) => { const a = t.heli(p, l); if (a.ok) t.map.cars.at(-1).hp = 32; return a; } },
   t_hole: { group: 'Engineer', name: 'A hole in the nearest wall', does: (t, p) => t.hole(p) },
+  en_tank: { group: 'Engineer bots', name: 'My tank is damaged and stands still; a mate comes and mends it', does: (t, p, l) => t.mender(p, l, 'tank') },
+  en_tyres: { group: 'Engineer bots', name: 'My car has two tyres shot; a mate comes and mends them', does: (t, p, l) => t.mender(p, l, 'tyres') },
+  en_gun: { group: 'Engineer bots', name: 'A mate at the flag puts up a sentry gun', does: (t, p) => t.engineer(p, 'gun') },
+  en_foe: { group: 'Engineer bots', name: 'An enemy 32 m ahead puts up a sentry gun against me', does: (t, p, l) => t.gunner(p, l) },
+  en_wall: { group: 'Engineer bots', name: 'A house at a flag has a hole; a mate builds it up again', does: (t, p) => t.engineer(p, 'wall') },
+  en_depot: { group: 'Engineer bots', name: 'Our hangar’s fuel is gone; a mate builds it up again', does: (t, p) => t.engineer(p, 'depot') },
   launch: { group: 'Launchers', name: 'Both launchers: four soldiers fire, load and lie down', does: (t, p, l) => t.lineup(p, l, 'launch') },
   t_lobs: { group: 'Launchers', name: 'An enemy fires a grenade launcher at me', does: (t, p, l) => t.lobbed(p, l) },
   g_show: { group: 'Packs and grenades', name: 'Four soldiers throw all they carry', does: (t, p, l) => t.lineup(p, l, 'throw') },
@@ -538,20 +544,43 @@ export class Testing {
   // he sits in a vehicle, and n enemies of one class who really fight stand d metres ahead (server/hunters.js)
   hunted(p, l, { kind, n = 3, kit = 2, d = 62 }) {
     const { map, game } = this, { s } = p; if (!game.battle) return NO('Only in a battle'); if (s.ride || s.hp <= 0 || s.air) return NO('On your feet, please'); this.afield(p); this.bring(p, false, n);
-    const got = kind === 2 ? this.tank(p, l, { seat: 0 }) : kind === 1 ? this.heli(p, l, { up: 40, seat: 0 }) : this.wheel(p, l); if (!got.ok) return got; const c = map.cars[s.ride - 1], who = [...game.battle.bots.all()].filter((q) => this.fit(q) && !q.s.ride && q.team !== p.team).slice(0, n); if (!who.length) return NO('No enemy is free: Match, Bots back');
+    const got = kind === 2 ? this.tank(p, l, { seat: 0 }) : kind === 1 ? this.heli(p, l, { up: 40, seat: 0 }) : this.atWheel(p, l); if (!got.ok) return got; const c = map.cars[s.ride - 1], who = [...game.battle.bots.all()].filter((q) => this.fit(q) && !q.s.ride && q.team !== p.team).slice(0, n); if (!who.length) return NO('No enemy is free: Match, Bots back');
     const { nav, bots } = game.battle, seen = (a, r) => { const x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r; return nav.open(x, z) && bots.motor.crews.sees(map, null, [x, heightAt(map, x, z) + 1.6, z], p, c, r, game.tick); };
     let yaw = l.yaw; if (kind !== 1) for (const [a, k] of [0, 0.3, -0.3, 0.6, -0.6, 1, -1, 1.5, -1.5].flatMap((a) => [[a, 1], [a, 0.75], [a, 0.55]])) if (seen(l.yaw + a + (d < 0 ? Math.PI : 0), Math.abs(d) * k)) { yaw = l.yaw + a; d *= k; break; }   // (from where they see it)
     who.forEach((q, k) => { const side = (k - (n - 1) / 2) * 8, X = c.x + Math.sin(yaw) * d + Math.cos(yaw) * side, Z = c.z + Math.cos(yaw) * d - Math.sin(yaw) * side; this.armed(q, kit, X, Z, Math.atan2(c.x - X, c.z - Z)); Object.assign(q.bot, { hold: 0, free: true }); }); return YES(kit ? 'They have rocket launchers' : 'He has breach packs');
   }
   // a bot as one of a certain class, put on his feet there
-  armed(q, kit, x, z, yaw) { const { map, game } = this, at = landing(map, x, z); q.kit = q.s.kit = kit; spawnSoldier(q.s, map, [0, 0], at); q.s.kit = kit; game.combat.fresh(q); q.safeTill = 0; this.stand(q, at, heightAt(map, at.x, at.z), yaw); Object.assign(q.bot, { yaw, pitch: 0, foe: null, seen: null, trip: null, in: null, hunt: null, creep: null, raid: null, bold: 0.9, calm: 0, with: null }); }
+  armed(q, kit, x, z, yaw) { const { map, game } = this, at = landing(map, x, z); q.kit = q.s.kit = kit; spawnSoldier(q.s, map, [0, 0], at); q.s.kit = kit; game.combat.fresh(q); q.safeTill = 0; this.stand(q, at, heightAt(map, at.x, at.z), yaw); Object.assign(q.bot, { yaw, pitch: 0, foe: null, seen: null, trip: null, in: null, hunt: null, creep: null, raid: null, mend: null, mendAt: 0, post: null, gunAt: 0, bold: 0.9, calm: 0, with: null }); }
+  // Engineers of ours at work by themselves (server/engineers.js): on what he sits in
+  mender(p, l, what) {
+    const { map, game } = this, { s } = p; if (!game.battle) return NO('Only in a battle'); if (s.ride || s.hp <= 0 || s.air) return NO('On your feet, please'); this.afield(p); const q = this.handy(p); if (!q) return NO('No bot of ours is free: Match, Bots back'); const got = what === 'tank' ? this.tank(p, l, { seat: 0, hp: 45 }) : this.atWheel(p, l); if (!got.ok) return got;
+    const c = map.cars[s.ride - 1], { nav } = game.battle; if (what === 'tyres') { setTyre(c, 0, TYRE.FLAT); setTyre(c, 3, TYRE.OFF); c.hp = 80; } let at = [c.x + 6, c.z + 6]; for (const a of [0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4, 3.1]) { const x = c.x + Math.sin(l.yaw + a) * 16, z = c.z + Math.cos(l.yaw + a) * 16; if (nav.free(x, z, c.x, c.z)) { at = [x, z]; break; } }
+    this.armed(q, ENGINEER, ...at, Math.atan2(c.x - at[0], c.z - at[1])); Object.assign(q.bot, { free: true, hold: 0, gunAt: Infinity }); return YES(`${q.name} is an Engineer. Stay in it, and stand still`);
+  }
+  handy(p) { this.bring(p, true); return [...this.game.battle.bots.all()].find((q) => this.fit(q) && !q.s.ride && q.team === p.team && this.game.battle.squads.mates(p, q)) || [...this.game.battle.bots.all()].find((q) => this.fit(q) && !q.s.ride && q.team === p.team); }
+  // on foot, and he looks on: at a flag, or at the fuel of our hangar
+  engineer(p, what) {
+    const { map, game } = this, { s } = p, b = game.battle; if (!b) return NO('Only in a battle'); if (s.ride || s.hp <= 0 || s.air) return NO('On your feet, please'); let to = null, look = null; const near = [...b.flags].sort((a, c) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(c.x - s.x, c.z - s.z));
+    if (what === 'depot') { const d = depotsOf(map).find((q) => q.kind === WHEELS && sideOf(map)(q.base) === p.team); if (!d) return NO('No military base on this map: start the server without MAP'); game.depots.end(d); game.depots.goes = game.depots.goes.filter((q) => q.d.h !== d.h); to = d; look = d; }
+    else if (what === 'gun') to = near[0];
+    else for (const f of near) { let least = 17; for (const h of map.houses?.list || []) h.b.forEach((q) => { if (q.f || q.st || q.m || q.k !== K.wall) return; const [x, y, z] = spot(h, q), [u, v] = [[0, 1], [1, 0], [0, -1], [-1, 0]][q.s], [X, Z] = toWorld(h, x + u * (M.cell / 2 + 0.3), z + v * (M.cell / 2 + 0.3)), d = Math.hypot(X - f.x, Z - f.z); if (d < least && b.nav.open(...toWorld(h, x + u * (M.cell / 2 + 2.2), z + v * (M.cell / 2 + 2.2)))) { least = d; to = f; look = { x: X, z: Z, y: h.y + y + 1.2 }; } }); if (to) break; }
+    if (!to) return NO('No house by a flag on this map'); const q = this.handy(p); if (!q) return NO('No bot of ours is free: Match, Bots back');
+    let at = null; for (const r of what === 'depot' ? [9, 11, 7, 13, 6] : [5, 7, 3, 9]) { for (let k = 0; k < 16 && !at; k++) { const a = k * Math.PI / 8, x = to.x + Math.sin(a) * r, z = to.z + Math.cos(a) * r; if ((what === 'depot' ? b.bots.engineers.straight({ x, z }, to.x + Math.sin(a) * 4, to.z + Math.cos(a) * 4) : b.nav.open(x, z) && b.nav.free(x, z, to.x + Math.sin(a) * 4, to.z + Math.cos(a) * 4)) && !(look && b.bots.engineers.shut(map, x, z, look.x, (look.y ?? heightAt(map, look.x, look.z) + 1.2), look.z, look.h))) at = { x, z }; } if (at) break; } at ||= to; const X = (look || to).x, Z = (look || to).z, yaw = Math.atan2(X - at.x, Z - at.z);
+    const mine = what === 'depot' ? at : landing(map, at.x + 1.5, at.z + 1.5); this.stand(p, mine, heightAt(map, mine.x, mine.z), yaw); this.armed(q, ENGINEER, at.x, at.z, yaw); if (what === 'depot') { const by = { x: at.x + Math.sin(yaw) * 1.5, z: at.z + Math.cos(yaw) * 1.5 }; this.stand(q, by, heightAt(map, by.x, by.z), yaw); } Object.assign(q.bot, { free: true, hold: 0, gunAt: what === 'gun' ? 0 : Infinity }); if (what === 'wall') game.ruins.blast(BOOM.rocket, look.x, look.y, look.z, null);
+    return { ...YES(what === 'gun' ? `${q.name} looks for a place for it` : `${q.name} is on to it`), yaw, pitch: 0 };
+  }
+  // an enemy Engineer who sees him, and has his sentry gun ready
+  gunner(p, l) {
+    const { map, game } = this, { s } = p, b = game.battle; if (!b) return NO('Only in a battle'); if (s.ride || s.hp <= 0 || s.air) return NO('On your feet, please'); this.afield(p); this.bring(p, false); const q = [...b.bots.all()].find((o) => this.fit(o) && !o.s.ride && o.team !== p.team); if (!q) return NO('No enemy is free: Match, Bots back');
+    for (const d of [32, 26, 20]) for (const a of [0, 0.3, -0.3, 0.7, -0.7, 1.2, -1.2, 1.9, -1.9, 2.6, -2.6]) { const x = s.x + Math.sin(l.yaw + a) * d, z = s.z + Math.cos(l.yaw + a) * d; if (!b.nav.free(s.x, s.z, x, z) || meet(map, s.x, s.y + 1.2, s.z, x, heightAt(map, x, z) + 1.2, z)) continue; this.armed(q, ENGINEER, x, z, Math.atan2(s.x - x, s.z - z)); Object.assign(q.bot, { free: true, hold: 0, gunAt: 0 }); return { ...YES(`${q.name} has one with him`), yaw: l.yaw + a }; } return NO('No open ground there: look another way');
+  }
   // at the wheel of a car
-  wheel(p, { yaw }) {
+  atWheel(p, { yaw }) {
     const { map } = this, { s } = p; if (map.cars.length >= MOST_CARS) return NO(`${MOST_CARS} vehicles is the most`); for (let d = 5; d < 34; d += 3) for (const a of [0, 0.4, -0.4, 0.9, -0.9]) { const x = s.x + Math.sin(yaw + a) * d, z = s.z + Math.cos(yaw + a) * d, w = waterAt(map, x, z); if ((w !== null && w > heightAt(map, x, z)) || treeAt(map, x, z, 3) || map.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 7) || map.houses?.list.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + 3)) continue; const c = newCar(map, x, z, yaw); if (!upright(c)) continue;
       c.idle = c.alone = 0; c.put = true; map.cars.push(c); this.own++; this.order.push('car'); Object.assign(s, { next: 0, act: 0, actT: 0, crouch: false, prone: false }); sit(map, s, { car: map.cars.length, seat: 0 }); return YES('You have it'); } return NO('No room in front of you');
   }
   // two of ours with rocket launchers on their way to a gun of the enemy's base, and he beside them
-  raid(p) {
+  march(p) {
     const { map, game } = this, { s } = p, b = game.battle; if (!b || !map.guns) return NO('No military base on this map: start the server without MAP'); if (s.ride || s.hp <= 0 || s.air) return NO('On your feet, please'); this.bring(p, true, 2); const H = b.bots.hunters, R = H.raids[p.team], who = [...b.bots.all()].filter((q) => this.fit(q) && !q.s.ride && q.team === p.team).slice(0, 2); if (who.length < 2) return NO('No bot of ours is free: Match, Bots back');
     const base = b.bases[other(p.team) - 1], l = Math.hypot(base.x, base.z), at = landing(map, base.x * (1 - 135 / l), base.z * (1 - 135 / l)), yaw = Math.atan2(base.x, base.z); who.forEach((q, k) => { this.armed(q, 2, at.x + 3 + k * 3, at.z + 3, yaw); q.bot.free = true; }); if (R.on) for (const q of R.on.who) q.bot.raid = null; R.on = null; const was = [R.guns, R.depots]; R.guns = 0; R.depots = 1; const O = H.send(p.team, who, R, game.tick, 240); [R.guns, R.depots] = was; if (!O) return NO('No gun left there: make them whole again'); O.told = true;   // (although they are of his squad)
     let from = at, least = Infinity; for (let r = 40; r <= 70; r += 10) for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12, x = O.spot[0] + Math.sin(a) * r, z = O.spot[1] + Math.cos(a) * r, w = waterAt(map, x, z), v = Math.abs(r - 50) - Math.hypot(x - base.x, z - base.z); if (v >= least || !b.nav.free(x, z, ...O.spot) || !b.nav.open(x + 4, z + 4) || (w !== null && w > heightAt(map, x, z))) continue; least = v; from = { x, z }; }   // (dry, and with open ground to where they fire from)

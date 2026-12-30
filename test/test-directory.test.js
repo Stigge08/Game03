@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import '../server/game.js';
 import { Testing } from '../server/testing.js';
 import { directory } from '../public/js/test-directory.js';
@@ -22,3 +23,4 @@ test('search spans categories, combines words and recognizes common names', () =
     assert.ok(ids(find('Vehicles', query)).includes(id), query);
   assert.deepEqual(find('Quick access', 'notfoundxyz'), []);
 });
+test('no method of the testing list is written twice (the later one would take the place of the first)', () => { const all = [...readFileSync(new URL('../server/testing.js', import.meta.url), 'utf8').matchAll(/^  (?:get |set |async |\*)?([a-zA-Z0-9]+)\(.*\{/gm)].map((m) => m[1]).filter((n) => !['if', 'for', 'while', 'switch'].includes(n)); assert.deepEqual(all.filter((n, k) => all.indexOf(n) !== k), []); });

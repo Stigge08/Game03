@@ -30,6 +30,7 @@ import { matchWeatherAt } from '../shared/commander.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { WAIT } from './combat.js';
 import { veiled } from '../shared/smoke.js';
+import { Engineers } from './engineers.js';
 import { Hunters } from './hunters.js';
 import { Motor } from './motor.js';
 
@@ -56,9 +57,9 @@ export function evadeGrenades(p,nades,now) {
 }
 
 export class Bots {
-  constructor(game, battle, luck) { this.game = game; this.battle = battle; this.luck = luck; this.motor = new Motor(game, battle, luck); this.hunters = new Hunters(this); this.fresh(); }
+  constructor(game, battle, luck) { this.game = game; this.battle = battle; this.luck = luck; this.motor = new Motor(game, battle, luck); this.hunters = new Hunters(this); this.engineers = new Engineers(this); this.fresh(); }
   open() { this.motor.open(); }
-  fresh() { this.squads = new Map(); this.called = [0, 0, 0]; this.sight = SIGHT; this.sunY = 1; this.hunters.fresh(); }
+  fresh() { this.squads = new Map(); this.called = [0, 0, 0]; this.sight = SIGHT; this.sunY = 1; this.hunters.fresh(); this.engineers.fresh(); }
   *all() { for (const p of this.game.players.values()) if (p.bot && !p.target) yield p; }   // (targets: practice.js)
   add(team) {
     const used = new Set([...this.game.players.values()].map((p) => p.name)), free = NAMES.filter((n) => !used.has(n)), p = this.game.add(free[Math.floor(this.luck() * free.length)] || `Bot ${this.game.players.size}`, null); p.squad = this.battle.squads.place(team); p.team = p.s.team = team; this.battle.clean(p);
@@ -74,7 +75,7 @@ export class Bots {
   idle(p) { const { s } = p, c = s.ride && this.game.current.map.cars?.[s.ride - 1], v = c ? speedOf(c) : 0; return { seq: 0, mx: 0, mz: c && !s.seat && Math.abs(v) > 0.5 ? -Math.sign(v) : 0, yaw: c && flies(c) && !s.seat ? heading(c) : p.bot.yaw, pitch: c && flies(c) ? 0 : p.bot.pitch || 0, buttons: c && !s.seat && !flies(c) ? BTN.JUMP : 0, cmd: 0 }; }
   // his class: one that nobody else in his squad has, people first; he keeps his own if he can
   kit(p) { const has = new Set([...this.battle.squads.members(p)].filter((q) => q !== p && (!q.bot || q.alive)).map((q) => q.kit)); if (p.bot.told && !has.has(p.kit)) return p.kit; const free = CLASSES.map((c, k) => k).filter((k) => !has.has(k)); p.bot.told = true; return free.length ? free[Math.floor(this.luck() * free.length)] : Math.floor(this.luck() * CLASSES.length); }
-  wake(p, place) { p.bot.request = null; p.bot.patrol = null; p.bot.crew = false; p.kit = this.kit(p); this.game.spawn(p, place); const b = p.bot, [near, far] = CLASSES[p.kit].bot.from; b.range = near + b.eager * (far - near); Object.assign(b, { close: false, yaw: p.s.x > 0 ? -1.5 : 1.5, pitch: 0, foe: null, seen: null, react: 0, track: 0, way: null, spot: null, cover: null, coverTill: 0, aid: null, stuck: 0, dodge: 0, dodgeTill: 0, throwing: 0, burst: 0, rest: 0, side: 1, sideTill: 0, low: 0, run: null, px: p.s.x, pz: p.s.z, again: 40 + this.luck() * 260, with: null, aimsFor: undefined, noAid: 0, calling: 0, hand: 0, shell: null, shelled: 0, fetch: 0, stare: null, under: 0, alarm: 0, heard: -99, notice: null, flank: 0, rocket: 0, trip: null, in: null, hunt: null, creep: null, raid: null }); }
+  wake(p, place) { p.bot.request = null; p.bot.patrol = null; p.bot.crew = false; p.kit = this.kit(p); this.game.spawn(p, place); const b = p.bot, [near, far] = CLASSES[p.kit].bot.from; b.range = near + b.eager * (far - near); Object.assign(b, { close: false, yaw: p.s.x > 0 ? -1.5 : 1.5, pitch: 0, foe: null, seen: null, react: 0, track: 0, way: null, spot: null, cover: null, coverTill: 0, aid: null, stuck: 0, dodge: 0, dodgeTill: 0, throwing: 0, burst: 0, rest: 0, side: 1, sideTill: 0, low: 0, run: null, px: p.s.x, pz: p.s.z, again: 40 + this.luck() * 260, with: null, aimsFor: undefined, noAid: 0, calling: 0, hand: 0, shell: null, shelled: 0, fetch: 0, stare: null, under: 0, alarm: 0, heard: -99, notice: null, flank: 0, rocket: 0, trip: null, in: null, hunt: null, creep: null, raid: null, mend: null, mendAt: 0, post: null, gunAt: 0 }); }
   update() {
     const { game } = this, now = game.tick; if (now % 15 === 0 || !this.told) { this.told = true; const w = matchWeatherAt(now / TICK_RATE, game.commander), night = (this.sunY = sunAt(w.hour)[1]) < 0 ? 0.6 : 1; this.sight = SIGHT * night * clamp(1.25 - w.haze * 0.13, 0.35, 1); }
     this.motor.crews.update(); this.hunters.update(); if (now % TICK_RATE === 0) for (const p of this.all()) this.tune(p); this.whiz(now); for (const c of game.current.map.cars || []) if (c.horn) c.calls = now + 6 * TICK_RATE;
@@ -165,9 +166,9 @@ export class Bots {
     // the grenade launcher against a car or a helicopter: no more than a help, from close by, one of us at a time and not again for a while. (Rockets and breach packs: hunters.js)
     if (b.foe?.s.ride && classOf(s).launcher === LOBS && !b.rocket && !b.aid && !b.creep && s.mag3 + s.spare3 > 0) { const c = map.cars[b.foe.s.ride - 1]; if (c && c.hp > 0 && c.kind !== 2 && b.far > 17 && b.far < 50 && now > (c.pelted || 0) && this.luck() < 0.3 && !this.motor.crews.mates(p, c.x, c.z, 10)) { c.pelted = now + (5 + this.luck() * 5) * TICK_RATE; b.rocket = now + (s.mag3 ? 5 : 9) * TICK_RATE; b.had = s.mag3 + s.spare3; } }
     if (b.rocket && (now > b.rocket || !b.foe?.s.ride || s.mag3 + s.spare3 < b.had)) b.rocket = 0;
-    this.shells(p, now); this.gives(p, now); this.glints(p, now); this.lays(p); this.hunters.look(p, now);
+    this.shells(p, now); this.gives(p, now); this.glints(p, now); this.lays(p); this.hunters.look(p, now); this.engineers.look(p, now);
     // a car to get into
-    if (b.foe && b.far < b.range) b.trip = null; else if (!b.run && !b.cover && !b.aid && !b.trip && !b.creep) b.trip = this.motor.wants(p, f, now); if (b.aid || b.run) b.trip = null;
+    if (b.foe && b.far < b.range) b.trip = null; else if (!b.run && !b.cover && !b.aid && !b.trip && !b.creep && !b.mend) b.trip = this.motor.wants(p, f, now); if (b.aid || b.run) b.trip = null;
     // the way on: with the leader, if he is a person, or on his order with the first of those he sent; else to the flag, and round about it
     b.with = this.turnBack(p, lead) || (sent ? sent.first === p ? this.gather(p, flag, now) : this.beside(p, sent.first, flag) : this.beside(p, lead, flag) || this.home(p, lead)); if (b.with) { b.spot = null; b.way = b.with.way; }
     else if (inZone(flag, s) || Math.hypot(flag.x - s.x, flag.z - s.z) < ZONE * 0.8) { if (!b.spot || b.spotAt !== f || now > b.spotTill) { const a = this.luck() * Math.PI * 2, r = 3 + this.luck() * 9, x = flag.x + Math.sin(a) * r, z = flag.z + Math.cos(a) * r; if (battle.nav.open(x, z)) { b.spot = [x, z]; b.spotAt = f; b.spotTill = now + (5 + this.luck() * 9) * TICK_RATE; } } b.way = b.spot; }
@@ -352,6 +353,7 @@ export class Bots {
       }
     }
     if ((b.hunt || b.creep) && this.hunters.act(p, i, now)) return i;
+    if ((b.post || b.mend) && this.engineers.act(p, i, now)) return i;
     if (!s.act && !s.next && s.weapon !== slot) i.cmd = CMD.HANDS + slot;
     if (b.throwing) { if (now > b.throwing) b.throwing = 0; else { this.turn(b, b.lob[0], b.lob[1], 0.14); i.yaw = b.yaw; i.pitch = b.pitch; if (!b.cast && Math.abs(wrapAngle(b.lob[0] - b.yaw)) < 0.04) { i.cmd = b.hides ? CMD.SMOKE : CMD.GRENADE; b.cast = true; } if (!b.run) return i; } }
     if (b.run) { go = b.run; fast = true; } else if (b.aid) { const q = b.aid.s, d = toFallen(q, s.x, s.z); if (q.hp > 0 || q.dead) b.aid = null; else if (d < REACH - 0.35) { i.buttons |= BTN.USE; look = [Math.atan2(q.x - s.x, q.z - s.z), -0.6]; } else { go = [q.x + Math.sin(q.yaw) * 0.9 - s.x, q.z + Math.cos(q.yaw) * 0.9 - s.z]; fast = d > 5; } }
@@ -378,7 +380,7 @@ export class Bots {
   // towards (x, z), round trunks, cars, fire and each other
   walk(p, i, [x, z], fast, now, map) {
     const s = p.s, b = p.bot; let a = Math.atan2(x, z); if (now < b.dodgeTill) a += b.dodge; else if (fast && now < b.under && !b.trip) a += Math.sin(now * 0.085 + b.off) * 0.42; if ((now + b.think) % 5 === 0 || b.bend === undefined) {
-      b.bend = 0; const sec = Math.floor(now / TICK_RATE) & 65535, free = (r) => { const u = Math.sin(a + r), v = Math.cos(a + r); for (const l of [0.9, 1.9]) { const X = s.x + u * l, Z = s.z + v * l; if (nearbyLights(map,X,Z)?.some(f => f.down == null && (X-f.px)**2+(Z-f.pz)**2 < .7**2) || treeAt(map, X, Z, 0.42) || (map.houses && pushOut(map, X, Z, s.y + 0.4, s.y + 1.8, 0.3)[0] !== X)) return false; for (const c of map.cars || []) if (c !== b.creep?.c && Math.hypot(c.x - X, c.z - Z) < (c.kind === 2 ? 3.9 : 2.2) && Math.abs(c.y - CAR.cog - s.y) < 2) return false; } return b.run || !map.fire?.size || !burning(map, s.x + u * 3.2, heightAt(map, s.x + u * 3.2, s.z + v * 3.2), s.z + v * 3.2, sec); }; for (const r of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) if (free(r)) { b.bend = r; break; }
+      b.bend = 0; const sec = Math.floor(now / TICK_RATE) & 65535, free = (r) => { const u = Math.sin(a + r), v = Math.cos(a + r); for (const l of [0.9, 1.9]) { const X = s.x + u * l, Z = s.z + v * l; if (nearbyLights(map,X,Z)?.some(f => f.down == null && (X-f.px)**2+(Z-f.pz)**2 < .7**2) || treeAt(map, X, Z, 0.42) || (map.houses && pushOut(map, X, Z, s.y + 0.4, s.y + 1.8, 0.3)[0] !== X)) return false; for (const c of map.cars || []) if (c !== b.creep?.c && c !== b.mend?.c && Math.hypot(c.x - X, c.z - Z) < (c.kind === 2 ? 3.9 : 2.2) && Math.abs(c.y - CAR.cog - s.y) < 2) return false; } return b.run || !map.fire?.size || !burning(map, s.x + u * 3.2, heightAt(map, s.x + u * 3.2, s.z + v * 3.2), s.z + v * 3.2, sec); }; for (const r of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) if (free(r)) { b.bend = r; break; }
       b.ax = b.az = 0; for (const q of this.game.players.values()) { if (q === p || !q.alive || q.s.dead || q === b.aid) continue; const u = s.x - q.s.x, v = s.z - q.s.z, d2 = u * u + v * v; if (d2 < 4 && d2 > 1e-4) { b.ax += u / d2; b.az += v / d2; } } }
     a += b.bend; const u = Math.sin(a) + (b.ax || 0) * 0.5, v = Math.cos(a) + (b.az || 0) * 0.5, l = Math.hypot(u, v) || 1, S = Math.sin(i.yaw), C = Math.cos(i.yaw); i.mz = (u * S + v * C) / l; i.mx = (-u * C + v * S) / l; b.moving = true; if (fast && i.mz > 0.5) i.buttons = (i.buttons | BTN.SPRINT) & ~BTN.CROUCH & ~BTN.AIM;
   }

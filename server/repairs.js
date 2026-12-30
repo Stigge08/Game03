@@ -47,7 +47,7 @@ export class Repairs {
   work(p) { p.strokeAt = this.game.tick; }
   update() {
     const now = this.game.tick; for (const p of this.game.players.values()) {
-      const s = p.s, out = p.alive && !p.bot && s.weapon === TOOL && classOf(s).tool === REPAIRS && !s.dead && s.hp > 0 && !s.ride && !s.air; if (!out) { if (p.fix) p.fix = null; continue; }
+      const s = p.s, out = p.alive && (!p.bot || p.bot.mend) && s.weapon === TOOL && classOf(s).tool === REPAIRS && !s.dead && s.hp > 0 && !s.ride && !s.air; if (!out) { if (p.fix) p.fix = null; continue; }
       const busy = now - (p.strokeAt ?? -99) < LATE, stroke = p.strokeAt === now - 1; if (!stroke && (now + p.id) % STROKE) continue;
       const to = this.find(p), was = p.fix, same = was && was.what === to.what && was.h === to.h && was.car === to.car && was.n === to.n && was.c === to.c; to.done = same && busy ? was.done : 0; p.fix = to; if (!stroke) continue;
       if (to.what === AT.CAR) this.mend(p, to.car); else if (to.what === AT.TYRE) { if (++to.done >= to.need) { setTyre(to.car, to.n, TYRE.WHOLE); if (to.car.worn) to.car.worn[to.n] = 0; to.done = 0; this.earned(p, 0.5, 'repaired'); } } else if (to.what === AT.PIECE && ++to.done >= (to.c < 0 ? LARGE : PIECE)) { this.piece(p, to); to.done = 0; }

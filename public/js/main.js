@@ -163,8 +163,8 @@ const client = new Client({
   onLamp: at => fight?.glass(at),
   onSwitch: (h) => sound.flick(h, client.s),
   onBroke: (o) => { world?.broke(o); if (o.why === 6) { const b = pieceBox(o.h, o.list[0][0], -1), [x, z] = toWorld(o.h, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2); sound.placed(x, o.h.y + (b.y0 + b.y1) / 2, z); } for (const q of fight?.nades || []) if (Math.hypot(q.g.x - o.h.x, q.g.z - o.h.z) < o.h.r) q.g.still = false; if (o.why === 2 || o.why === 3) shake = Math.min(2.6, shake + (o.why === 2 ? 1.2 : 0.5) / (1 + (Math.hypot(o.h.x - eye.x, o.h.z - eye.z) / 14) ** 2)); },
-  onMap: (hash) => { tests?.again(); pendingMap = assets ? useMap(hash).catch(mapError) : hash; },
-  onKick: (why) => { joined = false; client.waits = false; $('#drop').hidden = true; delete document.body.dataset.sheet; input.enabled = false; document.exitPointerLock?.(); playing(false); if (why === 'out of date' && reloadForUpdate({ key: 'game03.update' })) { loading('The game was updated. Loading the new version…'); document.body.classList.add('loading'); return; } ended(why === 'out of date' ? 'The game was updated, but the new version isn’t here yet. Trying again in a moment.' : why === 'server full' ? 'The server is full. Try again in a while.' : why); },
+  onMap: (hash) => { $('#matchName').textContent = client.match || ''; tests?.again(); pendingMap = assets ? useMap(hash).catch(mapError) : hash; },
+  onKick: (why) => { joined = false; client.waits = false; $('#drop').hidden = true; delete document.body.dataset.sheet; input.enabled = false; document.exitPointerLock?.(); playing(false); if (why === 'out of date' && reloadForUpdate({ key: 'game03.update' })) { loading('The game was updated. Loading the new version…'); document.body.classList.add('loading'); return; } ended(why === 'out of date' ? 'The game was updated, but the new version isn’t here yet. Trying again in a moment.' : why === 'server full' ? 'This match is full. Pick another one, or try again in a while.' : why === 'match over' ? 'This match is over: everyone had left it. Pick another one in the menu.' : why); },
   onShot: (b, s) => { if (b.sentry) return; if (b.setOff) { sound.click(ready(client.map, s) ? 'zoom' : 'dry'); return; } if (b.charge) { sound.stick(b.x, b.y, b.z, true); charges?.let(b); return; } if (b.mend) { fight?.mend(world.map, s, true, mine?.nozzle(nozzle)); return; } if (b.pack) { sound.click('in'); return; } if (b.flare) { fight?.strikes.flare(b, client.team, client.battle?.bases[client.team - 1]); return; } if (b.nade) { fight?.nade(b, true, client.id); return; } if (b.base) { fight?.shot(b, posts.one(b.base - 1), true, client.id); kick(GUNS[b.gun]); shake = Math.min(1.2, shake + (b.gun === 17 ? 0.9 : 0.12)); return; } fight?.shot(b, mine, true, client.id); kick(gunOf(s)); }, onEvent: happened,
   onStatus: (s) => { if (!joined) return; say(s === 'open' ? '' : 'Connection lost. Reconnecting…'); if (!world) loading(s !== 'reconnecting' ? 'Connecting to the match…' : 'The server can’t be reached. Trying again…'); },
 });
@@ -202,7 +202,7 @@ $('#addGuest').onclick = () => {
     pair.stop();
     pair = null;
     document.body.classList.remove('local-pair');
-    history.replaceState(null, '', location.pathname);
+    history.replaceState(null, '', location.pathname + (chosen ? `?match=${encodeURIComponent(chosen)}` : ''));
     size();
     if (client.waits || client.s.dead) dropMap(true);
     else menu(false);
@@ -212,7 +212,7 @@ $('#addGuest').onclick = () => {
   pair = new LocalPair(client, input, camera, mode === 'pads', hanging);
   pair.maps(small);
   document.body.classList.add('local-pair');
-  pair.guest.connect(guestName(client.net.name), level, playMode);
+  pair.guest.connect(guestName(client.net.name), level, playMode, client.net.match);
   size();
   menu(false);
 };
@@ -420,7 +420,7 @@ function steady(dt) {
   if (sighted) { const k = 1 / Math.max(1, sights.fov) * 180 / Math.PI * 9, u = clamp(wrapAngle(input.yaw - sights.yaw) * k, -7, 7), v = clamp((input.pitch - sights.pitch) * k, -7, 7), q = 1 - Math.exp(-dt * 11); sights.x += (u - sights.x) * q; sights.y += (v - sights.y) * q; } else sights.x = sights.y = 0; sights.yaw = input.yaw; sights.pitch = input.pitch;
 }
 // whoever starts a match says how good the enemy's bots are: chosen on the launch page (menu.js)
-const level = Number(localStorage.getItem('game03.level') ?? 1), playMode = Number(localStorage.getItem('game03.mode') ?? 0);
+const level = Number(localStorage.getItem('game03.level') ?? 1), playMode = Number(localStorage.getItem('game03.mode') ?? 0), chosen = new URLSearchParams(location.search).get('match') || '';   // (the match picked on the launch page; none: the server picks)
 const helps = (o) => o.act === ID.revive_other_enter || o.act === ID.revive_other_loop; let kneeling = [];   // who is down on one knee beside someone
 let mapSide = 0;   // the side the open map was last shown for
 let fresh = false;   // just dropped in: nothing carries over from where the soldier was
@@ -461,7 +461,7 @@ addEventListener('keydown', (e) => {
 }, true);
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && joined && !input.locked && performance.now() - input.unlockedAt > 200) { if (sheet()) { if (client.waits && sheet() === $('#drop')) openFrom(() => menu(true)); else back(sheet()); } else menu(true); } });
 input.onLockChange = (on) => { if (!on && joined && !sheet() && document.hasFocus()) menu(true); };   // Esc gives the mouse back: that is the menu
-function enter() { if (joined) return; loading('Connecting to the match…'); joined = true; const n = (localStorage.getItem('game03.name') || '').trim() || 'Soldier'; playing(true); input.enabled = true; sound.init(); if (localStorage.getItem(FIGURES) === '1') loadGraphics(); if (launchTest && CLASSES[launchTest.kit]) client.kit = launchTest.kit; client.waits = !!pair || !soloTesting && !new URLSearchParams(location.search).has('auto'); client.connect(n, level, playMode); if (pair) pair.guest.connect(guestName(n), level, playMode); stayAwake(); }
+function enter() { if (joined) return; loading('Connecting to the match…'); joined = true; const n = (localStorage.getItem('game03.name') || '').trim() || 'Soldier'; playing(true); input.enabled = true; sound.init(); if (localStorage.getItem(FIGURES) === '1') loadGraphics(); if (launchTest && CLASSES[launchTest.kit]) client.kit = launchTest.kit; client.waits = !!pair || !soloTesting && !new URLSearchParams(location.search).has('auto'); client.connect(n, level, playMode, chosen); if (pair) pair.guest.connect(guestName(n), level, playMode, chosen); stayAwake(); }
 function playing(on) { document.body.classList.toggle('playing', on); for (const id of ['#hud', '#dot', '#slots', '#fight', '#battle', '#aloft']) $(id).hidden = !on; help(false, false); }
 
 // ---- what is on the screen for each way of playing ----

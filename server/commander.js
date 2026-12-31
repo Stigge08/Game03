@@ -52,9 +52,9 @@ export class Commander {
     const { battle } = this.game;
     if (!battle) return;
     battle.size = this.capacity;
-    battle.level = 1;
+    battle.level = this.game.level ?? 1;
     battle.rest = '';
-    battle.kept.clear();
+    if (!this.game.keeps) battle.kept.clear();   // (a battle that goes on knows them again)
     battle.fill();
     for (const bot of battle.bots.all()) battle.bots.tune(bot);
   }

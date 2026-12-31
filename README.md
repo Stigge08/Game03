@@ -152,7 +152,9 @@ You wake up in the barracks at the start of a battle, and drop in at the hangar 
 
 ## Starting and joining
 
-The launch page shows the match that runs on this server. **Play** joins it; if nobody is in it, Play starts one with the difficulty you chose last. **Start a match** lets you choose how good the enemy's bots are: easy, normal or hard. That holds for everyone who joins, and can only be chosen while no match is running. Your name and settings are there too, and on this computer the map editor (`npm run dev`).
+The launch page lists the matches on this server, those with people in them first. One, **Main battle**, always runs, with bots when nobody is there. You join it as it is being played, and when a battle ends the next one draws its mode and its official map by lot. **Play first match** joins the first in the list with room; under **Running matches** you pick one yourself.
+
+**Start a match** opens one of your own, from scratch, with a name, a mode, a map and how good the enemy's bots are (easy, normal or hard). You command it, and the next player takes over if you leave. It closes two minutes after the last person has left. A server holds four matches at once, the main one included; set another number with `MATCHES`. With `npm run dev` the main battle waits while nobody is in it, unless you set `KEEP=1`. Your name and settings are there too, and on this computer the map editor (`npm run dev`).
 
 Then you choose where to drop in: click a base, a flag or a squad mate and confirm, or jump from the plane. Drag the map to move it, and zoom with the wheel or + and −. It shows your own side and explosions, never the enemy. `/?auto` skips the choice, for testing.
 

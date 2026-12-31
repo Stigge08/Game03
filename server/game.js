@@ -119,7 +119,11 @@ export class Game {
     else if (type === C.SIDE && this.battle && !this.solo) p.conn.send(new Writer(4).u8(S.SIDE).raw(Uint8Array.from(this.battle.squads.cross(p, r.u8()))).bytes());
     else if (type === C.DROP && p.alive && (!p.s.air || p.s.dead) && this.tick - p.dropAt >= TICK_RATE / 2 && (p.s.dead ? this.tick - p.deadAt >= WAIT : p.s.hp > 0 && this.tick - p.hurtAt > CALM)) { p.kit = kitFrom(r.u8()); this.spawn(p, readPlace(r)); }   // (alive too, for trying the map, but not to get out of a fight)
   }
-  connect(conn) {
+  refuse(conn, why, code) { conn.send(new Writer(32).u8(S.KICK).str(why).bytes()); conn.close(code, why); }
+  // match: which of the server's it is (matches.js)
+  // keeps: the battle goes on as it is when somebody comes, and nobody starts it by being the first; begins: it does start anew once, for the first one who drops in;
+  // next(): what is played after this battle; owner: the key of the player who opened the match; level: how good its bots are without a commander's word
+  connect(conn, match = null) {
     let p = null;
     const hello = setTimeout(() => { if (!p) conn.close(4001, 'no hello'); }, 8000);
     conn.on('message', (data, binary) => {
@@ -135,9 +139,9 @@ export class Game {
         const known = key && all.find((q) => q.key === key); p = (token && all.find((q) => q.token === token)) || (known?.away ? known : null);
         if (p) { const old = p.conn; p.conn = conn; p.away = false; p.name = name; p.session = new SnapshotSession(conn, { types: TYPES, stats: this.stats }); p.alive = false; if (old && old !== conn) old.close(4003, 'resumed elsewhere'); }
         else if (this.commander.occupied >= this.commander.capacity) { conn.send(new Writer(32).u8(S.KICK).str('server full').bytes()); return conn.close(4004, 'full'); }
-        else { p = this.add(name, conn); p.key = known ? '' : key; if (this.battle && !this.solo && this.commander.occupied === 1) this.battle.start(level, mode); this.battle?.enlist(p); this.battle?.fill(); this.log(`[game] ${name} joined (${this.players.size})`); }
+        else { p = this.add(name, conn); p.key = known ? '' : key; if (this.battle && !this.solo && !this.keeps && this.commander.occupied === 1) this.battle.start(level, mode); this.battle?.enlist(p); this.battle?.fill(); this.log(`[game] ${name} joined (${this.players.size})`); }
         p.lastSeq = 0; clearTimeout(hello);
-        conn.send(new Writer(64).u8(S.WELCOME).u8(p.id).u32(this.tick).str(p.token).bytes()); conn.send(this.mapMessage()); conn.send(this.housesMessage()); this.commander.join(p);
+        conn.send(new Writer(64).u8(S.WELCOME).u8(p.id).u32(this.tick).str(p.token).str(match?.id || '').str(match?.name || '').bytes()); conn.send(this.mapMessage()); conn.send(this.housesMessage()); this.commander.join(p); if (this.owner && p.key === this.owner) { this.owner = ''; if (this.commander.leader !== p) { this.commander.assign(p); this.commander.tell(); } }
       } catch (e) { this.log(`[game] closed on ${p?.name || 'someone new'}: ${e.stack}`); conn.close(4000, 'bad message'); }   // (what the message itself set off counts too: a fault in spawn, say)
     });
     conn.on('close', (code) => {   // ten seconds to come back, unless he left for good

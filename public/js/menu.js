@@ -7,6 +7,7 @@ import { MODES, SIDES } from '/shared/battle.js';
 import { readChoice } from './render/quality.js';
 import { mobileProfile } from './mobile.js';
 import { worker } from './app.js';
+import { secret } from './secret.js';
 import { load } from './bindings.js';
 import { Focus, PadKeys, footOf, hintsOn, showFoot, styleOf } from './focus.js';
 import { onMac } from './controls.js';
@@ -29,9 +30,9 @@ fetch('/api/version', { cache:'no-store' }).then(response => response.json()).th
   editor.textContent = 'Map editor';
   $('.profile').prepend(editor);
 }).catch(() => {});
-// What the server is doing, asked again every few seconds. A match is running when there are people in it: until then its
-// bots only wait, and whoever comes first starts it and chooses how good the enemy's bots are.
-let status = null, lost = false, match = null, seen = '';
+// What the server is doing, asked again every few seconds: its matches, as they are played (server/matches.js). One is always
+// there; players start others. The first in the list is where the big button goes: people first.
+let status = null, lost = false, match = null, matches = [], ping = 0, seen = '';
 let level = Number(localStorage.getItem('game03.level') ?? 1);
 if (!LEVELS[level]) level = 1;
 let mode = Number(localStorage.getItem('game03.mode') ?? 0);
@@ -42,10 +43,11 @@ async function refresh() {
     if (!response.ok) throw Error('no status');
     status = await response.json();
     lost = false;
-    const ping = Math.round(performance.now() - from), people = status.people ?? status.players;
-    match = people ? { map:status.map, people, size:status.players, battle:status.battle, bots:status.bots, level:LEVELS[status.level], mode:MODES[status.mode] || MODES[0], push:status.push, tickets:status.tickets, ping } : null;
-  } catch { lost = true; match = null; }
-  const now = JSON.stringify([lost, status?.map, status?.battle, match && { ...match, ping:Math.round(match.ping/10) }]);
+    ping = Math.round(performance.now() - from);
+    matches = status.matches || [];
+    match = matches.find(m => m.people < m.capacity) || matches[0] || null;
+  } catch { lost = true; match = null; matches = []; }
+  const now = JSON.stringify([lost, status?.full, matches, Math.round(ping/10)]);
   if (now === seen) return;   // (what has the focus is only drawn again when something changed)
   seen = now;
   home();
@@ -54,8 +56,9 @@ async function refresh() {
 setInterval(() => { if (!document.hidden) refresh(); }, 3000);
 // draws something anew and gives the focus back to the button that had it
 function again(draw) {
-  const had = document.activeElement?.dataset?.action;
+  const had = document.activeElement?.dataset?.action, which = document.activeElement?.dataset?.match, top = dialog.scrollTop;
   draw();
+  if (which) { const same = [...dialog.querySelectorAll('[data-match]:enabled')].find(b => b.dataset.match === which); if (same) { same.focus(); dialog.scrollTop = top; return; } }
   if (had && !document.activeElement?.dataset?.action) (dialog.open ? dialog : document).querySelector(`[data-action=${had}]:enabled`)?.focus();
 }
 const title = name => { const text = String(name ?? 'valley'); return text[0].toUpperCase() + text.slice(1); };
@@ -89,28 +92,34 @@ function icons() {
 }
 let page = '', returnTo, draft;
 
+const howFar = m => !m.battle ? '—' : m.winner ? 'Between two battles' : m.push ? `Round ${m.push.round}, sector ${m.push.sector} · ${m.tickets[m.push.side-1]} tickets` :
+  `${SIDES[1]} ${m.tickets[0]} – ${m.tickets[1]} ${SIDES[2]}`;
+const modeOf = m => m.battle ? MODES[m.mode] || MODES[0] : 'Free practice';
 function list() {
-  const none = lost ? 'The server can’t be reached. Trying again…' : !status ? 'Looking for matches…' : `No match is running. Press Play or Start a match, and you begin one on ${escapeText(title(status.map))}.`;
-  return '<div class="bar"><h2>Running matches</h2></div>' + (!match ? `<p class="empty">${none}</p>` :
-    `<div class="row labels"><span>Map</span><span>Mode</span><span>People / Bots</span><span>Enemy bots</span><span>Tickets</span><span>Ping</span></div>
-      <div class="row">
-        <strong>${escapeText(title(match.map))}</strong><span>${match.battle ? match.mode : 'Free practice'}</span>
-        <span>${some(match.people)} <em>· ${match.size-match.people} bots</em></span>
-        <span>${match.battle ? match.level : '—'}</span><span>${match.push ? `Round ${match.push.round}, sector ${match.push.sector} · ${match.tickets[match.push.side - 1]}` : match.tickets ? `${SIDES[1]} ${match.tickets[0]} – ${match.tickets[1]} ${SIDES[2]}` : '—'}</span>
-        <span class="ping"><i data-icon="ping"></i>${match.ping} ms</span>
-        <button data-action="play" aria-label="Join ${escapeText(title(match.map))}">Join</button>
-      </div>`);
+  const none = lost ? 'The server can’t be reached. Trying again…' : 'Looking for matches…';
+  return '<div class="bar"><h2>Running matches</h2></div>' + (!matches.length ? `<p class="empty">${none}</p>` :
+    `<div class="matches"><div class="row labels"><span>Match</span><span>Mode / Map</span><span>People / Bots</span><span>Enemy bots</span><span>Score</span><span>Ping</span></div>` +
+    matches.map(m => {
+      const full = m.people >= m.capacity;
+      return `<div class="row">
+        <strong>${escapeText(m.name)}</strong><span>${modeOf(m)} <em>· ${escapeText(title(m.map))}</em></span>
+        <span>${some(m.people)} <em>· ${m.size-m.people} bots</em></span>
+        <span>${m.battle ? LEVELS[m.level] : '—'}</span><span>${howFar(m)}</span>
+        <span class="ping"><i data-icon="ping"></i>${ping} ms</span>
+        <button data-action="join" data-match="${escapeText(m.id)}" aria-label="Play ${escapeText(m.name)}"${full ? ' disabled' : ''}>${full ? 'Full' : 'Play'}</button>
+      </div>`;
+    }).join('') + '</div>');
 }
 function home() {
-  const battle = status?.battle !== false;
-  $('#map').textContent = title(status?.map);
-  const how = match ? match.mode : MODES[mode];   // (what runs, or what Play would start)
+  const battle = status?.battle !== false, how = match ? modeOf(match) : MODES[mode];
+  $('#map').textContent = title(match?.map ?? status?.map);
   $('#mode').textContent = battle ? how : 'Free practice';
-  $('#size').textContent = battle ? (status?.capacity || 32) + ' player slots' : 'No sides';
+  $('#size').textContent = battle ? (match?.capacity || 32) + ' player slots' : 'No sides';
   $('#goal').textContent = battle && how === 'Breakthrough' ? `${SIDES[1]} against ${SIDES[2]}. One side attacks sector by sector, the other holds. Then they swap.` : battle ? `${SIDES[1]} against ${SIDES[2]}. Capture and hold the flags to drain enemy tickets.` : 'Drop in anywhere and try things out.';
-  $('[data-action=create]').disabled = !!match || lost || !battle;   // (one match a server: whoever comes now joins it)
-  $('#hint').textContent = lost ? 'The server can’t be reached. Trying again…' : !status ? '' : !battle ? '' :
-    match ? `Play joins the match that is running: ${some(match.people)}, ${match.bots ? match.level.toLowerCase() + ' enemy bots' : 'bots off'}` : `Play starts a match with ${status.bots ? LEVELS[level].toLowerCase() + ' enemy bots' : 'bots off'}`;
+  $('[data-action=create]').disabled = lost || !battle || !!status?.full;
+  $('#hint').textContent = lost ? 'The server can’t be reached. Trying again…' : !match ? '' :
+    `Play first match joins ${match.name}: ${how}, ${match.people ? some(match.people) : 'no people yet'}${match.battle ? match.bots ? `, ${LEVELS[match.level].toLowerCase()} enemy bots` : ', bots off' : ''}.` +
+    (status.full ? ' No room for another match right now.' : '');
   icons();
 }
 function modal(title, content, wide=false) {
@@ -139,7 +148,30 @@ function choices(label, options) {
       `<button disabled>${value}</button>`).join('')}</div>` : '') + '</fieldset>';
 }
 let pairMode = null;
-function play() { location.assign(pairMode ? PLAY + '?split=' + pairMode : PLAY); }
+function play(id = match?.id) {
+  const q = new URLSearchParams();
+  if (id) q.set('match', id);
+  if (pairMode) q.set('split', pairMode);
+  location.assign(PLAY + (q.size ? '?' + q : ''));
+}
+// asks the server for a match of our own, and goes there. The key is the one the server knows this browser by (net.js): the match is commanded by it
+async function start() {
+  const note = dialog.querySelector('#startNote'), button = dialog.querySelector('[data-action=start]'), field = dialog.querySelector('#matchTitle');
+  button.disabled = true;
+  note.textContent = 'Starting…';
+  try {
+    const response = await fetch('/api/matches', { method:'POST', headers:{ 'x-game03-match':'1', Authorization:'Bearer ' + secret() },
+      body:JSON.stringify({ name:field.value, player:$('#name').textContent, mode, level, map:mapNames().find(name => title(name) === draft.Map) }) });
+    const made = await response.json();
+    if (!response.ok) throw Error(made.error || 'The match could not be started');
+    play(made.id);
+  } catch (error) {
+    note.textContent = error.message;
+    button.disabled = false;
+    button.focus();
+  }
+}
+const mapNames = () => status?.maps?.length ? status.maps : [status?.map ?? 'valley'];
 // A page may only close a window that was opened for it, as an installed game's is. Anywhere else the browser refuses without
 // saying so: then the game leaves the full screen and says that it is over, with a way back
 function quit() {
@@ -191,7 +223,7 @@ async function showTesting() {
     note.textContent = 'Could not load tests. Select Testing again to retry.';
   }
 }
-function act(action) {
+function act(action, id) {
   if (['play-tab', 'achievements-tab', 'testing-tab'].includes(action)) {
     if (action === 'testing-tab' && !testing) return;
     for (const tab of document.querySelectorAll('.launchTabs button')) {
@@ -220,12 +252,13 @@ function act(action) {
     return;
   }
   if (action==='play') return play();
+  if (action==='join') return play(id);
   if (action==='start') {
     level = LEVELS.indexOf(draft.Difficulty);
     mode = Math.max(0, MODES.indexOf(draft.Mode));
     localStorage.setItem('game03.mode', String(mode));
-    localStorage.setItem('game03.level', String(level));   // (main.js sends it; if someone was quicker, their match is as they chose)
-    return play();
+    localStorage.setItem('game03.level', String(level));
+    return start();
   }
   if (action==='bye') return quit();
   if (action==='stay') { document.body.classList.remove('gone'); return $('[data-action=play]').focus(); }
@@ -242,11 +275,16 @@ function act(action) {
   }
   if (page==='browse') modal('Match browser',list(),true);
   if (page==='create') {
-    const map = title(status?.map), players = `${status?.capacity || 32} player slots${status?.bots ? ', bots fill the empty places' : ''}`;
-    draft = { Map:map, Mode:MODES[mode], Players:players, Difficulty:LEVELS[level] };
-    modal('Start a match',choices('Difficulty',LEVELS) + '<p>How good the enemy’s bots are. It holds for everyone who joins.</p>' +
-      choices('Map',[map]) + choices('Mode',MODES) + choices('Players',[players]) +
-      '<button class="primary" data-action="start">Start match</button>');
+    const players = '32 player slots, bots fill the empty places', maps = mapNames().map(title);
+    draft = { Map:maps[0], Mode:MODES[mode], Players:players, Difficulty:LEVELS[level] };
+    modal('Start a match','<p>It starts from scratch and you command it. If you leave, the next player takes over.</p>' +
+      '<fieldset><legend>Name</legend><input id="matchTitle" aria-label="Match name" maxlength="28" autocomplete="off"></fieldset>' +
+      choices('Mode',MODES) + choices('Difficulty',LEVELS) + '<p>How good the enemy’s bots are. It holds for everyone who joins.</p>' +
+      choices('Map',maps) + choices('Players',[players]) +
+      '<p id="startNote" role="status"></p><button class="primary" data-action="start">Start match</button>');
+    dialog.querySelector('#matchTitle').value = `${$('#name').textContent.trim() || 'Soldier'}’s match`;
+    dialog.querySelector('#matchTitle').onkeydown = e => { if (e.key==='Enter') { e.preventDefault(); act('start'); } };
+    dialog.querySelector('[data-choice=Mode][aria-pressed=true]').focus();
   }
   if (page==='settings') {
     modal('Settings',`<div class="preferences"><section><h3>Graphics</h3><div class="set" id="look"></div></section>
@@ -280,7 +318,7 @@ document.addEventListener('click',event=>{
   const button = event.target.closest('button');
   if (!button) return;
   const {action,choice,char} = button.dataset;
-  if (action) act(action);
+  if (action) act(action, button.dataset.match);
   if (choice) {
     draft[choice] = button.textContent;
     for (const item of dialog.querySelectorAll('[data-choice]')) {

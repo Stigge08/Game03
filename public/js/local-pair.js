@@ -13,6 +13,8 @@ import { carHit } from '/shared/car.js';
 import { MAG, SPARE } from '/shared/weapons.js';
 import { renderPair } from './render/split.js';
 import { vehicleCamera } from './vehicle-camera.js';
+import { newSail, skyCamera } from './sky-camera.js';
+import { facing, toFace } from '/shared/battle.js';
 import { seated } from '/shared/transport.js';
 import { LocalVehicles } from './local-vehicles.js';
 import { LocalCombat } from './local-combat.js';
@@ -105,6 +107,7 @@ export class LocalPair {
       if (what === 'order') sendSquad(this.guest, this.pad, arg);
     };
     this.indices = [];
+    this.sail = newSail();
     this.leave = () => this.guest.leave(() => this.guest.close());
     addEventListener('pagehide', this.leave);
   }
@@ -152,9 +155,13 @@ export class LocalPair {
     }
     const { guest, pad } = this;
     const playing = guest.alive && !guest.s.dead;
-    if (playing && !this.playing) {
+    // (a new round puts him somewhere else without his having died: he looks where there is something to do there too)
+    const round = guest.battle?.push?.began ?? 0, moved = playing && round !== this.round;
+    if (playing) this.round = round;
+    if (playing && !this.playing || moved) {
+      const at = guest.battle && guest.team && !guest.s.air ? toFace(guest.battle, guest.team, guest.s, null) : null;
       pad.orders.reset();
-      pad.yaw = Math.atan2(-guest.s.x, -guest.s.z);
+      pad.yaw = at ? facing(guest.s, at) : Math.atan2(-guest.s.x, -guest.s.z);
       pad.pitch = 0;
     }
     this.playing = playing;
@@ -169,7 +176,7 @@ export class LocalPair {
   tick() {
     if (this.guest.input(this.vehicle.laid(this.pad.tick()))) this.pad.orders.sent();
   }
-  position(firstCamera, dt, watch, rides, time, hostState) {
+  position(firstCamera, dt, watch, rides, time, hostState, plane, body) {
     const { guest, camera, pad } = this;
     const s = guest.s;
     const ready = guest.alive && guest.map && guest.hash === this.first.hash;
@@ -180,9 +187,12 @@ export class LocalPair {
       camera.aspect = firstCamera.aspect;
       camera.updateProjectionMatrix();
     }
+    if (!s.air) this.sail.in = 0;
     const driving = this.vehicle.look(this.guestRide, rides, dt, time);
     if (this.guestRide?.c && !driving.foot) {
       pad.opt.adsLook = { pad: driving.aim ? .72 : .55 };
+    } else if (ready && s.air && plane) {
+      skyCamera(camera, pad, this.sail, { s, off: guest.offset, plane, down: body?.down || 0, map: guest.map, dt, time });
     } else if (ready) {
       const a = pad.yaw, p = pad.pitch, side = s.side, at = driving.foot || s, off = driving.foot ? [0, 0, 0] : guest.offset;
       const x = at.x + off[0] - Math.cos(a) * side;

@@ -6,6 +6,7 @@ import { SIDES } from '/shared/battle.js';
 import { collection } from './awards.js';
 import { portrait } from './render/podium.js';
 
+import { roundsOf, roundRow, because } from './rounds.js';
 import { node, compare, distinctions, rain } from './report.js';
 
 export function results(client, renderer, assets, map, saved = null, soloTesting = false, guest = null) {
@@ -16,6 +17,14 @@ export function results(client, renderer, assets, map, saved = null, soloTesting
   const report = client.statistics, team = client.team, me = client.id;
   const ranked = [...people.values()].sort((a,b) => b.score-a.score || a.id-b.id);
   const top = ranked.slice(0,3), cards = node('podium',''), cache = new Map();
+  // Breakthrough: how both rounds went, over the podium
+  const rounds = roundsOf(client.battle);
+  if (rounds.length) {
+    const box = node('rounds'), why = because(client.battle);
+    if (why) box.append(node('why', why));
+    box.append(...rounds.map((r) => roundRow(r, client.battle, team)));
+    section.append(box);
+  }
   section.append(cards);
   const pictures = saved?.pictures || {};
   const data = { version:2, people:[...people], players:[...report.players], leaders:report.leaders, team, me, battle:client.battle, squad:client.squad, pictures };

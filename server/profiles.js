@@ -1,5 +1,6 @@
 import { leaders } from './statistics.js';
 import { serviceStats } from './service.js';
+import { sectorsIn } from '../shared/battle.js';
 import { ribbons } from '../shared/awards.js';
 import { readdir } from 'node:fs/promises';
 import { career } from '../shared/career.js';
@@ -128,6 +129,7 @@ export function recordBattle(battle) {
     game.profiles.record(key, {
       id: battle.roundId, test: !!battle.practiceResult, at, map: game.current.map.meta.name, name: p.name,
       winner: battle.winner, team: p.team, tickets: battle.tickets.slice(1),
+      ...(battle.push && { mode: 1, sectors: sectorsIn(battle), rounds: battle.push.told() }),
       totals, classes, ribbons:earned, weapons, vehicles, maps,
       records: {
         vehicles: totals.vehicles || 0, support: totals.support || 0, objective: totals.objective || 0, seconds,

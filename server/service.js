@@ -1,4 +1,5 @@
 // Career-only counters stay out of the match snapshot.
+import { idle } from '../shared/battle.js';
 import { TICK_RATE } from '../shared/sim.js';
 
 export function track(p, group, id, key, amount = 1) {
@@ -17,13 +18,13 @@ export function deployed(game) {
 }
 
 export function explosiveUse(game, p, gun) {
-  if (!p.service || game.battle?.winner) return;
+  if (!p.service || idle(game.battle)) return;
   track(p, 'weapons', gun, 'uses');
   return { gun, round:p.service };
 }
 
 export function fired(game, p, b, explosive) {
-  if (!p.service || game.battle?.winner) return;
+  if (!p.service || idle(game.battle)) return;
   const vehicle = !b.from && p.s.ride ? game.current.map.cars?.[p.s.ride - 1]?.kind ?? 0 : null;
   b.service = { gun: b.gun, vehicle, round: p.service };
   track(p, 'weapons', b.gun, 'shots');

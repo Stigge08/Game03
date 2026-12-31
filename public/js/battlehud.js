@@ -5,15 +5,16 @@ import { classScore, duties, labels } from '/shared/statistics.js';
 // out in the world, what is being taken, and the score. "Us" is always blue and "them" always red, whichever side we are.
 import * as THREE from 'three';
 import { kitIcon } from './kits.js';
-import { SIDES, WHY, ZONE, REACH, flagName, inPlay, inZone, other, sectorsIn } from '/shared/battle.js';
+import { Break, farOf } from './rounds.js';
+import { SIDES, WHY, ZONE, flagName, inPlay, inZone, other, sectorsIn } from '/shared/battle.js';
 
 const el = (cls, text) => { const d = document.createElement('div'); d.className = cls; if (text !== undefined) d.textContent = text; return d; }, V = new THREE.Vector3(), MARKS = 24;
 export const whose = (team, owner) => (!owner ? '' : owner === team ? 'us' : 'them');
 // how far an attack got, in words, and the letters of the sector that is fought for
-const far = (r, b) => (!r ? 'nothing' : r.reach >= REACH ? `all ${sectorsIn(b)} sectors` : `${(r.reach / REACH * sectorsIn(b)).toFixed(1)} sectors`), letters = (b) => b.flags.map((f, i) => (inPlay(b, f) ? (f.hq ? 'the base (HQ)' : flagName(b, i)) : '')).filter(Boolean).join(' and ');
+const far = (r, b) => (!r ? 'nothing' : farOf(r.reach, sectorsIn(b))), letters = (b) => b.flags.map((f, i) => (inPlay(b, f) ? (f.hq ? 'the base (HQ)' : flagName(b, i)) : '')).filter(Boolean).join(' and ');
 export class BattleHud {
   constructor(root, board) {
-    this.root = root; this.board = board; this.was = {}; this.top = el('battle'); this.us = el('side us'); this.them = el('side them'); for (const e of [this.us, this.them]) e.append(el('', ''), document.createElement('small')); this.row = el('flags'); this.stage = el('stage'); this.stage.hidden = true; this.top.append(this.us, this.row, this.them, this.stage); this.zone = el('zone'); this.zone.append(el('', ''), el('bar')); this.zone.lastChild.append(document.createElement('i')); this.news = el('news'); this.world = el('marks'); this.gains = el('gains'); this.gains.setAttribute('role', 'status'); root.append(this.world, this.top, this.zone, this.news, this.gains); this.pins = []; this.boxes = [];
+    this.root = root; this.board = board; this.was = {}; this.top = el('battle'); this.us = el('side us'); this.them = el('side them'); for (const e of [this.us, this.them]) e.append(el('', ''), document.createElement('small')); this.row = el('flags'); this.stage = el('stage'); this.stage.hidden = true; this.top.append(this.us, this.row, this.them, this.stage); this.zone = el('zone'); this.zone.append(el('', ''), el('bar')); this.zone.lastChild.append(document.createElement('i')); this.news = el('news'); this.world = el('marks'); this.gains = el('gains'); this.gains.setAttribute('role', 'status'); root.append(this.world, this.top, this.zone, this.news, this.gains); this.pause = new Break(root); this.pins = []; this.boxes = [];
     this.tags = Array.from({ length: MARKS }, () => { const e = el('tag'); e.hidden = true; e.append(el('v'), el('n', '')); this.world.append(e); return e; }); for (const e of [this.top, this.zone, this.news]) e.hidden = true;
   }
   once(k, v, f) { if (this.was[k] !== v) { this.was[k] = v; f(v); } }
@@ -31,7 +32,7 @@ export class BattleHud {
   update(b, team, s, others, camera, ground, dt, squad, zoomed) {
     this.world.hidden = !team;
     if (team) this.teammates(team, s, others, camera, squad, zoomed);
-    this.once('on', !!b && !!team, (on) => { this.top.hidden = !on; if (!on) for (const pin of this.pins) pin.hidden = true; this.zone.hidden = true; if (!on) this.news.hidden = true; }); if (!b || !team) return; const n = b.flags.length;
+    this.once('on', !!b && !!team, (on) => { this.top.hidden = !on; if (!on) for (const pin of this.pins) pin.hidden = true; this.zone.hidden = true; if (!on) { this.news.hidden = true; this.pause.update(null); } }); if (!b || !team) return; const n = b.flags.length;
     this.push(b, team); const count = (t) => (b.push && b.push.side !== t ? '■'.repeat(sectorsIn(b) + 1 - b.push.sector) + '□'.repeat(b.push.sector - 1) : b.tickets[t]);   // (the defenders have no tickets, but sectors)
     this.once('us', count(team), (v) => { this.us.firstChild.textContent = v; }); this.once('them', count(other(team)), (v) => { this.them.firstChild.textContent = v; }); this.once('names', team, (t) => { this.us.lastChild.textContent = SIDES[t]; this.them.lastChild.textContent = SIDES[other(t)]; });
     while (this.boxes.length < n) { const e = el('flag', ''), p = el('pin'); p.append(el('flag', ''), el('m', '')); this.boxes.push(e); this.row.append(e); this.pins.push(p); this.world.append(p); } let mine = -1; this.once('count', n, () => this.boxes.forEach((e, i) => { e.hidden = i >= n; if (i >= n) this.pins[i].hidden = true; }));
@@ -55,9 +56,9 @@ export class BattleHud {
   }
   // Breakthrough: which sector and round, what to do there, and the news of it, worked out from what everyone is told
   push(b, team) {
-    const P = b.push; this.once('stageOn', !!P, (on) => { this.stage.hidden = !on; }); if (!P) { this.pushed = ''; return; }
+    const P = b.push; this.pause.update(b, team); this.once('stageOn', !!P, (on) => { this.stage.hidden = !on; }); if (!P) { this.pushed = ''; return; }
     const attack = P.side === team, list = letters(b), first = P.results[other(P.side)], key = [P.round, P.sector, team].join(), was = this.pushed;
-    const goal = P.turn ? `Round over. The sides swap in ${P.turn} s` : P.late ? 'No tickets left: last chance' : P.opens ? `${list} can be taken in ${P.opens} s` : `${attack ? 'Take' : 'Hold'} ${list}`;
+    const goal = P.turn ? 'Round over' : P.late ? 'No tickets left: last chance' : P.opens ? `${list} can be taken in ${P.opens} s` : `${attack ? 'Take' : 'Hold'} ${list}`;
     this.once('stage', `${attack ? 'Attack' : 'Defend'} · Sector ${P.sector} of ${sectorsIn(b)} · Round ${P.round} of 2 · ${goal}${P.round === 2 && first ? ` · To beat: ${far(first, b)}` : ''}`, (t) => { this.stage.textContent = t; });
     if (b.winner) return;
     if (key !== was) {
@@ -65,7 +66,7 @@ export class BattleHud {
       if (on) this.tell(attack ? `${what} is ours. Next: take ${list}` : `We lost ${what.replace(/^[TS]/, (l) => l.toLowerCase())}. Fall back and hold ${list}`, attack ? 'us' : 'them'); else this.tell(attack ? `Attack: take ${list}` : `Defend: hold ${list}`, 'us');
     }
     this.once('late', P.late, (v) => { if (v) this.tell(attack ? 'No tickets left: take it now' : 'They are out of tickets: hold on', attack ? 'them' : 'us'); });
-    this.once('turn', P.turn > 0, (v) => { if (v) this.tell(`Round over: ${attack ? 'we' : 'they'} got ${far(P.results[P.side], b)}. Now ${attack ? 'they attack' : 'we attack'}`, 'us'); });
+    if (P.turn && this.waiting) this.waiting.length = 0; if (P.turn) this.newsFor = Math.min(this.newsFor || 0, 0.01);   // (the panel says it all)
   }
   tickNews(dt) {
     if (this.newsFor > 0 && (this.newsFor -= dt) <= 0) { this.news.hidden = true; const q = this.waiting?.shift(); if (q) this.say(...q, 4); }

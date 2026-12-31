@@ -21,7 +21,7 @@ import { MEDPACK, isPack } from '../shared/packs.js';
 import { CHARGE, NEAR, carried } from '../shared/charges.js';
 import { glassUp, shines } from '../shared/glint.js';
 import { MATE, SQUAD } from '../shared/squad.js';
-import { ZONE, friends, inPlay, inZone, other } from '../shared/battle.js';
+import { ZONE, friends, idle, inPlay, inZone, other } from '../shared/battle.js';
 import { inGrass } from '../shared/prone.js';
 import { fixtures, lights, nearbyLights, roomLighting, floodPower, FLOOD_REACH } from '../shared/lights.js';
 import { houseDusk, streetOn, streetPower } from '../shared/street.js';
@@ -298,7 +298,7 @@ export class Bots {
     if (!foe) b.sworn = null; else if (b.sworn?.who !== foe) b.sworn = { who: foe, from: now + (40 + this.luck() * 60) / b.skill };
   }
   pistol(p, i, now) {
-    const b = p.bot, s = p.s, L = b.sworn; if (!L || now < L.from || this.battle.winner || !L.who.alive || !fights(L.who.s)) return; const q = L.who.s, [x, y, z] = shoulder(s), d = Math.hypot(q.x - x, q.z - z), off = 0.05 / b.skill, t = now / 23 + p.id;   // (his hand shakes)
+    const b = p.bot, s = p.s, L = b.sworn; if (!L || now < L.from || idle(this.battle) || !L.who.alive || !fights(L.who.s)) return; const q = L.who.s, [x, y, z] = shoulder(s), d = Math.hypot(q.x - x, q.z - z), off = 0.05 / b.skill, t = now / 23 + p.id;   // (his hand shakes)
     this.turn(b, Math.atan2(q.x - x, q.z - z) + Math.sin(t) * off, Math.atan2(q.y + (fights(q) && q.hp === 0 ? 0.5 : q.prone ? 0.3 : q.crouch ? 0.8 : 1.1) - y, d) + Math.sin(t * 1.7) * off * 0.6, 0.06); i.yaw = b.yaw; i.pitch = b.pitch; i.buttons = BTN.AIM; if (s.aim && (now + p.id * 7) % 34 < 3) i.buttons |= BTN.FIRE;
   }
   // Who is in sight: the nearest first, at most four looks.
@@ -338,7 +338,7 @@ export class Bots {
   // ---- every tick: the hands and feet ----
   act(p, now) {
     const { map } = this.game.current, b = p.bot, s = p.s, i = { seq: 0, mx: 0, mz: 0, yaw: b.yaw, pitch: b.pitch, buttons: 0, cmd: 0 }; b.moving = false;
-    if (s.hp === 0) { if (now - p.downAt > 14 * TICK_RATE && !p.helped && !(p.nurse && now - p.nurseAt < 2 * THINK)) i.buttons = BTN.USE; else this.pistol(p, i, now); return i; } if (this.battle.winner) return i; if (b.ashore && !s.swim) { const x = b.ashore[0] - s.x, z = b.ashore[1] - s.z; if (x * x + z * z > 2) { this.turn(b, Math.atan2(x, z), 0, 0.075); i.yaw = b.yaw; this.walk(p, i, [x, z], false, now, map); } return i; } if (s.swim) return this.swims(p, i, now, map);
+    if (s.hp === 0) { if (now - p.downAt > 14 * TICK_RATE && !p.helped && !(p.nurse && now - p.nurseAt < 2 * THINK)) i.buttons = BTN.USE; else this.pistol(p, i, now); return i; } if (idle(this.battle)) return i; if (b.ashore && !s.swim) { const x = b.ashore[0] - s.x, z = b.ashore[1] - s.z; if (x * x + z * z > 2) { this.turn(b, Math.atan2(x, z), 0, 0.075); i.yaw = b.yaw; this.walk(p, i, [x, z], false, now, map); } return i; } if (s.swim) return this.swims(p, i, now, map);
     const foe = b.foe && b.foe.alive && fights(b.foe.s) ? b.foe : null, own = classOf(s), slot = b.rocket && foe?.s.ride ? 3 : (b.close = !!foe && !foe.s.ride && s.mag2 + s.spare2 > 0 && b.far < (own.bot.close || 0) * (b.close ? 1.7 : 1)) ? 2 : 1, posted = this.craft.posted(p), cold = foe && b.far > (posted ? Math.max(own.bot.posted || 0, b.range) : now < b.under ? Math.max(ANSWER, b.range) : b.range); let go = null, fast = false, look = null;
     if (b.climb && (!b.run || b.climb.phase !== 'to') && this.craft.climbers.act(p, i, now)) return i;   // (the grappling hook)
     if (b.calling) {   // binoculars up, the spot in the middle, marked; then the rifle again

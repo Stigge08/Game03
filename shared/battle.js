@@ -5,7 +5,7 @@ export const MODES = ['Conquest', 'Breakthrough'], BREAKTHROUGH = 1;
 // Breakthrough. tickets: the attackers' at the start; gain: more for each sector they take (after: where their base is the first of four); opens: s before the next sector can
 // be taken, so that the defenders can fall back; lands: the same for the first, until those from the plane are down; turn: s between the two rounds; late: s the last fight at a flag may go on
 // without tickets
-export const PUSH = { tickets: 55, gain: 25, after: 16, lands: 24, opens: 10, turn: 12, late: 60 };
+export const PUSH = { tickets: 55, gain: 25, after: 16, lands: 24, opens: 10, turn: 15, late: 60 };
 // Which of the three sectors each flag is in, by how far along the way from the attackers' base to the other. null: too few flags
 // With hq (an HQ flag as the last of them, in the attackers' own military base) that one is the first sector, and there are four
 export function sectorsOf(flags, from, to) {
@@ -23,6 +23,12 @@ export const homeless = (b, team) => b?.push?.side === team && !!untaken(b);
 export function waveOf(b, at) {
   const P = b.push, from = b.bases[P.side - 1], to = b.bases[other(P.side) - 1], one = b.flags.filter((f) => f.sector === 1), r = Math.round, x = r(to.x) - r(from.x), z = r(to.z) - r(from.z), l = Math.sqrt(x * x + z * z), u = x / l, v = z / l;
   const fx = one.reduce((n, f) => n + r(f.x), 0) / one.length, fz = one.reduce((n, f) => n + r(f.z), 0) / one.length, short = one[0].hq ? 0 : 45; return { at, s: -v, c: u, first: [fx - u * short, fz - v * short], edge: [r(from.x) + u * 30, r(from.z) + v * 30] };
+}
+// Nothing counts now: the battle is over, or the sides are about to change ends
+export const idle = (b) => !!(b?.winner || b?.push?.turn);
+// Who got further, by results of two rounds, and what decided it: 'reach', then 'tickets', then 'time'
+export function decides(a, b) {
+  const time = (q) => q.secs ?? Math.round(q.took / 60), k = a.reach !== b.reach ? 'reach' : a.tickets !== b.tickets ? 'tickets' : 'time', d = k === 'time' ? time(b) - time(a) : a[k] - b[k]; return { by: k, winner: d >= 0 ? 1 : 2 };
 }
 // is this flag fought for now? In Conquest all are
 export const inPlay = (b, f) => !!f && (!b.push || f.sector === b.push.sector);
@@ -44,12 +50,12 @@ export const inZone = (f, s) => (s.x - f.x) ** 2 + (s.z - f.z) ** 2 < ZONE * ZON
 export function writeBattle(w, b) {
   w.u8(b ? (b.push ? 2 : 1) : 0); if (!b) return w; w.u8(b.winner).u8(Math.max(0, b.left)).u16(b.tickets[1]).u16(b.tickets[2]).u8(b.flags.length); for (const f of b.flags) w.pos(f.x).pos(f.z).u8(f.owner | (f.sector || 0) << 2 | (f.hq ? 32 : 0)).i8(Math.round(f.hold));
   for (const q of b.bases) w.pos(q.x).pos(q.z);
-  const P = b.push; if (P) w.u8(P.side).u8(P.round).u8(P.sector).u8(P.opens).u8(P.turn).u8(P.late ? 1 : 0).u32(P.began).u8(P.reach).u8(P.results[1]?.reach ?? 255).u8(P.results[2]?.reach ?? 255); return w;
+  const P = b.push; if (P) w.u8(P.side).u8(P.round).u8(P.sector).u8(P.opens).u8(P.turn).u8(P.late ? 1 : 0).u32(P.began).u8(P.reach); if (P) for (const t of [1, 2]) { const q = P.results[t]; w.u8(q?.reach ?? 255); if (q) w.u8(q.tickets).u16(Math.round(q.took / 60)); } return w;
 }
 export function readBattle(r) {
   const mode = r.u8(); if (!mode) return null; const b = { winner: r.u8(), left: r.u8(), tickets: [0, r.u16(), r.u16()], flags: [] }; for (let n = r.u8(); n > 0; n--) { const f = { x: r.pos(), z: r.pos(), owner: r.u8(), hold: r.i8() }; if (mode === 2) { f.sector = f.owner >> 2 & 7; f.hq = !!(f.owner & 32); } f.owner &= 3; b.flags.push(f); }
   b.bases = [{ x: r.pos(), z: r.pos() }, { x: r.pos(), z: r.pos() }];
-  if (mode === 2) { const far = (n) => (n === 255 ? null : { reach: n }); b.push = { side: r.u8(), round: r.u8(), sector: r.u8(), opens: r.u8(), turn: r.u8(), late: r.u8(), began: r.u32(), reach: r.u8(), results: [null, far(r.u8()), far(r.u8())] }; }
+  if (mode === 2) { const far = (n) => (n === 255 ? null : { reach: n, tickets: r.u8(), secs: r.u16() }); b.push = { side: r.u8(), round: r.u8(), sector: r.u8(), opens: r.u8(), turn: r.u8(), late: r.u8(), began: r.u32(), reach: r.u8(), results: [null, far(r.u8()), far(r.u8())] }; }
   return b;
 }
 // where a side may drop in: its base, and flags that are all its own with nobody taking them

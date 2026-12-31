@@ -3,7 +3,7 @@ import { track } from './service.js';
 import { activity, award } from './awards.js';
 import { Writer } from '../fieldkit/wire/codec.js';
 import { S } from '../shared/protocol.js';
-import { WHY, inZone } from '../shared/battle.js';
+import { WHY, idle, inZone } from '../shared/battle.js';
 import { TICK_RATE } from '../shared/sim.js';
 import { classScore, duties, writeStats } from '../shared/statistics.js';
 
@@ -35,7 +35,7 @@ export function damage(victim, attacker, amount, tick, kit, vehicle = false) {
   h.set(attacker.id, { d: (was?.by === attacker && tick - was.t <= window ? was.d : 0) + amount, t: tick, by: attacker, kit });
 }
 export function contribute(game, victim, by, amount, until, kit = by.s.kit) {
-  if (!victim.stats || !by.stats || victim === by || victim.team === by.team || game.battle?.winner) return;
+  if (!victim.stats || !by.stats || victim === by || victim.team === by.team || idle(game.battle)) return;
   if (amount > 0) {
     count(by, 'damage', amount, kit);
     damage(victim, by, amount, game.tick, kit);

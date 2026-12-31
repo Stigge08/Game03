@@ -1,6 +1,7 @@
 // The fires in the grass and the woods, as they are seen: flames and smoke over the squares that burn (shared/fire.js),
 // the black ground they leave (SHADE.ash, which the land and the grass read), charred trees, light and crackling.
 import * as THREE from 'three';
+import { wraps } from './edge.js';
 import { ASH, GREEN, PLOT, aged, fuel, lasts, midOf, rooted } from '/shared/fire.js';
 import { heightAt } from '/shared/terrain.js';
 import { KINDS } from '/shared/trees.js';
@@ -13,7 +14,7 @@ export class Wildfires {
   constructor(world) { this.world = world; this.near = null; }
   setMap(map) {
     this.map = map; this.w = Math.round(map.size / PLOT); this.plots = new Map(); this.next = this.due = this.dueSmoke = 0; this.near = null; this.texture?.dispose(); const n = this.w;
-    this.data = new Uint8Array(n * n * 2); const t = (this.texture = new THREE.DataTexture(this.data, n, n, THREE.RGFormat)); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; SHADE.ash.value = t; SHADE.ashSpan.value.set(map.half, 1 / map.size);
+    this.data = new Uint8Array(n * n * 2); const t = (this.texture = new THREE.DataTexture(this.data, n, n, THREE.RGFormat)); t.minFilter = t.magFilter = THREE.LinearFilter; wraps(t, map); t.unpackAlignment = 1; t.needsUpdate = true; SHADE.ash.value = t; SHADE.ashSpan.value.set(map.half, 1 / map.size);
   }
   // fire: square -> the second it caught; now: the match's clock in seconds
   update(fire, now, dt, eye) {

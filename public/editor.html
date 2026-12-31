@@ -22,10 +22,13 @@
 </dialog>
 <h1>Map editor</h1>
 <div class="row"><button class="main" id="random">Randomize</button><button id="undo" disabled>Undo</button></div>
+<label><span>Kind of land</span><select id="kind"><option value="inland">Inland</option><option value="coast">Coast</option><option value="island">One island</option><option value="islands">Archipelago</option></select><span></span></label>
 <h2>Keep when randomizing</h2>
+<div class="lock"><input type="checkbox" id="lockKind"><span>Kind of land</span></div>
 <div class="lock"><input type="checkbox" id="lockLand"><span>Land</span><input type="number" id="seedLand" min="0" aria-label="Land seed"></div>
 <div class="lock"><input type="checkbox" id="lockMountains"><span>Mountains</span><input type="number" id="seedMountains" min="0" aria-label="Mountain seed"></div>
 <div class="lock"><input type="checkbox" id="lockWater"><span>Water</span><input type="number" id="seedWater" min="0" aria-label="Water seed"></div>
+<div class="lock"><input type="checkbox" id="lockSea"><span>Shoreline</span><input type="number" id="seedSea" min="0" aria-label="Shoreline seed"></div>
 <h2>Shape</h2><div id="sliders"></div>
 <label><span>Map size</span><select id="size"><option value="512">512 m</option><option value="1024">1024 m</option></select><span></span></label>
 <h2>Sculpt</h2><div class="row" id="tools"><button data-t="">Look</button><button data-t="raise">Raise</button><button data-t="lower">Lower</button><button data-t="smooth">Smooth</button><button data-t="flatten">Flatten</button><button data-t="spawn">Set spawn</button></div>

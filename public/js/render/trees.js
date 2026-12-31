@@ -8,6 +8,7 @@ import { advanceFall } from './falling.js';
 import * as THREE from 'three';
 import { heightAt } from '/shared/terrain.js';
 import { KINDS, fellTo } from '/shared/trees.js';
+import { edgeAt, mirrors, wraps } from './edge.js';
 import { json, models } from './load.js';
 import { Q } from './quality.js';
 import { SHADE, lit } from './light.js';
@@ -80,7 +81,7 @@ async function readTrees(renderer) {
   const m = await json(DIR + 'manifest.json'), g = await models(renderer).loadAsync(DIR + m.files.model), parts = (name) => { const o = []; g.scene.getObjectByName(name).traverse((q) => { if (q.isMesh) o.push(q); }); return o; };
   return { m, kinds: m.variants.map((v) => ({ lods: v.lods.map((l) => parts(l.node)), card: parts(v.impostor.node)[0] })) };
 }
-const frustum = new THREE.Frustum(), aside = new THREE.Frustum(), M = new THREE.Matrix4(), ball = new THREE.Sphere(), shadeBox = new THREE.Box3(), fold = (v, H) => { v = Math.abs(((v + H) % (4 * H) + 4 * H) % (4 * H)); return (v > 2 * H ? 4 * H - v : v) - H; };
+const frustum = new THREE.Frustum(), aside = new THREE.Frustum(), M = new THREE.Matrix4(), ball = new THREE.Sphere(), shadeBox = new THREE.Box3();
 export function many(geometry, tree, look, count = 0, fall = null) { const g = new THREE.InstancedBufferGeometry(); g.index = geometry.index; for (const k in geometry.attributes) g.setAttribute(k, geometry.attributes[k]); g.setAttribute('tree', tree); g.setAttribute('look', look); if (fall) g.setAttribute('fall', fall); g.instanceCount = count; return g; }
 export class Trees {
   constructor(A, shadowOnly, antialias = true) {
@@ -97,14 +98,14 @@ export class Trees {
     const T = (this.T = map.trees || { n: 0, x: [], y: [], z: [], scale: [], turn: [], kind: [] }), H = map.half, far = KINDS.map(() => ({ tree: [], look: [] })); this.map = map; this.falls = new Map(); this.burnt = new Map(); this.slot = []; this.sin = T.turn.map((t) => Math.sin(t * Math.PI * 2)); this.cos = T.turn.map((t) => Math.cos(t * Math.PI * 2));
     const add = (k, x, y, z) => { const f = far[T.kind[k]]; f.tree.push(x, y, z, T.scale[k]); f.look.push(this.sin[k], this.cos[k], T.turn[k] * 7.13 % 1, T.turn[k] * 31.7 % 1); };
     // the land goes on past the edge, mirrored (world.js, farLand): so do the woods
-    const S = 16, E = H * 2.6, high = (i, j) => { const x = i * S - E, z = j * S - E, out = Math.max(Math.abs(x), Math.abs(z)) - H; return heightAt(map, fold(x, H), fold(z, H)) * (1 + Math.max(0, out) / H * 0.25); };
-    for (let k = 0; k < T.n; k++) { const x = T.x[k], z = T.z[k]; this.slot[k] = far[T.kind[k]].tree.length + 3; add(k, x, T.y[k], z); for (const X of [x, 2 * H - x, -2 * H - x]) for (const Z of [z, 2 * H - z, -2 * H - z]) { if ((X === x && Z === z) || Math.max(Math.abs(X), Math.abs(Z)) > H + OUT) continue; const i = Math.floor((X + E) / S), j = Math.floor((Z + E) / S), u = (X + E) / S - i, v = (Z + E) / S - j; add(k, X, (high(i, j) * (1 - u) + high(i + 1, j) * u) * (1 - v) + (high(i, j + 1) * (1 - u) + high(i + 1, j + 1) * u) * v - 0.6, Z); } }
+    const S = 16, E = H * 2.6, high = (i, j) => { const x = i * S - E, z = j * S - E; return edgeAt(map, x, z); };
+    for (let k = 0; k < T.n; k++) { const x = T.x[k], z = T.z[k]; this.slot[k] = far[T.kind[k]].tree.length + 3; add(k, x, T.y[k], z); for (const X of [x, 2 * H - x, -2 * H - x]) for (const Z of [z, 2 * H - z, -2 * H - z]) { if ((X === x && Z === z) || Math.max(Math.abs(X), Math.abs(Z)) > H + OUT || (X !== x && !mirrors(map, X > 0 ? 1 : 2)) || (Z !== z && !mirrors(map, Z > 0 ? 4 : 8))) continue; const i = Math.floor((X + E) / S), j = Math.floor((Z + E) / S), u = (X + E) / S - i, v = (Z + E) / S - j; add(k, X, (high(i, j) * (1 - u) + high(i + 1, j) * u) * (1 - v) + (high(i, j + 1) * (1 - u) + high(i + 1, j + 1) * u) * v - 0.6, Z); } }
     this.cards.forEach((o, i) => { o.geometry.dispose(); o.geometry = many(this.kinds[i].card.geometry, new THREE.InstancedBufferAttribute(new Float32Array(far[i].tree), 4), new THREE.InstancedBufferAttribute(new Float32Array(far[i].look), 4), far[i].tree.length / 4); o.visible = far[i].tree.length > 0; });
     // squares of trees, to find the near ones
     this.S = 16; this.w = Math.ceil(map.size / this.S); this.near = new Map(); for (let k = 0; k < T.n; k++) { const q = Math.floor((T.z[k] + H) / this.S) * this.w + Math.floor((T.x[k] + H) / this.S); if (!this.near.has(q)) this.near.set(q, []); this.near.get(q).push(k); }
     // what stands over the ground: 1 under the middle of a wood
     const n = map.n, W = new Uint8Array(n * n), C = 2; for (let k = 0; k < T.n; k++) { const R = KINDS[T.kind[k]].crown * T.scale[k] * 1.35, x = (T.x[k] + H) / C, z = (T.z[k] + H) / C, r = R / C; for (let j = Math.max(0, Math.ceil(z - r)); j <= Math.min(n - 1, z + r); j++) for (let i = Math.max(0, Math.ceil(x - r)); i <= Math.min(n - 1, x + r); i++) { const d = Math.hypot(i - x, j - z) / r; if (d < 1) W[j * n + i] = Math.min(255, W[j * n + i] + 235 * (1 - d * d)); } }
-    if (SHADE.woods.value !== this.none) SHADE.woods.value?.dispose(); const t = new THREE.DataTexture(W, n, n, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; SHADE.woods.value = t; SHADE.woodsSpan.value.set(H + 1, 1 / (n * C));
+    if (SHADE.woods.value !== this.none) SHADE.woods.value?.dispose(); const t = new THREE.DataTexture(W, n, n, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; wraps(t, map); t.unpackAlignment = 1; t.needsUpdate = true; SHADE.woods.value = t; SHADE.woodsSpan.value.set(H + 1, 1 / (n * C));
   }
   // down: the trees that lie (tree -> which way). on: { crack(x, y, z, r), thud(x, y, z, r, points) }: what is heard and thrown up
   timber(down, dt, on) {

@@ -3,6 +3,7 @@
 // walks round the trunks, bullets stop in them, and whoever falls among them lies against them.
 import { clamp, hash2, valueNoise } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from './terrain.js';
+import { SAND } from './sea.js';
 
 // the spruces of assets/trees/spruce (its manifest: height, the trunk's radius, the crown's); test/trees.test.js compares
 export const KINDS = [{ id: 'a', tall: 17.55, trunk: 0.224, crown: 3.2 }, { id: 'b', tall: 13.06, trunk: 0.167, crown: 2.64 }, { id: 'c', tall: 20.55, trunk: 0.258, crown: 2.91 }];
@@ -28,7 +29,7 @@ export function plant(map) {
     if (luck > wood * 0.9 + 0.006) continue;
     const x = Math.round((X + (0.5 + (hash2(i, j, SEED + 4) - 0.5) * 0.76) * STEP) * 32) / 32, z = Math.round((Z + (0.5 + (hash2(i, j, SEED + 5) - 0.5) * 0.76) * STEP) * 32) / 32, y = heightAt(map, x, z);
     const high = smooth(56, 90, y + (big - 0.5) * 60), gx = (heightAt(map, x + 1.5, z) - heightAt(map, x - 1.5, z)) / 3, gz = (heightAt(map, x, z + 1.5) - heightAt(map, x, z - 1.5)) / 3, steep = gx * gx + gz * gz;
-    if (hash2(i, j, SEED + 6) < Math.max(high * 1.08, smooth(0.35, 0.95, steep)) || open(map, x, z) || (map.meta.thin && hash2(i, j, SEED + 10) > stays(map, x, z))) continue;   // (thinner towards the tree line and on steep ground)
+    if (hash2(i, j, SEED + 6) < Math.max(high * 1.08, smooth(0.35, 0.95, steep)) || open(map, x, z) || (map.meta.sea && y < map.meta.sea.level + SAND) || (map.meta.thin && hash2(i, j, SEED + 10) > stays(map, x, z))) continue;   // (thinner towards the tree line and on steep ground)
     let dry = true; for (const [a, b] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]]) { const w = waterAt(map, x + a, z + b); if (w !== null && y < w + 0.7) dry = false; } if (!dry) continue;
     const kind = Math.floor(hash2(i, j, SEED + 7) * 3), scale = Math.fround((0.66 + 0.5 * hash2(i, j, SEED + 8)) * (0.8 + 0.2 * wood) * (1 - 0.38 * high));   // (smaller at the edge of a wood and high up)
     T.x.push(x); T.y.push(Math.fround(y - 0.12 * Math.sqrt(steep))); T.z.push(z); T.scale.push(scale); T.turn.push(hash2(i, j, SEED + 9)); T.kind.push(kind); T.r.push(KINDS[kind].trunk * scale); T.n++;

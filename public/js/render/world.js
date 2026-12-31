@@ -1,13 +1,13 @@
 import { BeamGrid } from './beam-grid.js';
 import { isDown } from '/shared/sim.js';
-// The scene round the map: sky, sun, land, water and the test course. Shared by the game and the editor.
+// The scene round the map: sky, sun, land and water. Shared by the game and the editor.
 import * as THREE from 'three';
 import { CELL, DRY, heightAt, waterAt } from '/shared/terrain.js';
+import { SAND } from '/shared/sea.js';
 import { topAt as floorAt } from '/shared/houses.js';
 import { Houses, clearing } from './houses.js';
 import { beyond, fortsOf } from '/shared/fort.js';
 import { Ruins } from './ruins.js';
-import { DRAWN, LABELS } from '/shared/course.js';
 import { offRoad } from '/shared/trees.js';
 import { Grass, NATURE } from './grass.js';
 import { Q } from './quality.js';
@@ -24,6 +24,7 @@ import { Sparks } from './sparks.js';
 import { Front } from './front.js';
 import { Life } from './life.js';
 import { farAt, farMountains } from './far.js';
+import { edgeAt, seaward, wraps } from './edge.js';
 import { PRESSED, TRACKS, Tracks, softGround } from './tracks.js';
 const GREY = new THREE.Vector3();
 
@@ -103,7 +104,7 @@ export class Land {
     this.index = LODS.map((s) => tileIndex(TILE / s)); this.tiles = [];
     for (let j = 0; j < n - 1; j += TILE) for (let i = 0; i < n - 1; i += TILE) this.tiles.push({ i, j, x: (i + TILE / 2) * CELL - map.half, z: (j + TILE / 2) * CELL - map.half, lod: -1, mesh: null, geo: [], wet: this.hasWater(i, j) });   // (rivers are narrow: land beside water stays detailed)
     this.far = patches(farLand(map, this.compact), map.half * 0.52, this.bare ? this.plain : this.mat);
-    this.group.add(...this.far);
+    if (this.far.length) this.group.add(...this.far);   // (none with sea all round)
   }
   // normals, and how far each point stands above the nearest water
   shade(i0, j0, i1, j1) {
@@ -119,6 +120,8 @@ export class Land {
       let sum = 0, c = 0, lo = 99, hi = -99; for (let v = Math.max(0, j - 2); v <= Math.min(n - 1, j + 2); v++) for (let u = Math.max(0, i - 2); u <= Math.min(n - 1, i + 2); u++) { const e = this.near[v * n + u], g = 9 - (u - i) ** 2 - (v - j) ** 2; sum += e * g; c += g; lo = Math.min(lo, e); hi = Math.max(hi, e); }
       const k = j * n + i, t = Math.min(1, Math.max(0, (hi - lo - 1.5) / 2)); this.wet[k] = this.near[k] + (sum / c - this.near[k]) * t;
     }
+    // a beach is sand as high as it reaches (SAND in shared/sea.js), not only at the water's edge
+    const sea = this.map.meta.sea; if (sea) for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) { const k = j * n + i, up = h[k] - sea.level; if (up > 0.4 && up < 4) this.wet[k] = Math.min(this.wet[k], 0.4 + (up - 0.4) * 0.22 + 3 * Math.max(0, up - SAND)); }
     // a road is trodden ground: bare and sandy like a shore, without a line in the shader
     const roads = this.map.meta.roads; if (roads) for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) { const k = j * n + i, off = Math.max(0, offRoad(roads, i * CELL - this.map.half, j * CELL - this.map.half)); if (off < 2.5 && this.wet[k] > ROAD) this.wet[k] = ROAD + (this.wet[k] - ROAD) * Math.min(1, off / 2.5) ** 2; }
     // and so is the yard of a military base, with a little grass left here and there
@@ -132,7 +135,7 @@ export class Land {
     const { n, h, half } = this.map, c = (n + 1) >> 1, E = new Float32Array(n * n * 4), C = new Uint16Array(c * c * 4), H = THREE.DataUtils.toHalfFloat;
     for (let k = 0; k < n * n; k++) { E[k * 4] = h[k]; E[k * 4 + 1] = this.N[k * 3]; E[k * 4 + 2] = this.N[k * 3 + 2]; E[k * 4 + 3] = this.wet[k]; } clearing(this.map, this.wet, E);
     for (let j = 0; j < c; j++) for (let i = 0; i < c; i++) for (let q = 0; q < 4; q++) C[(j * c + i) * 4 + q] = H(E[(j * 2 * n + i * 2) * 4 + q]);
-    this.shadows.setMap(this.map); const e = new THREE.DataTexture(E, n, n, THREE.RGBAFormat, THREE.FloatType), s = new THREE.DataTexture(C, c, c, THREE.RGBAFormat, THREE.HalfFloatType); s.minFilter = s.magFilter = THREE.LinearFilter; s.wrapS = s.wrapT = THREE.MirroredRepeatWrapping; e.needsUpdate = s.needsUpdate = true;
+    this.shadows.setMap(this.map); const e = new THREE.DataTexture(E, n, n, THREE.RGBAFormat, THREE.FloatType), s = new THREE.DataTexture(C, c, c, THREE.RGBAFormat, THREE.HalfFloatType); s.minFilter = s.magFilter = THREE.LinearFilter; wraps(s, this.map); e.needsUpdate = s.needsUpdate = true;
     this.exact.value?.dispose(); this.coarse.value?.dispose(); this.exact.value = e; this.coarse.value = s; this.span.value.set(half + CELL, 1 / (c * CELL * 2));
   }
   hasWater(i, j) { const { n, h, w } = this.map; for (let b = j; b <= j + TILE; b++) for (let a = i; a <= i + TILE; a++) if (w[b * n + a] > h[b * n + a]) return true; return false; }
@@ -165,7 +168,7 @@ export class Land {
   }
   // one colour in place of all its detail, or back again (testing only)
   async prepare(renderer, camera, scene) {   // its shader made in the background, so the first time doesn't stop the game
-    if (this.plain) return; const m = lit(new THREE.MeshLambertMaterial({ color: 0x4d5a2a }), { tag: 'plain' }), both = new THREE.Group(); for (const shade of [true, false]) { const o = new THREE.Mesh(this.far[0].geometry, m); o.receiveShadow = shade; both.add(o); } await renderer.compileAsync(both, camera, scene); this.plain = m;
+    if (this.plain) return; const m = lit(new THREE.MeshLambertMaterial({ color: 0x4d5a2a }), { tag: 'plain' }), both = new THREE.Group(); for (const shade of [true, false]) { const o = new THREE.Mesh((this.far[0] || this.cast.mesh).geometry, m); o.receiveShadow = shade; both.add(o); } await renderer.compileAsync(both, camera, scene); this.plain = m;
   }
   strip(on) { this.bare = on; const m = on ? this.plain : this.mat; for (const o of this.group.children) o.material = m; }
   soften() { this.tracks = new Tracks(); this.soft = softGround(landMaterial(this.cover, { exact: this.exact, reach: this.reach })); }
@@ -191,13 +194,13 @@ class LandCast {
   }
 }
 function tileIndex(c) { const W = c + 3, I = []; for (let b = 0; b < W - 1; b++) for (let a = 0; a < W - 1; a++) { const k = b * W + a; I.push(k, k + W, k + 1, k + 1, k + W, k + W + 1); } return new THREE.BufferAttribute(new Uint16Array(I), 1); }
-const fold = (v, H) => { v = Math.abs(((v + H) % (4 * H) + 4 * H) % (4 * H)); return (v > 2 * H ? 4 * H - v : v) - H; };   // (as the far land is mirrored)
 // the land carries on past the edge, mirrored and coarse, so the map has no visible end
 const MOBILE_FAR = [80, 175, 340];
 function farLand(map, compact) {
+  const deep = map.meta.sea ? map.meta.sea.level - 6 : null;   // (nobody sees the bed out there)
   const S = compact ? 24 : 16, H = map.half, E = H * 2.6, c = Math.round(E * 2 / S), P = [], A = [], I = [];
-  for (let j = 0; j <= c; j++) for (let i = 0; i <= c; i++) { const x = i * S - E, z = j * S - E, out = Math.max(Math.abs(x), Math.abs(z)) - H; P.push(x, heightAt(map, fold(x, H), fold(z, H)) * (1 + Math.max(0, out) / H * 0.25) - (out < 0 ? 7 : out < 1 ? 0.6 : 0), z); A.push(4); }
-  for (let j = 0; j < c; j++) for (let i = 0; i < c; i++) { const x = (i + 0.5) * S - E, z = (j + 0.5) * S - E; if (Math.abs(x) < H - S && Math.abs(z) < H - S) continue; const k = j * (c + 1) + i; I.push(k, k + c + 1, k + 1, k + 1, k + c + 1, k + c + 2); }
+  for (let j = 0; j <= c; j++) for (let i = 0; i <= c; i++) { const x = i * S - E, z = j * S - E, out = Math.max(Math.abs(x), Math.abs(z)) - H; P.push(x, edgeAt(map, x, z) - (out < 0 ? 7 : out < 1 ? 0.6 : 0), z); A.push(4); }
+  for (let j = 0; j < c; j++) for (let i = 0; i < c; i++) { const x = (i + 0.5) * S - E, z = (j + 0.5) * S - E; if (Math.abs(x) < H - S && Math.abs(z) < H - S) continue; const k = j * (c + 1) + i; if (deep !== null && [k, k + 1, k + c + 1, k + c + 2].every((q) => P[q * 3 + 1] < deep)) continue; I.push(k, k + c + 1, k + 1, k + 1, k + c + 1, k + c + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('moist', new THREE.Float32BufferAttribute(A, 1)); g.setIndex(I); g.computeVertexNormals(); return g;
 }
 
@@ -232,13 +235,14 @@ function patches(geometry, size, material) {
 // map's heights: far cheaper than drawing the scene twice. Where a river runs down a cliff it breaks up and turns white.
 const WATER_VS = `attribute float depth; attribute vec2 flow; attribute float fall; varying float vD; varying float vFall; varying vec2 vF; varying vec3 vW;
 void main(){ vD = depth; vF = flow; vFall = fall; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const WATER_FS = `uniform float time, thick, sunk; uniform vec3 sun; uniform highp sampler2D coarse; uniform vec2 span; varying float vD; varying float vFall; varying vec2 vF; varying vec3 vW;${NOISE}${NATURE}${HAZE}${SHADED}${SKY}${RING_GLSL}${RAINED}
+const WATER_FS = `uniform float time, thick, sunk; uniform vec2 ocean; uniform vec3 sun; uniform highp sampler2D coarse; uniform vec2 span; varying float vD; varying float vFall; varying vec2 vF; varying vec3 vW;${NOISE}${NATURE}${HAZE}${SHADED}${SKY}${RING_GLSL}${RAINED}
+float fine0(vec2 p){ return vn(p * 1.7 + time * .15) * .55 + vn(p * 4.3 - time * .2) * .45; }
 vec2 grad(vec2 p){ float e = .12, a = fb(p); return vec2(fb(p + vec2(e, 0.)) - a, fb(p + vec2(0., e)) - a) / e; }
 vec4 landAt(vec2 p){ vec4 L = textureLod(coarse, (p + span.x) * span.y, 0.); L.x += 13. * smoothstep(.15, .6, woodsAt(p)); return L; }   // (a wood counts as higher ground, and is dark green below)
 // what a ray from the water meets: the land's colour, and how surely (0: only sky)
-vec4 mirrored(vec3 o, vec3 d){
-  float t = 2.5, was = 0., close = 1., a = 1.; vec4 L; bool hit = false; float best = 2.5;
-  for (int i = 0; i < 26; i++) { vec3 p = o + d * t; if (p.y > 230.) break; L = landAt(p.xz); if (p.y < L.x) { hit = true; break; } float c = (p.y - L.x) / t; if (c < close) { close = c; best = t; } was = t; t *= 1.25; }
+vec4 mirrored(vec3 o, vec3 d, float sea){   // (sea: longer steps, since waves break the picture up anyway, and an end where only sea can follow)
+  float grow = mix(1.25, 1.55, sea), t = 2.5, was = 0., close = 1., a = 1.; vec4 L; bool hit = false; float best = 2.5;
+  for (int i = 0; i < 26; i++) { vec3 p = o + d * t; if (p.y > 230. || (sea > .5 && t > 700.)) break; L = landAt(p.xz); if (p.y < L.x) { hit = true; break; } float c = (p.y - L.x) / t; if (c < close) { close = c; best = t; } was = t; t *= grow; }
   if (!hit) { a = 1. - smoothstep(0., .035, close); if (a <= 0.) return vec4(0.); t = best; }   // (a near miss counts a little, so outlines are soft)
   else for (int i = 0; i < 5; i++) { float m = (was + t) * .5; vec3 p = o + d * m; if (p.y < landAt(p.xz).x) t = m; else was = m; }
   vec3 p = o + d * t; L = landAt(p.xz); vec3 n = normalize(vec3(L.y, sqrt(max(.02, 1. - L.y * L.y - L.z * L.z)), L.z)); float slope = 1. - n.y, big = fbNear(p.xz * .021), alt = p.y + (big - .5) * 46.;
@@ -257,28 +261,45 @@ void main(){
     #include <colorspace_fragment>
     return;
   }
-  vec3 V = cameraPosition - vW; float dist = length(V); V /= dist; float sp = length(vF); vec2 dir = sp > .01 ? vF / sp : vec2(0.); float white = smoothstep(.12, .55, vFall);
+  float sea = ocean.x * (1. - smoothstep(.03, .5, abs(vW.y - ocean.y))); vec3 V = cameraPosition - vW; float dist = length(V); V /= dist; float sp = length(vF); vec2 dir = sp > .01 ? vF / sp : vec2(0.); float white = smoothstep(.12, .55, vFall);
   // ripples: carried along with the flow, in two layers that take turns so the pattern never stretches
   vec2 drift = sp > .01 ? vF * (1.6 + white * 2.5) : vec2(.22, .13); float t0 = fract(time * .35), t1 = fract(time * .35 + .5), k = abs(t0 * 2. - 1.);
   vec2 g = mix(grad(vW.xz * .55 - drift * t0 * 1.6), grad(vW.xz * .55 - drift * t1 * 1.6 + 5.3), k) * (.07 + .16 * min(sp, 1.)) + grad(vW.xz * 1.9 + time * vec2(.35, -.22)) * .03 + grad(vW.xz * 5.3 - time * vec2(.5, .31)) * .012 * (1. - smoothstep(8., 40., dist)); g *= 1. / (1. + dist * .025);
+  // the open sea: long swell under the ripples, which one sees much further off, and shorter waves across it
+  if (sea > .5) { vec2 far = vec2(1.) / (1. + dist * vec2(.0025, .007)); g += grad(vW.xz * .034 + time * vec2(.045, .02)) * .05 * far.x + grad(vW.xz * .13 - time * vec2(.09, -.13)) * .045 * far.y; }
   g *= .7 + gale * .9; g += ringAt(vW.xz, time) + rainAt(vW.xz, time, dist);
-  vec3 N = normalize(vec3(dir.x * vFall - g.x, 1., dir.y * vFall - g.y)), R = reflect(-V, N); R.y = abs(R.y) + .002; R = normalize(R);
-  float F = .02 + .98 * pow(1. - max(dot(N, V), 0.), 5.); F = mix(F, F * .35, white);
-  vec3 sky = skyAt(R); if (white < .95) { vec4 m = mirrored(vW + vec3(0., .05, 0.), R); sky = mix(sky, m.rgb, m.a); }
-  float path = max(vD, 0.) / max(.3, V.y); vec2 light = lightAt(vW.xz); vec3 body = mix(vec3(.085, .135, .095), vec3(.010, .042, .05), 1. - exp(-path * .55)) * (.45 + .55 * light.x) * bright;
+  vec3 N = normalize(vec3(dir.x * vFall - g.x, 1., dir.y * vFall - g.y)), R = reflect(-V, N); R.y = abs(R.y) + .002; R.y += sea * .16 * (1. - R.y); R = normalize(R);   // (far out one sees the sides of the waves that lean this way: they show the sky higher up)
+  float nv = dot(N, V), F = .02 + .98 * pow(1. - mix(max(nv, 0.), .5 * (nv + sqrt(nv * nv + .035)), sea), 5.); F = mix(F, F * .35, white);
+  vec3 sky = skyAt(R); if (sea > .5) sky = mix(sky, mix(airCol, topCol, .5), .7 * smoothstep(120., 1400., dist));   // (so many waves in one point of the picture: no single cloud shows in them)
+  if (white < .95 && (sea < .5 || dist < 300.)) { vec4 m = mirrored(vW + vec3(0., .05, 0.), R, sea); sky = mix(sky, m.rgb, m.a * (1. - sea * smoothstep(170., 300., dist))); }
+  float path = max(vD, 0.) / max(.3, V.y); vec2 light = lightAt(vW.xz); vec3 body = mix(mix(vec3(.085, .135, .095), vec3(.05, .2, .19), sea), mix(vec3(.010, .042, .05), vec3(.007, .045, .075), sea), 1. - exp(-path * mix(.55, .2, sea))) * (.45 + .55 * light.x) * bright;
   vec3 col = mix(body, sky, F) + lampCol * .85 * pow(max(dot(normalize(R + vec3(grad(vW.xz * 7. + time * .6), 0.).xzy * .05), sun), 0.), 900.) * 6. * (1. - white) * light.x;
   // foam: streaks where it runs fast, a broken edge that laps at a still shore
   float nearby = 1. - smoothstep(60., 260., dist), s = 0., fine = .5;
   if (sp > .3) { s = 0.; fine = 0.; for (int i = 0; i < 5; i++) { vec2 q = vW.xz * 2.3 + dir * float(i) * mix(.4, .62, white), u = q * 2.7; s += mix(vn(q - drift * t0 * 5.), vn(q - drift * t1 * 5. + 9.), k) * .2; fine += mix(vn(u - drift * t0 * 13.), vn(u - drift * t1 * 13. + 5.), k) * .2; } }
   float streak = s * .55 + fine * .45, run = smoothstep(.02, .3, vFall), fast = smoothstep(.57, .72, streak + run * .1 - vD * .02) * run, lap = vD + (fb(vW.xz * 1.6 + time * .12) - .5) * .16, edge = (1. - smoothstep(.0, .11, lap)) * .4 + smoothstep(.6, 1., sin(lap * 26. + time * 1.1 + fb(vW.xz * .5) * 9.)) * (1. - smoothstep(.05, .32, lap)) * .22 * nearby;
+  if (sea > .5 && vD < 1.6) edge = max(edge, smoothstep(.72, 1., sin(vD * 5. + time * .8 + fb(vW.xz * .06) * 7.)) * smoothstep(.35, .62, fine0(vW.xz)) * (1. - smoothstep(.5, 1.5, vD)) * .75 * nearby);   // (surf, rolling in over the shallows)
   float foam = clamp(max(mix(fast * .6, .72 + .5 * (streak - .3), white), edge), 0., .97); vec3 froth = mix(vec3(.74, .8, .82), mix(vec3(.36, .47, .53), vec3(.86, .9, .92), smoothstep(.34, .62, streak)), white) * (.42 + .55 * max(dot(normalize(vec3(dir.x * vFall, 1., dir.y * vFall)), sun), 0.) * light.x) * (bright + flash * .4); col = mix(col, froth, foam);
-  float a = mix(1. - exp(-path * 1.15), 1., F); a = max(a, foam) * smoothstep(0., mix(.05, .55, white), vD + (streak - .5) * white * .9);
+  float a = mix(1. - exp(-path * mix(1.15, .5, sea)), 1., F); a = max(a, foam) * smoothstep(0., mix(.05, .55, white), vD + (streak - .5) * white * .9);
   gl_FragColor = vec4(haze(col, vW - cameraPosition, thick), a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
+function farSea(map) {
+  const H = map.half, E = H * 2.5, S = 16, B = 128, y = map.meta.sea.level, way = seaward(map), P = [], D = [], I = [], deep = (x, z) => y - edgeAt(map, x, z);
+  const quad = (x0, z0, x1, z1, d) => { const k = P.length / 3; P.push(x0, y, z0, x1, y, z0, x0, y, z1, x1, y, z1); D.push(...d); I.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); };
+  for (let z = -E; z < E; z += B) for (let x = -E; x < E; x += B) {
+    if (x >= -H && x < H && z >= -H && z < H) continue; let low = 99, high = -99; for (let b = 0; b <= B; b += S) for (let a = 0; a <= B; a += S) { const d = deep(x + a, z + b); low = Math.min(low, d); high = Math.max(high, d); }
+    if (high < 0) continue; if (low > 6) { quad(x, z, x + B, z + B, [14, 14, 14, 14]); continue; }
+    for (let b = 0; b < B; b += S) for (let a = 0; a < B; a += S) { const d = [deep(x + a, z + b), deep(x + a + S, z + b), deep(x + a, z + b + S), deep(x + a + S, z + b + S)]; if (d.some((v) => v > 0)) quad(x + a, z + b, x + a + S, z + b + S, d); }
+  }
+  // (on a coast not on the landward side, where the far mountains stand)
+  const lines = [-9000, -4500, -2600, -E, -640, 0, 640, E, 2600, 4500, 9000]; for (let j = 0; j < lines.length - 1; j++) for (let i = 0; i < lines.length - 1; i++) { const [x0, x1, z0, z1] = [lines[i], lines[i + 1], lines[j], lines[j + 1]], x = (x0 + x1) / 2, z = (z0 + z1) / 2; if (Math.max(Math.abs(x), Math.abs(z)) < E || (way[0] || way[1]) && x * way[0] + z * way[1] < -0.35 * Math.hypot(x, z)) continue; quad(x0, z0, x1, z1, [14, 14, 14, 14]); }
+  const N = P.length / 3, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('depth', new THREE.Float32BufferAttribute(D, 1)); g.setAttribute('flow', new THREE.Float32BufferAttribute(new Float32Array(N * 2), 2)); g.setAttribute('fall', new THREE.Float32BufferAttribute(new Float32Array(N), 1)); g.setIndex(I); return g;
+}
 export class Water {
-  constructor(map, land) { this.land = land; this.mat = new THREE.ShaderMaterial({ vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, uniforms: { ...SHADE, ...DOME, sunk: { value: 0 }, coarse: land.coarse, span: land.span, rings: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, -99, 0)) }, ringing: { value: 0 }, time: { value: 0 }, sun: SHADE.lamp, thick: { value: 0.001 } } }); this.mesh = new THREE.Group(); this.setMap(map); }
+  constructor(map, land) { this.land = land; this.mat = new THREE.ShaderMaterial({ vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, uniforms: { ...SHADE, ...DOME, sunk: { value: 0 }, ocean: { value: new THREE.Vector2() },   // (is there a sea, and how high it lies: lakes and rivers on the same map stay as they are)
+     coarse: land.coarse, span: land.span, rings: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, -99, 0)) }, ringing: { value: 0 }, time: { value: 0 }, sun: SHADE.lamp, thick: { value: 0.001 } } }); this.mesh = new THREE.Group(); this.setMap(map); }
   setMap(map) {
     this.land.textures(); this.falls = []; const { n, h, w, half } = map, id = new Int32Array(n * n).fill(-1), P = [], D = [], F = [], S = [], I = [];
     const lv = (i, j) => (i < 0 || j < 0 || i >= n || j >= n ? DRY : w[j * n + i]);
@@ -287,31 +308,23 @@ export class Water {
       for (const s of [3, 6]) { const a = lv(i - s, j), b = lv(i + s, j), c = lv(i, j - s), d = lv(i, j + s); gx += ((a > DRY ? a : y) - (b > DRY ? b : y)) / s; gz += ((c > DRY ? c : y) - (d > DRY ? d : y)) / s; }
       const l = Math.hypot(gx, gz), sp = l < 0.004 ? 0 : Math.min(1.3, 0.35 + l * 5); P.push(i * CELL - half, y, j * CELL - half); D.push(y - h[k]); F.push(l ? gx / l * sp : 0, l ? gz / l * sp : 0); S.push(Math.min(2, l / 8)); if (l > 1) this.falls.push({ x: i * CELL - half, y, z: j * CELL - half, dx: gx / l, dz: gz / l, fall: l / 8, depth: y - h[k] }); return (id[k] = P.length / 3 - 1);
     };
+    // open water over deep ground is flat and one colour: one square for sixteen times sixteen
+    const sea = map.meta.sea, B = 16, wide = Math.ceil((n - 1) / B), big = new Uint8Array(wide * wide); if (sea) for (let v = 0; v < wide; v++) for (let u = 0; u < wide; u++) {
+      let deep = (u + 1) * B < n && (v + 1) * B < n; for (let b = 0; b <= B && deep; b++) for (let a = 0; a <= B; a++) { const k = (v * B + b) * n + u * B + a; if (w[k] !== sea.level || h[k] > sea.level - 6) { deep = false; break; } }
+      if (deep) { big[v * wide + u] = 1; const a = vert(u * B, v * B), b = vert((u + 1) * B, v * B), c = vert(u * B, (v + 1) * B), d = vert((u + 1) * B, (v + 1) * B); I.push(a, c, b, b, c, d); }
+    }
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+      if (sea && big[Math.floor(j / B) * wide + Math.floor(i / B)]) continue;
       // Reject dry cells before allocating corner lists.
       if (this.land.compact && w[j * n + i] <= DRY) continue;
       const q = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]; if (q.some(([a, b]) => w[b * n + a] <= DRY) || q.every(([a, b]) => w[b * n + a] < h[b * n + a])) continue; const [a, b, c, d] = q.map((v) => vert(...v)); I.push(a, c, b, b, c, d); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('depth', new THREE.Float32BufferAttribute(D, 1)); g.setAttribute('flow', new THREE.Float32BufferAttribute(F, 2)); g.setAttribute('fall', new THREE.Float32BufferAttribute(S, 1)); g.setIndex(I); for (const o of this.mesh.children) o.geometry.dispose();
     this.mesh.clear();
     for (const o of patches(g, 128, this.mat)) { o.renderOrder = 1; this.mesh.add(o); }
-    this.mesh.visible = I.length > 0;
+    // the open sea beyond the edge: fine squares where it meets the mirrored shore, large ones out to the horizon
+    this.mat.uniforms.ocean.value.set(sea ? 1 : 0, sea?.level || 0); if (sea) { const o = new THREE.Mesh(farSea(map), this.mat); o.renderOrder = 1; o.frustumCulled = false; this.mesh.add(o); }
+    this.mesh.visible = this.mesh.children.length > 0;
   }
-}
-
-// ---- the test course ----
-function makeCourse(c) {
-  const g = new THREE.Group(); g.position.set(c.x, c.y, c.z);
-  const mat = { low: 0xb08a4e, stairs: 0x8f9499, bar: 0xb8503f, other: 0x9c968a }, mats = Object.fromEntries(Object.entries(mat).map(([k, v]) => [k, lit(new THREE.MeshStandardMaterial({ color: v, roughness: 0.85 }), { fine: true })]));
-  for (const f of DRAWN) {
-    const geo = new THREE.BoxGeometry(f.w, 1, f.d), p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) < 0 ? f.y0 - (f.y0 ? 0 : 0.3) : p.getZ(i) < 0 ? f.h0 : f.h1); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, /vault|mantle/.test(f.name) ? mats.low : /stair/.test(f.name) ? mats.stairs : /clear/.test(f.name) ? mats.bar : mats.other); m.position.set(f.x, 0, f.z + f.d / 2); m.castShadow = m.receiveShadow = true; g.add(m);
-    if (/clear/.test(f.name)) for (const s of [-1, 1]) { const q = new THREE.Mesh(new THREE.BoxGeometry(0.08, f.h0, 0.08), mats.bar); q.position.set(f.x + s * f.w / 2, f.h0 / 2, f.z + f.d / 2); q.castShadow = true; g.add(q); }
-  }
-  for (const [text, x, z] of LABELS) {
-    const c2 = document.createElement('canvas'); c2.width = 512; c2.height = 64; const q = c2.getContext('2d'); q.font = '600 34px system-ui'; q.textAlign = 'center'; q.fillStyle = 'rgba(16,20,18,.72)'; const w = q.measureText(text).width + 40; q.fillRect(256 - w / 2, 4, w, 54); q.fillStyle = '#f4efe2'; q.fillText(text, 256, 43);
-    const t = new THREE.CanvasTexture(c2); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true })); s.scale.set(2.8, 0.35, 1); s.position.set(x, 2.3, z); s.material.fog = false; g.add(s);
-  }
-  return g;
 }
 
 const lampOrigin = new THREE.Vector3(), lampAxis = new THREE.Vector3();
@@ -325,9 +338,9 @@ export class World {
     if (compact) this.scene.matrixAutoUpdate = this.people.matrixAutoUpdate = false;
     this.houses = new Houses(this.scene); this.houses.shatter = (at, w) => this.fight?.glass(at, w); this.ruins = new Ruins(this); this.wild = new Wildfires(this); this.sun = new THREE.DirectionalLight(0xffffff, 1); this.sun.castShadow = true; this.sun.shadow.mapSize.set(shadow, shadow); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.04; Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 260 });
     this.sky = makeSky(); this.far = farMountains(compact); this.scene.add(this.far); this.open = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); this.scene.add(this.sun, this.sun.target, this.open, this.sky);
-    this.land = new Land(map, compact); this.water = new Water(map, this.land); this.scene.add(this.land.group, this.land.cast.mesh, this.water.mesh); this.spray = new Spray(this.water); this.scene.add(this.spray.group); this.rain = new Rain(this.land); this.sparks = new Sparks(); this.scene.add(this.rain.group, this.sparks.group); this.grass = grass ? new Grass(compact) : null; if (grass) { this.scene.add(this.grass.group); this.land.cover.cover.value = 1; this.land.cover.pad = this.grass.uniforms.pad; this.land.cover.nearer = this.grass.uniforms.nearer; this.land.soften(); this.scene.add(this.land.soft); this.front = new Front(this.sparks, (x, z) => (Math.hypot(x, z) > 1400 ? farAt(x, z) : heightAt(this.map || map, fold(x, map.half), fold(z, map.half)))); this.life = new Life(this.sparks); this.scene.add(this.front.group, this.life.mesh); } this.setMap(map, true); this.air.update(0, 0);
+    this.land = new Land(map, compact); this.water = new Water(map, this.land); this.scene.add(this.land.group, this.land.cast.mesh, this.water.mesh); this.spray = new Spray(this.water); this.scene.add(this.spray.group); this.rain = new Rain(this.land); this.sparks = new Sparks(); this.scene.add(this.rain.group, this.sparks.group); this.grass = grass ? new Grass(compact) : null; if (grass) { this.scene.add(this.grass.group); this.land.cover.cover.value = 1; this.land.cover.pad = this.grass.uniforms.pad; this.land.cover.nearer = this.grass.uniforms.nearer; this.land.soften(); this.scene.add(this.land.soft); this.front = new Front(this.sparks, (x, z) => (Math.hypot(x, z) > 1400 ? Math.max(this.far.lowered(x, z, farAt(x, z)), (this.map || map).meta.sea ? 0 : -1e9) : edgeAt(this.map || map, x, z))); this.life = new Life(this.sparks); this.scene.add(this.front.group, this.life.mesh); } this.setMap(map, true); this.air.update(0, 0);
   }
-  setMap(map, first) { this.wild.setMap(map); this.life?.setMap(map); this.fight?.clear(); if (!first) { this.land.setMap(map); this.water.setMap(map); } this.map = map; this.houses.set(map); this.ruins.clear(); this.ruins.first(); this.spray.setMap(map); this.grass?.setMap(map, this.land); this.trees?.setMap(map); if (this.course) this.scene.remove(this.course); this.course = map.meta.course ? makeCourse(map.meta.course) : null; if (this.course) this.scene.add(this.course); }
+  setMap(map, first) { this.wild.setMap(map); this.life?.setMap(map); this.fight?.clear(); this.far.open(seaward(map)); if (!first) { this.land.setMap(map); this.water.setMap(map); } this.map = map; this.houses.set(map); this.ruins.clear(); this.ruins.first(); this.spray.setMap(map); this.grass?.setMap(map, this.land); this.trees?.setMap(map); }
   // houses were put up or taken away
   built() { this.houses.set(this.map); this.ruins.clear(); this.ruins.first(); this.land.built(); }
   // blocks of a house were broken (net.js, onBroke)

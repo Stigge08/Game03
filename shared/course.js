@@ -39,8 +39,4 @@ box('narrow_ledge', LANE.low, 8, 0.2, 4, 0.3);
 box('clearance_1.60', LANE.low, 13, 2, 0.08, 1.68, 1.6);
 box('clearance_1.35', LANE.low, 14.5, 2, 0.08, 1.43, 1.35);
 
-export const LABELS = [
-  ['Steps and drops', LANE.drops, 1.2], ['Slopes and uneven ground', LANE.slopes, 1.2], ['Stairs', LANE.steps, 1.2],
-  ['Vaults (Space)', LANE.vaults, 1.2], ['Crouch under (C)', LANE.low, 12.2],
-];
 export const topAt = (f, z) => f.h0 + (f.h1 - f.h0) * Math.min(1, Math.max(0, (z - f.z0) / (f.z1 - f.z0)));

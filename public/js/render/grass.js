@@ -37,7 +37,7 @@ const PLACE = `
   vec3 g = vec3((cell.x + r.x) * ${CELL}. - reach, L.x, (cell.y + r.y) * ${CELL}. - reach), up = normalize(vec3(L.y, sqrt(max(.01, 1. - L.y * L.y - L.z * L.z)), L.z));
   float s1 = h21(vec2(b * .0137 + q * 17., b * .0071 + q * 31.)), s2 = h21(vec2(b * .0113 + q * 5., b * .0191 + 3.)), s3 = h21(vec2(b * .0231 + 9., b * .0053 + q * 23.));
   float big = fb(g.xz * .021), mid = fb(g.xz * .19), tuft = vn(g.xz * 1.3), d = distance(cameraPosition.xz, g.xz) * nearer, amount = grows(g.y, 1. - up.y, L.w, big, mid);
-  vec2 off = max(max(pad.xy - g.xz, g.xz - pad.zw), 0.); amount *= smoothstep(.1, .9, length(off)); float crowns = woodsAt(g.xz); amount *= 1. - .8 * smoothstep(.1, .6, crowns);
+  vec2 off = max(max(pad.xy - g.xz, g.xz - pad.zw), 0.); amount *= smoothstep(.1, .9, length(off)); float crowns = woodsAt(g.xz); amount *= 1. - .8 * smoothstep(.1, .6, crowns); amount *= smoothstep(-.35, 1.3, roadAt(g.xz) + (mid - .5) * 1.1);
   float n = ${many}${LEVELS[LEVELS.length - 1].blades}., keep = clamp((n - b) / (n * .15), 0., 1.) * step(s3, amount * 1.05);
   float tall = mix(.17, .42, smoothstep(.2, .8, tuft * .6 + mid * .5)) * (.6 + .75 * s1) * (.45 + .55 * amount) * keep * (1. - smoothstep(${(END * 0.6).toFixed(1)}, ${END.toFixed(1)}, d)) * smoothstep(.35, 1.1, distance(cameraPosition, g));
   float turn = s2 * 6.2832; vec2 lean = vec2(sin(turn), cos(turn)) * (.2 + .55 * s3), side = vec2(lean.y, -lean.x) / length(lean), see = normalize(cameraPosition.xz - g.xz + 1e-4); see = vec2(-see.y, see.x); side = normalize(mix(side, see * (dot(side, see) < 0. ? -1. : 1.), .45));

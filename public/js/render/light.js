@@ -93,6 +93,7 @@ export const SHADED = `${NOISE}${AIR}
 uniform sampler2D shade, woods; uniform vec2 shadeSpan, woodsSpan;
 float cloudRaw(vec2 p){ p = (p + cloud.yz) * .00095; return vn(p) * .56 + vn(p * 2.3 + 11.) * .29 + vn(p * 5.3 + 3.) * .15; }
 float cloudAt(vec2 p){ return smoothstep(cloud.x + .06, cloud.x + .26, cloudRaw(p)); }
+float roadAt(vec2 p){ return 6. - 12. * textureLod(woods, (p + woodsSpan.x) * woodsSpan.y, 0.).g; }   // metres from the edge of the nearest road, less than 0 on it, 6: far from any
 float woodsAt(vec2 p){ return textureLod(woods, (p + woodsSpan.x) * woodsSpan.y, 0.).r; }
 // what the trees leave of it on the ground: less sky under them, and no sun behind them where real shadows end
 vec2 underTrees(vec2 p, vec2 l){ float here = woodsAt(p); vec2 off = abs(p - shadowed.xy); float past = smoothstep(shadowed.z - 6., shadowed.z, max(off.x, off.y)); if (past > 0.) l.x *= 1. - .8 * max(woodsAt(p + lamp.xz / max(lamp.y, .25) * 5.), here * .8) * past; return vec2(l.x, l.y * (1. - .5 * here)); }

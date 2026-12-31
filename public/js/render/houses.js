@@ -95,6 +95,8 @@ class View {   // one house
     near.mesh.visible = seen && this.isNear; const on = seen && !this.isNear; far.mesh.visible = on || dark; far.mesh.castShadow = dark; const range = far.mesh.geometry.drawRange, dim = d > SHELL; range.start = dim ? 0 : far.glass; range.count = on ? (dim && !this.open ? far.shell : far.count - range.start) : 0; this.glazed = !dim; return (near.mesh.visible ? near.count : on ? range.count : 0) / 3;
   }
 }
+// one house by itself, its far shape: for the editor's gallery and for what is about to be put down
+export function modelOf(h) { const g = new THREE.Group(), v = new View(g, h), o = v.levels[1].mesh; g.remove(v.levels[0].mesh); v.levels[0].mesh.geometry.dispose(); o.visible = true; o.onBeforeShadow = o.onAfterShadow = () => {}; return o; }
 export class Houses {
   constructor(scene) {
     this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this.list = []; this.cut = EMPTY; this.cutKey = ''; this.triangles = 0; const kit = theKit(); this.mat = kit.near;
@@ -103,8 +105,9 @@ export class Houses {
   }
   // room for so many heaps of a kind
   heap(shape, room) { const m = new THREE.InstancedMesh(shape, this.mat, room); m.setColorAt(0, LOOK.setRGB(0, 0, 0)); m.count = 0; m.visible = false; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); return { shape, room, mesh: m }; }
-  set(map) {
-    for (const v of this.list) v.dispose(); this.list = (map.houses?.list || []).map((h) => new View(this.group, h)); this.cut = EMPTY; this.cutKey = ''; this.group.visible = this.list.length > 0; this.breaks.clear(); this.openings.clear(); this.openings.update(0); for (const v of this.list) { v.show(v.h, this.cut); this.breaks.change(v.h); } this.pile(); this.stamp++; this.fresh = true;
+  // some: only a few houses are others (the editor), the rest keep what is drawn of them
+  set(map, some = false) {
+    const old = new Map(some ? this.list.map((v) => [v.h, v]) : []), now = new Set(map.houses?.list || []); for (const v of this.list) if (!some || !now.has(v.h)) v.dispose(); this.list = [...now].map((h) => old.get(h) || new View(this.group, h)); this.cut = EMPTY; this.cutKey = ''; this.group.visible = this.list.length > 0; this.breaks.clear(); this.openings.clear(); this.openings.update(0); for (const v of this.list) { v.show(v.h, this.cut); this.breaks.change(v.h); } this.pile(); this.stamp++; this.fresh = true;
   }
   // one of them is not as it was
   change(h) { const v = this.list.find((o) => o.h === h); if (!v) return; v.show(h, this.cut, this.shatter); this.breaks.change(h); this.pile(); this.stamp++; this.fresh = true; }

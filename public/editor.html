@@ -7,6 +7,13 @@
 #editor-tabs [aria-current] { color:var(--act); border-bottom-color:currentColor }
 #edit { top:94px }
 #status { top:94px }
+#gallery { position:fixed; bottom:12px; left:calc(298px + (100vw - 298px) / 2); transform:translateX(-50%); padding:8px 10px 10px; max-width:calc(100vw - 326px) }
+#gallery p { margin:0 0 6px; font-size:12.5px; color:var(--dim); text-align:center }
+#gallery p.bad { color:#ff9a86 }
+#picked { display:flex; gap:10px; align-items:center; justify-content:center; margin:0 0 7px } #picked[hidden], #picked [hidden], #gallery p[hidden] { display:none } #picked button { width:auto; display:block; padding:4px 10px } #picked label { font-size:13px; display:flex; gap:5px; align-items:center }
+#gallery .cards { display:flex; gap:6px; overflow-x:auto }
+#gallery .cards button { flex:none; width:92px; padding:4px 4px 6px; display:grid; gap:3px; font-size:12px; line-height:1.15; justify-items:center }
+#gallery canvas { width:82px; height:56px; display:block }
 </style>
 <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/jsm/" } }</script></head>
 <body><canvas id="view"></canvas>
@@ -22,6 +29,7 @@
 </dialog>
 <h1>Map editor</h1>
 <div class="row"><button class="main" id="random">Randomize</button><button id="undo" disabled>Undo</button></div>
+<div class="lock"><input type="checkbox" id="night"><span>Look at it by night</span></div>
 <label><span>Kind of land</span><select id="kind"><option value="inland">Inland</option><option value="coast">Coast</option><option value="island">One island</option><option value="islands">Archipelago</option></select><span></span></label>
 <h2>Keep when randomizing</h2>
 <div class="lock"><input type="checkbox" id="lockKind"><span>Kind of land</span></div>
@@ -29,11 +37,21 @@
 <div class="lock"><input type="checkbox" id="lockMountains"><span>Mountains</span><input type="number" id="seedMountains" min="0" aria-label="Mountain seed"></div>
 <div class="lock"><input type="checkbox" id="lockWater"><span>Water</span><input type="number" id="seedWater" min="0" aria-label="Water seed"></div>
 <div class="lock"><input type="checkbox" id="lockSea"><span>Shoreline</span><input type="number" id="seedSea" min="0" aria-label="Shoreline seed"></div>
+<div class="lock"><input type="checkbox" id="lockBases"><span>Bases</span></div>
+<div class="lock"><input type="checkbox" id="lockFlags"><span>Flags</span></div>
+<div class="lock"><input type="checkbox" id="lockVillages"><span>Villages</span></div>
+<div class="lock"><input type="checkbox" id="lockWoods"><span>Woods</span></div>
+<h2>On the land</h2>
+<label><span>Side 1 starts from</span><select id="base1"><option value="0">Either</option><option value="1">Base on land</option><option value="2">Hangar ship</option></select><span></span></label>
+<label><span>Side 2 starts from</span><select id="base2"><option value="0">Either</option><option value="1">Base on land</option><option value="2">Hangar ship</option></select><span></span></label>
+<div id="places"></div>
+<p>Click anything on the map to choose it. Drag it to move it, drag the ring round it to turn it. Red: it can't stand there. Roads and most streetlights find their own way.</p>
 <h2>Shape</h2><div id="sliders"></div>
 <label><span>Map size</span><select id="size"><option value="512">512 m</option><option value="1024">1024 m</option></select><span></span></label>
-<h2>Sculpt</h2><div class="row" id="tools"><button data-t="">Look</button><button data-t="raise">Raise</button><button data-t="lower">Lower</button><button data-t="smooth">Smooth</button><button data-t="flatten">Flatten</button><button data-t="spawn">Set spawn</button></div>
+<h2>Sculpt</h2><div class="row" id="tools"><button data-t="raise">Raise</button><button data-t="lower">Lower</button><button data-t="smooth">Smooth</button><button data-t="flatten">Flatten</button></div>
 <label><span>Brush size</span><input type="range" id="brush" min="6" max="90" value="28"><span></span></label><label><span>Strength</span><input type="range" id="power" min="1" max="100" value="40"><span></span></label>
-<p>Drag turns the view, right drag moves it, wheel zooms. With a tool chosen, left drag sculpts and Shift + drag turns. Changing a slider or seed makes new land: Undo brings your sculpting back.</p>
+<p>Drag turns the view, right drag moves it, wheel zooms. With a tool chosen, left drag sculpts and Shift + drag turns. Press the tool again, or Esc, to stop. Changing a slider or seed makes new land: Undo brings your sculpting back.</p>
 <h2>File</h2><div class="row"><input id="name" placeholder="name-of-map" aria-label="Map name" maxlength="40"><button id="save">Save</button></div><div class="row"><select id="maps" aria-label="Saved maps"></select><button id="load">Open</button></div><div class="row"><button class="main" id="play">Save and play</button><button id="official" title="Moves this map to the maps everyone plays">Make official</button></div></div>
+<div id="gallery" class="panel" role="toolbar" aria-label="Things to put on the map"><p id="galleryHint">Pick something to put on the map, or click something on it</p><div id="picked" hidden><b id="pickedName"></b><button id="pickTurn" title="R turns right, Shift + R left">Turn a step</button><button id="remove" title="Delete">Take away</button><label><input type="checkbox" id="together"> The whole village</label></div><div class="cards"></div></div>
 <div id="status" class="panel">Starting…</div>
 <script type="module" src="/js/editor.js"></script></body></html>

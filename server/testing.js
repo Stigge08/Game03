@@ -26,7 +26,7 @@ import { CONCRETE, GONE, K, WHOLE, M, MOST_HOUSES, STONE, WOOD, army, setHouses,
 import { OFTEN, place, village } from '../shared/build.js';
 import { HANGS, WALL, begin, beside, hookAt, openings } from '../shared/grapple.js';
 import { SAY } from '../shared/squad.js';
-import { letter, other } from '../shared/battle.js';
+import { flagName, letter, other } from '../shared/battle.js';
 import { fortsOf, fromFort, inside, yard } from '../shared/fort.js';
 import { FLIERS, WHEELS, depotsOf, sideOf } from '../shared/fuel.js';
 import { AIR, ARMOUR, KINDS, NOBODY } from '../shared/emplacement.js';
@@ -317,9 +317,9 @@ const THINGS = {
     if (b.push) b.end(p.team); else b.tickets[3 - p.team] = 0;
     return YES('Test battle finished');
   } },
-  bt_attack: { group: 'Breakthrough', name: 'Start it · I attack', air: true, down: true, does: (t, p) => t.breakthrough(p, true) },
+  bt_attack: { group: 'Breakthrough', name: 'Start it · I attack, from the plane', air: true, down: true, does: (t, p) => t.breakthrough(p, true) },
   bt_defend: { group: 'Breakthrough', name: 'Start it · I defend', air: true, down: true, does: (t, p) => t.breakthrough(p, false) },
-  bt_sector: { group: 'Breakthrough', name: 'The attackers take this sector now', air: true, down: true, does: (t) => t.pushed((P) => { P.opens = 0; P.fall(); return P.turn ? 'All three taken: the round is over' : `On to sector ${P.sector}`; }) },
+  bt_sector: { group: 'Breakthrough', name: 'The attackers take this sector now', air: true, down: true, does: (t) => t.pushed((P) => { P.opens = 0; P.fall(); return P.turn ? 'All taken: the round is over' : `On to sector ${P.sector}`; }) },
   bt_few: { group: 'Breakthrough', name: 'The attackers have 5 tickets left', air: true, down: true, does: (t) => t.pushed((P) => { P.battle.tickets[P.side] = 5; return '5 tickets left'; }) },
   bt_over: { group: 'Breakthrough', name: 'End this round now', air: true, down: true, does: (t) => t.pushed((P) => { P.over(); return P.round === 1 ? `The sides swap in ${P.turn} s` : 'The match is over'; }) },
   bt_none: { group: 'Breakthrough', name: 'Back to Conquest', air: true, down: true, does: (t) => { const b = t.game.battle; if (!b) return NO('Only in a battle'); b.mode = 0; b.begin(); return t.rest('', 'Conquest, from the start'); } },
@@ -347,7 +347,7 @@ export class Testing {
   // Breakthrough from the start, with the bots, and p on the side he asked for (server/breakthrough.js)
   breakthrough(p, attack) {
     const b = this.game.battle; if (!b || !p.team) return NO('Only in a battle'); if (b.places.length < 3) return NO('This map has too few flags');
-    b.mode = 1; if ((b.bases[p.team - 1] === b.home) !== attack) b.bases = [b.bases[1], b.bases[0]]; b.begin(); this.game.guns?.open(); return this.rest('', attack ? 'You attack: take A' : 'You defend: hold A');
+    b.mode = 1; if ((b.bases[p.team - 1] === b.home) !== attack) b.bases = [b.bases[1], b.bases[0]]; b.begin(); this.game.guns?.open(); return this.rest('', attack ? 'You attack: jump at the green light, and take the base (HQ)' : 'You defend: hold the base (HQ)');
   }
   // something about the round that runs; f: what it does, and gives what to say
   pushed(f) { const b = this.game.battle, P = b?.push; if (!P) return NO('Start Breakthrough first'); if (b.winner || P.turn) return NO('Wait for the next round'); if (b.rest) this.rest('', ''); return YES(f(P)); }
@@ -802,7 +802,7 @@ export class Testing {
   // a bot of his squad suggests the flag nearest to him that isn't the squad's already
   idea(p) {
     const b = this.game.battle, S = b?.squads; if (!S) return NO('Only in a battle'); if (S.lead(p) !== p) return NO('You don’t lead the squad now'); this.bring(p, true); const q = [...S.members(p)].find((o) => o !== p && this.fit(o)); if (!q) return NO('No bot of your squad is alive just now'); q.bot.free = true;
-    const at = b.flags.map((f, i) => [i, Math.hypot(f.x - p.s.x, f.z - p.s.z)]).filter(([i]) => i !== S.ordered(p)).sort((a, c) => a[1] - c[1])[0]; if (!at) return NO('No flag to suggest'); q.said = {}; S.say(q, SAY.POINT, at[0]); return YES(`${q.name} suggests ${letter(at[0])}. Hold F to answer`);
+    const at = b.flags.map((f, i) => [i, Math.hypot(f.x - p.s.x, f.z - p.s.z)]).filter(([i]) => i !== S.ordered(p)).sort((a, c) => a[1] - c[1])[0]; if (!at) return NO('No flag to suggest'); q.said = {}; S.say(q, SAY.POINT, at[0]); return YES(`${q.name} suggests ${flagName(b, at[0])}. Hold F to answer`);
   }
   // all bots of his squad on foot beside him, nothing ordered, and he leads
   gather(p, { yaw }) {

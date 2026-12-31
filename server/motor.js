@@ -10,7 +10,7 @@ import { SEAT as ROOF, muzzle as roofMuzzle, onRoof } from '../shared/roofgun.js
 import { friends, inPlay } from '../shared/battle.js';
 import { meet } from '../shared/bullets.js';
 import { GUNS, gunIn } from '../shared/weapons.js';
-import { seatsOf, SEATS, heading, seatFor, speedOf, toWorld, upright } from '../shared/car.js';
+import { seatsOf, SEATS, heading, seatFor, shut, speedOf, toWorld, upright } from '../shared/car.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { Nav } from './nav.js';
 import { Crews } from './crews.js';
@@ -22,7 +22,7 @@ export class Motor {
   // the way to each flag for something as wide as a car, worked out once like the soldiers' (nav.js)
   open() {
     const map = this.game.current.map; this.map = map; this.ways = null; this.crews.open(); if (!map.cars?.length) return;
-    this.nav = new Nav(map, true); this.ways = this.battle.places.map((f) => { let at = null, least = Infinity; for (let b = -28; b <= 28; b += 4) for (let a = -28; a <= 28; a += 4) { const d = Math.hypot(a, b); if (d < least && this.nav.open(f.x + a, f.z + b)) { least = d; at = [f.x + a, f.z + b]; } } return at && this.nav.field(...at); });
+    this.nav = new Nav(map, true); this.ways = this.battle.all.map((f) => { let at = null, least = Infinity; for (let b = -28; b <= 28; b += 4) for (let a = -28; a <= 28; a += 4) { const d = Math.hypot(a, b); if (d < least && this.nav.open(f.x + a, f.z + b)) { least = d; at = [f.x + a, f.z + b]; } } return at && this.nav.field(...at); });
   }
   // metres left to drive; a car may have a wheel in a square with no way through it, so the ones round it count too
   left(flag, x, z) { const w = this.ways?.[flag]; if (!w) return Infinity; let best = w[this.nav.at(x, z)] ?? Infinity; if (best < Infinity) return best; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) best = Math.min(best, w[this.nav.at(x + a * 4, z + b * 4)] ?? Infinity); return best; }
@@ -37,7 +37,7 @@ export class Motor {
   wants(p, flag, now) {
     const { map, players } = { map: this.game.current.map, players: this.game.players }, b = p.bot, s = p.s; if (!map.cars?.length || s.air) return null; const { squads } = this.battle, lead = squads.guide(p), sent = !!squads.party(p), beside = !sent && lead?.alive && !lead.s.dead && !lead.s.air && (b.home || Math.hypot(lead.s.x - s.x, lead.s.z - s.z) < 80); if (now < (b.noCar || 0) && !(lead?.s.ride && now > b.noCar - 22 * TICK_RATE)) return null; let best = null, least = Infinity;
     map.cars.forEach((c, i) => {
-      const with_ = c.kind && c.seats[0] && !players.get(c.seats[0])?.bot;   // (a person has it: they come along)
+      if (shut(map, c)) return; const with_ = c.kind && c.seats[0] && !players.get(c.seats[0])?.bot;   // (a person has it: they come along)
       if (c.kind && !with_) { const w = this.crews.worth(p, c, i, now, lead, beside, Math.hypot(c.x - s.x, c.z - s.z)); if (w < least) { least = w; best = i; } return; }
       if (c.kind === 1 && (!c.down || c.seats[1] || this.coming(i, p))) return;
       if (c.kind === 2 && (c.seats[2] || this.coming(i, p) || !players.get(c.seats[0]) || players.get(c.seats[0]).bot)) return;   // (a person who drives has the main gun as well: they take only the machine gun)

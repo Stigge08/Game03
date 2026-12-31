@@ -2,16 +2,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { decodeMap } from '../shared/terrain.js';
-import { PUSH, TICKETS, drops, inPlay, other, readBattle, sectorsOf, toFace, writeBattle } from '../shared/battle.js';
-import { SAY } from '../shared/squad.js';
+import { PUSH, TICKETS, drops, flagName, homeless, inPlay, other, readBattle, sectorsOf, toFace, waveOf, writeBattle } from '../shared/battle.js';
+import { planeAt, planesOf, soonest } from '../shared/plane.js';
+import { inside } from '../shared/fort.js';
+import { seatFor, shut } from '../shared/car.js';
+import { MATE, SAY } from '../shared/squad.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { Game } from '../server/game.js';
 
 const dice = (n = 11) => () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return n / 0x7fffffff; };
 const valley = () => { const raw = readFileSync(new URL('../maps/official/valley.g3map', import.meta.url)); return decodeMap(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)); };
-const match = () => {
-  const g = new Game({ hash: 'x', map: valley() }, { cars: false, battle: 32, luck: dice() }), b = g.battle; b.fill = () => {}; b.start(1, 1);
-  const add = (team, f) => { const p = g.add(`p${g.players.size}`, null); p.team = p.s.team = team; p.squad = 0; b.clean(p); g.spawn(p, null); if (f) Object.assign(p.s, { x: f.x, z: f.z }); p.safeTill = 0; return p; };
+// base: with the military bases, so that the attack begins with the attackers' own (its HQ flag); otherwise as on a map without any
+const match = (base = false) => {
+  const map = valley(); if (!base) map.meta = { ...map.meta, forts: [] }; const g = new Game({ hash: 'x', map }, { cars: false, battle: 32, luck: dice() }), b = g.battle; b.fill = () => {}; b.start(1, 1);
+  const add = (team, f) => { const p = g.add(`p${g.players.size}`, null); p.team = p.s.team = team; p.squad = 0; b.clean(p); g.spawn(p, null); if (f !== true && p.s.air) Object.assign(p.s, { air: 0, x: b.bases[team - 1].x, z: b.bases[team - 1].z, y: 60 }); if (f?.x) Object.assign(p.s, { x: f.x, z: f.z }); p.safeTill = 0; return p; };
   const own = (f, team) => { f.owner = team; f.hold = team === 1 ? -100 : 100; };
   return { g, b, P: b.push, add, own, take: (n) => { for (const f of b.flags) if (f.sector === n) own(f, b.push.side); }, run: (s) => { for (let i = 0; i < s * 60; i++) g.update(); } };
 };
@@ -20,35 +24,71 @@ test('the five flags of the valley lie in three sectors, from the attackers’ b
 });
 test('only the sector that is fought for can be taken, and only once it is open', () => {
   const { b, P, add, run } = match(); assert.ok(b.flags.every((f) => f.owner === other(P.side))); assert.deepEqual(b.flags.map((f) => inPlay(b, f)), [true, false, false, false, false]);
-  const p = add(P.side, b.flags[0]), q = add(P.side, b.flags[1]); run(PUSH.opens - 1); assert.equal(Math.abs(b.flags[0].hold), 100, 'not open yet');
+  const p = add(P.side, b.flags[0]), q = add(P.side, b.flags[1]); run(PUSH.lands - 1); assert.equal(Math.abs(b.flags[0].hold), 100, 'not open yet');
   run(26); assert.equal(P.sector, 2); assert.equal(b.flags[0].owner, P.side); assert.equal(b.flags[1].owner, other(P.side), 'he stood there in vain'); assert.equal(b.tickets[P.side], PUSH.tickets + PUSH.gain); assert.ok(p.score >= 250); assert.equal(q.score, 0);
 });
 test('both flags of a sector at the same time; the defenders may take one back, but not a sector', () => {
-  const { b, P, own, take, run } = match(), foe = other(P.side); run(PUSH.opens + 1); take(1); run(0.1); assert.equal(P.sector, 2); run(PUSH.opens + 1); own(b.flags[1], P.side); run(1); assert.equal(P.sector, 2);
+  const { b, P, own, take, run } = match(), foe = other(P.side); run(PUSH.lands + 1); take(1); run(0.1); assert.equal(P.sector, 2); run(PUSH.opens + 1); own(b.flags[1], P.side); run(1); assert.equal(P.sector, 2);
   own(b.flags[1], foe); own(b.flags[2], P.side); run(1); assert.equal(P.sector, 2); take(2); run(0.1); assert.equal(P.sector, 3); assert.ok(!P.open(b.flags[0]) && !P.open(b.flags[1]));
 });
 test('only the attackers lose tickets; without any it is over, but for a last fight at a flag', () => {
-  const { g, b, P, add, run } = match(), a = add(P.side), d = add(other(P.side)); run(PUSH.opens + 1); g.combat.harm(a, d, 200, 0); g.combat.harm(a, d, 200, 0); assert.equal(b.tickets[P.side], PUSH.tickets - 1); g.combat.harm(d, a, 200, 0); g.combat.harm(d, a, 200, 0); assert.equal(b.tickets[other(P.side)], 0); assert.equal(b.winner, 0);
+  const { g, b, P, add, run } = match(), a = add(P.side), d = add(other(P.side)); run(PUSH.lands + 1); g.combat.harm(a, d, 200, 0); g.combat.harm(a, d, 200, 0); assert.equal(b.tickets[P.side], PUSH.tickets - 1); g.combat.harm(d, a, 200, 0); g.combat.harm(d, a, 200, 0); assert.equal(b.tickets[other(P.side)], 0); assert.equal(b.winner, 0);
   const l = add(P.side, b.flags[0]), m = add(other(P.side), b.flags[0]); m.s.x += 2; l.s.hp = m.s.hp = 100; run(0.5); b.tickets[P.side] = 0; run(5); assert.ok(P.late && !P.turn, 'the last fight'); l.s.x += 150; run(0.5); assert.ok(P.turn, 'the round is over');
 });
 test('two rounds: the sides change ends and jobs, the scores stay, and who got further wins', () => {
-  const { b, P, add, take, run } = match(), first = P.side, p = add(first); p.score = 500; const home = b.bases[first - 1]; run(PUSH.opens + 1); take(1); run(0.1); run(PUSH.opens + 1); b.tickets[first] = 0; run(0.1); assert.ok(P.turn); assert.equal(b.winner, 0); assert.ok(P.results[first].reach >= 80);
+  const { b, P, add, take, run } = match(), first = P.side, p = add(first); p.score = 500; const home = b.bases[first - 1]; run(PUSH.lands + 1); take(1); run(0.1); run(PUSH.opens + 1); b.tickets[first] = 0; run(0.1); assert.ok(P.turn); assert.equal(b.winner, 0); assert.ok(P.results[first].reach >= 80);
   run(PUSH.turn + 1); assert.equal(b.push, P); assert.equal(P.round, 2); assert.equal(P.side, other(first)); assert.equal(b.bases[P.side - 1], home, 'the attack comes from the same end'); assert.equal(P.sector, 1); assert.equal(p.score, 500); assert.equal(b.tickets[P.side], PUSH.tickets);
-  run(PUSH.opens + 1); b.tickets[P.side] = 0; run(0.1); assert.equal(b.winner, first); run(31); assert.equal(b.winner, 0); assert.notEqual(b.push, P); assert.equal(b.push.round, 1); assert.equal(p.score, 0);
+  run(PUSH.lands + 1); b.tickets[P.side] = 0; run(0.1); assert.equal(b.winner, first); run(31); assert.equal(b.winner, 0); assert.notEqual(b.push, P); assert.equal(b.push.round, 1); assert.equal(p.score, 0);
 });
-test('when a round begins the defenders are at their flags, and the attackers at their base', () => {
-  const { b, P, add } = match(), far = (p, q) => Math.hypot(p.s.x - q.x, p.s.z - q.z); for (let i = 0; i < 12; i++) { const d = add(other(P.side)), a = add(P.side); assert.ok(b.flags.slice(0, 3).some((f) => far(d, f) < 40)); assert.ok(far(a, b.bases[P.side - 1]) < 90); }
+test('when a round begins the defenders are at their flags, and the attackers in the plane', () => {
+  const { b, P, add } = match(), far = (p, q) => Math.hypot(p.s.x - q.x, p.s.z - q.z); let near = 0; for (let i = 0; i < 12; i++) { const d = add(other(P.side)), a = add(P.side, true); assert.ok(b.flags.slice(0, 3).some((f) => far(d, f) < 40)); near += far(d, b.flags[0]) < 40; assert.equal(a.s.air, 1); } assert.ok(near >= 7, `${near} of 12 at A, though nobody may drop in there later on`);
+  const late = add(P.side, true); late.s.air = 0; b.game.spawn(late, null); assert.equal(late.s.air, 0, 'once'); assert.ok(far(late, b.bases[P.side - 1]) < 90); const d = add(other(P.side)); b.game.spawn(d, { plane: true }); assert.equal(d.s.air, 0, 'it is not theirs');
+});
+test('the attackers’ plane: green in a moment, close by the first flag, then along their edge, without a jump in its way', () => {
+  for (const round of [1, 2]) {
+    const { g, b, P } = match(); if (round === 2) b.swap(); const { map } = g.current, A = b.flags[0], home = b.bases[P.side - 1], at = (t) => planeAt(P.began + t, map.half, map.wave); assert.ok(Math.abs(at(0).wait - 3.5) < 0.1); assert.ok(at(6 * 60).green);
+    let o = null, near = 1e9, edge = 1e9; for (let t = 0; t < 60 * 180; t++) { const p = at(t); if (o) assert.ok(Math.hypot(p.x - o.x, p.z - o.z) < 1.2, `${t}: ${Math.hypot(p.x - o.x, p.z - o.z)}`); if (p.green) assert.ok(Math.max(Math.abs(p.x), Math.abs(p.z)) < 500); if (!p.k && p.green) near = Math.min(near, Math.hypot(p.x - A.x, p.z - A.z)); if (p.k) edge = Math.min(edge, Math.hypot(p.x - home.x, p.z - home.z)); o = p; }
+    assert.ok(near < 60, `${near}`); assert.ok(edge < 40, `${edge}`); const told = readBattle(new Reader(writeBattle(new Writer(256), b).bytes())); assert.deepEqual(waveOf(told, told.push.began), map.wave, 'the browser works out the same');
+  } const { g, b } = match(); b.start(1, 0); assert.equal(g.current.map.wave, null);
+});
+test('the first wave jumps and lands by the first flag; the first person to come begins the round anew', () => {
+  const { b, P, add, run } = match(), bots = []; b.size = 32; for (let i = 0; i < 16; i++) bots.push(b.bots.add(P.side)); b.begin(); const all = [...b.bots.all()], up = all.filter((p) => p.s.air); assert.equal(up.length, 12); assert.ok(all.filter((p) => !p.s.air).every((p) => Math.hypot(p.s.x - b.bases[P.side - 1].x, p.s.z - b.bases[P.side - 1].z) < 90), 'one squad for the vehicles');
+  run(45); assert.ok(up.every((p) => !p.s.air), 'all down'); assert.ok(up.filter((p) => Math.hypot(p.s.x - b.flags[0].x, p.s.z - b.flags[0].z) < 70).length >= 6, up.map((p) => Math.hypot(p.s.x - b.flags[0].x, p.s.z - b.flags[0].z) | 0).join());
+  const was = b.push.began; b.push.sector = 1; const me = add(P.side); b.arrived(me); assert.equal(b.push.began, b.game.tick); assert.ok(b.push.began > was); assert.equal(me.s.air, 1); run(3); b.arrived(me); assert.ok(b.push.began < b.game.tick, 'only once');
 });
 test('where one drops in, and where he looks then', () => {
   const { b, P, take, run } = match(), foe = other(P.side), at = (team) => drops(b, team).filter((q) => !q.base).map((q) => b.flags.indexOf(q)); assert.deepEqual(at(P.side), []); assert.deepEqual(at(foe), [1, 2], 'not at the only flag'); assert.equal(toFace(b, P.side, b.bases[P.side - 1], null), b.flags[0]);
-  run(PUSH.opens + 1); take(1); run(0.1); assert.deepEqual(at(P.side), [0]); assert.deepEqual(at(foe), [1, 2, 3, 4]); assert.ok(inPlay(b, toFace(b, P.side, b.flags[0], null)), 'onwards, not at the flag he stands by'); assert.equal(toFace(b, foe, b.flags[1], null), b.flags[1]);
+  run(PUSH.lands + 1); take(1); run(0.1); assert.deepEqual(at(P.side), [0]); assert.deepEqual(at(foe), [1, 2, 3, 4]); assert.ok(inPlay(b, toFace(b, P.side, b.flags[0], null)), 'onwards, not at the flag he stands by'); assert.equal(toFace(b, foe, b.flags[1], null), b.flags[1]);
 });
 test('bots go where the fight is, and an order for another sector is none', () => {
   const { g, b, P, add, take, run } = match(); b.size = 8; for (const t of [1, 2]) for (let i = 0; i < 4; i++) b.bots.add(t); const all = [...b.bots.all()]; assert.equal(all.length, 8); for (const p of all) assert.ok(P.serves(b.flags[b.bots.goal(p)], p.team, p.squad)); assert.ok(P.serves(b.flags[1], other(P.side), 3) && !P.serves(b.flags[1], other(P.side), 2) && !P.serves(b.flags[1], P.side, 3));
   const p = add(P.side); p.squad = 2; b.squads.say(p, SAY.POINT, 3); assert.equal(b.squads.ordered(p), -1); b.squads.say(p, SAY.POINT, 0); assert.equal(b.squads.ordered(p), 0);
-  run(PUSH.opens + 1); take(1); run(1); assert.equal(b.squads.ordered(p), -1); for (const q of all) assert.ok(inPlay(b, b.flags[b.bots.goal(q)])); assert.ok(g.players.size);
+  run(PUSH.lands + 1); take(1); run(1); assert.equal(b.squads.ordered(p), -1); for (const q of all) assert.ok(inPlay(b, b.flags[b.bots.goal(q)])); assert.ok(g.players.size);
 });
 test('over the wire, and Conquest as it was', () => {
-  const { b, P } = match(), told = () => readBattle(new Reader(writeBattle(new Writer(256), b).bytes())); P.results[1] = { reach: 131 }; const t = told(); assert.deepEqual(t.flags.map((f) => [f.sector, f.owner]), b.flags.map((f) => [f.sector, f.owner])); assert.deepEqual(t.push, { side: P.side, round: 1, sector: 1, opens: P.opens, turn: 0, late: 0, reach: 0, results: [null, { reach: 131 }, null] });
+  const { b, P } = match(), told = () => readBattle(new Reader(writeBattle(new Writer(256), b).bytes())); P.results[1] = { reach: 131 }; const t = told(); assert.deepEqual(t.flags.map((f) => [f.sector, f.owner]), b.flags.map((f) => [f.sector, f.owner])); assert.deepEqual(t.push, { side: P.side, round: 1, sector: 1, opens: P.opens, turn: 0, late: 0, began: P.began, reach: 0, results: [null, { reach: 131 }, null] });
   b.start(1, 0); assert.equal(b.push, null); assert.deepEqual(b.tickets, [0, TICKETS, TICKETS]); assert.equal(told().push, undefined); assert.ok(told().flags.every((f) => f.sector === undefined && f.owner === 0));
+});
+// ---- with military bases: the attackers' own comes first ----
+test('the base is the first of four sectors; the defenders begin in it and never drop in there again', () => {
+  const { g, b, P, add, run } = match(true), foe = other(P.side), hq = b.flags.at(-1), fort = g.current.map.shut, far = (p, q) => Math.hypot(p.s.x - q.x, p.s.z - q.z); assert.ok(hq.hq); assert.equal(flagName(b, 5), 'HQ'); assert.equal(flagName(b, 0), 'A'); assert.deepEqual(b.flags.map((f) => f.sector), [2, 3, 3, 4, 4, 1]); assert.ok(inside(fort, hq.x, hq.z));
+  const list = Array.from({ length: 8 }, () => add(foe)); assert.ok(list.every((p) => far(p, hq) < 40)); const picky = add(foe); b.awake.delete(picky); g.spawn(picky, { x: b.flags[0].x, z: b.flags[0].z }); assert.ok(far(picky, hq) < 40, 'whatever he asked for');
+  for (const place of [null, hq, b.flags[0]]) { g.spawn(list[0], place && { x: place.x, z: place.z }); assert.ok(far(list[0], hq) > 100); } assert.ok(!drops(b, foe).some((f) => f.hq)); const mate = list[1]; assert.equal(b.squads.state(mate), MATE.HELD, 'nor beside a mate in there'); g.spawn(list[0], { mate: mate.id }); assert.ok(far(list[0], hq) > 100); run(PUSH.lands + 1); const late = add(foe); assert.ok(far(late, hq) > 100, 'too late for that');
+});
+test('until it falls the attackers have the plane and their mates only; then it is theirs, guns, packs and vehicles with it', () => {
+  const g = new Game({ hash: 'x', map: valley() }, { battle: 32, luck: dice() }), b = g.battle; b.fill = () => {}; b.start(1, 1); const P = b.push, foe = other(P.side), { map } = g.current, hq = b.flags.at(-1), mine = map.guns.filter((q) => q.base === map.guns.reduce((a, o) => (Math.hypot(o.x - hq.x, o.z - hq.z) < Math.hypot(a.x - hq.x, a.z - hq.z) ? o : a)).base);
+  const p = g.add('p', null); p.team = p.s.team = P.side; p.squad = 0; b.clean(p); assert.ok(homeless(b, P.side) && !homeless(b, foe)); assert.deepEqual(drops(b, P.side), []); for (const place of [null, { x: hq.x, z: hq.z }, { plane: true }, { x: 0, z: 0 }, { mate: 99 }]) { p.s.air = 0; g.spawn(p, place); assert.equal(p.s.air, 1); }
+  assert.ok(mine.length === 8 && mine.every((o) => o.team === foe)); assert.ok(g.packs.own.some((o) => inside(map.shut, o.x, o.z) && o.team === foe));
+  const cars = map.cars.filter((c) => shut(map, c)); assert.ok(cars.length >= 4, `${cars.length}`); g.garage.told(); const c = cars.find((o) => !o.kind), by = () => ({ ...p.s, air: 0, grounded: true, x: c.box.x + 1.6 * c.box.cos, y: c.box.y - 0.6, z: c.box.z - 1.6 * c.box.sin }), s = by(); assert.equal(seatFor(map, s), null); for (const o of cars) { g.garage.hurt(o, 500, p); assert.equal(o.hp, 100, 'whole until then'); }
+  for (let i = 0; i < 60 * (PUSH.lands + 1); i++) g.update(); hq.owner = P.side; hq.hold = P.side === 1 ? -100 : 100; g.update(); assert.equal(P.sector, 2); assert.equal(map.shut, null); assert.ok(!homeless(b, P.side)); assert.ok(mine.every((o) => o.team === P.side)); assert.ok(g.packs.own.every((o) => o.team === (Math.hypot(o.x - hq.x, o.z - hq.z) < 90 ? P.side : foe)));
+  g.garage.told(); assert.ok(seatFor(map, by()), 'now he may'); p.s.air = 0; g.spawn(p, null); assert.equal(p.s.air, 0); assert.ok(Math.hypot(p.s.x - b.bases[P.side - 1].x, p.s.z - b.bases[P.side - 1].z) < 60); assert.ok(drops(b, P.side)[0].base && !drops(b, P.side).some((f) => f.hq));
+});
+test('all four sectors taken is as far as one can get, and the browser is told the same', () => {
+  const { g, b, P, take, run } = match(true), told = () => readBattle(new Reader(writeBattle(new Writer(256), b).bytes())); const t = told(); assert.deepEqual(t.flags.map((f) => [f.sector, f.owner, f.hq]), b.flags.map((f) => [f.sector, f.owner, !!f.hq])); assert.ok(homeless(t, P.side)); assert.deepEqual(waveOf(t, t.push.began), g.current.map.wave);
+  run(PUSH.lands + 1); for (let n = 1; n < 4; n++) { take(n); run(0.1); assert.equal(P.sector, n + 1); assert.equal(P.reach, n * 60); run(PUSH.opens + 1); } take(4); run(0.1); assert.ok(P.turn); assert.equal(P.results[P.side].reach, 240);
+  run(PUSH.turn + 1); assert.equal(P.round, 2); assert.ok(g.current.map.shut && homeless(b, P.side)); assert.ok(g.current.map.guns.every((o) => o.team === other(P.side)), 'both bases are the defenders’'); b.start(1, 0); assert.equal(b.flags.length, 5); assert.equal(g.current.map.shut, null); assert.deepEqual([1, 2].map((n) => g.current.map.guns.filter((o) => o.team === n).length), [8, 8]);
+});
+test('two planes over the base, so that one is always near', () => {
+  const { g, b, P } = match(true), { map } = g.current, hq = b.flags.at(-1); assert.equal(planesOf(map.wave), 2); assert.equal(planesOf(null), 1); let longest = 0; const near = [1e9, 1e9];
+  for (let t = 60 * 4; t < 60 * 240; t += 6) { const at = P.began + t; longest = Math.max(longest, soonest(at, map.half, map.wave).wait); for (const n of [0, 1]) { const p = planeAt(at, map.half, map.wave, n); if (p.green) near[n] = Math.min(near[n], Math.hypot(p.x - hq.x, p.z - hq.z)); } } assert.ok(longest < 15, `${longest}`); assert.ok(near.every((d) => d < 40), near.join());
 });

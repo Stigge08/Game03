@@ -12,6 +12,8 @@ import { IN } from '../../shared/windows.js';
 import { travels } from '../../shared/car.js';
 import { standing } from '../../shared/transport.js';
 import { outside, planeAt } from '../../shared/plane.js';
+import { waveOf } from '../../shared/battle.js';
+import { shutOf } from '../../shared/fort.js';
 import { ENV_FIELDS } from '../../shared/commander.js';
 import { alter, change, setHouses, unpackHouses } from '../../shared/houses.js';
 import { readDark, tellDark, readFixtures, tellFixtures } from '../../shared/lights.js';
@@ -97,6 +99,8 @@ export class Client {
   snapshot(r) {
     const tick = r.u32(), me = readSelf(r), players = readPlayers(r), cars = readCars(r), down = readDown(r), fire = readFire(r), battle = readBattle(r); this.packs = readPacks(r); this.sentries = readSentries(r); this.charges = readCharges(r); const guns = readGuns(r), dark = readDark(r), damage = readFixtures(r); this.depotHealth = readDepotHealth(r); if (this.map) { const was = !this.lit; this.lit = true; for (const h of tellDark(this.map, dark)) if (!was) this.onSwitch?.(h); tellFixtures(this.map, damage, was ? null : this.onLamp); tellGuns(this.map, guns); this.map.sentries = this.sentries; this.map.charges = this.charges; } this.mends = me.mends; this.last = { tick, players, cars, down, battle }; this.battle = battle; this.team = this.s.team = players.get(this.id)?.team || 0; this.net.pushSnapshot(this.last);
     if (!this.map) return;
+    this.map.wave = battle?.push ? waveOf(battle, battle.push.began) : null;   // (how the planes fly)
+    this.map.shut = shutOf(this.map, battle);
     const riders = new Set();
     for (const car of cars) car.seats.forEach((id, seat) => { if (car.botSeats & (1 << seat)) riders.add(id); });
     this.map.isBot = (id) => riders.has(id);
@@ -119,9 +123,9 @@ export class Client {
     const T = this.map?.trees, pair = T && this.net.sample(this.seen()); if (!pair) return null; const own = this.alive && this.s.ride && !this.s.seat, out = new Map(pair[0].down); for (const [k, b] of T.down) if (own || this.lay?.has(k)) out.set(k, b); return (this.lay = out);
   }
   *others() {   // everyone else as they were a moment ago
-    const t = this.seen(), pair = this.net.sample(t); if (!pair) return; const [a, b, k] = pair; let P = null, cars = null;
+    const t = this.seen(), pair = this.net.sample(t); if (!pair) return; const [a, b, k] = pair; const P = []; let cars = null;
     // those in the plane are told by where in it they stand; they are drawn with the plane, and are where it is
-    const aboard = (o) => { if (o.hold) { cars ??= this.cars(); const c = cars[o.ride - 1], ox = o.x, oz = o.z; if (!c || c.kind !== 3) return o; const [x, y, z] = standing(c, { ox, oz, hang: o.y }); return { ...o, x, y, z, ox, oz, hang: o.y }; } if (o.air !== 1) return o; P ??= planeAt(t, this.map.half); const ox = o.x, oz = o.z; return { ...o, ...outside(P, ox, oz), ox, oz }; };
+    const aboard = (o) => { if (o.hold) { cars ??= this.cars(); const c = cars[o.ride - 1], ox = o.x, oz = o.z; if (!c || c.kind !== 3) return o; const [x, y, z] = standing(c, { ox, oz, hang: o.y }); return { ...o, x, y, z, ox, oz, hang: o.y }; } if (o.air !== 1) return o; const n = o.y > 0.5 ? 1 : 0; P[n] ??= planeAt(t, this.map.half, this.map.wave, n); const ox = o.x, oz = o.z; return { ...o, ...outside(P[n], ox, oz), ox, oz, plane: n }; };   // (y: which plane)
     for (const [id, q] of b.players) {
       if (id === this.id || !q.alive) continue; const p = a.players.get(id); if (!p || !p.alive || (p.air === 1) !== (q.air === 1) || p.hold !== q.hold || Math.hypot(p.x - q.x, p.z - q.z) > (q.air > 1 ? 30 : 5)) { yield aboard(q); continue; }
       const o = { ...p, x: lerp(p.x, q.x, k), y: lerp(p.y, q.y, k), z: lerp(p.z, q.z, k), vx: lerp(p.vx, q.vx, k), vz: lerp(p.vz, q.vz, k), yaw: lerpAngle(p.yaw, q.yaw, k), aimYaw: lerpAngle(p.aimYaw, q.aimYaw, k), aimPitch: lerp(p.aimPitch, q.aimPitch, k) };

@@ -8,6 +8,7 @@
 //   a gun against helicopters in a dome near each cut corner
 //   at the rear, from -x to +x: the hangar, open to the front, with the vehicles' fuel · the barracks, joined to it and to · the helipads round their own fuel
 //   in front of the helipads the command building · in the front corner at -x parking under a net
+import { homeless, untaken } from './battle.js';
 import { CONCRETE, K, M, SHEET, TURNS, WHOLE, looseAt } from './houses.js';
 
 const C = M.cell, B = 0.7071067811865476, CUT = 6 * C * B;   // CUT: how much a cut corner takes of either side
@@ -37,7 +38,11 @@ export function yard(f) {
   return { pads: PADS_AT.map((p) => at(p, 0, -1)), cars: CARS.map((p) => at(p, 0, p[2])), tank: at(TANK, 0, -1), wakes: WAKES.map((p) => at(p, 0, -1)), drops: DROPS.map((p) => at(p, 0, -1)), gates: GATES.map(([x, z, u, v]) => at([x, z], u, v)), packs: PACKS.map(([kind, ...p]) => ({ kind, ...at(p) })), yard: at([4, -14], 0, 1), hangar: at([-14, 3], 0, 1), command: at([35.5, -36], 0, 1) };
 }
 export const fortsOf = (map) => (map.meta.forts || []).map(([x, z, t]) => ({ x, z, t }));
+// the attackers' base in Breakthrough as long as it isn't theirs, or null
+export const shutOf = (map, b) => (untaken(b) ? fortAt(map, b.bases[b.push.side - 1]) : null);
 export const fortAt = (map, p, r = 6) => fortsOf(map).find((f) => Math.abs(f.x - p.x) < r && Math.abs(f.z - p.z) < r) || null;
+// which side has the base at p now, 0 if none
+export function holderOf(map, b, p) { const team = b?.bases ? b.bases.findIndex((q) => Math.abs(q.x - p.x) < 6 && Math.abs(q.z - p.z) < 6) + 1 : 0; return team && homeless(b, team) ? 3 - team : team; }
 // the guns of base f: { kind (0 against helicopters, 1 against tanks), x, z, up: its floor over the ground, yaw: straight out, cx, cz: the middle of its dome or tower }
 export function posts(f) {
   const out = [], put = (kind, x, z, up, cx, cz, dx, dz) => { const [a, b] = turn(f, x, z), [c, d] = turn(f, cx, cz), [u, v] = turn({ ...f, x: 0, z: 0 }, dx, dz); out.push({ kind, x: a, z: b, up, cx: c, cz: d, yaw: Math.atan2(u, v) }); };

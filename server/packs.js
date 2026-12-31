@@ -7,7 +7,7 @@ import { TICK_RATE, groundAt } from '../shared/sim.js';
 import { MAG, SPARE, gunIn } from '../shared/weapons.js';
 import { classOf, gadgetOf } from '../shared/classes.js';
 import { POINTS, WHY, friends } from '../shared/battle.js';
-import { fortAt, fortsOf, yard } from '../shared/fort.js';
+import { fortsOf, holderOf, yard } from '../shared/fort.js';
 import { heightAt } from '../shared/terrain.js';
 
 const BACK = 60, OWN = 240;   // seconds until one of a base's own is there again; their numbers begin here
@@ -17,9 +17,11 @@ export class Packs {
   clear() { this.list = []; this.own = []; }
   // those of the bases, whole
   open() {
-    const { map } = this.game.current, bases = this.game.battle?.bases; if (!bases) return;
-    this.own = fortsOf(map).flatMap((f) => { const team = bases.findIndex((b) => fortAt({ meta: { forts: [[f.x, f.z, 0]] } }, b)) + 1, y = heightAt(map, f.x, f.z) + 1; return yard(f).packs.map((q) => ({ kind: q.kind, x: q.x, y: groundAt(map, q.x, q.z, y), z: q.z, by: { id: 0, bot: true, team }, team, till: Infinity, given: 0, left: PACKS[q.kind].holds, own: true, back: 0 })); }); this.own.forEach((q, i) => { q.id = OWN + i; }); this.list.push(...this.own);
+    const { map } = this.game.current, B = this.game.battle; if (!B?.bases) return;
+    this.own = fortsOf(map).flatMap((f) => { const team = holderOf(map, B, f), y = heightAt(map, f.x, f.z) + 1; return yard(f).packs.map((q) => ({ kind: q.kind, x: q.x, y: groundAt(map, q.x, q.z, y), z: q.z, by: { id: 0, bot: true, team }, team, till: Infinity, given: 0, left: PACKS[q.kind].holds, own: true, back: 0, fort: f })); }); this.own.forEach((q, i) => { q.id = OWN + i; }); this.list.push(...this.own);
   }
+  // a base has changed hands (Breakthrough)
+  sides() { for (const q of this.own) q.team = q.by.team = holderOf(this.game.current.map, this.game.battle, q.fort); }
   // each has HAS lying at a time: the last ones
   drop(p, b) {
     const now = this.game.tick; const mine = this.list.filter((q) => q.by === p); if (mine.length >= HAS) this.list.splice(this.list.indexOf(mine[0]), 1); const id = this.next; this.next = this.next % (OWN - 1) + 1;

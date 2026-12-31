@@ -8,10 +8,10 @@ export function squadName(team, index) {
 }
 
 // how a mate is doing, and so whether one can drop in on them: at READY beside them, at SEAT into the car they ride in
-export const MATE = { READY: 0, DEAD: 1, DOWN: 2, AIR: 3, RIDING: 4, FIRE: 5, NEAR: 6, SEAT: 7, WRECK: 8 };   // RIDING: no seat is free; FIRE: hurt or shot at just now, or the car; NEAR: an enemy close by; WRECK: the car burns or lies on its side
+export const MATE = { READY: 0, DEAD: 1, DOWN: 2, AIR: 3, RIDING: 4, FIRE: 5, NEAR: 6, SEAT: 7, WRECK: 8, HELD: 9 };   // RIDING: no seat is free; FIRE: hurt or shot at just now, or the car; NEAR: an enemy close by; WRECK: the car burns or lies on its side; HELD: a defender in the base that is fought for (Breakthrough), where they only begin
 export const canJoin = (state) => state === MATE.READY || state === MATE.SEAT;
 // why not, for the screen where one chooses; and what they are doing, for the list
-export const NOT = { [MATE.DEAD]: 'Dead', [MATE.DOWN]: 'Down', [MATE.AIR]: 'In the air', [MATE.RIDING]: 'No free seat', [MATE.FIRE]: 'Under fire', [MATE.NEAR]: 'Enemy near', [MATE.WRECK]: 'The car is burning or on its side' };
+export const NOT = { [MATE.DEAD]: 'Dead', [MATE.DOWN]: 'Down', [MATE.AIR]: 'In the air', [MATE.RIDING]: 'No free seat', [MATE.FIRE]: 'Under fire', [MATE.NEAR]: 'Enemy near', [MATE.WRECK]: 'The car is burning or on its side', [MATE.HELD]: 'In the base: nobody can join there' };
 // why one can't drop in on this mate of the squad as told, or ''
 export function whyNot(squad, id) { const m = squad?.mates.find((q) => q.id === id); return !m ? 'No longer in the squad' : NOT[m.state] || (squad.wait ? `Wait ${squad.wait} s` : ''); }
 // The place chosen beforehand for someone about to drop in: the mate farthest from any enemy, else the place of ours nearest

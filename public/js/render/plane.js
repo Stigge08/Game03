@@ -54,6 +54,8 @@ export class PlaneView {
     const lamp = (c) => new THREE.MeshBasicMaterial({ color: c }); this.red = lamp(0xff2010); this.green = lamp(0x20ff50); for (const k of [-1, 1]) { const a = add(new THREE.SphereGeometry(0.075, 12, 8).translate(1.42 * k, 1.95, CABIN.hinge + 0.25), this.red, false), b = add(new THREE.SphereGeometry(0.075, 12, 8).translate(1.42 * k, 1.75, CABIN.hinge + 0.25), this.green, false); a.receiveShadow = b.receiveShadow = false; }
     this.lamp = { x: 0, y: 0, z: 0, p: 0, c: [1, 0.12, 0.06] };   // (what the lamps throw round them, through the light all fires share: a light of three.js here would cost every point of the land)
   }
+  // there is none like it now: the second one, in Conquest
+  away() { if (this.master) this.master.group.visible = false; this.lamp.p = 0; }
   // P: planeAt for the moment that is drawn; me: the own soldier if he is aboard
   update(P, dt, map, eye, me) {
     const g = this.group; this.P = P; g.position.set(P.x, P.y, P.z); g.quaternion.setFromEuler(new THREE.Euler(0, P.yaw, 0, 'YXZ')).multiply(this.q.setFromAxisAngle(V(0, 0, 1), -P.bank)); g.updateMatrixWorld(true);

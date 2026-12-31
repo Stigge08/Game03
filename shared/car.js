@@ -3,6 +3,7 @@
 // tick reads is in EXACT, which travels to the driver whole. Axes as in the asset contract: x left, y up, z ahead.
 // The workings follow the workbench's reference (its workbench/src/vehicle/sim.ts), written here without Three.js.
 import { dry } from './fuel.js';
+import { inside } from './fort.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
@@ -279,9 +280,13 @@ function makeRoom(map,c,s,seat) {
   map.moveRider?.(id,next);
   return true;
 }
+// Does it stand in a base nobody may take vehicles from yet? map.shut: that base (shutOf in fort.js), told by neither end but worked out
+export const shut = (map, c) => !!map.shut && inside(map.shut, c.x, c.z);
+// beside one of those: he is told why nothing happens
+export const byShut = (map, s) => !!map.shut && !s.ride && !s.air && !!map.cars?.some((c) => c.hp > 0 && Math.hypot(c.x - s.x, c.z - s.z) < (c.kind ? 5 : 3) && Math.abs(c.y - s.y) < 4 && shut(map, c));
 export function seatFor(map, s) {
   let best = null, least = REACH_CAR; (map.cars || []).forEach((c, i) => {
-    if (c.kind) { const at = (c.kind === 2 ? byHatch : c.kind === LIFT ? bySide : byCockpit)(map, c, s); if (at && at.off < least) { best = { car: i + 1, seat: at.seat }; least = at.off; } return; }
+    if (shut(map, c)) return; if (c.kind) { const at = (c.kind === 2 ? byHatch : c.kind === LIFT ? bySide : byCockpit)(map, c, s); if (at && at.off < least) { best = { car: i + 1, seat: at.seat }; least = at.off; } return; }
     const v = Math.hypot(c.vx, c.vz); if (v > CATCH || c.hp <= 0 || (v > 1 && !upright(c)) || (s.team && c.seats.some((id) => id && id !== s.id && map.teamOf?.(id) !== s.team))) return; const b = c.box, dx = s.x - b.x, dz = s.z - b.z, along = c.vx * b.sin + c.vz * b.cos, more = v > 1 ? Math.min(0.7, v * 0.1) : 0; if (Math.abs(s.y + CAR.cog - b.y) > 1.8) return; let off = Infinity, a = 0, d = 0;
     for (let t = 0; t <= (more ? LATE : 0); t += LATE / 4) { const x = dx + c.vx * t, z = dz + c.vz * t, A = x * b.cos - z * b.sin, D = x * b.sin + z * b.cos; if (more && D * Math.sign(along) > 2.2) continue; const o = Math.hypot(Math.max(0, Math.abs(A) - BOX.side), Math.max(0, D - BOX.front, BOX.back - D)) - more; if (o < off) { off = o; a = A; d = D; } } if (off >= least) return;   // (not from in front of it: there it runs him over)
     let seat = -1, l = 1e9; SEATS.forEach((q, k) => { const w = k ? Math.hypot(a - q.door[0], d - q.door[1]) + (c.seats[k] ? 20 : 0) : 0; if (canBoard(map,s,c.seats[k]) && w < l) { l = w; seat = k; } }); if (seat >= 0) { best = { car: i + 1, seat }; least = off; }   // (a human gets first choice of the wheel)

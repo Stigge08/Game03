@@ -6,7 +6,7 @@ import { BTN, CMD, TICK_RATE, fights } from '../shared/sim.js';
 import { AIR } from '../shared/emplacement.js';
 import { friends, inPlay, inZone, other } from '../shared/battle.js';
 import { GRAVITY, meet } from '../shared/bullets.js';
-import { heading, seatsOf, speedOf, upright } from '../shared/car.js';
+import { heading, seatsOf, shut, speedOf, upright } from '../shared/car.js';
 import { HELI, SIGHT, clear, placeOn } from '../shared/heli.js';
 import { M, housesAt, toHouse } from '../shared/houses.js';
 import { veiled } from '../shared/smoke.js';
@@ -33,7 +33,7 @@ export class Crews {
   update() { this.yards.update(); }
   // ---- who takes one ----  how good a choice c is for p (metres, the least first), or Infinity
   worth(p, c, i, now, lead, beside, d) {
-    const { map } = this.game.current, s = p.s, { players } = this.game; if (c.put && !p.bot.crew) return Infinity; if (lead && !lead.bot && !p.bot.crew) return Infinity;   // (one of a person's squad stays with them)
+    const { map } = this.game.current, s = p.s, { players } = this.game; if ((c.put && !p.bot.crew) || shut(map, c)) return Infinity; if (lead && !lead.bot && !p.bot.crew) return Infinity;   // (one of a person's squad stays with them)
     const pilot = players.get(c.seats[0]); if (pilot && (pilot.team !== p.team || !pilot.bot || (flying(c) && !c.down))) return Infinity; if (c.seats.some((id) => id && players.get(id)?.team !== p.team)) return Infinity;
     if (d > (pilot ? SEATED : AFOOT) || c.hp < 60 || c.doom || !upright(c) || Math.abs(speedOf(c)) > 1.5 || (c.fuel ?? 100) < (pilot ? 5 : 40) || p.bot.foe) return Infinity; const way = this.way(map, c), left = way ? this.yards.left(way, s.x, s.z) : d < 25 ? d : Infinity; if (!(left < AFOOT * 1.6)) return Infinity;
     const coming = this.motor.coming(i, p); if (!pilot) {
@@ -44,7 +44,7 @@ export class Crews {
   }
   // does one stand at his base that nobody is on his way to? Then he drops in there rather than at a flag, one for each
   waits(p, now) {
-    const { map } = this.game.current, { garage } = this.game, B = this.battle.bases[p.team - 1]; this.sent ??= new Map(); for (const c of map.cars || []) { const load = c.kind === LIFT && c.down && this.game.players.get(c.seats[0])?.bot?.in?.phase === 'load' && c.seats.filter(Boolean).length < 7; if (!c.kind || c.put || (!load && c.seats.some(Boolean)) || c.hp < 90 || (!load && (c.alone || 0) < (garage.people(p.team) ? THEIRS : 2 * TICK_RATE)) || Math.hypot(c.home.x - B.x, c.home.z - B.z) > 130 || !this.way(map, c) || now < (this.sent.get(c) || 0)) continue; this.sent.set(c, now + (c.kind === LIFT ? 3 : 20) * TICK_RATE); return { x: B.x, z: B.z }; } return null;
+    const { map } = this.game.current, { garage } = this.game, B = this.battle.bases[p.team - 1]; this.sent ??= new Map(); for (const c of map.cars || []) { const load = c.kind === LIFT && c.down && this.game.players.get(c.seats[0])?.bot?.in?.phase === 'load' && c.seats.filter(Boolean).length < 7; if (!c.kind || c.put || shut(map, c) || (!load && c.seats.some(Boolean)) || c.hp < 90 || (!load && (c.alone || 0) < (garage.people(p.team) ? THEIRS : 2 * TICK_RATE)) || Math.hypot(c.home.x - B.x, c.home.z - B.z) > 130 || !this.way(map, c) || now < (this.sent.get(c) || 0)) continue; this.sent.set(c, now + (c.kind === LIFT ? 3 : 20) * TICK_RATE); return { x: B.x, z: B.z }; } return null;
   }
   // the way on foot to where it stands, if it still stands there
   way(map, c) { return Math.hypot(c.x - c.home.x, c.z - c.home.z) < 4 ? this.yards.to(map, c) : null; }

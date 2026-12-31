@@ -25,6 +25,7 @@ import * as hook from './grapple.js';
 import * as sea from './swim.js';
 import { HELI, NOSE, PODS, clear, gunAim } from './heli.js';
 import { TANK, hatchAim, kick, layGun, mans } from './tank.js';
+import { KIND as AMPHIB } from './amphib.js';
 import { KIND as BOAT, kick as nudge, layTwin } from './boat.js';
 import { SEAT as ROOF_SEAT, roofAim } from './roofgun.js';
 import { KIND as LIFT, CREW as HELD, atHand, dangles, doorAim, slide, takeRope, walk } from './transport.js';
@@ -423,6 +424,13 @@ function tankers(map, s, input, shot) {
     s.cool = gun.every; s.shots = (s.shots + 1) & 65535; if (has && !boat) c.load = TANK.reload; s.heat = Math.min(HOT, s.heat + (gun.warms || 0)); const b = shot && bulletOf(map, s, s.shots, true); if (has) (boat ? nudge : kick)(c); if (b) shot(b, s);
   } if (s.heat >= HOT) s.up = 1; else if (s.heat < 25) s.up = 0; settle(s);
 }
+// In the amphibious transport: the driver drives it and works its ramp, one has the machine gun on the roof, and the others sit in the well
+function waders(map, s, input, shot) {
+  const c = map.cars[s.ride - 1], fire = !!(input.buttons & BTN.FIRE); s.buttons = input.buttons; s.act = s.actT = 0; s.aimYaw = input.yaw; s.aimPitch = input.pitch; if (s.cool) s.cool--; const gun = gunOf(s); if (gun && (!fire || s.up)) s.heat = Math.max(0, s.heat - gun.cools);
+  if (input.cmd === CMD.USE && leave(map, s)) return settle(s); if (input.cmd >= CMD.NEXT_SEAT && input.cmd <= CMD.SEAT + 4) { change(map, s, input.cmd - CMD.SEAT); ride(map, s); return settle(s); }
+  if (!s.seat) { drive(map, c, { mx: input.mx, mz: input.mz, hand: !!(input.buttons & BTN.JUMP), ramp: input.cmd === CMD.GADGET }); c.horn = fire; c.idle = 0; } else if (gun) [s.aimYaw, s.aimPitch] = roofAim(c, input.yaw, input.pitch); ride(map, s); if (!gun) return settle(s);
+  if (fire && !s.cool && !s.up && c.hp > 0) { s.cool = gun.every; s.shots = (s.shots + 1) & 65535; s.heat = Math.min(HOT, s.heat + (gun.warms || 0)); const b = shot && bulletOf(map, s, s.shots, true); if (b) shot(b, s); } if (s.heat >= HOT) s.up = 1; else if (s.heat < 25) s.up = 0; settle(s);
+}
 // In the transport helicopter: the pilot flies it and works its ramp and side doors, the gunners have their guns in the windows, and whoever is in
 // the hold walks about. For those input.yaw is against the helicopter's nose (main.js sends it so): however it turns, both ends
 // move him alike
@@ -452,7 +460,7 @@ function roping(map, s, input, shot) {
   s.aim = (sights || s.ready > 0) && AIM[s.weapon] > 0 && !busy(s); s.up = s.aim ? Math.min(60, s.up + 1) : 0; const w = (s.aim && sights ? EYE.aim : EYE.hip); s.side += ((map.houses ? besideWall(map, s, w) : w) - s.side) * 0.17; shoot(map, s, shot, trigger, sights); settle(s);
 }
 function riding(map, s, input, shot) {
-  const kind = map.cars[s.ride - 1].kind; if (kind) return (kind === 2 || kind === BOAT ? tankers : kind === LIFT ? lifted : crew)(map, s, input, shot);
+  const kind = map.cars[s.ride - 1].kind; if (kind) return (kind === 2 || kind === BOAT ? tankers : kind === LIFT ? lifted : kind === AMPHIB ? waders : crew)(map, s, input, shot);
   const c = map.cars[s.ride - 1]; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch;
   // getting in and out at the driver's door takes a while; at speed, or anywhere else, he is out at once
   const hops = hopping(s); if (s.act) { s.actT += QUICK; if (slips(map, s)) { leave(map, s, true); return settle(s); } if (hops && s.actT >= HOP.end) { begin(s, 0); s.ox = s.oz = 0; } else if (s.actT >= ticksOf(s.act)) { if (s.act === ID.vehicle_exit_driver) { leave(map, s, true); return settle(s); } begin(s, 0); } }

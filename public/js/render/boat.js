@@ -20,6 +20,7 @@ import { SHADOW_ONLY } from './world.js';
 import { Wreck, loadWreck } from './wreck.js';
 import { Wake } from './wake.js';
 
+// (also what the amphibious transport's picture is built on, amphib.js: kind, reach, lamps, wake and ring in A are its own)
 const DIR = '/assets/vehicles/attack_boat_generic/', NEXT = [14, 42], rad = Math.PI / 180, TAU = Math.PI * 2, NONE = 1e-4, INSIDE = 70;   // INSIDE: m from which nobody sees the two in the cabin
 const WRECK = { dir: '/assets/vehicles/attack_boat_generic_wreck/', next: [14, 42], reach: 7.6, mid: [0, 1, 0], fires: { engine_left: 1.3, engine_right: 1, cabin: 0.9, turret_well: 0.7, hit: 0.4 } };
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), q1 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), E = new THREE.Euler(), M = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1);
@@ -37,13 +38,13 @@ export async function loadBoat(renderer, soldier) {
 }
 export class BoatView {
   constructor(A, world, physics) {
-    this.kind = KIND; this.A = A; this.world = world; const D = (this.def = A.m.vehicle), g = (this.group = clone(A.lods[0])), bones = (this.bones = {}); g.traverse((o) => { bones[o.name] ??= o; }); this.levels = [[], [], []]; this.shade = []; this.burnt = false; this.wreck = new Wreck(A.wreck, world, physics);
+    this.kind = A.kind ?? KIND; this.A = A; this.world = world; const D = (this.def = A.m.vehicle), g = (this.group = clone(A.lods[0])), bones = (this.bones = {}); g.traverse((o) => { bones[o.name] ??= o; }); this.levels = [[], [], []]; this.shade = []; this.burnt = false; this.wreck = new Wreck(A.wreck, world, physics);
     g.traverse((o) => { if (o.isMesh) this.levels[0].push(o); }); const home = this.levels[0][0].parent, seen = (o) => !/glass/.test(o.material.name);
     const add = (from, material) => { const o = new THREE.SkinnedMesh(from.geometry, material || from.material); o.position.copy(from.position); o.quaternion.copy(from.quaternion); o.scale.copy(from.scale); home.add(o); o.bind(new THREE.Skeleton(from.skeleton.bones.map((b) => bones[b.name]), from.skeleton.boneInverses), from.bindMatrix); return o; };
     for (const l of [1, 2]) A.lods[l].traverse((o) => { if (o.isSkinnedMesh) this.levels[l].push(add(o)); }); for (const o of this.levels[2].slice()) if (seen(o) && !/_int$/.test(o.material.name)) { const s = add(o, SHADOW_ONLY); s.castShadow = true; this.shade.push(s); }
-    g.updateMatrixWorld(true); for (const o of [...this.levels.flat(), ...this.shade]) { o.receiveShadow = !this.shade.includes(o) && seen(o); if (!seen(o)) o.renderOrder = /_in$/.test(o.material.name) ? 3 : 4; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.3, 0.1), 7.7).applyMatrix4(o.matrixWorld.clone().invert()); o.frustumCulled = true; }
+    g.updateMatrixWorld(true); for (const o of [...this.levels.flat(), ...this.shade]) { o.receiveShadow = !this.shade.includes(o) && seen(o); if (!seen(o)) o.renderOrder = /_in$/.test(o.material.name) ? 3 : 4; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.3, 0.1), A.reach ?? 7.7).applyMatrix4(o.matrixWorld.clone().invert()); o.frustumCulled = true; }
     this.rest = new Map(); const at = (n) => g.worldToLocal(bones[n].getWorldPosition(new THREE.Vector3())); this.swings = D.secondary.map((s) => ({ d: s, rests: s.bones.map((b) => this.of(b)), pitch: 0, roll: 0, vp: 0, vr: 0, at: at(s.bones[0]) }));
-    this.lamps = [bones.light_search_l, bones.light_search_r]; this.doors = [0]; this.open = 0; this.seats = null; this.lod = -1; this.speed = 0; this.skid = 0; this.turning = 0; this.back = [0, 0]; this.side = 0; this.mg = [0, 0]; this.kick = 0; this.last = TWIN; this.scoop = 0; this.nozzle = 0; this.dish = 0; this.puffs = 0; this.jet = 0; this.bow = 0; this.shut = false; this.phase = Math.random() * 40; this.acc = new THREE.Vector3(); this.wake = new Wake(world); world.motors.add(g);
+    this.lamps = (A.lamps || ['light_search_l', 'light_search_r']).map((n) => bones[n]); this.doors = [0]; this.open = 0; this.seats = null; this.lod = -1; this.speed = 0; this.skid = 0; this.turning = 0; this.back = [0, 0]; this.side = 0; this.mg = [0, 0]; this.kick = 0; this.last = TWIN; this.scoop = 0; this.nozzle = 0; this.dish = 0; this.puffs = 0; this.jet = 0; this.bow = 0; this.shut = false; this.phase = Math.random() * 40; this.acc = new THREE.Vector3(); this.wake = new Wake(world, ...(A.wake || [])); world.motors.add(g);
   }
   of(n) { let r = this.rest.get(n); if (!r) { const bone = this.bones[n]; this.rest.set(n, (r = { bone, pos: bone.position.clone(), quat: bone.quaternion.clone() })); } return r; }
   turn(n, axis, a) { const r = this.of(n); r.bone.quaternion.copy(r.quat).multiply(q1.setFromAxisAngle(axis, a)); }
@@ -52,7 +53,7 @@ export class BoatView {
   hide(on) { if (on === this.shut) return; this.shut = on; this.lod = -1; }   // (while the picture is taken through the gunner's sight)
   // Whoever stands in the ring turns with his gun, as on the car's roof (car.js). The gun stays as he leaves it
   man(s, G) {
-    const C = this.group; if (this.burnt || !this.c) return; const [a, p] = onRoof(this.c, s.aimYaw, s.aimPitch), b = this.of('mg_pitch'); this.mg = [a, p]; this.turn('mg_ring', Y, a); this.turn('mg_pitch', X, -p); b.bone.position.copy(b.pos); b.bone.position.z -= 0.022 * this.kick;
+    const C = this.group; if (this.burnt || !this.c) return; const [a, p] = onRoof(this.c, s.aimYaw, s.aimPitch), b = this.of('mg_pitch'); this.mg = [a, p]; this.turn(this.A.ring || 'mg_ring', Y, a); this.turn('mg_pitch', X, -p); b.bone.position.copy(b.pos); b.bone.position.z -= 0.022 * this.kick;
     v1.set(0, 0, -DECK.ring[1]).applyAxisAngle(Y, a); v1.z += DECK.ring[1]; G.position.copy(C.position).add(v1.applyQuaternion(C.quaternion)); G.quaternion.copy(C.quaternion).multiply(q1.setFromAxisAngle(Y, a));
   }
   hand(q, v) { return this.bones[`hand_mg_${q}`].getWorldPosition(v); }
@@ -64,14 +65,18 @@ export class BoatView {
   fired(slot) { this.last = slot; if (slot === HATCH) this.kick = 1; else { this.back[this.side] = 1; this.jolt = Math.min(1, (this.jolt || 0) + 0.35); } }
   // How it lies on the water: the swell is the picture's own, less of it at speed, and none for whoever is on board at a gun
   floats(c, eye, dt) {
-    const g = this.group, w = waterAt(this.world.map, c.x, c.z), sea = this.world.map.meta.sea, big = sea && w !== null && Math.abs(w - sea.level) < 0.1 ? 1 : 0.45, near = clamp((g.position.distanceTo(eye) - 4) / 5, 0, 1), t = SHADE.clock.value + this.phase, to = w === null || this.burnt || !c.down ? 0 : big * near * (1 - 0.6 * clamp(Math.abs(this.speed) / 12, 0, 1)) * (0.8 + 0.5 * SHADE.gale.value);
+    const g = this.group, w = waterAt(this.world.map, c.x, c.z), sea = this.world.map.meta.sea, big = sea && w !== null && Math.abs(w - sea.level) < 0.1 ? 1 : 0.45, near = clamp((g.position.distanceTo(eye) - 4) / 5, 0, 1), t = SHADE.clock.value + this.phase, to = w === null || this.burnt || !c.down || this.grounded ? 0 : big * near * (1 - 0.6 * clamp(Math.abs(this.speed) / 12, 0, 1)) * (0.8 + 0.5 * SHADE.gale.value);
     this.swell = (this.swell || 0) + (to - (this.swell || 0)) * Math.min(1, dt * 2); const k = this.swell; if (k < 0.01) return; g.position.y += k * (0.05 * Math.sin(t * 0.9) + 0.025 * Math.sin(t * 1.7 + 1)); g.quaternion.multiply(q1.setFromEuler(E.set(k * (0.011 * Math.sin(t * 0.8 + 2) + 0.005 * Math.sin(t * 1.9)), 0, k * (0.021 * Math.sin(t * 1.05) + 0.008 * Math.sin(t * 2.3 + 1)))));
   }
-  update(c, dt, eye, off = null) {
+  // where it is, how it lies, and which of its models is drawn; false: burnt out, and all is done
+  stand(c, dt, eye, off) {
     const g = this.group, [x, y, z] = toWorld(c, [0, 0, 0]); g.position.set(x + (off?.[0] || 0), y + (off?.[1] || 0), z + (off?.[2] || 0)); g.quaternion.set(c.qx, c.qy, c.qz, c.qw).normalize(); this.c = c; const f = v2.set(0, 0, 1).applyQuaternion(g.quaternion), v = (this.speed = f.x * c.vx + f.y * c.vy + f.z * c.vz), h = Math.atan2(f.x, f.z), level = Math.hypot(f.x, f.z) || 1; this.nose = { x: g.position.x, z: g.position.z, s: f.x / level, k: f.z / level }; this.kick *= Math.exp(-dt * 26);
-    this.char((c.hp ?? 100) <= 0, eye); const away = (this.away = g.position.distanceTo(eye)); this.wet = waterAt(this.world.map, c.x, c.z); if (this.burnt) { this.speed = 0; this.wreck.update(g, dt, eye); this.wake.update(this.nose, 0, 0, false); return; } this.floats(c, eye, dt);
+    this.char((c.hp ?? 100) <= 0, eye); const away = (this.away = g.position.distanceTo(eye)); this.wet = waterAt(this.world.map, c.x, c.z); if (this.burnt) { this.speed = 0; this.wreck.update(g, dt, eye); this.wake.update(this.nose, 0, 0, false); return false; } this.floats(c, eye, dt);
     let l = 0; while (l < NEXT.length && away * Q.soldiers > NEXT[l] * (l < this.lod ? 0.93 : 1)) l++; l = vehicle(this, l, away); if (l !== this.lod) { this.lod = l; this.levels.forEach((q, i) => { for (const o of q) o.visible = i === l && !this.shut; }); } for (const o of this.shade) o.visible = away < 140;
-    this.radar(!!c.radar, dt, eye); this.turning += ((this.was === undefined || !dt ? 0 : clamp(wrapAngle(h - this.was) / dt, -1.5, 1.5)) - this.turning) * Math.min(1, dt * 16); this.was = h; if (this.seats) for (const i of [0, 1, 2]) if (!c.seats[i] !== !this.seats[i]) this.doors[0] = 1.5; this.seats = [...c.seats]; if (away > 420) return;
+    this.turning += ((this.was === undefined || !dt ? 0 : clamp(wrapAngle(h - this.was) / dt, -1.5, 1.5)) - this.turning) * Math.min(1, dt * 16); this.was = h; return true;
+  }
+  update(c, dt, eye, off = null) {
+    if (!this.stand(c, dt, eye, off)) return; const { away, lod: l, speed: v } = this; this.radar(!!c.radar, dt, eye); if (this.seats) for (const i of [0, 1, 2]) if (!c.seats[i] !== !this.seats[i]) this.doors[0] = 1.5; this.seats = [...c.seats]; if (away > 420) return;
     // the turret and its two barrels: 0.03 s back, 0.11 s home; the empty roof gun swings to the front
     this.turn('turret', Y, c.gy); this.turn('gun', X, -c.gp); this.turn('sight_gunner', Y, 0); for (const [i, n] of [[0, 'barrel_l'], [1, 'barrel_r']]) { this.back[i] = Math.max(0, this.back[i] - dt / 0.14); const b = this.of(n), k = this.back[i]; b.bone.position.copy(b.pos); b.bone.position.z -= 0.12 * (k > 0.8 ? (1 - k) / 0.2 : (k / 0.8) ** 1.5); } if (this.jolt) this.jolt *= Math.exp(-dt * 14);
     if (!c.seats[2]) { const k = Math.exp(-dt * 3); this.mg[0] *= k; this.mg[1] *= k; this.turn('mg_ring', Y, this.mg[0]); this.turn('mg_pitch', X, -this.mg[1]); }
@@ -83,8 +88,8 @@ export class BoatView {
   swing(c, dt) {
     if (!dt) return; const v = v1.set(c.vx, c.vy, c.vz); if (this.vel) this.acc.lerp(v2.copy(v).sub(this.vel).divideScalar(dt).clampLength(0, 40), Math.min(1, dt * 14)); this.vel = (this.vel || new THREE.Vector3()).copy(v); const f = v2.copy(this.acc); f.y += 9.81; f.applyQuaternion(q1.copy(this.group.quaternion).invert()); if (this.jolt > 0.05) f.z -= this.jolt * 4;
     const now = SHADE.clock.value, w = SHADE.gale.value, buzz = c.seats[0] ? 0.35 + Math.min(1, Math.abs(this.speed) / 12) * 1.4 : 0, n = Math.max(1, Math.ceil(dt * 200)), h = dt / n, sum = new Map(); this.swings.forEach((S, i) => {
-      const d = S.d, o = TAU * d.hz, lim = d.maxDeg * rad, tw = this.turning, ax = f.x - tw * tw * S.at.x + Math.sin(now * 61 + i * 1.7) * buzz; let az = f.z - tw * tw * S.at.z + Math.sin(now * 53 + i * 2.3) * buzz; if (d.kind === 'whip') az -= this.speed * Math.abs(this.speed) * 0.012 + w * 1.2 * Math.sin(now * 3.1 + i);
-      for (let j = 0; j < n; j++) { S.vp += (-o * o * S.pitch - 2 * d.damping * o * S.vp - az / d.leverM) * h; S.vr += (-o * o * S.roll - 2 * d.damping * o * S.vr + ax / d.leverM) * h; S.pitch += S.vp * h; S.roll += S.vr * h; if (Math.abs(S.pitch) > lim) { S.pitch = Math.sign(S.pitch) * lim; S.vp *= -0.2; } if (Math.abs(S.roll) > lim) { S.roll = Math.sign(S.roll) * lim; S.vr *= -0.2; } }
+      const d = S.d, sg = d.kind === 'hang' ? -1 : 1, o = TAU * d.hz, lim = d.maxDeg * rad, tw = this.turning, ax = f.x - tw * tw * S.at.x + Math.sin(now * 61 + i * 1.7) * buzz; let az = f.z - tw * tw * S.at.z + Math.sin(now * 53 + i * 2.3) * buzz; if (d.kind === 'whip') az -= this.speed * Math.abs(this.speed) * 0.012 + w * 1.2 * Math.sin(now * 3.1 + i);
+      for (let j = 0; j < n; j++) { S.vp += (-o * o * S.pitch - 2 * d.damping * o * S.vp - sg * az / d.leverM) * h; S.vr += (-o * o * S.roll - 2 * d.damping * o * S.vr + sg * ax / d.leverM) * h; S.pitch += S.vp * h; S.roll += S.vr * h; if (Math.abs(S.pitch) > lim) { S.pitch = Math.sign(S.pitch) * lim; S.vp *= -0.2; } if (Math.abs(S.roll) > lim) { S.roll = Math.sign(S.roll) * lim; S.vr *= -0.2; } }
       S.rests.forEach((r, j) => { const a = sum.get(r) || [0, 0], q = d.weights?.[j] ?? 1; a[0] += S.pitch * q; a[1] += S.roll * q; sum.set(r, a); });
     }); for (const [r, [p, o]] of sum) if (!(this.flown && r.bone.name === 'radar')) r.bone.quaternion.setFromEuler(E.set(p, 0, o)).multiply(r.quat);
   }
@@ -97,17 +102,18 @@ export class BoatView {
     b.parent.updateWorldMatrix(true, false); M.copy(b.parent.matrixWorld).invert().multiply(new THREE.Matrix4().compose(F.p, F.q, ONE)).decompose(b.position, b.quaternion, v3);
   }
   char(on, eye) { const fresh = this.known; this.known = true; if (on === this.burnt) return; this.burnt = on; this.group.visible = !on; if (on) { this.wreck.show(this.group, !!fresh, eye); this.under = 0; } else { this.wreck.hide(); this.lod = -1; } }
+  engine(v) { return this.bones.socket_fire_engine.getWorldPosition(v); }
   // where it burns or smokes, by how much of it is left. Whatever has gone under water is out
   fire(dt) {
     const c = this.c, hp = c.hp ?? 100; this.since = hp <= 0 ? (this.since || 0) + dt : 0; if (hp >= 55) return (this.hot = null); if (this.burnt) { const all = this.wreck.burning(this.since, dt).filter((f) => this.wet === null || f.y > this.wet - 0.1); this.hot = all[0] || null; return all.length ? all : null; }
-    const p = this.bones.socket_fire_engine.getWorldPosition(v1), f = (this.hot ??= { t: 0 }); f.x = p.x; f.y = p.y; f.z = p.z; f.t += dt; f.size = hp < 30 ? 0.7 : 0; return f;
+    const p = this.engine(v1), f = (this.hot ??= { t: 0 }); f.x = p.x; f.y = p.y; f.z = p.z; f.t += dt; f.size = hp < 30 ? 0.7 : 0; return f;
   }
   // the water it throws about, and its exhaust
   effects(dt, eye) {
-    const c = this.c; if (!c) return; if (this.secret) { this.wake.mesh.visible = false; return; } const W = this.world, F = W.fight, S = W.spray, far = this.away, w = this.wet; if (this.burnt) return this.sinks(c, dt, far); const v = this.speed, on = c.seats[0], fast = clamp(Math.abs(v) / BOAT.top, 0, 1), pull = on ? clamp((Math.abs(v) - (this.pace || 0)) * 0.8, 0, 1) : 0; this.pace = (this.pace || 0) + (Math.abs(v) - (this.pace || 0)) * Math.min(1, dt * 1.2); const work = on ? Math.max(pull, fast * 0.8, Math.abs(this.nozzle) * 1.4) : 0; this.work = work;
-    if (far < 400) this.wake.update(this.nose, v, clamp(fast * 1.15 + work * 0.35, 0, 1), w !== null && c.down); else this.wake.mesh.visible = false; if (!F || far > 260) return; const { s, k } = this.nose, at = (l, d) => [c.x + k * l + s * d, c.z - s * l + k * d];
+    const c = this.c; if (!c) return; if (this.secret) { this.wake.mesh.visible = false; return; } const W = this.world, F = W.fight, S = W.spray, far = this.away, w = this.wet; if (this.burnt) return this.sinks(c, dt, far); const v = this.speed, on = c.seats[0], fast = clamp(Math.abs(v) / (this.A.top || BOAT.top), 0, 1), pull = on ? clamp((Math.abs(v) - (this.pace || 0)) * 0.8, 0, 1) : 0; this.pace = (this.pace || 0) + (Math.abs(v) - (this.pace || 0)) * Math.min(1, dt * 1.2); const work = on ? Math.max(pull, fast * 0.8, Math.abs(this.nozzle) * 1.4) : 0; this.work = work;
+    if (far < 400) this.wake.update(this.nose, v, clamp(fast * 1.15 + work * 0.35, 0, 1), w !== null && c.down && !this.grounded); else this.wake.mesh.visible = false; if (!F || far > 260) return; const { s, k } = this.nose, [wide, long] = this.A.wake || [1, 1], at = (l, d) => { l *= wide; d *= long; return [c.x + k * l + s * d, c.z - s * l + k * d]; };
     if (on && far < 130) { this.puffs += dt * (5 + 12 * work); while (this.puffs > 1) { this.puffs--; const e = Math.random() < 0.5 ? 'l' : 'r', p = this.bones[`socket_smoke_exhaust_${e}`].getWorldPosition(v1), o = e === 'l' ? 1 : -1, t = 0.24 - 0.12 * work; F.bit({ x: p.x, y: p.y, z: p.z, vx: k * o * 1.6 + c.vx * 0.5, vy: rnd(0.3, 0.8), vz: -s * o * 1.6 + c.vz * 0.5, wind: F.wind(), life: rnd(0.5, 1.3), size: 0.09, grow: rnd(0.5, 1), c: [t, t, t], a: 0.08 + 0.16 * work, drag: 1.6, lift: 0.4 }); } }
-    if (w === null || !c.down) return;
+    if (w === null || !c.down || this.grounded) return;
     // behind the jets: water flung out astern, or forward under the hull while the scoops are down
     this.jet += dt * work * (far < 90 ? 150 : 40); const astern = this.scoop > 0.5; while (this.jet > 1) { this.jet--; const o = Math.random() < 0.5 ? 0.72 : -0.72, [x, z] = at(o, -7), out = (astern ? 2 : -1) * (3 + 7 * work) * rnd(0.6, 1), a = this.nozzle + rnd(-0.12, 0.12), dx = s * Math.cos(a) - k * Math.sin(a), dz = k * Math.cos(a) + s * Math.sin(a), up = rnd(0.6, 1.6 + 2.2 * work); S.add(x, w + 0.05, z, dx * out + c.vx * 0.55, up, dz * out + c.vz * 0.55, up / 4.9 + 0.1, rnd(0.008, 0.03), 0); if (Math.random() < 0.16) S.add(x + dx * out * 0.1, w + 0.15, z + dz * out * 0.1, dx * out * 0.4 + c.vx * 0.35, rnd(0.5, 1.2), dz * out * 0.4 + c.vz * 0.35, rnd(0.5, 1), 0.5 + 0.7 * work, 1); }
     // the bow wave: thrown out to both sides from where the hull meets the water, further aft the flatter it planes
@@ -122,7 +128,7 @@ export class BoatView {
   glare(S, eye) {
     if (this.burnt || this.secret || this.shut || !this.c?.seats[0]) return; const night = SHADE.night.value; if (night < 0.15) return; const d = v2.set(0, 0, 1).applyQuaternion(this.group.quaternion);
     this.lamps.forEach((b, i) => { if (this.c.brokenLights & (1 << i)) return; b.getWorldPosition(v1); const ex = eye.x - v1.x, ey = eye.y - v1.y, ez = eye.z - v1.z, l = Math.hypot(ex, ey, ez) || 1, k = Math.max(0, (ex * d.x + ey * d.y + ez * d.z) / l) ** 3 * night; if (k < 0.02) return; S.puff(v1.x + d.x * 0.06, v1.y, v1.z + d.z * 0.06, 0.1, 6 * k, 5.4 * k, 4.4 * k); S.puff(v1.x + d.x * 0.1, v1.y, v1.z + d.z * 0.1, 0.38 + l * 0.013, 0.7 * k, 0.62 * k, 0.5 * k, 0, 0, 1); });
-    for (const [n, r, g, b] of [['nav_l', 2.4, 0.12, 0.08], ['nav_r', 0.1, 2, 0.5], ['mast', 1.8, 1.7, 1.5], ['tail_l', 1.2, 1.1, 0.9], ['tail_r', 1.2, 1.1, 0.9]]) { const p = this.bones[`light_${n}`].getWorldPosition(v1), l = p.distanceTo(eye), ahead = ((eye.x - p.x) * d.x + (eye.z - p.z) * d.z) / (l || 1), k = night * (n[0] === 'n' ? clamp(ahead * 2 + 0.9, 0, 1) : n[0] === 't' ? clamp(-ahead * 2 + 0.4, 0, 1) : 1); if (k > 0.03) S.puff(p.x, p.y, p.z, 0.05 + l * 0.002, r * k, g * k, b * k); }
+    for (const [n, r, g, b] of this.A.marks || [['nav_l', 2.4, 0.12, 0.08], ['nav_r', 0.1, 2, 0.5], ['mast', 1.8, 1.7, 1.5], ['tail_l', 1.2, 1.1, 0.9], ['tail_r', 1.2, 1.1, 0.9]]) { const p = this.bones[`light_${n}`].getWorldPosition(v1), l = p.distanceTo(eye), ahead = ((eye.x - p.x) * d.x + (eye.z - p.z) * d.z) / (l || 1), k = night * (n[0] === 'n' ? clamp(ahead * 2 + 0.9, 0, 1) : n[0] === 't' ? clamp(-ahead * 2 + 0.4, 0, 1) : 1); if (k > 0.03) S.puff(p.x, p.y, p.z, 0.05 + l * 0.002, r * k, g * k, b * k); }
   }
   dispose() { this.wreck.hide(); this.wake.dispose(); this.world.motors.remove(this.group); }
 }

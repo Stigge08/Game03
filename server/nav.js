@@ -11,13 +11,14 @@ export const SQUARE = 4;
 const SWIMS = 4.5;   // how much slower than walking the water is, and nobody can shoot there: they cross it where it saves a good way round
 const AROUND = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
 export class Nav {
-  constructor(map, wheels = false, water = false) {   // wheels: for a car, which needs more room between the trunks and gentler ground
+  constructor(map, wheels = false, water = false, wades = false) {   // wheels: for a car, which needs more room between the trunks and gentler ground; wades: for one that floats where it is deep
     this.wheels = wheels; this.map = map; const n = (this.n = Math.floor(map.size / SQUARE)), c = map.meta.course; this.y = new Float32Array(n * n); this.cost = new Float32Array(n * n);   // cost: how much slower than open ground; 0: no way; less than 0: he swims there, so it is a way but no ground to stand on (`open`)
     if (water) { this.afloat(); return; }
     for (let k = 0; k < n * n; k++) {
       const [x, z] = this.mid(k), y = (this.y[k] = heightAt(map, x, z)), w = waterAt(map, x, z), deep = w === null ? 0 : w - y, gx = (heightAt(map, x + 2, z) - heightAt(map, x - 2, z)) / 4, gz = (heightAt(map, x, z + 2) - heightAt(map, x, z - 2)) / 4, g = Math.sqrt(gx * gx + gz * gz);
       const out = Math.max(Math.abs(x), Math.abs(z)) > map.half - MOVE.margin - 4, course = c && x > c.x - 14 && x < c.x + 14 && z > c.z - 4 && z < c.z + 22; this.cost[k] = out || course || deep > (wheels ? 0.45 : 0.95) || g > (wheels ? 0.5 : 0.9) ? 0 : 1 + g * 1.2 + Math.max(0, deep - 0.2) * 3;
       if (!wheels && deep > 0.95 && !out && !course && !((runs(map, x, z, w)?.[2] || 0) > FALLS)) { this.cost[k] = -SWIMS; this.y[k] = Math.max(y, w - LINE); }
+      if (wades && deep > 0.45 && !out && (g < 0.6 || deep > 1.4)) { this.cost[k] = deep > 1.4 ? 1 : 1.6; this.y[k] = Math.max(y, w - 1.12); }
       if (wheels && this.cost[k]) for (const i of near(map, x, z, 4)) { const T = map.trees, d = Math.hypot(T.x[i] - x, T.z[i] - z) - T.r[i]; if (d < 2.1 && toBreak(T, i) > CAR.mass * 7) { this.cost[k] = 0; break; } if (d < 3.4) this.cost[k] += 2; }   // (thin ones it runs down)
     }
     if (map.houses) this.around();

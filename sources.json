@@ -36,6 +36,8 @@
       "art/vehicles/tank_generic_wreck/export": "assets/vehicles/tank_generic_wreck",
       "art/vehicles/attack_boat_generic/export": "assets/vehicles/attack_boat_generic",
       "art/vehicles/attack_boat_generic_wreck/export": "assets/vehicles/attack_boat_generic_wreck",
+      "art/vehicles/amphib_transport_generic/export": "assets/vehicles/amphib_transport_generic",
+      "art/vehicles/amphib_transport_generic_wreck/export": "assets/vehicles/amphib_transport_generic_wreck",
       "art/emplacements/at_gun_generic/export": "assets/emplacements/at_gun_generic",
       "art/emplacements/sentry_generic/export": "assets/emplacements/sentry_generic",
       "art/weapons/rifle_generic/export": "assets/weapons/rifle_generic",

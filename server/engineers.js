@@ -27,7 +27,7 @@ export class Engineers {
   // somebody is at vehicle c, or nearly there: a bot who drives it stands still for him (crews.js, motor.js)
   at(c, now) { return now - (this.waits.get(c) ?? -999) < 30; }
   // a rider gets out to mend what he sits in: it stands, it is quiet, and nobody else is doing it
-  leaves(p, c, I, now) { return this.is(p) && !p.s.hold && !(c.kind && !p.s.seat) && c.hp > 0 && c.hp < WORST && (!flies(c) || c.down) && I.still > 1.5 * TICK_RATE && now - (c.shotAt ?? -999) > 4 * TICK_RATE && now - p.hurtAt > 4 * TICK_RATE && !this.busy(p, c); }
+  leaves(p, c, I, now) { return this.is(p) && !p.s.hold && !(c.kind > 3) && !(c.kind && !p.s.seat) && c.hp > 0 && c.hp < WORST && (!flies(c) || c.down) && I.still > 1.5 * TICK_RATE && now - (c.shotAt ?? -999) > 4 * TICK_RATE && now - p.hurtAt > 4 * TICK_RATE && !this.busy(p, c); }
   busy(p, c) { for (const q of this.bots.all()) if (q !== p && q.bot.mend?.c === c && q.alive && q.s.hp > 0) return true; return false; }
   // ---- a few times a second (bots.js, consider) ----
   look(p, now) {

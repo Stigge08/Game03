@@ -1,6 +1,6 @@
 # Game03
 
-A browser multiplayer combined-arms game. So far: battles over five flags with bots in every empty place, weapons, explosions, fire, skydiving, artillery to call in, a car, a battle tank, an attack boat, an attack helicopter, a transport helicopter, weather, and a map editor.
+A browser multiplayer combined-arms game. So far: battles over five flags with bots in every empty place, weapons, explosions, fire, skydiving, artillery to call in, a car, a battle tank, an attack boat, an amphibious transport, an attack helicopter, a transport helicopter, weather, and a map editor.
 
 ## Run it
 
@@ -78,6 +78,8 @@ In a transport helicopter (each side has one by its base):
 - Grappling hook: everyone carries one on the right thigh. Look up at a window or the edge of a roof, and a thin line shows that it would hold there. E shoots it (hold X on a gamepad; a tap still reloads). On the rope, forward and back go up and down, left and right run along the wall, E or climbing on takes you in by the window or over the edge, and crouch lets go. Aim or fire while you hang and you draw the pistol. A hard hit makes you fall, and so does losing what the hook holds on. Two seconds between two. Bots use it too.
 
 **Attack boat.** On maps with a sea each side whose base is near the shore has one. The driver steers with the movement keys (it turns on the spot too), Space stops it, G throws smoke. The gunner has the twin cannon in the turret: aim for the sight; it grows hot rather than reloading. Until somebody sits there the driver fires it. The third stands at the machine gun on the roof. Swim up to it and press E to climb aboard. It is quick and armed, but four rockets or two tank shells end it, and it goes down some seconds after.
+
+**Amphibious transport.** Each side with a shore near its base has one there. It drives on land and swims: just drive into the water and out again. It takes a driver, one at the machine gun on the roof and eight in the well. V (the cross down on a gamepad) lowers and raises the ramp while it stands nearly still; it also comes down by itself when it runs ashore from the sea, and goes up when it drives off. While the ramp is down everyone in the well gets out ahead of it; at sea they go over the side. G throws smoke. It is armoured lightly: it carries people, it doesn't fight. Bots fill it at the shore, take it over and let their people out by a flag.
 
 In a tank (each side has one by its base; a lost one comes back after a minute and a half):
 

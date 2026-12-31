@@ -255,6 +255,7 @@ export class Squads {
   seat(c, human = true) {
     if (c.doom) return -1;
     const order = c.kind === 3 ? c.seats.map((_,k)=>k).slice(CREW)
+      : c.kind === 6 ? [2,3,4,5,6,7,8,9,1,0]
       : c.kind === 2 || c.kind === 4 ? [1,2,0] : c.kind ? [1,0] : [1,4,2,3,0];
     const free = order.find(k=>!c.seats[k]);
     if (free !== undefined) return free;

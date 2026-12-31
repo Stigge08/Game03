@@ -171,7 +171,16 @@ async function start() {
     button.focus();
   }
 }
-const mapNames = () => status?.maps?.length ? status.maps : [status?.map ?? 'valley'];
+// the maps, or those that are ready for a mode (shared/modes.js, asked by the server)
+const mapNames = (mode) => { const all = status?.maps?.length ? status.maps : [status?.map ?? 'valley']; return mode === undefined || !status?.ready ? all : all.filter(m => status.ready[m]?.includes(mode)); };
+function fitMaps() {
+  const fits = mapNames(MODES.indexOf(draft.Mode)).map(title), items = [...dialog.querySelectorAll('[data-choice=Map]')];
+  for (const item of items) item.disabled = !fits.includes(item.textContent);
+  if (!fits.includes(draft.Map) && fits.length) draft.Map = fits[0];
+  for (const item of items) item.setAttribute('aria-pressed',item.textContent===draft.Map);
+  dialog.querySelector('[data-action=start]').disabled = !fits.length;
+  $('#startNote').textContent = fits.length ? '' : `No map is ready for ${draft.Mode} yet.`;
+}
 // A page may only close a window that was opened for it, as an installed game's is. Anywhere else the browser refuses without
 // saying so: then the game leaves the full screen and says that it is over, with a way back
 function quit() {
@@ -284,6 +293,7 @@ function act(action, id) {
       '<p id="startNote" role="status"></p><button class="primary" data-action="start">Start match</button>');
     dialog.querySelector('#matchTitle').value = `${$('#name').textContent.trim() || 'Soldier'}’s match`;
     dialog.querySelector('#matchTitle').onkeydown = e => { if (e.key==='Enter') { e.preventDefault(); act('start'); } };
+    fitMaps();
     dialog.querySelector('[data-choice=Mode][aria-pressed=true]').focus();
   }
   if (page==='settings') {
@@ -324,6 +334,7 @@ document.addEventListener('click',event=>{
     for (const item of dialog.querySelectorAll('[data-choice]')) {
       item.setAttribute('aria-pressed',draft[item.dataset.choice]===item.textContent);
     }
+    if (page==='create') fitMaps();
   }
   if (char) {
     const field = dialog.querySelector('input');

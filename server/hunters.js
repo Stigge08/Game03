@@ -6,6 +6,7 @@ import { BTN, CMD, TICK_RATE } from '../shared/sim.js';
 import { friends } from '../shared/battle.js';
 import { GRAVITY, meet, shoulder } from '../shared/bullets.js';
 import { flies, heading, speedOf, toWorld } from '../shared/car.js';
+import { afloat } from '../shared/amphib.js';
 import { BREACH, CHARGE, carried, ready } from '../shared/charges.js';
 import { classOf, gadgetOf } from '../shared/classes.js';
 import { AIR, KINDS } from '../shared/emplacement.js';
@@ -15,7 +16,7 @@ import { GUNS } from '../shared/weapons.js';
 import { wrapAngle } from '../fieldkit/core/math.js';
 
 export const ROCKET = 3;
-// for each kind of vehicle (car, attack helicopter, tank, transport helicopter, attack boat). first: seconds from when they see it until the first rocket;
+// for each kind of vehicle (car, attack helicopter, tank, transport helicopter, attack boat, none, amphibious transport). first: seconds from when they see it until the first rocket;
 // then, more: seconds between two, and up to so many more; spared: seconds after a hit; reach: how far off they try (m)
 export const PACE = [
   { first: 4, then: 13, more: 8, spared: 18, reach: 85 },
@@ -23,6 +24,8 @@ export const PACE = [
   { first: 4, then: 9, more: 6, spared: 13, reach: 95 },
   { first: 6, then: 18, more: 12, spared: 22, reach: 95 },
   { first: 5, then: 10, more: 7, spared: 14, reach: 95 },
+  null,
+  { first: 5, then: 12, more: 8, spared: 17, reach: 90 },
 ];
 const EASY = [1.5, 1, 0.75];              // times all of that, by difficulty (LEVELS in shared/squad.js)
 const NEAREST = 17, FORGOTTEN = 14, WIDE = 0.7;   // m; s nobody saw it, then it counts as new; how often the first one goes beside it
@@ -54,7 +57,7 @@ export class Hunters {
     const rockets = classOf(s).launcher === ROCKET && s.mag3 + s.spare3 > 0; if (!rockets && !packs) return; let best = null, least = Infinity;
     for (const c of map.cars || []) {
       const P = PACE[c.kind || 0], d = Math.hypot(c.x - s.x, c.y - s.y, c.z - s.z); if (c.hp <= 0 || c.doom || d > P.reach * Math.min(1, this.bots.sight / 80) || d >= least || !this.crewed(c, p)) continue;
-      if (rockets ? d < NEAREST : d > CREEP || (flies(c) && !c.down) || c.kind === 4) continue; const who = this.game.players.get(c.seats.find(Boolean)); if (!this.bots.motor.crews.sees(map, null, [s.x, s.y + s.eye, s.z], who, c, d, now)) continue;
+      if (rockets ? d < NEAREST : d > CREEP || (flies(c) && !c.down) || c.kind === 4 || (c.kind === 6 && afloat(map, c))) continue; const who = this.game.players.get(c.seats.find(Boolean)); if (!this.bots.motor.crews.sees(map, null, [s.x, s.y + s.eye, s.z], who, c, d, now)) continue;
       const m = this.mark(c); if (rockets ? !this.may(p, c, now) : m.still < STALK * TICK_RATE || now < m.packs || b.bold < 0.25) continue; least = d; best = c;
     }
     if (!best) { if (b.raid && rockets) this.arrive(p, now); return; } const c = best, m = this.mark(c), k = this.level(p), P = PACE[c.kind || 0];
@@ -84,7 +87,7 @@ export class Hunters {
       if (far < 12 && now - H.from < 5 * TICK_RATE) away(); else if (s.weapon === 4 && !s.act && now % 20 < 5 && !this.bots.motor.crews.mates(p, c.x, c.z, 7)) i.buttons |= BTN.FIRE; return true;
     }
     if (s.laid > H.laid) { H.phase = 'off'; H.from = now; H.till = now + 14 * TICK_RATE; return true; }
-    const h = heading(c), S = Math.sin(h), C = Math.cos(h), dx = s.x - c.x, dz = s.z - c.z, r = dx * C - dz * S, f = dx * S + dz * C, tank = c.kind === 2, long = tank ? 4.45 : 3.3, side = r < 0 ? -1 : 1, to = tank ? (f > -long + 1 ? [side * 3.6, -long] : [0, -long]) : [side * 2.1, 0], w = toWorld(c, [to[0], 0, to[1]]), x = w[0] - s.x, z = w[2] - s.z, l = Math.hypot(x, z);
+    const h = heading(c), S = Math.sin(h), C = Math.cos(h), dx = s.x - c.x, dz = s.z - c.z, r = dx * C - dz * S, f = dx * S + dz * C, tank = c.kind === 2, long = tank ? 4.45 : 3.3, side = r < 0 ? -1 : 1, to = tank ? (f > -long + 1 ? [side * 3.6, -long] : [0, -long]) : [side * (c.kind ? 2.5 : 2.1), 0], w = toWorld(c, [to[0], 0, to[1]]), x = w[0] - s.x, z = w[2] - s.z, l = Math.hypot(x, z);
     const [X, Y, Z] = shoulder(s), yaw = Math.atan2(c.x - X, c.z - Z), near = tank ? Math.abs(r) < 1.7 && f > -long - 0.85 && f < 0 : Math.abs(r) < 2.6 && Math.abs(f) < 1.7; if (near) {   // (feels up and down for a hold, on a slope)
       this.bots.turn(b, yaw, Math.atan2(c.y - Y, 2) + Math.sin(now * 0.07) * Math.min(0.5, H.tries = (H.tries || 0) + 0.004), 0.16); i.yaw = b.yaw; i.pitch = b.pitch; if (s.weapon === CHARGE && !s.act && this.mark(c).still >= STILL * TICK_RATE && Math.abs(wrapAngle(yaw - b.yaw)) < 0.25 && now % 16 < 5) i.buttons |= BTN.FIRE; }
     else { this.bots.turn(b, Math.atan2(x, z), 0, 0.12); i.yaw = b.yaw; i.pitch = b.pitch; } if (s.weapon !== CHARGE && !s.act && !s.next && far < 14) i.cmd = CMD.GADGET; if (l > 0.5 && !(near && l < 1.2) && !s.act) this.bots.walk(p, i, [x, z], far > 6, now, map); return true;

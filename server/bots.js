@@ -248,7 +248,7 @@ export class Bots {
     let free = l < 30; for (let k = 2; k < l && free; k += 2) free = open(s.x + (x - s.x) * k / l, s.z + (z - s.z) * k / l); if (free) { o.way = [x, z]; return o; } o.way = nav.next(squads.way(lead), s.x, s.z, 3); return o.way ? o : null;
   }
   // behind a tank's armour, where only a rocket reaches him, and this bot has none
-  armoured(p, q) { return q.s.ride > 0 && this.game.current.map.cars[q.s.ride - 1]?.kind % 2 === 0 && this.game.current.map.cars[q.s.ride - 1].kind > 0 && q.s.seat !== 2 && !(classOf(p.s).launcher === 3 && p.s.mag3 + p.s.spare3 > 0); }
+  armoured(p, q) { if (q.s.ride > 0 && this.game.current.map.cars[q.s.ride - 1]?.kind === 6) return q.s.seat === 0 && !(classOf(p.s).launcher === 3 && p.s.mag3 + p.s.spare3 > 0); return q.s.ride > 0 && this.game.current.map.cars[q.s.ride - 1]?.kind % 2 === 0 && this.game.current.map.cars[q.s.ride - 1].kind > 0 && q.s.seat !== 2 && !(classOf(p.s).launcher === 3 && p.s.mag3 + p.s.spare3 > 0); }
   // At full night a dark approach gives 45% of ordinary night range.
   // Fade the penalty in with dusk. A working lamp restores visibility locally.
   exposure(s, observer) {
@@ -387,7 +387,7 @@ export class Bots {
   }
   // In the water: on the way he was going, or out of it. Shot at where it is deep he goes under, and comes up before his breath runs out
   swims(p, i, now, map) {
-    const s = p.s, b = p.bot, w = waterAt(map, s.x, s.z), deep = w === null ? 0 : w - heightAt(map, s.x, s.z); b.house = b.cover = b.lie = b.throwing = b.shell = b.hand = b.lay = b.calling = b.creep = b.climb = null; let to = null; if (map.cars?.[b.trip?.car]?.kind === 4) { to = this.motor.approach(p, now); if (to === true) { i.cmd = CMD.USE; i.yaw = b.yaw; return i; } } else b.trip = null;   // (out to a boat he swims on)
+    const s = p.s, b = p.bot, w = waterAt(map, s.x, s.z), deep = w === null ? 0 : w - heightAt(map, s.x, s.z); b.house = b.cover = b.lie = b.throwing = b.shell = b.hand = b.lay = b.calling = b.creep = b.climb = null; let to = null; if (map.cars?.[b.trip?.car]?.kind >= 4) { to = this.motor.approach(p, now); if (to === true) { i.cmd = CMD.USE; i.yaw = b.yaw; return i; } } else b.trip = null;   // (out to a boat he swims on)
     let go = to ? [s.x + to[0], s.z + to[1]] : b.ashore || (b.way && Math.hypot(b.way[0] - s.x, b.way[1] - s.z) > 1.5 ? b.way : null); if (!go && b.with) { i.yaw = b.yaw; return i; } if (!go) { const q = this.battle.nav.next(this.battle.ways[this.goal(p)], s.x, s.z, 3); go = q || [s.x + Math.sin(s.yaw) * 5, s.z + Math.cos(s.yaw) * 5]; }
     const x = go[0] - s.x, z = go[1] - s.z, hides = now < b.under && deep > 3; this.turn(b, Math.atan2(x, z), 0, 0.075); i.yaw = b.yaw; i.pitch = b.pitch; this.walk(p, i, [x, z], true, now, map);
     if (s.swim === 1 ? hides && s.lung < 200 && now % 20 < 3 : hides && s.lung < 540 + b.off * 20 % 240) i.buttons |= BTN.CROUCH; b.hop = false; return i;

@@ -25,18 +25,19 @@ void main(){
 }`;
 let mat = null;
 export class Wake {
-  constructor(world) {
-    this.world = world; const u = world.water.mat.uniforms, n = 4 + (PIECES + 1) * ACROSS, g = new THREE.BufferGeometry(), I = [0, 1, 2, 0, 2, 3];
+  // wide, long: the hull against the attack boat's, which the shader's numbers are
+  constructor(world, wide = 1, long = 1) {
+    this.world = world; this.wide = wide; this.long = long; const u = world.water.mat.uniforms, n = 4 + (PIECES + 1) * ACROSS, g = new THREE.BufferGeometry(), I = [0, 1, 2, 0, 2, 3];
     mat ??= new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { ...SHADE, time: u.time, thick: u.thick, sun: u.sun } }); this.time = u.time;
     for (let i = 0; i < PIECES; i++) for (let j = 0; j < ACROSS - 1; j++) { const p = 4 + i * ACROSS + j; I.push(p, p + ACROSS, p + 1, p + 1, p + ACROSS, p + ACROSS + 1); }
     for (const [k, z] of [['position', 3], ['a', 4], ['b', 4]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * z), z).setUsage(THREE.DynamicDrawUsage)); g.setIndex(I); this.g = g; this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 1.5; this.mesh.visible = false; world.scene.add(this.mesh); this.path = [];
   }
   // hull: { x, z, s, k } its middle and which way it points; v: m/s; hard: 0 to 1, how much its jets churn; afloat: is it on the water?
   update({ x, z, s, k }, v, hard, afloat) {
-    const now = this.time.value, P = this.path, map = this.world.map, X = x - s * 6.6, Z = z - k * 6.6, w = afloat ? waterAt(map, X, Z) : null, head = { x: X, y: w ?? 0, z: Z, rx: k, rz: -s, t: now, on: w === null ? 0 : hard, l: 0 }, last = P[1];
+    const now = this.time.value, P = this.path, map = this.world.map, X = x - s * 6.6 * this.long, Z = z - k * 6.6 * this.long, w = afloat ? waterAt(map, X, Z) : null, head = { x: X, y: w ?? 0, z: Z, rx: k, rz: -s, t: now, on: w === null ? 0 : hard, l: 0 }, last = P[1];
     if (P[0] && (now < P[0].t || Math.hypot(P[0].x - X, P[0].z - Z) > 8)) P.length = 0; if (!last || Math.hypot(last.x - X, last.z - Z) > STEP) { P.unshift(head); if (P.length === 1) P.unshift({ ...head }); } else P[0] = head; while (P.length > 1 && (P.length > PIECES + 1 || now - P[P.length - 1].t > LASTS)) P.pop();
     const y = afloat ? waterAt(map, x, z) : null, rest = y === null ? 0 : 1; if (!rest && !P.some((p) => p.on > 0.02)) { this.mesh.visible = false; return; } this.mesh.visible = true;
-    const { position: A, a, b } = this.g.attributes, fast = Math.min(1, Math.abs(v) / 13); [[-3.6, -8.6], [3.6, -8.6], [3.6, 8], [-3.6, 8]].forEach(([l, d], i) => { A.setXYZ(i, x + k * l + s * d, (y ?? 0) + 0.02, z - s * l + k * d); a.setXYZW(i, 0, 0, l, d); b.setXYZW(i, rest ? fast : 0, 0, rest ? 1 : 0, now); });
+    const { position: A, a, b } = this.g.attributes, fast = Math.min(1, Math.abs(v) / 13); [[-3.6, -8.6], [3.6, -8.6], [3.6, 8], [-3.6, 8]].forEach(([l, d], i) => { const L = l * this.wide, D = d * this.long; A.setXYZ(i, x + k * L + s * D, (y ?? 0) + 0.02, z - s * L + k * D); a.setXYZW(i, 0, 0, l, d); b.setXYZW(i, rest ? fast : 0, 0, rest ? 1 : 0, now); });
     let q = 4; for (let i = 0; i <= PIECES; i++) { const p = P[Math.min(i, P.length - 1)]; for (let j = 0; j < ACROSS; j++, q++) { A.setXYZ(q, p.x, p.y + 0.025, p.z); a.setXYZW(q, p.rx, p.rz, j / (ACROSS - 1) * 2 - 1, 0); b.setXYZW(q, p.on, 0, 0, p.t); } }
     this.g.setDrawRange(rest ? 0 : 6, 6 + (P.length - 1) * (ACROSS - 1) * 6 - (rest ? 0 : 6)); for (const t of [A, a, b]) t.needsUpdate = true;
   }

@@ -17,8 +17,8 @@ export function farMountains(compact = false) {
   const P = [], I = [], W = ROUND + 1; for (let j = 0; j <= RINGS; j++) { const d = IN * (OUT / IN) ** (j / RINGS); for (let i = 0; i <= ROUND; i++) { const a = i / ROUND * Math.PI * 2, x = Math.sin(a) * d, z = Math.cos(a) * d; P.push(x, farAt(i === ROUND ? 0 : x, z), z); } }
   for (let j = 0; j < RINGS; j++) for (let i = 0; i < ROUND; i++) { const k = j * W + i; I.push(k, k + 1, k + W, k + 1, k + W + 1, k + W); }
   // eight pieces, so those behind you are not drawn
-  const pos = new THREE.Float32BufferAttribute(P, 3), whole = new THREE.BufferGeometry(); whole.setAttribute('position', pos); whole.setIndex(I); whole.computeVertexNormals(); const g = new THREE.Group(), uniforms = { ...SHADE, thick: { value: 0 } };
-  const mat = new THREE.ShaderMaterial({ uniforms, side: THREE.DoubleSide, vertexShader: 'varying vec3 vN, vW; void main(){ vN = normal; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }', fragmentShader: `
+  const pos = new THREE.Float32BufferAttribute(P, 3), whole = new THREE.BufferGeometry(); whole.setAttribute('position', pos); whole.setIndex(I); whole.computeVertexNormals(); const g = new THREE.Group(), uniforms = { ...SHADE, thick: { value: 0 }, away: { value: new THREE.Vector4() } };
+  const mat = new THREE.ShaderMaterial({ uniforms, side: THREE.DoubleSide, vertexShader: 'varying vec3 vN, vW; uniform vec4 away; void main(){ vN = normal; vW = position; if (away.z > .5) vW.y = mix(vW.y, -60., smoothstep(-.45, .1, dot(normalize(vW.xz), away.xy))); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }', fragmentShader: `
     varying vec3 vN, vW; uniform float thick;${SHADED}${HAZE}
     float rib(vec2 q){ return 1. - abs(vn(q) * 2. - 1.); }
     void main(){
@@ -32,5 +32,8 @@ export function farMountains(compact = false) {
       #include <colorspace_fragment>
     }` });
   for (let s = 0; s < 8; s++) { const q = new THREE.BufferGeometry(); q.setAttribute('position', pos); q.setAttribute('normal', whole.attributes.normal); const J = []; for (let j = 0; j < RINGS; j++) for (let i = s * ROUND / 8; i < (s + 1) * ROUND / 8; i++) { const k = (j * ROUND + i) * 6; for (let t = 0; t < 6; t++) J.push(I[k + t]); } q.setIndex(J); const box = new THREE.Box3(), v = new THREE.Vector3(); for (const k of J) box.expandByPoint(v.fromBufferAttribute(pos, k)); q.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); q.boundingBox = box; const m = new THREE.Mesh(q, mat); m.matrixAutoUpdate = false; m.renderOrder = 1; g.add(m); }
-  g.thick = uniforms.thick; return g;
+  g.thick = uniforms.thick;
+  // towards the open sea they sink away; with sea all round there are none. way: seaward (edge.js)
+  g.open = (way) => { uniforms.away.value.set(way?.[0] || 0, way?.[1] || 0, way ? 1 : 0, 0); g.traverse((o) => { if (o.isMesh) o.visible = !way || !!(way[0] || way[1]); }); };
+  g.lowered = (x, z, y) => { const w = uniforms.away.value; return w.z ? (w.x || w.y ? y + (-60 - y) * smooth(-0.45, 0.1, (x * w.x + z * w.y) / (Math.hypot(x, z) || 1)) : -60) : y; }; return g;
 }

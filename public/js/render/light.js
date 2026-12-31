@@ -4,6 +4,7 @@
 // all stands in the same air.
 import { gridGLSL, torchGLSL } from './beam-grid.js';
 import * as THREE from 'three';
+import { wraps } from './edge.js';
 import { M } from '../../../shared/houses.js';
 import { CELL } from '../../../shared/terrain.js';
 import { moonAt, sunAt, weatherAt } from '../../../shared/weather.js';
@@ -145,11 +146,12 @@ const place = (hour) => (hour >= UP && hour < DOWN ? ['sun', (hour - UP) / (DOWN
 const after = ([kind, i]) => (i + 1 <= (kind === 'sun' ? SUNS : MOONS) ? [kind, i + 1] : [kind === 'sun' ? 'moon' : 'sun', 0]);
 const angle = (rise) => Math.atan(Math.max(0, rise)) / (Math.PI / 2);
 export class Shade {
-  setMap({ n, h, half }) {
+  setMap(map) {
+    const { n, h, half } = map;
     const c = (this.c = (n + 1) >> 1), G = (this.G = new Float32Array(c * c)), sky = (this.sky = new Uint8Array(c * c)), S = CELL * 2, DIRS = Array.from({ length: 8 }, (_, i) => [Math.sin(i * Math.PI / 4) / S, Math.cos(i * Math.PI / 4) / S]), FAR = [6, 14, 30, 60, 120];
     for (let j = 0; j < c; j++) for (let i = 0; i < c; i++) G[j * c + i] = h[j * 2 * n + i * 2]; this.top = -1e9; for (const y of G) this.top = Math.max(this.top, y);
     for (let j = 0; j < c; j++) for (let i = 0; i < c; i++) { const y = G[j * c + i]; let open = 0; for (const [a, b] of DIRS) { let t = 0; for (const d of FAR) { const x = i + a * d, z = j + b * d; if (x < 0 || z < 0 || x >= c - 1 || z >= c - 1) break; t = Math.max(t, (this.at(x, z) - y) / d); } open += 1 - t / Math.hypot(1, t); } sky[j * c + i] = 255 * (0.25 + 0.75 * open / 8); }
-    this.done = new Map(); this.job = null; this.now = ''; SHADE.shade.value?.dispose(); const t = (this.tex = new THREE.DataTexture(new Uint8Array(c * c * 4), c, c)); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; SHADE.shade.value = t; SHADE.shadeSpan.value.set(half + CELL, 1 / (c * CELL * 2));
+    this.done = new Map(); this.job = null; this.now = ''; SHADE.shade.value?.dispose(); const t = (this.tex = new THREE.DataTexture(new Uint8Array(c * c * 4), c, c)); t.minFilter = t.magFilter = THREE.LinearFilter; wraps(t, map); SHADE.shade.value = t; SHADE.shadeSpan.value.set(half + CELL, 1 / (c * CELL * 2));
   }
   at(x, z) { const { c, G } = this, i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, k = j * c + i; return (G[k] * (1 - u) + G[k + 1] * u) * (1 - v) + (G[k + c] * (1 - u) + G[k + c + 1] * u) * v; }
   begin([kind, i]) { const d = kind === 'sun' ? sunAt(UP + i / SUNS * (DOWN - UP) + (i ? 0 : 1e-3)) : moonAt(DOWN + i / MOONS * (24 - DOWN + UP)), l = Math.hypot(d[0], d[2]) * CELL * 2; return { key: `${kind}${i}`, ux: d[0] / l, uz: d[2] / l, out: new Uint8Array(this.c * this.c), row: 0 }; }

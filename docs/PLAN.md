@@ -133,6 +133,8 @@ The Testing tab opens on Quick access. The shooting range supports single or gro
 
 ## Known gaps
 
+- The sea (2026-12-31, step 1 of the editor and the Ocean map): waves are only in the light, the surface itself is flat; surf is thin and has no sound; the sand is as dark as by a river; no palms, so spruces stand on every island; the sea is not in the scripted benchmark; at full sharpness on the M1 an archipelago takes 17 ms a picture.
+- Rivers (2026-12-31): where a fall begins right at the lip of a mountain lake a wedge of rock can stick up in it; falls go down in steps on a 2 m grid, so their edges are a little jagged close by.
 - Running matches (2026-12-31): opening a new match takes about 0.3 s in the same process, felt as a short hitch by those who play in another one; how many matches the hosted server can bear has not been measured.
 - Through windows (2026-12-30): bags on the hip sink 8 to 15 cm into the sill for a moment (the animation's); who joins later sees a window whole that somebody went through before; in split screen the hint is not shown; the breaking bars have no sound of their own; the clips are made for the rifle and are used with every weapon but the launchers, which go on the back; a hook's way in doesn't knock the window out yet (`glass` in `render/hook.js` is to call `houses.knock`).
 - Shot tyres (2026-12-29): the rubber that comes off flies away as scraps, not as a whole tyre; a bare rim leaves the same track as a tyre; bots neither aim at tyres nor change them; the sounds are made in code.

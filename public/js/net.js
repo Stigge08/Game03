@@ -27,7 +27,7 @@ export function secret(store = globalThis.localStorage, key = 'game03.player') {
 }
 class Net extends Connection {
   constructor(h, o) { super(h, { types: { welcome: S.WELCOME, snapshot: S.SNAPSHOT, delta: S.DELTA, pong: S.PONG }, tickMs: 1000 / TICK_RATE, snapshotEvery: SNAPSHOT_EVERY, tokenKey: 'game03.token', ...o }); }
-  hello() { return new Writer(64).u8(C.HELLO).u8(VERSION).str(this.token).str(this.name).u8(this.level ?? 1).str(this.key || '').bytes(); }
+  hello() { return new Writer(64).u8(C.HELLO).u8(VERSION).str(this.token).str(this.name).u8(this.level ?? 1).u8(this.mode ?? 0).str(this.key || '').bytes(); }
   readWelcome(r) { return { id: r.u8(), tick: r.u32(), token: r.str() }; }
   ackMessage(t) { return new Writer(5).u8(C.ACK).u32(t).bytes(); }
   pingMessage() { return new Writer(9).u8(C.PING).f64(performance.now()).bytes(); }
@@ -68,7 +68,7 @@ export class Client {
     }, guest ? { tokenKey: 'game03.guest.token' } : url ? { url } : testing ? { path: '/ws/testing', tokenKey: 'game03.testing.token' } : {});
   }
   // level: how good the enemy's bots are to be, if this starts a match (shared/squad.js)
-  connect(name, level = 1) { this.net.level = level; this.net.key = this.guest ? secret(undefined, 'game03.guest.player') : secret(); this.net.connect(name); }
+  connect(name, level = 1, mode = 0) { this.net.level = level; this.net.mode = mode; this.net.key = this.guest ? secret(undefined, 'game03.guest.player') : secret(); this.net.connect(name); }
   close() { this.net.close(); }
   // for good: his place is free at once, instead of kept a while for him to come back. then(): the server knows, or it takes too long
   leave(then) { const { ws } = this.net; let gone = false; const go = () => { if (!gone) { gone = true; then(); } }; if (!ws || ws.readyState !== 1) return go(); ws.onclose = go; setTimeout(go, 600); ws.close(LEFT, 'left'); }

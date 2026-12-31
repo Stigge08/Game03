@@ -121,7 +121,7 @@ test('who leaves for good is gone at once; who only loses the connection keeps h
 });
 test('a fault that a message sets off is written in the log, not only shut away with the connection', () => {
   const said = [], g = new Game({ hash: 'x', map: blankMap(512) }, { log: (t) => said.push(t) }), on = {}; let code = 0; g.connect({ open: true, bufferedAmount: 0, on: (k, f) => { on[k] = f; }, send() {}, close: (c) => { code = c; } });
-  on.message(new Writer(64).u8(C.HELLO).u8(VERSION).str('').str('Ada').u8(1).str('').bytes(), true); g.spawn = () => { throw new Error('no ground'); }; on.message(new Writer(64).u8(C.READY).str('x').u8(0).u8(0).bytes(), true); assert.equal(code, 4000); assert.match(said.at(-1), /Ada.*no ground/); on.close(4000);
+  on.message(new Writer(64).u8(C.HELLO).u8(VERSION).str('').str('Ada').u8(1).u8(0).str('').bytes(), true); g.spawn = () => { throw new Error('no ground'); }; on.message(new Writer(64).u8(C.READY).str('x').u8(0).u8(0).bytes(), true); assert.equal(code, 4000); assert.match(said.at(-1), /Ada.*no ground/); on.close(4000);
 });
 
 test('match settings, bot fill, capacity, and command succession are server-owned', () => {
@@ -134,7 +134,7 @@ test('match settings, bot fill, capacity, and command succession are server-owne
       close(code, reason) { this.reason = reason; this.emit('close', code); },
     });
     game.connect(conn);
-    conn.emit('message', new Writer().u8(C.HELLO).u8(VERSION).str('').str(name).u8(1).str('').bytes(), true);
+    conn.emit('message', new Writer().u8(C.HELLO).u8(VERSION).str('').str(name).u8(1).u8(0).str('').bytes(), true);
     return conn;
   };
   const id = (conn) => [...game.players.values()].find((p) => p.conn === conn).id;
@@ -186,7 +186,7 @@ test('match settings, bot fill, capacity, and command succession are server-owne
 test('when the last person has left for good, what the commander chose goes back to normal', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const game = new Game({ hash: 'x', map: blankMap(512) }, { battle: 8, cars: false }), who = game.commander, rain = WEATHER.indexOf('rain');
-  const join = (name) => { const conn = Object.assign(new EventEmitter(), { send() {}, close(code) { this.emit('close', code); } }); game.connect(conn); conn.emit('message', new Writer().u8(C.HELLO).u8(VERSION).str('').str(name).u8(1).str('').bytes(), true); return conn; };
+  const join = (name) => { const conn = Object.assign(new EventEmitter(), { send() {}, close(code) { this.emit('close', code); } }); game.connect(conn); conn.emit('message', new Writer().u8(C.HELLO).u8(VERSION).str('').str(name).u8(1).u8(0).str('').bytes(), true); return conn; };
   const choose = (conn) => conn.emit('message', new Writer().u8(C.COMMAND).u8(COMMAND.OPTIONS).u8(rain).u8(2).u8(0).u8(4).u16(60).u8(96).bytes(), true), bots = () => [...game.battle.bots.all()].length, people = () => [...game.players.values()].filter((p) => !p.bot).length;
   const chosen = () => { assert.deepEqual([who.weather, who.minute, who.day, who.capacity, who.bots, game.battle.level, bots()], [rain, 60, 96, 4, false, 2, 0]); }, normal = () => { assert.deepEqual([who.weather, who.minute, who.day, who.capacity, who.bots, game.battle.level, game.battle.size, bots(), people()], [0, AUTO_TIME, 24, 8, true, 1, 8, 8, 0]); assert.equal(who.leader, undefined); assert.equal(who.vote, null); };
   const a = join('Ada'), b = join('Bo'); choose(a); chosen(); a.close(LEFT); chosen(); assert.equal(people(), 1, 'his place is free at once');   // someone is still there
@@ -198,7 +198,7 @@ test('when the last person has left for good, what the commander chose goes back
 
 test('whoever comes back to the same battle has his side and score again, by a secret key and never by name; two tabs are two soldiers', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] }); const said = [], game = new Game({ hash: 'x', map: blankMap(512) }, { battle: 8, cars: false, log: (s) => said.push(s) }), A = 'a1'.repeat(16), B = 'b2'.repeat(16), sent = [];
-  const join = (name, key) => { const conn = Object.assign(new EventEmitter(), { open: true, bufferedAmount: 0, send(m) { sent.push(Buffer.from(m).toString('latin1')); }, close(code) { this.emit('close', code); } }); game.connect(conn); conn.emit('message', new Writer().u8(C.HELLO).u8(VERSION).str('').str(name).u8(1).str(key).bytes(), true); return conn; }, of = (conn) => [...game.players.values()].find((p) => p.conn === conn), has = (p) => [p.kills, p.falls, p.score];
+  const join = (name, key) => { const conn = Object.assign(new EventEmitter(), { open: true, bufferedAmount: 0, send(m) { sent.push(Buffer.from(m).toString('latin1')); }, close(code) { this.emit('close', code); } }); game.connect(conn); conn.emit('message', new Writer().u8(C.HELLO).u8(VERSION).str('').str(name).u8(1).u8(0).str(key).bytes(), true); return conn; }, of = (conn) => [...game.players.values()].find((p) => p.conn === conn), has = (p) => [p.kills, p.falls, p.score];
   join('Bo', B); const a = join('Ada', A), p = of(a), { team, squad } = p; Object.assign(p, { kills: 7, falls: 3, score: 950 }); a.close(LEFT); assert.equal(of(a), undefined);
   const thief = join('Ada', ''); assert.deepEqual(has(of(thief)), [0, 0, 0], 'the name alone gives nothing'); thief.close(LEFT);
   const b = join('Ada again', A), q = of(b); assert.deepEqual([q.team, q.squad, ...has(q)], [team, squad, 7, 3, 950]);

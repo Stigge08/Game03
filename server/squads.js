@@ -3,7 +3,7 @@ import { track } from './service.js';
 // on the same side, in the places of its bots; only they themselves can change that (change). The one who has been in it longest leads.
 import { AGAIN, MATE, SAY, SAYS, SETTLE, SIDE, SQUAD } from '../shared/squad.js';
 import { AIR } from '../shared/sky.js';
-import { inZone, other } from '../shared/battle.js';
+import { inPlay, inZone, other } from '../shared/battle.js';
 import { writeSaid } from '../shared/protocol.js';
 import { TICK_RATE, landing } from '../shared/sim.js';
 import { classOf } from '../shared/classes.js';
@@ -64,7 +64,7 @@ export class Squads {
     }
     if (room) { p.team = room.team; p.squad = room.squad; return; }
     const { tickets } = this.battle;
-    const a = (bots ? less(2) : less(1)) || tickets[1] - tickets[2];
+    const a = (bots ? less(2) : less(1)) || (this.battle.push ? 0 : tickets[1] - tickets[2]);
     p.team = open.length === 1 ? open[0] : a ? (a < 0 ? 1 : 2) : this.battle.luck() < 0.5 ? 1 : 2;   // (the first one here, or all even: the side that is behind, else by chance)
     p.squad = Math.max(0, this.sizes(p.team).people.indexOf(0));
   }
@@ -97,7 +97,7 @@ export class Squads {
   // where a new bot goes: the first squad with room
   place(team) { const { all } = this.sizes(team), k = all.findIndex((n) => n < SQUAD); return k < 0 ? MOST - 1 : k; }
   // the leader picks a flag; the same again: as they see fit
-  order(p, flag) { if (this.lead(p) !== p || !this.battle.flags[flag]) return; const k = this.key(p), was = this.orders.get(k), f = this.battle.flags[flag]; if (was?.flag === flag) this.recall(k); else this.orders.set(k, { flag, held: f.owner === p.team, done: 0, from: this.game.tick + 2 * TICK_RATE, along: 0, ride: 0, left: Infinity }); this.battle.bots.squads.delete(k); this.ideas.delete(k); if (!this.orders.has(k)) return;
+  order(p, flag) { if (this.lead(p) !== p || !inPlay(this.battle, this.battle.flags[flag])) return; const k = this.key(p), was = this.orders.get(k), f = this.battle.flags[flag]; if (was?.flag === flag) this.recall(k); else this.orders.set(k, { flag, held: f.owner === p.team, done: 0, from: this.game.tick + 2 * TICK_RATE, along: 0, ride: 0, left: Infinity }); this.battle.bots.squads.delete(k); this.ideas.delete(k); if (!this.orders.has(k)) return;
     this.tell(p, f.owner === p.team ? SAY.DEFEND : SAY.ATTACK, flag); this.later = this.later.filter((o) => this.key(o.by) !== this.key(p)); this.answer([...this.members(p)].filter((q) => q !== p && this.talks(q)), 0.7); }   // (one yes, to the latest order)
   // ---- what is said (SAYS in shared/squad.js) ----
   talks(q) { return !!q.bot && !this.battle.bots.still(q) && q.alive && !q.s.dead && q.s.hp > 0 && !q.s.air; }
@@ -106,7 +106,7 @@ export class Squads {
   tell(p, kind, n = 255) { for (const q of this.members(p)) if (!q.bot) writeSaid(q.events.push(), kind, p.id, n); }
   // may p say something of this kind now? If so his wait begins; else the seconds left of it
   waits(p, kind) { const { turn, wait } = SAYS[kind], now = this.game.tick, till = (p.said ??= {})[turn] ?? 0; if (now < till) return Math.ceil((till - now) / TICK_RATE); p.said[turn] = now + wait * TICK_RATE; return 0; }
-  ideasOf(p) { const now = this.game.tick; return (this.ideas.get(this.key(p)) || []).filter((o) => o.till > now); }
+  ideasOf(p) { const now = this.game.tick; return (this.ideas.get(this.key(p)) || []).filter((o) => o.till > now && inPlay(this.battle, this.battle.flags[o.flag])); }
   // Pick from the server's view ray. The client supplies only a fallback flag.
   requestTarget(p) {
     const s = p.s, [x, y, z] = shoulder(s), { map } = this.game.current;
@@ -133,7 +133,7 @@ export class Squads {
   }
   // p says something to his squad: what he asked for (SAY), and the flag it is about
   say(p, what, flag = 255) {
-    if (!p.team || p.squad === undefined || !p.alive || p.s.dead) return; const lead = this.lead(p), f = this.battle.flags[flag], set = this.ordered(p), ideas = this.ideasOf(p);
+    if (!p.team || p.squad === undefined || !p.alive || p.s.dead) return; const lead = this.lead(p), f = inPlay(this.battle, this.battle.flags[flag]) ? this.battle.flags[flag] : null, set = this.ordered(p), ideas = this.ideasOf(p);
     const now = this.game.tick, reply = kind => writeSaid(p.events.push(), kind, p.id, 255);
     if (what === SAY.LIGHT) {
       if (now < p.lightUntil) return;
@@ -183,7 +183,7 @@ export class Squads {
     }
   }
   idea(p, lead) {
-    const { flags } = this.battle, L = lead.s; let at = flags.findIndex((f) => f.owner === p.team && f.here?.[other(p.team)] && !inZone(f, L)); if (at < 0 && !flags.some((f) => Math.hypot(f.x - L.x, f.z - L.z) < 90)) at = this.battle.bots.squads.get(this.key(p))?.flag ?? -1;
+    const { flags } = this.battle, L = lead.s; let at = flags.findIndex((f) => inPlay(this.battle, f) && f.owner === p.team && f.here?.[other(p.team)] && !inZone(f, L)); if (at < 0 && !flags.some((f) => Math.hypot(f.x - L.x, f.z - L.z) < 90)) at = this.battle.bots.squads.get(this.key(p))?.flag ?? -1;
     const q = at >= 0 && [...this.members(p)].find((o) => o !== lead && this.talks(o)); if (q) this.say(q, SAY.POINT, at); return !!q;
   }
   // what the leader chose, or -1. A flag that was to be taken is done with a little after it is ours
@@ -219,7 +219,7 @@ export class Squads {
     this.syncStealth();
     if (this.later.length) { const due = this.later.filter((o) => o.at <= now); if (due.length) { this.later = this.later.filter((o) => o.at > now); for (const o of due) if (this.game.players.get(o.by.id) === o.by && this.talks(o.by) && (this.ordered(o.by) >= 0 || this.ideasOf(o.by).length)) this.say(o.by, SAY.YES); } }
     for (const q of this.homes.values()) if (q.sum) { const { value, done } = q.sum.next(); if (done) { q.field = value; q.sum = null; } break; }
-    if (now % 30) return; this.think(now); for (const [k, o] of this.orders) { const team = k >> 3, f = this.battle.flags[o.flag], people = [...this.game.players.values()].some((q) => !q.bot && q.team === team && q.squad === k % MOST); if (!people) { this.orders.delete(k); continue; } this.goes(o, this.lead({ team, squad: k % MOST }), now); if (o.held) continue; const ours = f.owner === team && Math.abs(f.hold) === 100 && !f.here?.[other(team)]; if (!ours) o.done = 0; else if ((o.done += 30) > 8 * TICK_RATE) {
+    if (now % 30) return; this.think(now); for (const [k, o] of this.orders) { const team = k >> 3, f = this.battle.flags[o.flag], people = [...this.game.players.values()].some((q) => !q.bot && q.team === team && q.squad === k % MOST); if (!people) { this.orders.delete(k); continue; } if (!inPlay(this.battle, f)) { this.recall(k); this.battle.bots.squads.delete(k); continue; } this.goes(o, this.lead({ team, squad: k % MOST }), now); if (o.held) continue; const ours = f.owner === team && Math.abs(f.hold) === 100 && !f.here?.[other(team)]; if (!ours) o.done = 0; else if ((o.done += 30) > 8 * TICK_RATE) {
       for (const q of this.game.players.values()) {
         if (q.service && q.team === team && this.key(q) === k && q.alive && !q.s.dead && inZone(this.battle.places[o.flag], q.s))
           track(q, 'classes', q.s.kit, 'orders');

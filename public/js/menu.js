@@ -3,7 +3,7 @@ import { showProfile } from './profile.js';
 // The launch page: who you are, your settings, the match that runs on this server and starting one. Play opens the game
 // itself (play.html, main.js), which reads the name, the settings and the difficulty from what is kept here.
 import { LEVELS } from '/shared/squad.js';
-import { SIDES } from '/shared/battle.js';
+import { MODES, SIDES } from '/shared/battle.js';
 import { readChoice } from './render/quality.js';
 import { mobileProfile } from './mobile.js';
 import { worker } from './app.js';
@@ -34,6 +34,8 @@ fetch('/api/version', { cache:'no-store' }).then(response => response.json()).th
 let status = null, lost = false, match = null, seen = '';
 let level = Number(localStorage.getItem('game03.level') ?? 1);
 if (!LEVELS[level]) level = 1;
+let mode = Number(localStorage.getItem('game03.mode') ?? 0);
+if (!MODES[mode]) mode = 0;
 async function refresh() {
   try {
     const from = performance.now(), response = await fetch('/api/stats', { cache:'no-store' });
@@ -41,7 +43,7 @@ async function refresh() {
     status = await response.json();
     lost = false;
     const ping = Math.round(performance.now() - from), people = status.people ?? status.players;
-    match = people ? { map:status.map, people, size:status.players, battle:status.battle, bots:status.bots, level:LEVELS[status.level], tickets:status.tickets, ping } : null;
+    match = people ? { map:status.map, people, size:status.players, battle:status.battle, bots:status.bots, level:LEVELS[status.level], mode:MODES[status.mode] || MODES[0], push:status.push, tickets:status.tickets, ping } : null;
   } catch { lost = true; match = null; }
   const now = JSON.stringify([lost, status?.map, status?.battle, match && { ...match, ping:Math.round(match.ping/10) }]);
   if (now === seen) return;   // (what has the focus is only drawn again when something changed)
@@ -64,7 +66,7 @@ function escapeText(value) {
 // What is planned (Maps.md, GameModes.md) and what the server can't do yet: shown, but not to be chosen
 const upcoming = {
   Map: ['Ravine / Narrow Valley', 'Beach Assault', 'Air Assault', 'Archipelago', 'Open Hills & Villages', 'Compact City'],
-  Mode: ['Set Pieces', 'Base Destruction', 'Rush', 'Convoy Protection'],
+  Mode: ['Set Pieces', 'Base Destruction', 'Convoy Protection'],
   Players: ['8', '16', '24', 'Humans only', 'Bots only']
 };
 // ---- settings: the list is the game's own (settings-screen.js) ----
@@ -92,9 +94,9 @@ function list() {
   return '<div class="bar"><h2>Running matches</h2></div>' + (!match ? `<p class="empty">${none}</p>` :
     `<div class="row labels"><span>Map</span><span>Mode</span><span>People / Bots</span><span>Enemy bots</span><span>Tickets</span><span>Ping</span></div>
       <div class="row">
-        <strong>${escapeText(title(match.map))}</strong><span>${match.battle ? 'Conquest' : 'Free practice'}</span>
+        <strong>${escapeText(title(match.map))}</strong><span>${match.battle ? match.mode : 'Free practice'}</span>
         <span>${some(match.people)} <em>· ${match.size-match.people} bots</em></span>
-        <span>${match.battle ? match.level : '—'}</span><span>${match.tickets ? `${SIDES[1]} ${match.tickets[0]} – ${match.tickets[1]} ${SIDES[2]}` : '—'}</span>
+        <span>${match.battle ? match.level : '—'}</span><span>${match.push ? `Round ${match.push.round}, sector ${match.push.sector} · ${match.tickets[match.push.side - 1]}` : match.tickets ? `${SIDES[1]} ${match.tickets[0]} – ${match.tickets[1]} ${SIDES[2]}` : '—'}</span>
         <span class="ping"><i data-icon="ping"></i>${match.ping} ms</span>
         <button data-action="play" aria-label="Join ${escapeText(title(match.map))}">Join</button>
       </div>`);
@@ -102,9 +104,10 @@ function list() {
 function home() {
   const battle = status?.battle !== false;
   $('#map').textContent = title(status?.map);
-  $('#mode').textContent = battle ? 'Conquest' : 'Free practice';
+  const how = match ? match.mode : MODES[mode];   // (what runs, or what Play would start)
+  $('#mode').textContent = battle ? how : 'Free practice';
   $('#size').textContent = battle ? (status?.capacity || 32) + ' player slots' : 'No sides';
-  $('#goal').textContent = battle ? `${SIDES[1]} against ${SIDES[2]}. Capture and hold the flags to drain enemy tickets.` : 'Drop in anywhere and try things out.';
+  $('#goal').textContent = battle && how === 'Breakthrough' ? `${SIDES[1]} against ${SIDES[2]}. One side attacks sector by sector, the other holds. Then they swap.` : battle ? `${SIDES[1]} against ${SIDES[2]}. Capture and hold the flags to drain enemy tickets.` : 'Drop in anywhere and try things out.';
   $('[data-action=create]').disabled = !!match || lost || !battle;   // (one match a server: whoever comes now joins it)
   $('#hint').textContent = lost ? 'The server can’t be reached. Trying again…' : !status ? '' : !battle ? '' :
     match ? `Play joins the match that is running: ${some(match.people)}, ${match.bots ? match.level.toLowerCase() + ' enemy bots' : 'bots off'}` : `Play starts a match with ${status.bots ? LEVELS[level].toLowerCase() + ' enemy bots' : 'bots off'}`;
@@ -219,6 +222,8 @@ function act(action) {
   if (action==='play') return play();
   if (action==='start') {
     level = LEVELS.indexOf(draft.Difficulty);
+    mode = Math.max(0, MODES.indexOf(draft.Mode));
+    localStorage.setItem('game03.mode', String(mode));
     localStorage.setItem('game03.level', String(level));   // (main.js sends it; if someone was quicker, their match is as they chose)
     return play();
   }
@@ -238,9 +243,9 @@ function act(action) {
   if (page==='browse') modal('Match browser',list(),true);
   if (page==='create') {
     const map = title(status?.map), players = `${status?.capacity || 32} player slots${status?.bots ? ', bots fill the empty places' : ''}`;
-    draft = { Map:map, Mode:'Conquest', Players:players, Difficulty:LEVELS[level] };
+    draft = { Map:map, Mode:MODES[mode], Players:players, Difficulty:LEVELS[level] };
     modal('Start a match',choices('Difficulty',LEVELS) + '<p>How good the enemy’s bots are. It holds for everyone who joins.</p>' +
-      choices('Map',[map]) + choices('Mode',['Conquest']) + choices('Players',[players]) +
+      choices('Map',[map]) + choices('Mode',MODES) + choices('Players',[players]) +
       '<button class="primary" data-action="start">Start match</button>');
   }
   if (page==='settings') {

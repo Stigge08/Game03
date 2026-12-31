@@ -150,8 +150,8 @@ export class MapView {
     this.from = { x: from.x, z: from.z }; if (map !== this.map) { this.events.length = 0; this.map = map; paint(this.canvas, map); this.put(this.spawn, map.meta.spawn); } this.reset(); }
   // the battle: its flags and our base are the places to choose from. team 0: nothing to choose yet
   battle(b, team) {
-    this.activity(); this.b = b; this.team = team; this.pins ??= []; const list = b ? [...b.flags.map((f, i) => ({ f, text: letter(i), cls: !f.owner ? '' : f.owner === team ? 'us' : 'them' })), ...(team ? [{ f: b.bases[team - 1], text: '▲', cls: 'us base' }] : [])] : []; this.spawn.hidden = !!b;
-    while (this.pins.length < list.length) this.pins.push(this.dot('place')); this.pins.forEach((d, i) => { const q = list[i]; this.put(d, q?.f || null); if (!q) return; const blocked = !q.cls.includes('base') && (q.f.owner !== team || Math.abs(q.f.hold)<=60);
+    this.activity(); this.b = b; this.team = team; this.pins ??= []; const list = b ? [...b.flags.map((f, i) => ({ f, text: letter(i), cls: !f.owner ? '' : f.owner === team ? 'us' : 'them' })), ...(team ? [{ f: b.bases[team - 1], text: '▲', cls: 'us base' }] : [])] : []; this.spawn.hidden = !!b; const free = b && team ? drops(b, team) : [];
+    while (this.pins.length < list.length) this.pins.push(this.dot('place')); this.pins.forEach((d, i) => { const q = list[i]; this.put(d, q?.f || null); if (!q) return; const blocked = !q.cls.includes('base') && !free.includes(q.f);
       const c = `place ${q.cls}${blocked?' blocked':''}${q.f.hold && Math.abs(q.f.hold)<100?' contested':''}`; if (d.className !== c) d.className = c; if (d.textContent !== q.text) d.textContent = q.text; });
   }
   // sure: only what one can drop in on now (by gamepad the marker can't tell a mate from the base under them)

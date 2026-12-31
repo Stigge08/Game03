@@ -4,7 +4,7 @@
 import { dry, depotAt, sideOf } from '../shared/fuel.js';
 import { BTN, CMD, TICK_RATE, fights } from '../shared/sim.js';
 import { AIR } from '../shared/emplacement.js';
-import { friends, inZone, other } from '../shared/battle.js';
+import { friends, inPlay, inZone, other } from '../shared/battle.js';
 import { GRAVITY, meet } from '../shared/bullets.js';
 import { heading, seatsOf, speedOf, upright } from '../shared/car.js';
 import { HELI, SIGHT, clear, placeOn } from '../shared/heli.js';
@@ -181,7 +181,7 @@ export class Crews {
     const E = this.game.current.map.half - 50, a = Math.atan2(c.vx, c.vz); I.turn = -(I.turn ?? 1); for (const k of [0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.6]) { const w = a + I.turn * (k + this.luck() * 0.3), x = clamp(P.x + Math.sin(w) * 200, -E, E), z = clamp(P.z + Math.cos(w) * 200, -E, E); I.away = { x, z, till: now + 12 * TICK_RATE }; if (!this.covered(team, x, z, SHY + 15) && Math.hypot(x - c.x, z - c.z) > 90) return; }
   }
   // the flag where most enemies are, and not only ours
-  busiest(p) { const { flags } = this.battle; let best = 0, most = -1; flags.forEach((f, k) => { const n = (f.here?.[other(p.team)] || 0) * 2 + (f.here?.[p.team] || 0) + (f.owner === p.team ? 0 : 1.5) + this.luck() * 2 - (this.covered(p.team, f.x, f.z) ? 9 : 0); if (n > most) { most = n; best = k; } }); return best; }
+  busiest(p) { const { flags } = this.battle; let best = 0, most = -1; flags.forEach((f, k) => { if (!inPlay(this.battle, f)) return; const n = (f.here?.[other(p.team)] || 0) * 2 + (f.here?.[p.team] || 0) + (f.owner === p.team ? 0 : 1.5) + this.luck() * 2 - (this.covered(p.team, f.x, f.z) ? 9 : 0); if (n > most) { most = n; best = k; } }); return best; }
   // the gunner's gun under the nose, in bursts
   nose(p, i, c, I, now) {
     const { map } = this.game.current, s = p.s; if (c.down) { const pilot = this.game.players.get(c.seats[0]); if (c.hp < WORN || (!pilot && now - (I.none ??= now) > 6 * TICK_RATE)) return this.out(p, i, now); if (pilot) I.none = undefined; } i.yaw = heading(c); if (!c.seats[0] && !c.down) return clear(map, c) > 85 ? this.out(p, i, now) : i;
@@ -207,7 +207,7 @@ export class Crews {
   // enemy near as there is, and out of sight of their tanks
   spot(p) {
     const { map } = this.game.current, { flags } = this.battle, goal = flags[this.battle.bots.goal(p)], tanks = map.cars.filter((o) => o.kind === ARMOUR && o.hp > 0 && this.game.players.get(o.seats[0])?.team === other(p.team)), foes = [...this.game.players.values()].filter((q) => q.alive && !q.s.dead && !q.s.air && !q.target && q.team === other(p.team)); let best = null, least = Infinity;
-    for (const f of flags) { if (f.owner === p.team && f !== goal) continue; for (let r = 0; r <= 120; r += 15) for (let k = 0; k < (r ? 8 : 1); k++) {
+    for (const f of flags) { if ((f.owner === p.team && f !== goal) || !inPlay(this.battle, f)) continue; for (let r = 0; r <= 120; r += 15) for (let k = 0; k < (r ? 8 : 1); k++) {
       const a = k * 0.785 + r, x = f.x + Math.sin(a) * r, z = f.z + Math.cos(a) * r; let v = r * 0.35 + (f === goal ? 0 : 35); if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 40 || this.covered(p.team, x, z, SHY) || !this.battle.nav.open(x, z)) continue; for (const q of foes) { const d = Math.hypot(q.s.x - x, q.s.z - z); if (d < 125) v += d < 60 ? 30 : 16; } if (v >= least) continue;
       for (const o of tanks) { const d = Math.hypot(o.x - x, o.z - z); if (d < 230 && (d < 60 || !meet(map, o.x, o.y + 1.5, o.z, x, heightAt(map, x, z) + HOVER, z))) v += 90; } if (v >= least || !this.free(map, x, z)) continue; least = v; best = { x, z }; } }
     return best;

@@ -21,7 +21,7 @@ import { MEDPACK, isPack } from '../shared/packs.js';
 import { CHARGE, NEAR, carried } from '../shared/charges.js';
 import { glassUp, shines } from '../shared/glint.js';
 import { MATE, SQUAD } from '../shared/squad.js';
-import { ZONE, friends, inZone, other } from '../shared/battle.js';
+import { ZONE, friends, inPlay, inZone, other } from '../shared/battle.js';
 import { inGrass } from '../shared/prone.js';
 import { fixtures, lights, nearbyLights, roomLighting, floodPower, FLOOD_REACH } from '../shared/lights.js';
 import { houseDusk, streetOn, streetPower } from '../shared/street.js';
@@ -129,18 +129,19 @@ export class Bots {
   flies(now) { const P = planeAt(now, this.game.current.map.half); return (P.wait < 9 && P.left > 6) && this.luck() < 0.3; }
   // out over a flag that isn't theirs, then steers for it: far off he goes straight there, too high he circles
   fly(p, now) {
-    const s = p.s, b = p.bot, map = this.game.current.map, i = { seq: 0, mx: 0, mz: 0, yaw: b.yaw, pitch: 0, buttons: 0, cmd: 0, at: now }; if (s.dead) return i; const { flags } = this.battle; if (b.aimsFor === undefined) { const l = flags.map((f, k) => k).filter((k) => flags[k].owner !== p.team), all = l.length ? l : flags.map((f, k) => k); b.aimsFor = all[Math.floor(this.luck() * all.length)]; }
+    const s = p.s, b = p.bot, map = this.game.current.map, i = { seq: 0, mx: 0, mz: 0, yaw: b.yaw, pitch: 0, buttons: 0, cmd: 0, at: now }; if (s.dead) return i; const { flags } = this.battle; if (b.aimsFor === undefined) { const on = flags.map((f, k) => k).filter((k) => inPlay(this.battle, flags[k])), l = on.filter((k) => flags[k].owner !== p.team), all = l.length ? l : on; b.aimsFor = all[Math.floor(this.luck() * all.length)]; }
     const f = flags[b.aimsFor], x = f.x - s.x, z = f.z - s.z, d = Math.hypot(x, z), to = Math.atan2(x, z);
     if (s.air === AIR.RIDE) { const P = planeAt(now, map.half), v = Math.hypot(P.vx, P.vz), ahead = (x * P.vx + z * P.vz) / v; i.yaw = b.yaw = wrapAngle(P.yaw + Math.PI); if (P.green && (ahead < 95 + b.off % 60 || P.left < 1 + b.off % 2)) i.cmd = CMD.USE; return i; }
     b.yaw = to; i.yaw = to; if (s.air === AIR.FALL) { i.mz = d > 20 ? 1 : 0; i.pitch = -0.2 - (b.off % 5) * 0.06; return i; }
     const h = above(map, s), off = wrapAngle(to - s.yaw); if (d > h * 1.1) { i.mz = d > h * 1.7 ? 1 : 0.3; i.mx = clamp(-off * 1.4, -1, 1); } else if (d < h * 0.75 && h > 25) i.mx = b.off % 2 < 1 ? 1 : -1; else { i.mz = -0.6; i.mx = clamp(-off * 1.4, -1, 1); } return i;
   }
   // ---- where to go: a squad keeps its flag for a while, and squads spread out ----
+  serves(p, f) { const P = this.battle.push; return P && p.bot ? P.serves(f, p.team, p.squad) : inPlay(this.battle, f); }
   goal(p) {
-    const { flags, ways, nav, squads } = this.battle, key = squads.key(p), now = this.game.tick, lead = squads.lead(p); if (lead) { const o = squads.ordered(p); if (o >= 0) return o; const at = lead.alive && !lead.s.dead ? flags.findIndex((f) => Math.hypot(f.x - lead.s.x, f.z - lead.s.z) < 40) : -1; if (at >= 0) { this.squads.set(key, { flag: at, till: now + 5 * TICK_RATE, took: now }); return at; } if (lead.alive) p = lead; }   // (his choice; or where he is; or what suits him best)
-    let q = this.squads.get(key); if (q && now < q.till && !(flags[q.flag].owner === p.team && Math.abs(flags[q.flag].hold) === 100 && !flags[q.flag].here?.[other(p.team)] && now > q.took + 8 * TICK_RATE)) return q.flag;
+    const { flags, ways, nav, squads } = this.battle, key = squads.key(p), now = this.game.tick, lead = squads.lead(p); if (lead) { const o = squads.ordered(p); if (o >= 0) return o; const at = lead.alive && !lead.s.dead ? flags.findIndex((f) => inPlay(this.battle, f) && Math.hypot(f.x - lead.s.x, f.z - lead.s.z) < 40) : -1; if (at >= 0) { this.squads.set(key, { flag: at, till: now + 5 * TICK_RATE, took: now }); return at; } if (lead.alive) p = lead; }   // (his choice; or where he is; or what suits him best)
+    let q = this.squads.get(key); if (q && now < q.till && this.serves(p, flags[q.flag]) && !(flags[q.flag].owner === p.team && Math.abs(flags[q.flag].hold) === 100 && !flags[q.flag].here?.[other(p.team)] && now > q.took + 8 * TICK_RATE)) return q.flag;
     const at = nav.at(p.alive && !p.s.dead ? p.s.x : this.battle.bases[p.team - 1].x, p.alive && !p.s.dead ? p.s.z : this.battle.bases[p.team - 1].z); let best = 0, least = Infinity;
-    flags.forEach((f, i) => { let v = ways[i][at]; if (!(v < 1e5)) v = 1e5; v = v * 0.6 + this.luck() * 50; const threat = f.here?.[other(p.team)] || 0; if (f.owner === p.team) v += threat || Math.abs(f.hold) < 100 ? -40 : 190; for (const [k, o] of this.squads) if (k !== key && k >> 3 === p.team && o.flag === i) v += 75; if (v < least) { least = v; best = i; } });
+    flags.forEach((f, i) => { if (!this.serves(p, f)) return; let v = ways[i][at]; if (!(v < 1e5)) v = 1e5; v = v * 0.6 + this.luck() * 50; const threat = f.here?.[other(p.team)] || 0; if (f.owner === p.team) v += threat || Math.abs(f.hold) < 100 ? -40 : 190; for (const [k, o] of this.squads) if (k !== key && k >> 3 === p.team && o.flag === i) v += 75; if (v < least) { least = v; best = i; } });
     q = { flag: best, till: now + (25 + this.luck() * 20) * TICK_RATE, took: now }; this.squads.set(key, q); return best;
   }
   // ---- a few times a second: what is there, and what to do about it ----

@@ -18,6 +18,7 @@ export const idOf = (voice, line, flag = -1) => `${voice}_${line}${flag >= 0 ? `
 // every line there is, for the test and for hearing them all
 export const everyLine = () => { const out = [], five = [...Array(LETTERS).keys()]; for (const l of SPOKEN.command) out.push(idOf(COMMAND, l)); for (const l of SPOKEN.flags) for (const f of five) out.push(idOf(COMMAND, l, f)); for (const v of MATES) { for (const l of SPOKEN.squadFlags) for (const f of five) out.push(idOf(v, l, f)); for (const l of SPOKEN.squad) out.push(idOf(v, l)); } return out; };
 
+const ours = (b, team) => !b.push || b.push.side === team;   // (in Breakthrough only the attackers have tickets)
 export class Radio {
   // has(id): how many wordings there are of it, 0 while voices are off; play(id, k, said): says it (k: which wording), gives about how
   // many seconds it takes (0: it can't be heard now), and tells said() exactly when it begins
@@ -40,10 +41,10 @@ export class Radio {
   // what nobody tells but the battle shows: it begins, ends, a flag of ours is being taken, our tickets run low
   watch(b, team, now = performance.now() / 1000) {
     if (!b || !team) { this.seen = null; return; } const was = this.seen; this.seen = { winner: b.winner, ours: b.tickets[team], team };
-    if (!was || was.team !== team || (was.winner && !b.winner)) { this.fresh(); this.seen = { winner: b.winner, ours: b.tickets[team], team }; this.low = b.tickets[team] <= LOW; this.begun = !b.winner && Math.min(b.tickets[1], b.tickets[2]) > 240 ? now : null; }
+    if (!was || was.team !== team || (was.winner && !b.winner)) { this.fresh(); this.seen = { winner: b.winner, ours: b.tickets[team], team }; this.low = !ours(b, team) || b.tickets[team] <= LOW; this.begun = !b.winner && (b.push ? b.push.round === 1 && b.push.sector === 1 && b.push.opens : Math.min(b.tickets[1], b.tickets[2]) > 240) ? now : null; }
     else if (b.winner && !was.winner) this.hear(b.winner === team ? 'won' : 'defeat', {}, now);
     if (this.begun !== null && (b.winner || now - this.begun > 20 || this.hear('begins', {}, now))) this.begun = null;   // (the voices may still be on their way when one joins)
-    if (b.winner) return; if (!this.low && b.tickets[team] <= LOW) { this.low = true; this.hear('tickets', {}, now); }
+    if (b.winner) return; if (b.push && b.tickets[team] > LOW) this.low = false; if (!this.low && ours(b, team) && b.tickets[team] <= LOW) { this.low = true; this.hear('tickets', {}, now); }
     b.flags.forEach((f, i) => { const q = (this.flags[i] ??= { safe: now, ready: true }); if (f.owner !== team) { q.ready = false; q.safe = null; return; } if (Math.abs(f.hold) === 100) { q.safe ??= now; if (now - q.safe > CALM) q.ready = true; return; } q.safe = null; if (q.ready) { q.ready = false; this.hear('losing', { flag: i }, now); } });
   }
   // our home base. guns: all of its guns, as told ({ hp, kind }, kind 0 against helicopters); fuel: how much stands of its depots, [helicopters', vehicles'],

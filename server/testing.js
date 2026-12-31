@@ -305,9 +305,15 @@ const THINGS = {
     if (!b || b.winner || !p.team || b.people() !== 1) return NO('Only during a solo test battle');
     t.rest('', 'Resume');
     b.practiceResult = true;
-    b.tickets[3 - p.team] = 0;
+    if (b.push) b.end(p.team); else b.tickets[3 - p.team] = 0;
     return YES('Test battle finished');
   } },
+  bt_attack: { group: 'Breakthrough', name: 'Start it · I attack', air: true, down: true, does: (t, p) => t.breakthrough(p, true) },
+  bt_defend: { group: 'Breakthrough', name: 'Start it · I defend', air: true, down: true, does: (t, p) => t.breakthrough(p, false) },
+  bt_sector: { group: 'Breakthrough', name: 'The attackers take this sector now', air: true, down: true, does: (t) => t.pushed((P) => { P.opens = 0; P.fall(); return P.turn ? 'All three taken: the round is over' : `On to sector ${P.sector}`; }) },
+  bt_few: { group: 'Breakthrough', name: 'The attackers have 5 tickets left', air: true, down: true, does: (t) => t.pushed((P) => { P.battle.tickets[P.side] = 5; return '5 tickets left'; }) },
+  bt_over: { group: 'Breakthrough', name: 'End this round now', air: true, down: true, does: (t) => t.pushed((P) => { P.over(); return P.round === 1 ? `The sides swap in ${P.turn} s` : 'The match is over'; }) },
+  bt_none: { group: 'Breakthrough', name: 'Back to Conquest', air: true, down: true, does: (t) => { const b = t.game.battle; if (!b) return NO('Only in a battle'); b.mode = 0; b.begin(); return t.rest('', 'Conquest, from the start'); } },
   freeze: { group: 'Match', name: 'All bots freeze, or go on', air: true, does: (t) => (t.game.battle?.rest === 'still' ? t.rest('', 'They go on') : t.rest('still', 'They stand still, and so does the match')) },
   back: { group: 'Match', name: 'Bots back', air: true, does: (t) => t.rest('', 'The match goes on, with 32') },
   halfFar: { group: 'Match', name: 'Split screen · The other player to the flag furthest from me', does: (t, p) => { const o = t.half(p), l = t.game.battle?.places; if (!o) return NO('Start split screen first, and drop in with both'); if (!l?.length) return NO('No battle here'); const f = [...l].sort((a, b) => Math.hypot(b.x - p.s.x, b.z - p.s.z) - Math.hypot(a.x - p.s.x, a.z - p.s.z))[0], a = t.go(o, f); return a.ok ? YES('They are there') : NO('The other player must be on their feet'); } },
@@ -318,7 +324,7 @@ const THINGS = {
 // What a line does with the test before it. Most begin a new one, and what the last one put there goes first. FOLLOWS act on what
 // is there, or change only him or the picture. ADDS put down single things to build with: they add up, but end a test that runs
 const FOLLOWS = new Set(('streetnade streetrocket grenadeWarning flat bare whole repair wreck h_hurt h_down h_side h_tail t_mine t_rocket t_shell idea gather follow helmet down foedies side_foe side_mate side_now side_gone medic blast heavy gun fall mend material camera inside rain fire clothes sights full t_hurt t_empty t_blown t_hole ' +
-  'halfFar halfNear g_fill g_near g_foes t_foes hold_breach hold_bomb r_guns flares sounds radio mini_size mini_ahead mini_behind mini_all b_hole e_mend e_smoke f_low f_mend dusk repairs levelVillage square onwards away freeze back finishRound undo clear localPair localPads split').split(' '));
+  'halfFar halfNear g_fill g_near g_foes t_foes hold_breach hold_bomb r_guns flares sounds radio mini_size mini_ahead mini_behind mini_all b_hole e_mend e_smoke f_low f_mend dusk repairs levelVillage square onwards away freeze back finishRound bt_attack bt_defend bt_sector bt_few bt_over bt_none undo clear localPair localPads split').split(' '));
 const ADDS = new Set('car h_put l_put t_put t_half house tall barn village cottage walls random targets far lineup aiming backs moves hold_show hold_low launch g_show g_low g_body range'.split(' '));
 export const kindOf = (id) => (FOLLOWS.has(id) || id.startsWith('class_') ? 'follows' : ADDS.has(id) || THINGS[id].model ? 'adds' : 'new');
 export class Testing {
@@ -329,6 +335,13 @@ export class Testing {
     this.game.solo = this;
     this.game.battle.rest = 'away';
   }
+  // Breakthrough from the start, with the bots, and p on the side he asked for (server/breakthrough.js)
+  breakthrough(p, attack) {
+    const b = this.game.battle; if (!b || !p.team) return NO('Only in a battle'); if (b.places.length < 3) return NO('This map has too few flags');
+    b.mode = 1; if ((b.bases[p.team - 1] === b.home) !== attack) b.bases = [b.bases[1], b.bases[0]]; b.begin(); this.game.guns?.open(); return this.rest('', attack ? 'You attack: take A' : 'You defend: hold A');
+  }
+  // something about the round that runs; f: what it does, and gives what to say
+  pushed(f) { const b = this.game.battle, P = b?.push; if (!P) return NO('Start Breakthrough first'); if (b.winner || P.turn) return NO('Wait for the next round'); if (b.rest) this.rest('', ''); return YES(f(P)); }
   field() {
     const { map } = this, forts = fortsOf(map), origin = map.meta.spawn;
     // Prefer a broad, nearly level clearing with room to fire straight ahead.

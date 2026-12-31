@@ -208,7 +208,7 @@ $('#addGuest').onclick = () => {
   pair = new LocalPair(client, input, camera, mode === 'pads', hanging);
   pair.maps(small);
   document.body.classList.add('local-pair');
-  pair.guest.connect(guestName(client.net.name), level);
+  pair.guest.connect(guestName(client.net.name), level, playMode);
   size();
   menu(false);
 };
@@ -414,7 +414,7 @@ function steady(dt) {
   if (sighted) { const k = 1 / Math.max(1, sights.fov) * 180 / Math.PI * 9, u = clamp(wrapAngle(input.yaw - sights.yaw) * k, -7, 7), v = clamp((input.pitch - sights.pitch) * k, -7, 7), q = 1 - Math.exp(-dt * 11); sights.x += (u - sights.x) * q; sights.y += (v - sights.y) * q; } else sights.x = sights.y = 0; sights.yaw = input.yaw; sights.pitch = input.pitch;
 }
 // whoever starts a match says how good the enemy's bots are: chosen on the launch page (menu.js)
-const level = Number(localStorage.getItem('game03.level') ?? 1);
+const level = Number(localStorage.getItem('game03.level') ?? 1), playMode = Number(localStorage.getItem('game03.mode') ?? 0);
 const helps = (o) => o.act === ID.revive_other_enter || o.act === ID.revive_other_loop; let kneeling = [];   // who is down on one knee beside someone
 let mapSide = 0;   // the side the open map was last shown for
 let fresh = false;   // just dropped in: nothing carries over from where the soldier was
@@ -455,7 +455,7 @@ addEventListener('keydown', (e) => {
 }, true);
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && joined && !input.locked && performance.now() - input.unlockedAt > 200) { if (sheet()) { if (client.waits && sheet() === $('#drop')) openFrom(() => menu(true)); else back(sheet()); } else menu(true); } });
 input.onLockChange = (on) => { if (!on && joined && !sheet() && document.hasFocus()) menu(true); };   // Esc gives the mouse back: that is the menu
-function enter() { if (joined) return; loading('Connecting to the match…'); joined = true; const n = (localStorage.getItem('game03.name') || '').trim() || 'Soldier'; playing(true); input.enabled = true; sound.init(); if (localStorage.getItem(FIGURES) === '1') loadGraphics(); if (launchTest && CLASSES[launchTest.kit]) client.kit = launchTest.kit; client.waits = !!pair || !soloTesting && !new URLSearchParams(location.search).has('auto'); client.connect(n, level); if (pair) pair.guest.connect(guestName(n), level); stayAwake(); }
+function enter() { if (joined) return; loading('Connecting to the match…'); joined = true; const n = (localStorage.getItem('game03.name') || '').trim() || 'Soldier'; playing(true); input.enabled = true; sound.init(); if (localStorage.getItem(FIGURES) === '1') loadGraphics(); if (launchTest && CLASSES[launchTest.kit]) client.kit = launchTest.kit; client.waits = !!pair || !soloTesting && !new URLSearchParams(location.search).has('auto'); client.connect(n, level, playMode); if (pair) pair.guest.connect(guestName(n), level, playMode); stayAwake(); }
 function playing(on) { document.body.classList.toggle('playing', on); for (const id of ['#hud', '#dot', '#slots', '#fight', '#battle', '#aloft']) $(id).hidden = !on; help(false, false); }
 
 // ---- what is on the screen for each way of playing ----

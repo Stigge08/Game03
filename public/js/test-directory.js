@@ -9,7 +9,7 @@ const areas = {
   'Vehicles': ['Vehicles', 'Bot crews', 'Bots against vehicles', 'Roof gun', 'Tyres', 'Tank', 'Helicopter', 'Transport helicopter', 'Transport doors and jumping', 'Ropes', 'Fuel'],
   'Environment': ['Weather', 'Lighting', 'Destruction', 'Trees and plants', 'Rocks', 'Houses', 'Village', 'Military base'],
   'Effects & audio': ['Blasts & fire', 'Effects', 'Breaking and effects'],
-  'Match & tools': ['Match', 'Small map', 'Remove'],
+  'Match & tools': ['Match', 'Breakthrough', 'Small map', 'Remove'],
 };
 const sections = {
   targets: 'Firing range', far: 'Firing range', sights: 'Firing range', gun: 'Firing range',

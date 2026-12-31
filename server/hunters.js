@@ -91,7 +91,7 @@ export class Hunters {
   // ---- raids ----  two with rocket launchers go and take out a gun of their base, or once in a battle its fuel. Never anyone of a person's squad
   raid(team, now) {
     const R = this.raids[team], { map } = this.game.current, foe = 3 - team; if (R.on) { const O = R.on; O.who = O.who.filter((p) => p.alive && !p.s.dead && p.s.hp > 0 && !p.s.ride && p.bot.raid === O && p.s.mag3 + p.s.spare3 > 0); if (now < O.till && O.who.length && !O.over()) return; if (O.over()) R[O.what]++; for (const p of this.bots.all()) if (p.bot.raid === O) { p.bot.raid = null; if (p.bot.hunt?.at) p.bot.hunt = null; } R.on = null; R.next = now + (RAID[0] + this.luck() * RAID[1]) * EASY[this.battle.levelOf(team)] * TICK_RATE; return; }
-    if (now < R.next || this.battle.winner || this.battle.rest) return; R.next = now + 15 * TICK_RATE; const base = this.battle.bases?.[foe - 1]; if (!base) return;
+    if (now < R.next || this.battle.winner || this.battle.rest || this.battle.push) return; R.next = now + 15 * TICK_RATE; const base = this.battle.bases?.[foe - 1]; if (!base) return;
     const free = [...this.bots.all()].filter((p) => { const l = p.team === team && this.battle.squads.guide(p); return p.team === team && !(l && !l.bot) && p.alive && !p.s.dead && p.s.hp > 60 && !p.s.ride && !p.s.air && !p.bot.foe && !p.bot.trip && classOf(p.s).launcher === ROCKET && p.s.mag3 + p.s.spare3 > 1; }).sort((a, b) => Math.hypot(a.s.x - base.x, a.s.z - base.z) - Math.hypot(b.s.x - base.x, b.s.z - base.z)).slice(0, 2); if (!free.length || Math.hypot(free[0].s.x - base.x, free[0].s.z - base.z) > 340) return;
     this.send(team, free, R, now);
   }

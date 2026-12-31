@@ -29,12 +29,12 @@ export const BODY = { mass: TANK.mass, cog: TANK.cog, box: { side: 1.82, front: 
 
 const pose = { yaw: 0, nose: 0, lean: 0 };
 export function angles(c) { const { qx: x, qy: y, qz: z, qw: w } = c; pose.yaw = Math.atan2(2 * (x * z + y * w), 1 - 2 * (x * x + y * y)); pose.nose = Math.asin(clamp(2 * (y * z - x * w), -1, 1)); pose.lean = Math.atan2(2 * (x * y + z * w), 1 - 2 * (x * x + z * z)); return pose; }
-function turned(c, yaw, nose, lean) {
+export function turned(c, yaw, nose, lean) {
   const a = Math.sin(yaw / 2), A = Math.cos(yaw / 2), b = Math.sin(-nose / 2), B = Math.cos(-nose / 2), d = Math.sin(lean / 2), D = Math.cos(lean / 2), x = A * b, y = a * B, z = -a * b, w = A * B;
   c.qx = x * D + y * d; c.qy = y * D - x * d; c.qz = z * D + w * d; c.qw = w * D - z * d;
 }
 const spun = (x, y, z, w, a, b, d) => { const p = 2 * (y * d - z * b), q = 2 * (z * a - x * d), r = 2 * (x * b - y * a); return [a + w * p + y * r - z * q, b + w * q + z * p - x * r, d + w * r + x * q - y * p]; };
-const out = (c, v) => spun(c.qx, c.qy, c.qz, c.qw, ...v), into = (c, v) => spun(-c.qx, -c.qy, -c.qz, c.qw, ...v);
+export const out = (c, v) => spun(c.qx, c.qy, c.qz, c.qw, ...v), into = (c, v) => spun(-c.qx, -c.qy, -c.qz, c.qw, ...v);
 const place = (c, [a, b, d]) => { const v = out(c, [a, b - TANK.cog, d]); return [c.x + v[0], c.y + v[1], c.z + v[2]]; };
 const swing = ([a, b, d], g) => { const s = Math.sin(g), k = Math.cos(g); return [a * k + d * s, b, d * k - a * s]; };   // (what turns with the turret; its axis is over the root)
 
@@ -98,7 +98,7 @@ function mired(map, c, yaw, v) {
 // ---- the turret ----
 // Who aims the gun: the gunner, or the driver while nobody sits there
 export const mans = (c, s) => s.seat === 1 || (s.seat === 0 && !c.seats[1]);
-const way = (yaw, p) => { const k = Math.cos(p); return [Math.sin(yaw) * k, Math.sin(p), Math.cos(yaw) * k]; }, look = ([x, y, z]) => [Math.atan2(x, z), Math.asin(clamp(y, -1, 1))];
+export const way = (yaw, p) => { const k = Math.cos(p); return [Math.sin(yaw) * k, Math.sin(p), Math.cos(yaw) * k]; }, look = ([x, y, z]) => [Math.atan2(x, z), Math.asin(clamp(y, -1, 1))];
 const lowest = (gy) => -TANK.down + (TANK.down - TANK.rear) * smooth(Math.abs(gy), 125 * RAD, 145 * RAD);
 // One tick of whoever aims it, towards yaw and pitch in the world. The gun holds its line however the hull moves, so what is
 // kept with him (s.ox, s.ey; s.oz: he has it) is where it points in the world. Sets c.gy, c.gp and where it points now
@@ -118,8 +118,8 @@ export function muzzle(c, s) {
 }
 export const breech = (c) => place(c, swing(TANK.trunnion, c.gy));   // (from here to the tip nothing may be in the way)
 // How a shell aimed at p must leave the gun: [yaw, pitch] in the world, for its fall and the tank's own speed. from: the gun's pivot
-export function toHit(c, from, p) {
-  let t = 0, x = 0, y = 0, z = 0; for (let i = 0; i < 3; i++) { x = p.x - from[0] - c.vx * t; y = p.y - from[1] - c.vy * t + G * GUNS[14].falls * t * t / 2; z = p.z - from[2] - c.vz * t; t = Math.max(0, Math.hypot(x, y, z) - TANK.barrel - 0.1) / GUNS[14].speed; }   // (it leaves at the barrel's end)
+export function toHit(c, from, p, gun = GUNS[14], barrel = TANK.barrel) {
+  let t = 0, x = 0, y = 0, z = 0; for (let i = 0; i < 3; i++) { x = p.x - from[0] - c.vx * t; y = p.y - from[1] - c.vy * t + G * (gun.falls ?? 1) * t * t / 2; z = p.z - from[2] - c.vz * t; t = Math.max(0, Math.hypot(x, y, z) - barrel - 0.1) / gun.speed; }   // (it leaves at the barrel's end)
   return [Math.atan2(x, z), Math.atan2(y, Math.hypot(x, z))];
 }
 // A blast at (x, y, z) that would push it to v m/s: it slides away and rocks on its springs, the struck side up. What goes off

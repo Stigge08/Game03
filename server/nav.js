@@ -11,8 +11,9 @@ export const SQUARE = 4;
 const SWIMS = 4.5;   // how much slower than walking the water is, and nobody can shoot there: they cross it where it saves a good way round
 const AROUND = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
 export class Nav {
-  constructor(map, wheels = false) {   // wheels: for a car, which needs more room between the trunks and gentler ground
+  constructor(map, wheels = false, water = false) {   // wheels: for a car, which needs more room between the trunks and gentler ground
     this.wheels = wheels; this.map = map; const n = (this.n = Math.floor(map.size / SQUARE)), c = map.meta.course; this.y = new Float32Array(n * n); this.cost = new Float32Array(n * n);   // cost: how much slower than open ground; 0: no way; less than 0: he swims there, so it is a way but no ground to stand on (`open`)
+    if (water) { this.afloat(); return; }
     for (let k = 0; k < n * n; k++) {
       const [x, z] = this.mid(k), y = (this.y[k] = heightAt(map, x, z)), w = waterAt(map, x, z), deep = w === null ? 0 : w - y, gx = (heightAt(map, x + 2, z) - heightAt(map, x - 2, z)) / 4, gz = (heightAt(map, x, z + 2) - heightAt(map, x, z - 2)) / 4, g = Math.sqrt(gx * gx + gz * gz);
       const out = Math.max(Math.abs(x), Math.abs(z)) > map.half - MOVE.margin - 4, course = c && x > c.x - 14 && x < c.x + 14 && z > c.z - 4 && z < c.z + 22; this.cost[k] = out || course || deep > (wheels ? 0.45 : 0.95) || g > (wheels ? 0.5 : 0.9) ? 0 : 1 + g * 1.2 + Math.max(0, deep - 0.2) * 3;
@@ -20,6 +21,14 @@ export class Nav {
       if (wheels && this.cost[k]) for (const i of near(map, x, z, 4)) { const T = map.trees, d = Math.hypot(T.x[i] - x, T.z[i] - z) - T.r[i]; if (d < 2.1 && toBreak(T, i) > CAR.mass * 7) { this.cost[k] = 0; break; } if (d < 3.4) this.cost[k] += 2; }   // (thin ones it runs down)
     }
     if (map.houses) this.around();
+  }
+  // for a boat: only water deep enough under all of it, whichever way it lies, and rather further from the shore
+  afloat() {
+    const { map, n } = this, deep = (x, z) => { const w = waterAt(map, x, z); return w === null ? -1 : w - heightAt(map, x, z); };
+    for (let k = 0; k < n * n; k++) {
+      const [x, z] = this.mid(k), w = waterAt(map, x, z); if (w === null || w - heightAt(map, x, z) < 1.1 || Math.max(Math.abs(x), Math.abs(z)) > map.half - 24) continue; let least = 9, far = 9; for (let a = 0; a < 8; a++) { const s = Math.sin(a * 0.7854), c = Math.cos(a * 0.7854); least = Math.min(least, deep(x + s * 4, z + c * 4)); far = Math.min(far, deep(x + s * 9, z + c * 9)); }
+      if (least < 0.95 || map.houses?.list.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + 4 && h.y + h.top > w)) continue; this.y[k] = w; this.cost[k] = far < 0.95 ? 2.2 : 1;
+    }
   }
   // no way through houses (inside, rooms.js knows the way): the squares they stand on are closed, and a car would rather not scrape along the walls
   around() {

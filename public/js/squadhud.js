@@ -9,7 +9,7 @@ import { ANSWERS } from './controls.js';
 import { kitIcon } from './kits.js';
 
 const el = (cls, text) => { const d = document.createElement('div'); d.className = cls; if (text !== undefined) d.textContent = text; return d; };
-const DOING = { [MATE.DEAD]: 'Dead', [MATE.DOWN]: 'Down', [MATE.AIR]: 'In the air', [MATE.RIDING]: 'In a car', [MATE.FIRE]: 'Under fire', [MATE.NEAR]: 'Enemy near', [MATE.SEAT]: 'In a car', [MATE.WRECK]: 'In a wreck', [MATE.HELD]: '' };
+const DOING = { [MATE.DEAD]: 'Dead', [MATE.DOWN]: 'Down', [MATE.AIR]: 'In the air', [MATE.RIDING]: 'In a vehicle', [MATE.FIRE]: 'Under fire', [MATE.NEAR]: 'Enemy near', [MATE.SEAT]: 'In a vehicle', [MATE.WRECK]: 'In a wreck', [MATE.HELD]: '' };
 export class SquadHud {
   // say(text): a line in the middle of the screen
   flagOf = letter;   // what a flag is called: set by whoever knows the battle (flagName in battle.js)

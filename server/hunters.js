@@ -15,13 +15,14 @@ import { GUNS } from '../shared/weapons.js';
 import { wrapAngle } from '../fieldkit/core/math.js';
 
 export const ROCKET = 3;
-// for each kind of vehicle (car, attack helicopter, tank, transport helicopter). first: seconds from when they see it until the first rocket;
+// for each kind of vehicle (car, attack helicopter, tank, transport helicopter, attack boat). first: seconds from when they see it until the first rocket;
 // then, more: seconds between two, and up to so many more; spared: seconds after a hit; reach: how far off they try (m)
 export const PACE = [
   { first: 4, then: 13, more: 8, spared: 18, reach: 85 },
   { first: 6, then: 18, more: 12, spared: 22, reach: 95 },
   { first: 4, then: 9, more: 6, spared: 13, reach: 95 },
   { first: 6, then: 18, more: 12, spared: 22, reach: 95 },
+  { first: 5, then: 10, more: 7, spared: 14, reach: 95 },
 ];
 const EASY = [1.5, 1, 0.75];              // times all of that, by difficulty (LEVELS in shared/squad.js)
 const NEAREST = 17, FORGOTTEN = 14, WIDE = 0.7;   // m; s nobody saw it, then it counts as new; how often the first one goes beside it
@@ -53,7 +54,7 @@ export class Hunters {
     const rockets = classOf(s).launcher === ROCKET && s.mag3 + s.spare3 > 0; if (!rockets && !packs) return; let best = null, least = Infinity;
     for (const c of map.cars || []) {
       const P = PACE[c.kind || 0], d = Math.hypot(c.x - s.x, c.y - s.y, c.z - s.z); if (c.hp <= 0 || c.doom || d > P.reach * Math.min(1, this.bots.sight / 80) || d >= least || !this.crewed(c, p)) continue;
-      if (rockets ? d < NEAREST : d > CREEP || (flies(c) && !c.down)) continue; const who = this.game.players.get(c.seats.find(Boolean)); if (!this.bots.motor.crews.sees(map, null, [s.x, s.y + s.eye, s.z], who, c, d, now)) continue;
+      if (rockets ? d < NEAREST : d > CREEP || (flies(c) && !c.down) || c.kind === 4) continue; const who = this.game.players.get(c.seats.find(Boolean)); if (!this.bots.motor.crews.sees(map, null, [s.x, s.y + s.eye, s.z], who, c, d, now)) continue;
       const m = this.mark(c); if (rockets ? !this.may(p, c, now) : m.still < STALK * TICK_RATE || now < m.packs || b.bold < 0.25) continue; least = d; best = c;
     }
     if (!best) { if (b.raid && rockets) this.arrive(p, now); return; } const c = best, m = this.mark(c), k = this.level(p), P = PACE[c.kind || 0];

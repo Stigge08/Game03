@@ -9,6 +9,7 @@ import { CAR, TYRE, setTyre, tyre, heading, leave, newCar, sit, stand, upright, 
 import { CREW, KIND as LIFT } from '../shared/transport.js';
 import { aloft, newHeli } from '../shared/heli.js';
 import { newTank, onHull } from '../shared/tank.js';
+import { KIND as BOAT, floats, newBoat } from '../shared/boat.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { fixtures, lights, wiring, setBroken } from '../shared/lights.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
@@ -85,6 +86,15 @@ const THINGS = {
   l_step: { group: 'Transport doors and jumping', name: 'I stand in its hold, 2 m up, side doors open', does: (t, p, l) => t.heli(p, l, { up: 2, seat: CREW, kind: LIFT, sides: true }) },
   l_jump: { group: 'Transport doors and jumping', name: 'I stand in its hold, 130 m up: green light', does: (t, p, l) => t.heli(p, l, { up: 130, seat: CREW, kind: LIFT }) },
   l_low: { group: 'Transport doors and jumping', name: 'I stand in its hold, 60 m up: red light', does: (t, p, l) => t.heli(p, l, { up: 60, seat: CREW, kind: LIFT }) },
+  b_wheel: { group: 'Boats', name: 'I am at the wheel of an attack boat, alone', does: (t, p) => t.boat(p, { seat: 0 }) },
+  b_gun: { group: 'Boats', name: 'I am its gunner, and a bot drives', does: (t, p) => t.boat(p, { seat: 1, crew: 1 }) },
+  b_top: { group: 'Boats', name: 'I have its machine gun, and two bots the rest', does: (t, p) => t.boat(p, { seat: 2, crew: 2 }) },
+  b_swim: { group: 'Boats', name: 'I swim beside one: get in with Use', does: (t, p) => t.boat(p, { swim: true }) },
+  b_aim: { group: 'Boats', name: 'I am at the wheel, an empty one lies ahead to shoot at', does: (t, p) => t.boat(p, { seat: 0, other: 'empty' }) },
+  b_foe: { group: 'Boats', name: 'I am at the wheel, an enemy boat comes for me', does: (t, p) => t.boat(p, { seat: 0, other: 'crew' }) },
+  b_hurt: { group: 'Boats', name: 'Damage it: 28 left, it burns', does: (t, p, l) => t.afloat(p, l, (c) => { c.hp = 28; return YES('28 left'); }) },
+  b_hit: { group: 'Boats', name: 'A rocket into its side: the one I am in, or look at', does: (t, p, l) => t.afloat(p, l, (c) => { const [x, y, z] = onCar(c, [2.1, 0.8, -1.5]); t.game.combat.blast(BOOM.rocket, x, y, z, p, true); return YES(`${Math.round(c.hp)} left`); }) },
+  b_sink: { group: 'Boats', name: 'Blow it up: it burns and goes down', does: (t, p, l) => t.afloat(p, l, (c) => { t.game.garage.hurt(c, 200, p); return YES('It goes down in some seconds'); }) },
   sw_deep: { group: 'Swimming', name: 'I float in deep water: swim, dive, come up', does: (t, p) => t.bathe(p, 'deep') },
   sw_shore: { group: 'Swimming', name: 'On a shore: walk in, and out again', does: (t, p) => t.bathe(p, 'shore') },
   sw_edge: { group: 'Swimming', name: 'In the water before a jetty: climb out', does: (t, p) => t.bathe(p, 'edge') },
@@ -334,7 +344,7 @@ const THINGS = {
 };
 // What a line does with the test before it. Most begin a new one, and what the last one put there goes first. FOLLOWS act on what
 // is there, or change only him or the picture. ADDS put down single things to build with: they add up, but end a test that runs
-const FOLLOWS = new Set(('streetnade streetrocket grenadeWarning flat bare whole repair wreck h_hurt h_down h_side h_tail t_mine t_rocket t_shell idea gather follow helmet down foedies side_foe side_mate side_now side_gone medic blast heavy gun fall mend material camera inside rain fire clothes sights full t_hurt t_empty t_blown t_hole ' +
+const FOLLOWS = new Set(('b_hurt b_hit b_sink streetnade streetrocket grenadeWarning flat bare whole repair wreck h_hurt h_down h_side h_tail t_mine t_rocket t_shell idea gather follow helmet down foedies side_foe side_mate side_now side_gone medic blast heavy gun fall mend material camera inside rain fire clothes sights full t_hurt t_empty t_blown t_hole ' +
   'halfFar halfNear g_fill g_near g_foes t_foes hold_breach hold_bomb r_guns flares sounds radio mini_size mini_ahead mini_behind mini_all b_hole e_mend e_smoke f_low f_mend dusk repairs levelVillage square onwards away freeze back finishRound bt_attack bt_defend bt_sector bt_few bt_over bt_none undo clear localPair localPads split').split(' '));
 const ADDS = new Set('car h_put l_put t_put t_half house tall barn village cottage walls random targets far lineup aiming backs moves hold_show hold_low launch g_show g_low g_body range'.split(' '));
 export const kindOf = (id) => (FOLLOWS.has(id) || id.startsWith('class_') ? 'follows' : ADDS.has(id) || THINGS[id].model ? 'adds' : 'new');
@@ -698,6 +708,24 @@ export class Testing {
       const c = newTank(map, x, z, seat < 0 ? yaw + Math.PI / 2 : yaw); c.hp = hp; c.idle = c.alone = 0; c.put = true; map.cars.push(c); this.own++; this.order.push('car'); const q = who || (seat >= 0 ? p : null); if (q) { this.game.garage.out(q); Object.assign(q.s, { next: 0, act: 0, actT: 0, crouch: false, prone: false, air: 0 }); sit(map, q.s, { car: map.cars.length, seat: Math.max(0, seat) }); if (who) who.bot.free = false; }
       return YES(who ? 'An enemy tank: its driver only sits there' : seat < 0 ? 'Tank' : seat === 1 ? 'You are the gunner' : 'You have the machine gun'); }
     return NO('No room in front of you');
+  }
+  // (the boat beside him will do too: from the water one looks past it)
+  afloat(p, l, then) { const near = p.s.ride ? null : this.map.cars.filter((c) => c.kind === BOAT && c.hp > 0 && Math.hypot(c.x - p.s.x, c.z - p.s.z) < 14)[0]; if (near) { near.still = 0; return then(near); } return this.with(p, l, (c) => (c.kind !== BOAT ? NO('Not a boat') : c.hp <= 0 ? NO('It is a wreck already') : then(c))); }
+  // where a boat has room on this map, the widest water first: found once
+  seas() {
+    const { map } = this; if (this.sea?.of === map) return this.sea.list; const list = [], half = map.half - 40; for (let z = -half; z <= half; z += 16) for (let x = -half; x <= half; x += 16) { if (waterAt(map, x, z) === null) continue; let best = null; for (let a = 0; a < 8; a++) { const yaw = a * Math.PI / 4; if (!floats(map, x, z, yaw)) continue; let far = 0; while (far < 160 && floats(map, x + Math.sin(yaw) * (far + 14), z + Math.cos(yaw) * (far + 14), yaw)) far += 14; if (!best || far > best.far) best = { x, z, yaw, far }; } if (best) list.push(best); }
+    this.sea = { of: map, list: list.sort((a, b) => b.far - a.far) }; return this.sea.list;
+  }
+  // a boat on the nearest wide water. seat: with him in it; crew: bots of his side with him; other: a second one ahead, empty or with an enemy crew; swim: he is in the water beside it
+  boat(p, { seat = -1, crew = 0, other, swim = false }) {
+    const { map, game } = this, { s } = p, all = this.seas(); if (map.cars.length + (other ? 2 : 1) > MOST_CARS) return NO('Too many vehicles: take some away first'); if (this.leaving) return NO('One moment'); if (s.hp <= 0 || s.ride) return NO('On your feet, please'); if (!all.length) return NO('No water on this map is wide enough for a boat');
+    const need = Math.min(all[0].far, other ? 100 : 60), at = all.filter((q) => q.far >= need && !map.cars.some((c) => Math.hypot(c.x - q.x, c.z - q.z) < 20)).sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0]; if (!at) return NO('No free water');
+    const put = (x, z, yaw) => { const c = newBoat(map, x, z, yaw); c.idle = c.alone = 0; c.put = true; map.cars.push(c); this.own++; this.order.push('car'); return map.cars.length; }, enter = (q, car, k) => { game.garage.out(q); Object.assign(q.s, { next: 0, act: 0, actT: 0, crouch: false, prone: false, air: 0, swim: 0, swimT: 0, lung: 0, grap: 0 }); if (q.bot) Object.assign(q.bot, { crew: true, free: true, calm: 0, in: null, trip: null }); sit(map, q.s, { car, seat: k }); };
+    const n = put(at.x, at.z, at.yaw); let said = 'You have the wheel'; const pick = (ours, count) => { this.bring(p, ours, count); return [...(game.battle?.bots.all() || [])].filter((q) => this.fit(q) && !q.s.ride && (q.team === p.team) === ours).slice(0, count); };
+    if (swim) { const x = at.x + Math.cos(at.yaw) * 4.6, z = at.z - Math.sin(at.yaw) * 4.6, w = waterAt(map, x, z), yaw = wrapAngle(at.yaw - Math.PI / 2); Object.assign(s, { act: 0, actT: 0, crouch: false, prone: false, air: 0, grap: 0, swim: 0, lung: 0 }); this.stand(p, { x, z }, w, yaw); intoWater(s); s.y = Math.fround(w - LINE); s.aimYaw = yaw; return { ...YES('Get in with Use'), yaw, pitch: 0 }; }
+    enter(p, n, seat); if (crew) { const who = pick(true, crew); if (!who.length) return NO('No bot of ours is free: Match, Bots back'); who.forEach((q, k) => enter(q, n, k)); said = `${who[0].name} drives`; }
+    if (other) { const d = Math.min(at.far, 90), m = put(at.x + Math.sin(at.yaw) * d, at.z + Math.cos(at.yaw) * d, at.yaw + Math.PI / 2); if (other === 'crew') { const who = pick(false, 3); if (!who.length) return NO('No enemy is free: Match, Bots back'); who.forEach((q, k) => enter(q, m, k)); said = `${who[0].name} is coming for you`; } else said = 'It lies ahead of you'; }
+    game.garage.told(); return { ...YES(said), yaw: at.yaw, pitch: 0 };
   }
   // Houses are the map's own: everyone gets them, and walks, shoots and drives by them. None on top of anyone, a car or a flag
   clear(h, map = this.map) {

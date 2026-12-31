@@ -3,6 +3,7 @@
 import { travels } from '../../shared/car.js';
 import { ahead as flyAhead } from '../../shared/heli.js';
 import { KIND as TANK, CANNON, ahead as rollAhead, aimsAt, mans } from '../../shared/tank.js';
+import { KIND as BOAT, TWIN } from '../../shared/boat.js';
 
 export function guestRide(cars, guest, acc) {
   const { s, map } = guest, i = s.ride - 1;
@@ -10,11 +11,11 @@ export function guestRide(cars, guest, acc) {
   const c = map?.cars?.[i];
   if (!c || !cars[i] || cars[i].kind !== c.kind || c.seats[s.seat] !== guest.id) return -1;
   if (!s.seat) {
-    cars[i] = c.kind === TANK ? rollAhead(c, acc) : c.kind ? flyAhead(c, acc) : { ...c, travel: travels(c) };
+    cars[i] = c.kind === TANK || c.kind === BOAT ? rollAhead(c, acc) : c.kind ? flyAhead(c, acc) : { ...c, travel: travels(c) };
   }
-  if (c.kind === TANK && s.weapon === CANNON && mans(c, s) && s.oz) {
+  if ((s.weapon === CANNON || s.weapon === TWIN) && mans(c, s) && s.oz) {
     const [gy, gp] = aimsAt(cars[i], s.aimYaw, s.aimPitch);
-    cars[i] = { ...cars[i], gy, gp, load: Math.max(cars[i].load, s.cool) };
+    cars[i] = { ...cars[i], gy, gp, load: c.kind === TANK ? Math.max(cars[i].load, s.cool) : 0 };
   }
   return s.seat ? -1 : i;
 }

@@ -10,6 +10,7 @@ import { BREACH, CHARGE, carried } from '../../shared/charges.js';
 import { CALLS, RECON } from '../../shared/strike.js';
 import { NOSE, PODS } from '../../shared/heli.js';
 import { CANNON, HATCH } from '../../shared/tank.js';
+import { TWIN } from '../../shared/boat.js';
 import { isPack, TOOL } from '../../shared/packs.js';
 import { carries, classOf, gadgetOf } from '../../shared/classes.js';
 import { STOW, THIGH_STOW } from '../../shared/clips.js';
@@ -264,7 +265,7 @@ export class Controls extends InputDevices {
       this.riding = !!o.s.ride;
       this.dead = !!o.s.dead;
     }
-    if (this.still) { this.talk.drop(); return { ...o.input({ mx: 0, mz: 0 }), yaw: this.yaw, pitch: this.pitch }; } const rockets = o.s.ride > 0 && o.s.weapon === PODS, flies = rockets || (o.s.ride > 0 && !o.s.seat && this.pilots), shoots = o.s.ride > 0 && [NOSE, CANNON, HATCH].includes(o.s.weapon), say = this.talk.tick(this.down('talk') || (p.talk && !rockets) || f.talk);   // (at the stick of a helicopter with rockets that button fires them; pilots: it is a helicopter he sits in, main.js)
+    if (this.still) { this.talk.drop(); return { ...o.input({ mx: 0, mz: 0 }), yaw: this.yaw, pitch: this.pitch }; } const rockets = o.s.ride > 0 && o.s.weapon === PODS, flies = rockets || (o.s.ride > 0 && !o.s.seat && this.pilots), shoots = o.s.ride > 0 && [NOSE, CANNON, HATCH, TWIN].includes(o.s.weapon), say = this.talk.tick(this.down('talk') || (p.talk && !rockets) || f.talk);   // (at the stick of a helicopter with rockets that button fires them; pilots: it is a helicopter he sits in, main.js)
     if (say !== null) this.do('order', say);
     let mx = d('right', 'left'), mz = d('forward', 'back'); if (t.move) { mx = t.mx; mz = t.mz; } else if (this.gp.mx || this.gp.mz) { mx = this.gp.mx; mz = this.gp.mz; }
     if (flies) { const pad = this.device === 'pad'; return { ...o.input({ mx, mz, jump: this.down('jump') || f.jump || (pad && p.fire), sink: this.down('crouch') || this.down('duck') || f.low || (pad && p.aim), fire: this.down('fire') || f.fire || (pad && p.talk) }), yaw: this.yaw, pitch: this.pitch }; }   // (the triggers are up and down)

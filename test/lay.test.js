@@ -43,3 +43,11 @@ test('streetlights put there by hand stay, and only where one can stand', () => 
   const { m, bare } = make('inland', 8), T = thingsOf(m), all = streetLayout(m), l = all.find((f) => f.px % 1 !== 0), t = 4; let at = null; for (let k = 0; k < 400 && !at; k++) { const x = Math.round(l.px + (k % 20) * 2 - 20), z = Math.round(l.pz + Math.floor(k / 20) * 2 - 20); if (streetLayout(m, [x, z, t]).length) at = { x, z, t }; }
   assert.ok(at); setDown(m, bare, { ...T, lamps: [at] }); const d = decodeMap(encodeMap(m)); assert.deepEqual(d.meta.lamps, [[at.x, at.z, t]]); assert.ok(streetLayout(d).some((f) => f.px === at.x && f.pz === at.z)); const r = m.meta.roads[0]; assert.equal(streetLayout(m, [r[1], r[2], 0]).length, 0, 'not on a road');
 });
+
+test('a base that moves with the roads kept: roads, flags and the houses on untouched ground stay as they are', () => {
+  const m = generate({ kind: 'inland', seedLand: 8, seedMountains: 56, seedWater: 104, seedSea: 248, seedPlace: 8, seedWoods: 8, villages: 3 }), bare = m.h.slice(); arrange(m, m.meta.params);
+  const T = thingsOf(m), roads = JSON.stringify(m.meta.roads), old = new Set(T.houses), was = { h: m.h.slice(), forts: m.meta.forts || [] };
+  setDown(m, bare, { ...T, bases: T.bases.map((b, i) => (i ? b : { ...b, x: b.x + 6 })), stay: true, was: was.h });
+  const now = thingsOf(m); assert.equal(JSON.stringify(m.meta.roads), roads); assert.equal(now.flags.length, T.flags.length);
+  assert.ok(now.houses.filter((h) => old.has(h)).length > T.houses.length / 2, 'most houses were made anew');
+});

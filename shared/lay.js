@@ -7,12 +7,11 @@ import { FORT, beyond, build, fortsOf, fromFort, yard } from './fort.js';
 import { MOST_HOUSES, TURNS, army, raise, setHouses, snap } from './houses.js';
 import { place, reseat, village } from './build.js';
 import { offRoad, plant } from './trees.js';
+import { depth, isSea, shipFits } from './ships.js';
+export { SHIP, shipFits } from './ships.js';
 
 const G = 8, WADE = 2.6, WIDE = 2.7;   // squares roads are looked for in; how deep a river may be where a road crosses it; half a road's width
-export const SHIP = { long: 180, wide: 40, deep: 6 };   // a hangar ship and the water it needs
 const smooth = (k) => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); }, far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), r1 = (v) => Math.round(v * 10) / 10 + 0;
-const depth = (map, x, z) => { const w = waterAt(map, x, z); return w === null ? 0 : Math.max(0, w - heightAt(map, x, z)); };
-const isSea = (map, x, z) => !!map.meta.sea && waterAt(map, x, z) === map.meta.sea.level;
 
 // ---- the land under a base and a road ----
 // level under a base: the height in the middle between its highest and lowest place, but over the water beside it
@@ -80,17 +79,16 @@ function findCamps(map, rnd) {
   const H = map.half - 40, all = []; for (let z = -H; z <= H; z += 16) for (let x = -H; x <= H; x += 16) { const { rough, wet } = around(map, x, z, 14); if (!wet) all.push({ x: Math.round(x), z: Math.round(z), rough }); } all.sort((a, b) => a.rough - b.rough); const some = all.slice(0, 160), want = Math.min(520, map.size * 0.6); let pair = null, low = Infinity;
   for (const a of some) for (const b of some) { const v = (a.rough + b.rough) * 2 + Math.abs(far(a, b) - want) * 0.08 + rnd() * 4; if (a !== b && far(a, b) > 90 && v < low) { low = v; pair = [a, b]; } } return pair && pair.map(({ x, z }) => ({ x, z, t: 0, walls: false }));
 }
-function findFlags(map, L, bases, count, rnd, houses) {
-  const [a, b] = bases, d = far(a, b), u = [(b.x - a.x) / d, (b.z - a.z) / d], out = [], H = map.half - 44, home = (p) => Math.max(p.walls ? 100 : 0, Math.min(150, d * 0.27)), side = rnd() < 0.5 ? 1 : -1, spots = []; const mine = new Set(bases.map((p) => L.part[L.of(p.x, p.z)]));
+// have: flags that stay; the rest are put where the line between the bases has none yet
+function findFlags(map, L, bases, count, rnd, houses, have = []) {
+  const [a, b] = bases, d = far(a, b), u = [(b.x - a.x) / d, (b.z - a.z) / d], out = [...have], H = map.half - 44, home = (p) => Math.max(p.walls ? 100 : 0, Math.min(150, d * 0.27)), side = rnd() < 0.5 ? 1 : -1, spots = []; const mine = new Set(bases.map((p) => L.part[L.of(p.x, p.z)]));
   for (let z = -H; z <= H; z += 12) for (let x = -H; x <= H; x += 12) { if (bases.some((p) => far(p, { x, z }) < home(p))) continue; const k = L.of(x, z); if (L.steep[k] > 0.4 || L.deep[k] > 0 || L.part[k] < 0 || L.size[L.part[k]] < 60) continue; const { rough, wet } = around(map, x, z, 12); if (wet || rough > 8 || houses.some((h) => far(h, { x, z }) < h.r + 3)) continue; spots.push({ x: Math.round(x), z: Math.round(z), v: rough * 2.2 + (mine.has(L.part[k]) ? 0 : 16) + Math.max(0, L.y[k] - 30) * 0.4 + rnd() * 6 }); }
+  const taken = new Set(), slot = (i) => (count === 1 ? 0.5 : 0.25 + 0.5 * i / (count - 1)); for (const f of have) { const v = ((f.x - a.x) * u[0] + (f.z - a.z) * u[1]) / d; let at = -1; for (let i = 0; i < count; i++) if (!taken.has(i) && (at < 0 || Math.abs(slot(i) - v) < Math.abs(slot(at) - v))) at = i; taken.add(at); }
   for (let i = 0; i < count; i++) {
-    const t = count === 1 ? 0.5 : 0.25 + 0.5 * i / (count - 1), off = (i === (count - 1) / 2 ? 0 : i % 2 ? 1 : -1) * side * (0.2 + rnd() * 0.12) * d, X = a.x + u[0] * t * d - u[1] * off, Z = a.z + u[1] * t * d + u[0] * off; let best = null, low = Infinity;
+    if (taken.has(i)) continue; const t = count === 1 ? 0.5 : 0.25 + 0.5 * i / (count - 1), off = (i === (count - 1) / 2 ? 0 : i % 2 ? 1 : -1) * side * (0.2 + rnd() * 0.12) * d, X = a.x + u[0] * t * d - u[1] * off, Z = a.z + u[1] * t * d + u[0] * off; let best = null, low = Infinity;
     for (const apart of [Math.max(66, d * 0.17), 50]) { for (const p of spots) { if (out.some((q) => far(p, q) < apart)) continue; const v = p.v + Math.hypot(p.x - X, p.z - Z) * 0.16 + Math.abs(far(p, a) / d - t) * 12; if (v < low) { low = v; best = p; } } if (best) break; } if (best) out.push({ x: best.x, z: best.z });
   }
   return out.sort((p, q) => far(p, a) - far(p, b) - far(q, a) + far(q, b));
-}
-export function shipFits(map, [x, z, t]) {   // deep enough all the way, with room to spare
-  if (!map.meta.sea) return false; const [c, s] = TURNS[t], hz = SHIP.long / 2 + 8, hx = SHIP.wide / 2 + 14; for (let b = -hz; b <= hz; b += 7) for (let a = -hx; a <= hx; a += 8.5) { const X = x + a * c + b * s, Z = z - a * s + b * c; if (Math.max(Math.abs(X), Math.abs(Z)) > map.half - 2 || !isSea(map, X, Z) || depth(map, X, Z) < SHIP.deep) return false; } return true;
 }
 // The shore: level places by the sea where people can come ashore, on land large enough to fight on
 function shores(map, L) {
@@ -156,30 +154,34 @@ export function thingsOf(map) {
 }
 // Puts them on the land `bare` (heights): the ground is made ready, roads are found (roads null) or left as they are, houses set
 // down on the ground as it is now. What has no room any more is left out: gives how many houses were.
+// T.stay: the roads stay where they are, found or not (the editor finds them anew when asked, `Remap roads`). T.was: the heights the
+// houses stand on now, if the land was changed since
 export function setDown(map, bare, T) {
-  map.h.set(bare); const { meta } = map, own = T.bases.map(({ x, z, t, walls }) => (walls ? { x, z, t } : null)), forts = own.filter(Boolean), ships = T.bases.flatMap((b, i) => (b.ship ? [[...b.ship, i + 1]] : [])), base = forts.map((f) => level(map, f)); meta.battle = { bases: T.bases.map(({ x, z }) => ({ x, z })), flags: T.flags.map(({ x, z }) => ({ x, z })) };
+  const was = T.was || map.h.slice(); map.h.set(bare); const { meta } = map, own = T.bases.map(({ x, z, t, walls }) => (walls ? { x, z, t } : null)), forts = own.filter(Boolean), ships = T.bases.flatMap((b, i) => (b.ship ? [[...b.ship, i + 1]] : [])), base = forts.map((f) => level(map, f)); meta.battle = { bases: T.bases.map(({ x, z }) => ({ x, z })), flags: T.flags.map(({ x, z }) => ({ x, z })) };
   if (forts.length) meta.forts = forts.map((f) => [f.x, f.z, f.t]); else delete meta.forts; if (T.lamps?.length) meta.lamps = T.lamps.map(({ x, z, t }) => [x, z, t]); else delete meta.lamps; if (ships.length) meta.ships = ships; else delete meta.ships;
-  if (T.roads) { meta.roads = T.roads; delete meta.laid; } else { meta.laid = true; meta.roads = findRoads(map, T.bases, T.flags, own, Array.isArray(T.houses) ? T.houses : []); for (const r of meta.roads) { ford(map, r.slice(1), { wide: 5, soft: 8, deep: 0.35, bank: 8 }); } for (const r of meta.roads) grade(map, r.slice(1), WIDE, forts); }
+  if (T.roads) { meta.roads = T.roads; delete meta.laid; } else { if (!T.stay || !meta.laid || !meta.roads) { meta.laid = true; meta.roads = findRoads(map, T.bases, T.flags, own, Array.isArray(T.houses) ? T.houses : []); } for (const r of meta.roads) { ford(map, r.slice(1), { wide: 5, soft: 8, deep: 0.35, bank: 8 }); } for (const r of meta.roads) grade(map, r.slice(1), WIDE, forts); }
   quantize(map); map.trees = null; map.houses = null; const middle = T.flags.reduce((a, f) => (!a || far(f, { x: 0, z: 0 }) < far(a, { x: 0, z: 0 }) ? f : a), null) || T.bases[0]; meta.spawn = { x: middle.x, z: middle.z };
-  const make = typeof T.houses === 'function' ? T.houses(map, meta.roads, forts) : T.houses.map((h) => reseat(map, h)), yards = forts.flatMap((f, i) => build(f, base[i].y).map((h) => raise(snap(h)))), houses = make.filter((h) => h && !forts.some((f) => beyond(f, h.x, h.z) < 6 + h.r)).slice(0, MOST_HOUSES - yards.length);
+  const make = typeof T.houses === 'function' ? T.houses(map, meta.roads, forts) : T.houses.map((h) => (h.solids && same(map, was, h) ? h : reseat(map, h))), yards = forts.flatMap((f, i) => build(f, base[i].y).map((h) => raise(snap(h)))), houses = make.filter((h) => h && !forts.some((f) => beyond(f, h.x, h.z) < 6 + h.r)).slice(0, MOST_HOUSES - yards.length);
   clearings(map, T, houses); map.trees = plant(map); setHouses(map, [...houses, ...yards]); return make.length - houses.length;
 }
+// is the ground round a house as it was? Then it stays as it stands
+function same(map, was, h) { const r = h.r + 3, c = (v) => Math.min(map.n - 1, Math.max(0, v)), i0 = c(Math.floor((h.x - r + map.half) / CELL)), i1 = c(Math.ceil((h.x + r + map.half) / CELL)), j1 = c(Math.ceil((h.z + r + map.half) / CELL)); for (let j = c(Math.floor((h.z - r + map.half) / CELL)); j <= j1; j++) for (let i = i0; i <= i1; i++) if (Math.abs(map.h[j * map.n + i] - was[j * map.n + i]) > 0.001) return false; return true; }
 function clearings({ meta }, T, houses) {
   meta.clear = [...T.flags.map((f) => [f.x, f.z, 20]), ...T.bases.map((b) => [b.x, b.z, b.walls ? FORT.clear : 26]), ...houses.map((h) => [h.x, h.z, Math.hypot(h.w, h.d) * 1.5 + 2.6].map((v) => Math.round(v * 100) / 100))];
 }
-// Only houses or streetlights are others: the land, the roads and everything else stay as they are
+// Only houses, streetlights or flags are others: the land, the roads and everything else stay as they are
 export function furnish(map, T) {
-  const { meta } = map; if (T.lamps?.length) meta.lamps = T.lamps.map(({ x, z, t }) => [x, z, t]); else delete meta.lamps; if (T.houses === undefined) return 0;
+  const { meta } = map; if (T.lamps?.length) meta.lamps = T.lamps.map(({ x, z, t }) => [x, z, t]); else delete meta.lamps; if (T.flags) meta.battle = { ...meta.battle, flags: T.flags.map(({ x, z }) => ({ x, z })) }; if (T.houses === undefined) return 0;
   const yards = map.houses?.list.filter((h) => army(h.m)) || [], houses = T.houses.slice(0, MOST_HOUSES - yards.length); clearings(map, T, houses); map.trees = plant(map); setHouses(map, [...houses, ...yards]); return T.houses.length - houses.length;
 }
 // Finds places for everything on a map without any, or for what `keep` doesn't hold: { bases (null for one that is to be found),
-// flags, houses }. P: seedPlace, base1 and base2 (0 either kind, 1 on land, 2 a hangar ship), flags (how many), villages (how
+// flags, houses }; more: flags are added to those that stay until there are so many. P: seedPlace, base1 and base2 (0 either kind, 1 on land, 2 a hangar ship), flags (how many), villages (how
 // many; 0: no houses at all), seedWoods, woods. One kind of base is as good as the other: where the wanted one has no room, it is
 // the other. Gives what is missing, as words.
 export function arrange(map, P, keep = {}, bare = map.h.slice()) {
   map.h.set(bare); map.houses = null; const rnd = mulberry32(P.seedPlace ^ 0x5bd1e995), L = look(map), dry = (p, r) => Math.max(Math.abs(p.x), Math.abs(p.z)) < map.half - 24 && !around(map, p.x, p.z, r).wet, held = (keep.houses || []), missing = [], stays = (b) => !!b && (b.walls ? earth(map, b) < DIG * 1.6 : dry(b, 8)) && (!b.ship || shipFits(map, b.ship));
   const old = (keep.flags || []).filter((f) => dry(f, 5)), bases = findSides(map, L, rnd, [P.base1, P.base2], [0, 1].map((i) => (stays(keep.bases?.[i]) ? keep.bases[i] : null)), old, missing); if (!bases) return ['land to stand on'];
-  let flags = old; if (!flags.length || flags.length < (keep.flags?.length || 0)) flags = findFlags(map, L, bases, P.flags, rnd, held); if (!flags.length) return ['places for flags']; if (flags.length < P.flags && !keep.flags) missing.push(`room for ${P.flags} flags`); const first = Math.floor(rnd() * 4294967296);
+  let flags = old; if (!flags.length || flags.length < (keep.flags?.length || 0)) flags = findFlags(map, L, bases, P.flags, rnd, held); else if (keep.more > flags.length) { flags = findFlags(map, L, bases, keep.more, rnd, held, flags); if (flags.length < keep.more) missing.push(`room for ${keep.more} flags`); } if (!flags.length) return ['places for flags']; if (flags.length < P.flags && !keep.flags) missing.push(`room for ${P.flags} flags`); const first = Math.floor(rnd() * 4294967296);
   if (!('woods' in keep)) map.meta.woods = [P.seedWoods % 100000, P.woods]; else if (keep.woods) map.meta.woods = keep.woods; else delete map.meta.woods;
   setDown(map, bare, { bases, flags, lamps: keep.lamps, roads: keep.roads || null, houses: keep.houses || ((m, roads, forts) => findHouses(m, flags, roads, forts, P.villages, mulberry32(first))) }); return missing;
 }

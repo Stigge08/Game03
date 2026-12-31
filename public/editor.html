@@ -7,13 +7,20 @@
 #editor-tabs [aria-current] { color:var(--act); border-bottom-color:currentColor }
 #edit { top:94px }
 #status { top:94px }
-#gallery { position:fixed; bottom:12px; left:calc(298px + (100vw - 298px) / 2); transform:translateX(-50%); padding:8px 10px 10px; max-width:calc(100vw - 326px) }
-#gallery p { margin:0 0 6px; font-size:12.5px; color:var(--dim); text-align:center }
+#modes { display:flex; gap:6px; flex-wrap:wrap } #modes span { padding:3px 9px; border:1px solid var(--line); border-radius:20px; font-size:13px } #modes .yes { color:#9be36f; border-color:#9be36f88 } #modes .no { color:#ff9a86; border-color:#ff9a8688 }
+#lacks { margin:7px 0; padding-left:17px; font-size:13px; color:var(--dim) } #lacks li { margin:2px 0 } #mend { width:100% }
+#editor-tabs { justify-content:flex-start; padding-left:12px }
+#file { position:fixed; z-index:2; top:0; right:12px; height:82px; display:flex; gap:6px; align-items:center } #file input { width:150px } #file select { width:150px } #file i { width:1px; height:30px; background:var(--line); margin:0 6px } #file button { white-space:nowrap }
+#dock { position:fixed; bottom:12px; left:310px; right:12px; display:flex; gap:8px; justify-content:center; align-items:stretch; pointer-events:none } #dock > * { pointer-events:auto }
+#gallery { padding:8px 10px 10px; min-width:0; flex:0 1 auto; display:flex; flex-direction:column } #gallery .top { display:flex; gap:10px; align-items:center; min-height:30px; margin-bottom:6px } #galleryHint { flex:1 } #picked { flex:1 } #roads { padding:4px 10px; font-size:13px; white-space:nowrap }
+#sculpt { flex:0 0 206px; padding:8px 10px } #sculpt p { margin:4px 0 8px; font-size:12.5px; color:var(--dim) } #tools { display:grid; grid-template-columns:1fr 1fr; gap:4px } #tools button { padding:4px 6px; font-size:12.5px } #sculpt label { display:grid; grid-template-columns:54px 1fr 38px; gap:6px; align-items:center; font-size:12px; margin-top:4px } #sculpt input { width:100%; padding:0; accent-color:var(--act) } #sculpt label span:last-child { text-align:right; color:var(--dim) }
+@media (max-width:1180px) { #file input, #file select { width:104px } #file button { padding:6px 7px; font-size:12.5px } #editor-tabs button { font-size:11px; padding:0 8px } }
+#gallery p { margin:0; font-size:12.5px; color:var(--dim); text-align:left }
 #gallery p.bad { color:#ff9a86 }
-#picked { display:flex; gap:10px; align-items:center; justify-content:center; margin:0 0 7px } #picked[hidden], #picked [hidden], #gallery p[hidden] { display:none } #picked button { width:auto; display:block; padding:4px 10px } #picked label { font-size:13px; display:flex; gap:5px; align-items:center }
-#gallery .cards { display:flex; gap:6px; overflow-x:auto }
-#gallery .cards button { flex:none; width:92px; padding:4px 4px 6px; display:grid; gap:3px; font-size:12px; line-height:1.15; justify-items:center }
-#gallery canvas { width:82px; height:56px; display:block }
+#picked { display:flex; gap:10px; align-items:center; margin:0 } #picked[hidden], #picked [hidden], #gallery p[hidden] { display:none } #picked button { width:auto; display:block; padding:4px 10px } #picked label { font-size:13px; display:flex; gap:5px; align-items:center }
+#gallery .cards { display:flex; gap:6px; flex:1 } #ready { margin-top:10px }
+#gallery .cards button { flex:0 1 86px; min-width:0; align-content:center; padding:4px 4px 6px; display:grid; gap:3px; font-size:12px; line-height:1.15; justify-items:center }
+#gallery canvas { width:100%; max-width:76px; height:auto; aspect-ratio:76/52; display:block }
 </style>
 <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/jsm/" } }</script></head>
 <body><canvas id="view"></canvas>
@@ -21,6 +28,7 @@
 <button type="button" data-menu="">Main menu</button>
 <button type="button" aria-current="page">Map editor</button>
 </nav>
+<div id="file" role="group" aria-label="File"><input id="name" placeholder="name-of-map" aria-label="Map name" maxlength="40"><button id="save">Save</button><button class="main" id="play">Save and play</button><button id="official" title="Moves this map to the maps everyone plays">Make official</button><i></i><select id="maps" aria-label="Saved maps"></select><button id="load">Open</button></div>
 <div id="edit" class="panel">
 <dialog id="leave" class="panel" aria-labelledby="leaveTitle">
 <h1 id="leaveTitle">Save before leaving?</h1>
@@ -30,6 +38,7 @@
 <h1>Map editor</h1>
 <div class="row"><button class="main" id="random">Randomize</button><button id="undo" disabled>Undo</button></div>
 <div class="lock"><input type="checkbox" id="night"><span>Look at it by night</span></div>
+<section id="ready" aria-live="polite"><h2>Ready to play</h2><div id="modes"></div><ul id="lacks"></ul><button class="main" id="mend">Add what is missing</button></section>
 <label><span>Kind of land</span><select id="kind"><option value="inland">Inland</option><option value="coast">Coast</option><option value="island">One island</option><option value="islands">Archipelago</option></select><span></span></label>
 <h2>Keep when randomizing</h2>
 <div class="lock"><input type="checkbox" id="lockKind"><span>Kind of land</span></div>
@@ -45,13 +54,13 @@
 <label><span>Side 1 starts from</span><select id="base1"><option value="0">Either</option><option value="1">Base on land</option><option value="2">Hangar ship</option></select><span></span></label>
 <label><span>Side 2 starts from</span><select id="base2"><option value="0">Either</option><option value="1">Base on land</option><option value="2">Hangar ship</option></select><span></span></label>
 <div id="places"></div>
-<p>Click anything on the map to choose it. Drag it to move it, drag the ring round it to turn it. Red: it can't stand there. Roads and most streetlights find their own way.</p>
 <h2>Shape</h2><div id="sliders"></div>
 <label><span>Map size</span><select id="size"><option value="512">512 m</option><option value="1024">1024 m</option></select><span></span></label>
-<h2>Sculpt</h2><div class="row" id="tools"><button data-t="raise">Raise</button><button data-t="lower">Lower</button><button data-t="smooth">Smooth</button><button data-t="flatten">Flatten</button></div>
-<label><span>Brush size</span><input type="range" id="brush" min="6" max="90" value="28"><span></span></label><label><span>Strength</span><input type="range" id="power" min="1" max="100" value="40"><span></span></label>
-<p>Drag turns the view, right drag moves it, wheel zooms. With a tool chosen, left drag sculpts and Shift + drag turns. Press the tool again, or Esc, to stop. Changing a slider or seed makes new land: Undo brings your sculpting back.</p>
-<h2>File</h2><div class="row"><input id="name" placeholder="name-of-map" aria-label="Map name" maxlength="40"><button id="save">Save</button></div><div class="row"><select id="maps" aria-label="Saved maps"></select><button id="load">Open</button></div><div class="row"><button class="main" id="play">Save and play</button><button id="official" title="Moves this map to the maps everyone plays">Make official</button></div></div>
-<div id="gallery" class="panel" role="toolbar" aria-label="Things to put on the map"><p id="galleryHint">Pick something to put on the map, or click something on it</p><div id="picked" hidden><b id="pickedName"></b><button id="pickTurn" title="R turns right, Shift + R left">Turn a step</button><button id="remove" title="Delete">Take away</button><label><input type="checkbox" id="together"> The whole village</label></div><div class="cards"></div></div>
+<p>A slider or seed here makes new land. Undo brings the old one back.</p>
+</div>
+<div id="dock">
+<div id="gallery" class="panel" role="toolbar" aria-label="Things to put on the map"><div class="top"><p id="galleryHint">Pick something to put on the map, or click something on it</p><div id="picked" hidden><b id="pickedName"></b><button id="pickLeft" title="Shift + R">⟲ Turn left</button><button id="pickRight" title="R">Turn right ⟳</button><button id="remove" title="Delete">Take away</button><label><input type="checkbox" id="together"> The whole village</label></div><button id="roads" hidden>Remap roads</button></div><div class="cards"></div></div>
+<div id="sculpt" class="panel"><p>Shape the land</p><div id="tools"><button data-t="raise">Raise</button><button data-t="lower">Lower</button><button data-t="smooth">Smooth</button><button data-t="flatten">Flatten</button></div><label><span>Size</span><input type="range" id="brush" min="6" max="90" value="28"><span></span></label><label><span>Strength</span><input type="range" id="power" min="1" max="100" value="40"><span></span></label></div>
+</div>
 <div id="status" class="panel">Starting…</div>
 <script type="module" src="/js/editor.js"></script></body></html>

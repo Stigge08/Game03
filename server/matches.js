@@ -14,9 +14,9 @@ import { Testing } from './testing.js';
 
 export const CLOSES = 120, MOST = 4, LONGEST = 28, MAIN = 'Main battle';   // CLOSES: s an empty match of a player's stays; MOST: matches at once, the first included, if nothing else is said
 export const matchName = (text) => String(text ?? '').replace(/[^\p{L}\p{N} ._'’-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, LONGEST).trim();
-// what comes next: any map in any mode, but never the same for a third time in a row. last: the ones before, the newest last
-export function draw(maps, last, luck = Math.random) {
-  const all = maps.flatMap((map) => MODES.map((_, mode) => ({ map, mode }))), same = (a, b) => a && b && a.map === b.map && a.mode === b.mode, [x, y] = last.slice(-2), open = all.length > 1 && same(x, y) ? all.filter((q) => !same(q, y)) : all;
+// what comes next: any map in any mode it is ready for (modes(map): their numbers), but never the same for a third time in a row. last: the ones before, the newest last
+export function draw(maps, last, luck = Math.random, modes = () => MODES.map((_, mode) => mode)) {
+  const all = maps.flatMap((map) => modes(map).map((mode) => ({ map, mode }))), same = (a, b) => a && b && a.map === b.map && a.mode === b.mode, [x, y] = last.slice(-2), open = all.length > 1 && same(x, y) ? all.filter((q) => !same(q, y)) : all;
   return open[Math.min(open.length - 1, Math.floor(luck() * open.length))];
 }
 export class Matches {
@@ -33,7 +33,8 @@ export class Matches {
   }
   // the same map for a match of its own: what is packed is shared, what breaks is not
   fresh(name) { const bytes = this.store.read(name), had = this.list.find((m) => Buffer.compare(m.game.current.bytes, bytes) === 0)?.game.current; return had ? { ...had, map: decodeMap(bytes) } : prepare(bytes); }
-  lot() { const q = draw(this.store.names('official').length ? this.store.names('official') : [this.main.game.current.map.meta.name], this.last, this.luck); this.last = [...this.last.slice(-1), q]; return q; }
+  // (none that is ready: the map that is being played goes on)
+  lot() { const { store } = this, q = draw(store.names('official'), this.last, this.luck, (n) => store.modes(n)) || draw([this.main.game.current.map.meta.name], this.last, this.luck); this.last = [...this.last.slice(-1), q]; return q; }
   // the first match's battle is over (called by battle.js): gives the mode, and the map if it is another one
   next() { const { map, mode } = this.lot(); this.log(`[game] next: ${MODES[mode]} on ${map}`); return { mode, current: map === this.main.game.current.map.meta.name ? null : this.fresh(map) }; }
   get full() { return this.list.length >= this.most; }
@@ -41,6 +42,7 @@ export class Matches {
   create({ name, mode, level, map, player }, key = '') {
     if (!this.main.game.battle) throw new Error('no battles on this server'); if (this.full) throw new Error('No room for another match on this server right now');
     if (!MODES[mode] || !LEVELS[level]) throw new Error('unknown mode or difficulty'); if (map !== undefined && !this.store.official(map)) throw new Error('no such map');
+    if (map !== undefined && !this.store.modes(map).includes(mode)) throw new Error(`${map} is not ready for ${MODES[mode]}`);
     const title = matchName(name) || matchName(`${matchName(player) || 'Soldier'}’s match`), m = this.open(title, this.fresh(map ?? this.main.game.current.map.meta.name)), { game } = m;
     game.keeps = game.begins = true; game.level = level; game.owner = /^[0-9a-f]{32}$/.test(key) ? key : ''; game.battle.start(level, mode); this.log(`[matches] "${title}" opened (${this.list.length})`); return m;
   }

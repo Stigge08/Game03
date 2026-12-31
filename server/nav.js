@@ -28,12 +28,13 @@ export class Nav {
     const { map, n } = this, deep = (x, z) => { const w = waterAt(map, x, z); return w === null ? -1 : w - heightAt(map, x, z); };
     for (let k = 0; k < n * n; k++) {
       const [x, z] = this.mid(k), w = waterAt(map, x, z); if (w === null || w - heightAt(map, x, z) < 1.1 || Math.max(Math.abs(x), Math.abs(z)) > map.half - 24) continue; let least = 9, far = 9; for (let a = 0; a < 8; a++) { const s = Math.sin(a * 0.7854), c = Math.cos(a * 0.7854); least = Math.min(least, deep(x + s * 4, z + c * 4)); far = Math.min(far, deep(x + s * 9, z + c * 9)); }
-      if (least < 0.95 || map.houses?.list.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + 4 && h.y + h.top > w)) continue; this.y[k] = w; this.cost[k] = far < 0.95 ? 2.2 : 1;
+      if (least < 0.95 || map.houses?.list.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + 4 && h.y + h.top > w) || map.houses?.hulls.some((h) => { const [a, b] = toHouse(h, x, z); return Math.abs(a) < 25 && Math.abs(b) < 96 && !(Math.abs(a) < 6.5 && b < -62); })) continue; this.y[k] = w; this.cost[k] = far < 0.95 ? 2.2 : 1;
     }
   }
   // no way through houses (inside, rooms.js knows the way): the squares they stand on are closed, and a car would rather not scrape along the walls
   around() {
     const { map } = this; if (this.bare) this.cost.set(this.bare); else this.bare = this.cost.slice(); const more = this.wheels ? 2.5 : 1.2, near = this.wheels ? 2.5 : 0;
+    for (const h of map.houses?.hulls || []) for (let k = 0; k < this.cost.length; k++) { const [a, b] = toHouse(h, ...this.mid(k)); if (Math.abs(a) < 19 && Math.abs(b) < 91) this.cost[k] = 0; }   // (round a ship, not through it)
     for (const h of map.houses?.list || []) { if (army(h.m)) { this.cast(h); continue; } const X = h.w * M.cell / 2 + more, Z = h.d * M.cell / 2 + more, r = Math.hypot(X, Z) + near, a = this.at(h.x - r, h.z - r), b = this.at(h.x + r, h.z + r); if (a < 0 || b < 0) continue;
       for (let j = Math.floor(a / this.n); j <= Math.floor(b / this.n); j++) for (let i = a % this.n; i <= b % this.n; i++) { const k = j * this.n + i, [u, v] = toHouse(h, ...this.mid(k)); if (Math.abs(u) < X && Math.abs(v) < Z) this.cost[k] = 0; else if (this.cost[k] && Math.abs(u) < X + near && Math.abs(v) < Z + near) this.cost[k] += 2; } }
   }

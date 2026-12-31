@@ -48,11 +48,12 @@ export const lost = (map, b) => b.t > (GUNS[b.gun].life || LIFE) || Math.abs(b.x
 const ROUND = [[0, -1, 0], [0, 1, 0]]; for (let i = 0; i < 8; i++) for (const y of i % 2 ? [0] : [0, -0.6, 0.6]) { const c = Math.sqrt(1 - y * y); ROUND.push([Math.sin(i * Math.PI / 4) * c, y, Math.cos(i * Math.PI / 4) * c]); }
 export function struck(map, x, y, z, far = 0.6) { let best = null; for (const [a, b, c] of ROUND) { const m = meet(map, x, y, z, x + a * far, y + b * far, z + c * far, true); if (m && m.what !== 'water' && (!best || m.t < best.t)) best = m; } return best; }
 
+const glass = (p) => p.glass;   // (the windows of a hangar ship: they hold people back, and nothing else)
 // the first thing between two points. whole: for what bursts or bounces, a car's windows are as closed as its doors
 export function meet(map, ax, ay, az, bx, by, bz, whole = false) {
   const dx = bx - ax, dy = by - ay, dz = bz - az, len = Math.hypot(dx, dy, dz); let best = fixture(map, ax, ay, az, dx, dy, dz, len); const trunk = trunkHit(map, ax, ay, az, dx, dy, dz); if (trunk && (!best || trunk.t < best.t)) best = trunk; if (map.cars) { const car = (whole ? shellHit : carHit)(map, ax, ay, az, dx, dy, dz); if (car && (!best || car.t < best.t)) best = car; }
   if (map.sentries?.length) { const q = sentryHit(map, ax, ay, az, dx, dy, dz); if (q && (!best || q.t < best.t)) best = q; }
-  if (map.houses) { const wall = houseHit(map, ax, ay, az, dx, dy, dz); if (wall && (!best || wall.t < best.t)) best = wall; }
+  if (map.houses) { const wall = houseHit(map, ax, ay, az, dx, dy, dz, glass); if (wall && (!best || wall.t < best.t)) best = wall; }
   const n = Math.max(1, Math.ceil(len / 1.5)); let t0 = 0;
   for (let i = 1; i <= n; i++) {
     const t = i / n; if (best && t0 > best.t) break; const x = ax + dx * t, z = az + dz * t, y = ay + dy * t, w = waterAt(map, x, z), h = heightAt(map, x, z), wet = w !== null && w > h && y < w;

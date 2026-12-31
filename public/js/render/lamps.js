@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHADE, lit } from './light.js';
 import { box, tube } from './sentry.js';
+import { deckLamps } from './ship.js';
 import { StreetView } from './street.js';
 import { houseDusk, streetOn, streetPower, POLE, THROW } from '/shared/street.js';
 import { fixtures, HIGH, FLOOD_REACH as REACH, floodPower, roomLighting } from '/shared/lights.js';
@@ -101,7 +102,7 @@ export class Lamps {
   get lit() { return !!this.tex && SHADE.lampOn.value > 0.1; }
   // the floodlights' glare: a small white-hot face, and a halo that grows with the distance and in thick air. S: where they are drawn (sparks.js)
   glares(S, eye) {
-    const night = SHADE.lampOn.value;
+    const night = SHADE.lampOn.value; if (this.map) deckLamps(S, this.map, eye, night);
     if (night > .02) for (const f of this.streets) {
       if (!f.strength) continue;
       const d = Math.hypot(f.x-eye.x,f.y-eye.y,f.z-eye.z);

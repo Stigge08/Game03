@@ -9,6 +9,6 @@ export class HookHint {
     if (!clips || busy || s.hp <= 0 || s.dead) return (this.last = null); if (now - this.at < 32 && now >= this.at) return this.last; this.at = now;
     if (s.grap) { const e = s.grap === HANGS && !s.weapon && entry(map, s, groundAt); return (this.last = { on: true, shoots: false, text: e ? (e.o.roof ? 'Over the edge' : 'In by the window') : '', low: s.grap >= STARTS && s.grap <= HANGS }); }
     if (s.grapC || s.aim || s.ready > 0 || s.act) return (this.last = null); const at = hookFor(map, s), on = at ? `${at.h} ${at.o.roof ? 'roof' : at.o.n}` : ''; if (on !== this.on) { this.on = on; this.since = now; } const rests = now - this.since >= RESTS;
-    return (this.last = at ? { on: false, shoots: true, text: rests ? `Grapple hook: ${at.o.roof ? 'roof' : 'window'}` : '', at: rests ? at : null } : null);
+    return (this.last = at ? { on: false, shoots: true, text: rests ? `Grapple hook: ${at.o.free ? 'deck' : at.o.roof ? 'roof' : 'window'}` : '', at: rests ? at : null } : null);
   }
 }

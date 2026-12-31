@@ -175,7 +175,9 @@ body.sighted #slots, body.sighted #battle, body.sighted #keys, body.sighted .squ
 .map-tools { display:flex; align-items:center; gap:5px; position:absolute; z-index:5; bottom:6px; left:6px; background:#0b100ede; padding:4px; border-radius:3px }
 .map-tools output { font-size:11px; padding:0 4px; border-bottom:2px solid currentColor }
 .map-tools button { padding:4px 9px }
-.map i.place.blocked { border-style:dashed; opacity:.85 }
+.map i.place.blocked { border-style:dashed; opacity:.75 }
+.map i.place.later { background:#4a504d; border-color:#a9b0ac; color:#d5dad7; opacity:1; scale:.86 }
+.map i.place.later::after { content:attr(data-why); position:absolute; left:50%; top:25px; transform:translateX(-50%); font:600 11px/1.2 "Segoe UI",system-ui,sans-serif; color:#e3e7e4; text-shadow:0 0 3px #000,0 1px 2px #000; white-space:nowrap }
 .map i.place.contested { box-shadow:0 0 0 4px #ffae46aa }
 .map i.pick { z-index:4; background:transparent; border-color:white; box-shadow:0 0 0 2px #111 }
 body.descending::after { content:""; position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); width:44px; height:44px; border:2px solid var(--act); box-shadow:0 0 8px #0007; border-radius:50%; pointer-events:none; animation:arrive 1.05s both }
@@ -192,7 +194,12 @@ body[data-sheet=drop] #view { background:#0b100f }
 #drop > .close { position:absolute }
 #drop .map canvas.activity { z-index:1 }
 #drop .map i { z-index:2 }
-#drop .map i.mate, #drop .map i.pick { z-index:3 }
+#drop .map i.mate.ready, #drop .map i.pick { z-index:3 }
+#drop .map i.other:not(.ready) { z-index:1 }
+#drop .map i.mate:not(.ready) { z-index:1; width:8px; height:8px; margin:-4px; border-width:2px; opacity:.7 }
+#drop .map i.selected.mated { width:30px; height:30px; margin:-15px }
+body[data-mode=pad] #drop .map i.hover { display:none }
+#drop .map i.hover { width:34px; height:34px; margin:-17px; border:2px solid #fff; background:transparent; z-index:4 }
 
 /* Deployment choices share a scrollable rail with squad management. */
 @media (orientation:landscape) {

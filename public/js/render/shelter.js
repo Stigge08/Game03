@@ -16,7 +16,7 @@ export class Shelter {
   }
   // houses: Houses (houses.js); falls: whether anything does
   update(renderer, camera, houses, falls) {
-    const { x, y, z } = camera.position, at = this.uniforms.roofsAt.value; if (this.warm && !(falls && houses.group.visible && houses.list.some((v) => Math.hypot(v.h.x - x, v.h.z - z) < v.ball.radius + NEAR))) { at.z = 0; this.made = ''; return; }
+    const { x, y, z } = camera.position, at = this.uniforms.roofsAt.value; if (this.warm && !(falls && houses.group.visible && (houses.list.some((v) => Math.hypot(v.h.x - x, v.h.z - z) < v.ball.radius + NEAR) || houses.ships?.some((s) => Math.hypot(s.h.x - x, s.h.z - z) < 92 + NEAR)))) { at.z = 0; this.made = ''; return; }
     if (this.made === `${houses.stamp}` && Math.max(Math.abs(x - at.x), Math.abs(z - at.y)) < MOVE && Math.abs(y - at.w) < 60) return; this.warm = true; this.made = `${houses.stamp}`; at.set(x, z, HALF, y); this.base.value = y;
     // (the picture's u runs with x and its v with z: seen from above with z upwards, x would run the other way)
     this.eye.position.set(x, y + 200, z); this.eye.lookAt(x, y, z); this.eye.updateMatrixWorld(); this.eye.projectionMatrix.makeOrthographic(HALF, -HALF, HALF, -HALF, 1, 400, this.eye.coordinateSystem, this.eye.reversedDepth); this.eye.projectionMatrixInverse.copy(this.eye.projectionMatrix).invert();

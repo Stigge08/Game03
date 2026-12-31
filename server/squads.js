@@ -1,4 +1,4 @@
-import { inside } from '../shared/fort.js';
+import { inShut } from '../shared/fort.js';
 import { track } from './service.js';
 // Who is in which squad (shared/squad.js), who leads it and which flag it goes for. People come together: they fill one squad after another
 // on the same side, in the places of its bots; only they themselves can change that (change). The one who has been in it longest leads.
@@ -6,12 +6,15 @@ import { AGAIN, MATE, SAY, SAYS, SETTLE, SIDE, SQUAD } from '../shared/squad.js'
 import { AIR } from '../shared/sky.js';
 import { inPlay, inZone, other } from '../shared/battle.js';
 import { writeSaid } from '../shared/protocol.js';
-import { TICK_RATE, landing } from '../shared/sim.js';
+import { TICK_RATE, groundAt, landing } from '../shared/sim.js';
+import { pushOut } from '../shared/houses.js';
+import { shipAt } from '../shared/ships.js';
+import { LINE } from '../shared/swim.js';
 import { classOf } from '../shared/classes.js';
 import { AMMO, MEDPACK } from '../shared/packs.js';
 import { RECON } from '../shared/strike.js';
 import { shoulder, meet } from '../shared/bullets.js';
-import { heightAt } from '../shared/terrain.js';
+import { heightAt, waterAt } from '../shared/terrain.js';
 import { upright } from '../shared/car.js';
 import { CREW } from '../shared/transport.js';
 import { BURNS } from './garage.js';
@@ -21,7 +24,7 @@ import { CALM } from './combat.js';
 // Just left of straight behind him he stands clear of the newcomer's own back; wider, and at last all round, where that is taken
 const PLACES = []; for (const wide of [0.18, 0, -0.18, 0.4, -0.4, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2, 2.8, -2.8]) for (const r of [4.5, 5, 4, 6, 3.4, 7.5, 9.5]) PLACES.push([r, wide]); PLACES.sort((a, b) => cost(a) - cost(b)); function cost([r, w]) { return Math.abs(r - 4.5) * 0.12 + Math.abs(w - 0.18); }
 const WIDE = [2, 4, 2.7, 6, 5], CALLS = [80, 160, 100, 160, 120];   // by kind of vehicle: how near the middle of it he must aim, and from how far he may ask for a ride, m
-const MOST = 8, QUIET = 5 * TICK_RATE, CLEAR = 35, WAY = 130, ALONG = 45, SLICE = 2500;   // squads on a side; ticks since he was hurt or shot at; metres to the nearest enemy; metres round the leader within which the others find their way to him; how near him they must be to go with him when he goes where he sent them; squares of the way home worked out in one tick
+const MOST = 8, QUIET = 3 * TICK_RATE, CLEAR = 15, WAY = 130, ALONG = 45, SLICE = 2500;   // squads on a side; ticks since he was hurt or shot at; metres to the nearest enemy; metres round the leader within which the others find their way to him; how near him they must be to go with him when he goes where he sent them; squares of the way home worked out in one tick
 // from his eyes, and from the shoulder the view goes over, turned to him as he will be (facing in shared/battle.js)
 function sees(map, x, h, z, s, y) { const l = Math.hypot(s.x - x, s.z - z), rx = -(s.z - z) / l * 0.42, rz = (s.x - x) / l * 0.42; return !meet(map, x, h + 1.58, z, s.x, y, s.z) && !meet(map, x + rx, h + 1.58, z + rz, s.x, y, s.z); }
 const between = (e, x, z, s) => { const dx = s.x - x, dz = s.z - z, l = Math.hypot(dx, dz), t = ((e.x - x) * dx + (e.z - z) * dz) / l; return t > 0 && t < l && Math.abs((e.x - x) * dz - (e.z - z) * dx) / l < 0.7; };
@@ -246,7 +249,7 @@ export class Squads {
   // how q is doing (MATE), for those who would drop in on him
   state(q) {
     const s = q.s, now = this.game.tick; if (!q.alive || s.dead) return MATE.DEAD; if (s.hp === 0) return MATE.DOWN; if (s.air) return MATE.AIR; if (s.ride) { const c = this.game.current.map.cars[s.ride - 1]; if (!c || c.hp < BURNS || !upright(c)) return MATE.WRECK; if (Math.min(now - q.hurtAt, now - (c.shotAt ?? -1e9)) < QUIET) return MATE.FIRE; return this.seat(c) < 0 ? MATE.RIDING : MATE.SEAT; } if (now - q.hurtAt < QUIET || now - (q.shotAt ?? -1e9) < QUIET) return MATE.FIRE;
-    for (const e of this.game.players.values()) if (e.alive && !e.s.dead && e.s.hp > 0 && e.team && e.team !== q.team && e.s.air !== AIR.RIDE && Math.hypot(e.s.x - s.x, e.s.z - s.z) < CLEAR) return MATE.NEAR; const { shut } = this.game.current.map; return shut && q.team !== this.battle.push?.side && inside(shut, s.x, s.z, 2) ? MATE.HELD : MATE.READY;
+    for (const e of this.game.players.values()) if (e.alive && !e.s.dead && e.s.hp > 0 && e.team && e.team !== q.team && e.s.air !== AIR.RIDE && Math.hypot(e.s.x - s.x, e.s.z - s.z) < CLEAR) return MATE.NEAR; return q.team !== this.battle.push?.side && inShut(this.game.current.map, s.x, s.z, 2) ? MATE.HELD : MATE.READY;
   }
   // the seat someone who drops in gets: the wheel only when no other is free
   seat(c, human = true) {
@@ -266,18 +269,22 @@ export class Squads {
   // A place behind q with him in plain view, or null: not where someone stands already, nor with someone in between unless
   // there is no other. Where he can't be seen from anywhere near (he is in a house), the nearest free place behind him all the same
   behind(q) {
-    const { map } = this.game.current, s = q.s, y = s.y + (s.prone ? 0.4 : s.crouch ? 0.9 : 1.35), all = [...this.game.players.values()].filter((e) => e.alive && !e.s.dead && e !== q && Math.hypot(e.s.x - s.x, e.s.z - s.z) < 12); let second = null, blind = null;
+    const { map } = this.game.current, s = q.s, y = s.y + (s.prone ? 0.4 : s.crouch ? 0.9 : 1.35), all = [...this.game.players.values()].filter((e) => e.alive && !e.s.dead && e !== q && Math.hypot(e.s.x - s.x, e.s.z - s.z) < 12); let second = null, blind = null; const hull = shipAt(map, s.x, s.z), deck = hull && !s.swim && s.y > hull.y + 0.4;
     for (const [r, wide] of PLACES) {
-      const a = s.aimYaw + Math.PI - wide, x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r, at = landing(map, x, z), h = heightAt(map, at.x, at.z); if (Math.hypot(at.x - x, at.z - z) > 0.05 || !this.battle.nav.open(x, z) || Math.abs(h - s.y) > 3 || all.some((e) => Math.hypot(e.s.x - x, e.s.z - z) < 1.2)) continue;
+      const a = s.aimYaw + Math.PI - wide, x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r; if (deck || s.swim) { const at = deck ? this.onBoard(x, z, s) : this.afloat(x, z); if (!at || all.some((e) => Math.hypot(e.s.x - x, e.s.z - z) < 1.2)) continue; if (deck) { let free = true; for (let k = 0.5; k < r && free; k += 0.5) free = !!this.onBoard(s.x + (x - s.x) * k / r, s.z + (z - s.z) * k / r, s); if (!free) continue; } if (sees(map, x, at.y, z, s, y)) return at; blind ??= at; continue; }   // (on a ship only where one walks straight to him: else it may be the other side of a wall)
+      const at = landing(map, x, z), h = heightAt(map, at.x, at.z); if (Math.hypot(at.x - x, at.z - z) > 0.05 || !this.battle.nav.open(x, z) || Math.abs(h - s.y) > 3 || all.some((e) => Math.hypot(e.s.x - x, e.s.z - z) < 1.2)) continue;
       if (!sees(map, x, h, z, s, y)) { blind ??= at; continue; } if (!all.some((e) => between(e.s, x, z, s))) return at; second ??= at;
     } return second || blind;
   }
+  // a place on the same floor of a ship as s, or null; one in water deep enough to swim, or null
+  onBoard(x, z, s) { const { map } = this.game.current, y = groundAt(map, x, z, s.y + 0.3); if (Math.abs(y - s.y) > 0.4) return null; const [u, v] = pushOut(map, x, z, y + 0.3, y + 1.8, 0.4); return Math.abs(u - x) + Math.abs(v - z) < 1e-3 ? { x, z, y: y + 0.1, indoors: true } : null; }
+  afloat(x, z) { const { map } = this.game.current, w = waterAt(map, x, z); return w === null || w - heightAt(map, x, z) < 1.8 || shipAt(map, x, z) || !this.battle.nav.passes(x, z) ? null : { x, z, y: w - LINE, swims: true }; }
   // the way to the leader from round about him: worked out once for all of them, and again when he has moved on
   way(lead) { const k = this.battle.nav.at(lead.s.x, lead.s.z), now = this.game.tick; let q = this.ways.get(lead.id); if (!q || (q.k !== k && now - q.at > 20)) this.ways.set(lead.id, (q = { k, at: now, field: this.battle.nav.field(lead.s.x, lead.s.z, WAY) })); return q.field; }
   // where in the squad's order he walks: a place beside and behind the leader, as he goes: [ahead, left]
   slot(p, lead) { const n = [...this.members(p)].filter((q) => q !== lead).sort((a, b) => a.id - b.id).indexOf(p); return [[-2.5, 5], [-2.5, -5], [-7, 1.5]][n % 3]; }
   // what p is told of his squad
-  told(p) { if (!p.team) return null; const lead = this.lead(p), k = this.ordered(p), auto = lead ? this.battle.bots.squads.get(this.key(p))?.flag ?? -1 : -1; return { no: p.squad + 1, lead: lead?.id || 0, flag: k >= 0 ? k : auto, picked: k >= 0, defend: k >= 0 && this.battle.flags[k].owner === p.team, ideas: this.ideasOf(p).reduce((m, o) => m | (o.flag < 16 ? 1 << o.flag : 0), 0), mates: [...this.members(p)].filter((q) => q !== p).slice(0, 7).map((q) => ({ id: q.id, hp: q.alive && !q.s.dead ? q.s.hp : 0, state: this.state(q) })), wait: this.wait(p), open: this.open, side: this.side(p.team) }; }
+  told(p) { if (!p.team) return null; const lead = this.lead(p), k = this.ordered(p), auto = lead ? this.battle.bots.squads.get(this.key(p))?.flag ?? -1 : -1; return { no: p.squad + 1, lead: lead?.id || 0, flag: k >= 0 ? k : auto, picked: k >= 0, defend: k >= 0 && this.battle.flags[k].owner === p.team, ideas: this.ideasOf(p).reduce((m, o) => m | (o.flag < 16 ? 1 << o.flag : 0), 0), mates: [...this.members(p)].filter((q) => q !== p).slice(0, 7).map((q) => ({ id: q.id, hp: q.alive && !q.s.dead ? q.s.hp : 0, state: this.state(q) })), wait: this.wait(p), first: !!this.battle.push?.starts(p), open: this.open, side: this.side(p.team) }; }
   // everyone on a side and the squad they are in
   side(team) { const out = []; for (const q of this.game.players.values()) if (q.team === team && q.squad !== undefined) out.push({ id: q.id, squad: q.squad, bot: !!q.bot, lead: !q.bot && this.lead(q) === q }); return out; }
 }

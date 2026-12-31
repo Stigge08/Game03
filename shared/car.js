@@ -3,7 +3,7 @@
 // tick reads is in EXACT, which travels to the driver whole. Axes as in the asset contract: x left, y up, z ahead.
 // The workings follow the workbench's reference (its workbench/src/vehicle/sim.ts), written here without Three.js.
 import { dry } from './fuel.js';
-import { inside } from './fort.js';
+import { inShut } from './fort.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
@@ -286,7 +286,7 @@ function makeRoom(map,c,s,seat) {
   return true;
 }
 // Does it stand in a base nobody may take vehicles from yet? map.shut: that base (shutOf in fort.js), told by neither end but worked out
-export const shut = (map, c) => !!map.shut && inside(map.shut, c.x, c.z);
+export const shut = (map, c) => inShut(map, c.x, c.z, 0, true);
 // beside one of those: he is told why nothing happens
 export const byShut = (map, s) => !!map.shut && !s.ride && !s.air && !!map.cars?.some((c) => c.hp > 0 && Math.hypot(c.x - s.x, c.z - s.z) < (c.kind ? 5 : 3) && Math.abs(c.y - s.y) < 4 && shut(map, c));
 export function seatFor(map, s) {

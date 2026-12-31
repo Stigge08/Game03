@@ -10,6 +10,7 @@ export class LocalDeploy {
     this.input = input;
     this.number = number;
     this.flag = -1;
+    this.chosen = false;   // he picked a place himself: until then a squad mate comes first
     this.previous = [];
     this.panel = document.createElement('div');
     this.panel.className = 'local-deploy';
@@ -34,6 +35,7 @@ export class LocalDeploy {
     if (!choosing || c.battle?.winner || c.battle?.push?.turn && !c.waits) {   // (between two rounds nobody chooses: the next one puts everyone in)
       panel.hidden = true;
       this.retry = 0;
+      this.chosen = false;
       this.previous = [];
       return false;
     }
@@ -44,14 +46,16 @@ export class LocalDeploy {
     this.previous = keys;
     if (!c.map || !c.last || (c.battle && !c.team)) return true;
     const b = c.battle;
-    const places = b ? drops(b, c.team) : [null];
+    const places = b ? drops(b, c.team, c.squad?.first) : [null];
     if (homeless(b, c.team)) places.push({ plane: true });   // (their base isn't theirs yet)
-    if (b) places.push(...joinable(c.squad));
+    if (b) places.unshift(...joinable(c.squad));
     const ids = places.map(p => p?.mate != null ? 'mate-' + p.mate : p && !p.base && !p.plane ? b.flags.indexOf(p) : -1);
-    const lost = !ids.includes(this.flag);
-    if (lost) { this.flag = -1; this.retry = 0; }
+    let lost = !ids.includes(this.flag);
+    if (lost) { this.flag = -1; this.retry = 0; this.chosen = false; }
+    if (!this.chosen && !this.retry && this.flag === -1 && ids.length && ids[0] !== -1) { this.flag = ids[0]; lost = true; }   // (the squad first)
     const move = Number(edge[1]) - Number(edge[0]), shift = Number(edge[3]) - Number(edge[2]);
     if (move || shift) this.retry = 0;
+    if (shift) this.chosen = true;
     c.kit = (c.kit + move + CLASSES.length) % CLASSES.length;
     this.flag = ids[(ids.indexOf(this.flag) + shift + ids.length) % ids.length];
     if (edge[5] && b) { c.chooseSide(3 - c.team); this.retry = 0; }
@@ -65,7 +69,7 @@ export class LocalDeploy {
     panel.hidden = !c.waits && !c.s.dead;
     const caption = keyboard ? input.cap('jump') : gamepad ? input.cap('jump') : '';
     const location = place?.mate != null ? 'Squad · ' + (c.last.players.get(place.mate)?.name || 'Soldier') :
-      this.flag === -1 ? (place?.plane ? 'The plane' : 'Home base') : 'Objective ' + flagName(b, this.flag);
+      this.flag === -1 ? (place?.plane ? 'The plane' : 'Home base') : b.flags[this.flag]?.hq ? 'The attacked base' : 'Objective ' + flagName(b, this.flag);
     const signature = [location, c.team, c.kit, this.flag, ids.join(','), caption, !!this.retry, c.net.name, why, other].join('|');
     if (this.signature !== signature) {
       this.signature = signature;

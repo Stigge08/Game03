@@ -21,7 +21,7 @@ export class Flags {
   update(flags, team, map, dt) {
     while (this.list.length < flags.length) this.list.push(this.make()); while (this.list.length > flags.length) { const q = this.list.pop(); this.scene.remove(q.g); q.m.dispose(); q.ring.dispose(); }
     flags.forEach((f, i) => {
-      const q = this.list[i], y = heightAt(map, f.x, f.z), at = `${f.x},${f.z},${y}`; if (q.at !== at) { q.at = at; q.g.position.set(f.x, y, f.z); const M = new THREE.Matrix4(); for (let k = 0; k < 20; k++) { const a = k / 20 * Math.PI * 2, x = Math.sin(a) * ZONE, z = Math.cos(a) * ZONE; q.ring.setMatrixAt(k, M.makeTranslation(x, heightAt(map, f.x + x, f.z + z) - y, z)); } q.ring.instanceMatrix.needsUpdate = true; }
+      const q = this.list[i], y = f.deck ?? heightAt(map, f.x, f.z), at = `${f.x},${f.z},${y}`; if (q.at !== at) { q.at = at; q.g.position.set(f.x, y, f.z); const M = new THREE.Matrix4(); for (let k = 0; k < 20; k++) { const a = k / 20 * Math.PI * 2, x = Math.sin(a) * ZONE, z = Math.cos(a) * ZONE; q.ring.setMatrixAt(k, M.makeTranslation(x, f.deck ? 0 : heightAt(map, f.x + x, f.z + z) - y, z)); } q.ring.instanceMatrix.needsUpdate = true; }
       const holder = f.owner || (f.hold > 0 ? 2 : f.hold < 0 ? 1 : 0), own = !f.owner ? '' : f.owner === team ? 'us' : 'them', to = holder ? Math.abs(f.hold) / 100 : f.owner ? 1 : 0; q.m.color.lerp(COLOUR[own], 1 - Math.exp(-dt * 5)); q.ring.material.color.copy(COLOUR[own]).multiplyScalar(1.5 * (0.15 + 0.85 * SHADE.bright.value.x)); q.up += (to - q.up) * (1 - Math.exp(-dt * 4)); q.cloth.position.y = 1.5 + (TALL - 2.2) * q.up;
     });
   }

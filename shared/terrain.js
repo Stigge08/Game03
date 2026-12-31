@@ -306,5 +306,5 @@ export function decodeMap(buf) {   // throws on anything that isn't a sound map 
   if (head.sea) { const { level, open } = head.sea; if (!Number.isFinite(level) || Math.abs(level) > 600 || !Number.isInteger(open) || open < 1 || open > 15) throw new Error('bad sea in map'); m.meta.sea = { level, open }; }
   // hangar ships that are a side's base: [x, z, turn, side]. (Without a side they are from the editor's first days, when they belonged to nobody: left out)
   if (head.ships) { const l = rows(head.ships, (o) => (o.length === 3 || (o.length === 4 && (o[3] === 1 || o[3] === 2))) && Number.isInteger(o[2]) && o[2] >= 0 && o[2] < 16).filter((o) => o.length === 4); for (const [x, z] of l) point({ x, z }); if (l.length > 2 || (l.length === 2 && l[0][3] === l[1][3])) throw new Error('bad ships in map'); if (l.length) m.meta.ships = l; }
-  m.trees = plant(m); if (head.houses) setHouses(m, unpackHouses(Uint8Array.from(atob(String(head.houses)), (c) => c.charCodeAt(0)))); return m;
+  m.trees = plant(m); if (head.houses || m.meta.ships) setHouses(m, head.houses ? unpackHouses(Uint8Array.from(atob(String(head.houses)), (c) => c.charCodeAt(0))) : []); return m;
 }

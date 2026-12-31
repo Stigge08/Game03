@@ -31,7 +31,7 @@ export function end(s, y) { Object.assign(s, { swim: 0, swimT: 0, grounded: true
 export function edge(map, s, dx, dz, ground, collide) {
   const w = waterAt(map, s.x, s.z); if (w === null || !(dx || dz) || (runs(map, s.x, s.z, w)?.[2] || 0) > FALLS) return null; const x = s.x + dx * 0.9, z = s.z + dz * 0.9, y = ground(map, x, z, w + 1.2), from = Math.max(w - LINE, ground(map, s.x, s.z, s.y + 0.3));
   for (const d of [0.04, 0.3]) if (ground(map, x + dx * d, z + dz * d, y + 0.6) - y > d * 0.9) return null;   // (not yet on top)
-  if (y < w - 0.25 || y > w + 0.95 || y - from < 0.95 || Math.abs(ground(map, x + dx * 0.5, z + dz * 0.5, y + 0.6) - y) > 0.55) return null;
+  if (y < w - 0.25 || y > w + 1.05 || y - from < 0.95 || Math.abs(ground(map, x + dx * 0.5, z + dz * 0.5, y + 0.6) - y) > 0.55) return null;
   const [a, b] = collide(map, { y }, x, z, 1.8); return Math.abs(a - x) + Math.abs(b - z) > 0.05 ? null : { x, y, z, yaw: Math.atan2(dx, dz) };
 }
 export function climb(s, at) { begin(s, CLIMBS); Object.assign(s, { vx: 0, vy: 0, vz: 0, ex: Math.fround(at.x), ez: Math.fround(at.z), ey: Math.fround(at.y), ox: s.x, oz: s.z, hang: s.y, yaw: wrapAngle(at.yaw) }); }

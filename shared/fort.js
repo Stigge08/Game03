@@ -9,6 +9,7 @@
 //   at the rear, from -x to +x: the hangar, open to the front, with the vehicles' fuel · the barracks, joined to it and to · the helipads round their own fuel
 //   in front of the helipads the command building · in the front corner at -x parking under a net
 import { homeless, untaken } from './battle.js';
+import { shipAt, shipBy } from './ships.js';
 import { CONCRETE, K, M, SHEET, TURNS, WHOLE, looseAt } from './houses.js';
 
 const C = M.cell, B = 0.7071067811865476, CUT = 6 * C * B;   // CUT: how much a cut corner takes of either side
@@ -38,8 +39,10 @@ export function yard(f) {
   return { pads: PADS_AT.map((p) => at(p, 0, -1)), cars: CARS.map((p) => at(p, 0, p[2])), tank: at(TANK, 0, -1), wakes: WAKES.map((p) => at(p, 0, -1)), drops: DROPS.map((p) => at(p, 0, -1)), gates: GATES.map(([x, z, u, v]) => at([x, z], u, v)), packs: PACKS.map(([kind, ...p]) => ({ kind, ...at(p) })), yard: at([4, -14], 0, 1), hangar: at([-14, 3], 0, 1), command: at([35.5, -36], 0, 1) };
 }
 export const fortsOf = (map) => (map.meta.forts || []).map(([x, z, t]) => ({ x, z, t }));
-// the attackers' base in Breakthrough as long as it isn't theirs, or null
-export const shutOf = (map, b) => (untaken(b) ? fortAt(map, b.bases[b.push.side - 1]) : null);
+// the attackers' base in Breakthrough as long as it isn't theirs, or null. On a hangar ship { ship, x, z }: the ship, and its landing place ashore
+export const shutOf = (map, b) => { if (!untaken(b)) return null; const at = b.bases[b.push.side - 1], ship = shipBy(map, at); return ship ? { ship, x: at.x, z: at.z } : fortAt(map, at); };
+// is (x, z) in it? wheels: asked for a vehicle, those at a ship's landing place are locked too
+export const inShut = (map, x, z, more = 0, wheels = false) => !!map.shut && (map.shut.ship ? shipAt(map, x, z) === map.shut.ship || (wheels && Math.hypot(x - map.shut.x, z - map.shut.z) < 60) : inside(map.shut, x, z, more));
 export const fortAt = (map, p, r = 6) => fortsOf(map).find((f) => Math.abs(f.x - p.x) < r && Math.abs(f.z - p.z) < r) || null;
 // which side has the base at p now, 0 if none
 export function holderOf(map, b, p) { const team = b?.bases ? b.bases.findIndex((q) => Math.abs(q.x - p.x) < 6 && Math.abs(q.z - p.z) < 6) + 1 : 0; return team && homeless(b, team) ? 3 - team : team; }

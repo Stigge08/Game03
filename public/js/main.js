@@ -33,6 +33,8 @@ import { HeliHud } from './helihud.js';
 import { TankView, loadTank } from './render/tank.js';
 import { BoatView, loadBoat } from './render/boat.js';
 import { AmphibView, loadAmphib } from './render/amphib.js';
+import { ShipView, loadShip, ownerOf } from './render/ship.js';
+import { homeAt } from '/shared/ships.js';
 import { guestRide } from './local-ride.js';
 import { vehicleCamera } from './vehicle-camera.js';
 import { newSail, skyCamera } from './sky-camera.js';
@@ -75,6 +77,7 @@ import { BTN, LIE, REACH, TICK_RATE, toFallen, armed, groundAt, isDown, sits, st
 import { BREAK, IN, RUN_IN } from '/shared/windows.js';
 import { CLIPS, DOWNED, DRAW, ID, THIGH_DRAW, counts, reloads, sticks } from '/shared/clips.js';
 import { MapView } from './mapview.js';
+import { Steps, keyOf } from './spawns.js';
 import { Minimap } from './minimap.js';
 import { AirHud } from './airhud.js';
 import { DEATHCAM, DeathCam } from './deathcam.js';
@@ -118,7 +121,7 @@ const physicalFalls = !mobile || new URLSearchParams(location.search).get('rapie
 // Keep a same-build comparison available on phones without changing desktop contexts.
 const antialias = !mobile || new URLSearchParams(location.search).get('msaa') === '1';
 const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas, { antialias }), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000);
-const hooked = new HookHint(), breath = new Breath(document.body), rides = []; let plane = null, wings = [], chutes = null, lines = null, hooks = null, packs = null, sentries = null, posts = null, depots = null, camp = null, lamps = null, charges = null, mender = null, helmets = null, fight = null, world = null, assets = null, mine = null, pendingMap = null, joined = false; const others = new Map(), seen = new Set();
+const hooked = new HookHint(), breath = new Breath(document.body), rides = []; let ships = null, plane = null, wings = [], chutes = null, lines = null, hooks = null, packs = null, sentries = null, posts = null, depots = null, camp = null, lamps = null, charges = null, mender = null, helmets = null, fight = null, world = null, assets = null, mine = null, pendingMap = null, joined = false; const others = new Map(), seen = new Set();
 const sound = new Sound(), heard = sound.rec.load(), radio = new Radio((id) => (sound.speaks ? sound.spoken.has(id) : 0), (id, k, said) => sound.speak(id, k, said)); const say = (t) => { $('#say').hidden = !t; if (t) $('#say').textContent = t; };
 
 const soloTesting = new URLSearchParams(location.search).has('testing');
@@ -137,17 +140,18 @@ async function useMap(hash) {
   loading('Preparing the battlefield…');
   const r = await fetch(`/map/${hash}`); if (!r.ok) throw new Error('Map unavailable'); const map = decodeMap(await r.arrayBuffer());
   if (!assets.boat && (map.meta.sea || await forTests)) [assets.boat, assets.amphib] = await Promise.all([loadBoat(renderer, assets.lod0), loadAmphib(renderer, assets.lod0)]);   // (only where there may be any: they are the largest of all vehicles)
+  if (!assets.ship && map.meta.ships) assets.ship = await loadShip(renderer);
   if (!world) { world = new World(map, mobile ? { compact: true, cloudTile: 48, shadow: 512, reach: 22 } : undefined); world.soldierView = s => s.id === client.id ? mine : others.get(s.id); world.addTrees(assets.trees, antialias); world.front.level = soloTesting ? 0 : warLevel(); fight = new Fight(world, sound); fight.model = assets.weapons[4].scene; fight.can = assets.goods.smoke.scene; wings = [0, 1].map(() => new PlaneView(world.scene, assets)); plane = wings[0]; chutes = new Chutes(world.scene, assets.chutes); lines = new RopeView(world, assets.lift.ropes); hooks = new HookView(world, assets.hook, lines, sound); world.hookMark = new HookMark(world.scene); packs = new PackView(world.scene, assets); sentries = new SentryView(world.scene, assets.guns); posts = new EmplacementView(world.scene, assets.guns); depots = new DepotView(world.scene); camp = new BaseView(world.scene); world.lamplight = lamps = new Lamps(world.scene); charges = new ChargeView(world.scene, assets.tools); mender = new Mender(world.scene); packs.arrives = (kind, slot) => { if (kind === MEDPACK) return hudFight.fed(true); sound.click('pick'); if (slot === client.s.weapon) hudFight.fed(false); const { b } = cells.get(slot); b.classList.remove('fed'); void b.offsetWidth; b.classList.add('fed'); }; helmets = new Helmets(world, assets, sound); world.sound = sound; assets.splash = (...a) => world.spray.splash(...a); assets.step = (...a) => world.step(...a); assets.rustle = (o, knee) => { const y = heightAt(world.map, o.x, o.z); if (knee) sound.step(o.x, o.z, 3, world.under(o.x, o.z), y); sound.rustle(o.x, y + 0.4, o.z, knee); }; world.front.on = world.life.on = (...a) => sound.happen(...a); world.onStep = (x, z, speed, on, s, y) => sound.step(x, z, speed, on, y ?? heightAt(world.map, x, z)); fight.blasts.lamp = plane.lamp; useGraphics(); } else { world.setMap(map); for (const o of others.values()) o.dispose(); others.clear(); chutes.clear(); helmets.clear(); sentries.clear(); }
   world.air.match = client.commander;
-  camp.open(map); if (!client.built) lamps.set(map);   // (or it follows with the houses, onHouses)
+  camp.open(map); if (assets.ship) ships ??= new ShipView(world.scene, assets.ship); ships?.update(map, 0, camera.position); if (!client.built) lamps.set(map);   // (or it follows with the houses, onHouses)
   small.open(map); physics(map); mine ??= new SoldierView(assets, world.people); mine.lastY = null; input.orders.reset(); getReady(); client.ready(hash, map); setTimeout(() => sound.spoken.load(), 1000); input.yaw = 0; input.pitch = 0; if (client.waits) { say(''); if (!pair) dropMap(true); }
 }
 // one of everything, drawn once before anyone sees it. Kept, but out of the scene: its shaders go when the last one using them does
-const nozzle = new THREE.Vector3(); let spare = null, floated = null, swapped = false;
+const nozzle = new THREE.Vector3(); let spare = null, manned = false, floated = null, swapped = false;
 const boatOnce = () => { floated = new BoatView(assets.boat, world); const w = new AmphibView(assets.amphib, world); w.lid.visible = true; return [floated.group, floated.wreck.group, floated.wake.mesh, w.group, w.wreck.group]; };
 function wetReady() { const all = boatOnce(); world.scene.add(...all); warm(renderer, world.scene, camera, () => world.render(renderer, camera)); world.scene.remove(...all); }   // (a map with a sea after one without)
 function getReady() {
-  if (spare) { if (assets.boat && !floated) wetReady(); return; } const S = world.scene, people = [[1, 0], ...CLASSES.map((_, k) => [2, k])].map(([team, kit]) => { const v = new SoldierView(assets, S); v.wear(team, kit); v.strap(1); return v; }), car = new CarView(assets.car, world), heli = new HeliView(assets.heli, world), tank = new TankView(assets.tank, world), lifter = new TransportView(assets.lift, world), all = [...people.map((v) => v.group), car.group, car.wreck.group, heli.group, heli.wreck.group, tank.group, tank.wreck.group, lifter.group, ...(assets.boat ? boatOnce() : []), glasses(), flareGun(), makeJet()]; helmets.show(true); world.raise({ flags: [{ x: 0, z: 0, owner: 0, hold: 0 }] }, 1, 0); S.add(...all); plane.group.updateMatrixWorld(true);
+  if (spare) { if (assets.boat && !floated) wetReady(); else if (ships && !manned) warm(renderer, world.scene, camera, () => world.render(renderer, camera)); manned ||= !!ships; return; } manned = !!ships; const S = world.scene, people = [[1, 0], ...CLASSES.map((_, k) => [2, k])].map(([team, kit]) => { const v = new SoldierView(assets, S); v.wear(team, kit); v.strap(1); return v; }), car = new CarView(assets.car, world), heli = new HeliView(assets.heli, world), tank = new TankView(assets.tank, world), lifter = new TransportView(assets.lift, world), all = [...people.map((v) => v.group), car.group, car.wreck.group, heli.group, heli.wreck.group, tank.group, tank.wreck.group, lifter.group, ...(assets.boat ? boatOnce() : []), glasses(), flareGun(), makeJet()]; helmets.show(true); world.raise({ flags: [{ x: 0, z: 0, owner: 0, hold: 0 }] }, 1, 0); S.add(...all); plane.group.updateMatrixWorld(true);
   world.update(camera, { x: 0, y: 0, z: 0 }, 0, []); world.beams.warm(renderer); warm(renderer, S, camera, () => world.render(renderer, camera)); S.remove(...all); helmets.show(false); spare = all;
 }
 function physics(map) { assets.physics?.free(); assets.physics = physicalFalls && physicsReady() ? new Physics(map) : null; }
@@ -224,33 +228,37 @@ $('#addGuest').onclick = () => {
   size();
   menu(false);
 };
-let selection = null, suggested = true, openedAt = 0;   // suggested: he hasn't chosen himself yet, so the best place is chosen for him (firstChoice)
-const again = new MapView($('#drop'), selectSpawn);
+// suggested: he hasn't chosen himself yet, so the best place is chosen for him (firstChoice). held: a mate he chose though one can't drop in there yet: it stays, and he waits for him
+let selection = null, suggested = true, held = false, movedAt = 0;
+const again = new MapView($('#drop'), (p) => { if (keyOf(p) !== keyOf(selection)) sound.click('pick'); selectSpawn(p); }, () => spawnButton.click()), steps = new Steps();
 const spawnButton = $('#home');
 $('#drop').append($('#drop .pair'));
 
 function selectSpawn(point) {
   selection = point;
   suggested = false;
+  held = !!spawnReason();
   again.put(again.mark, null);
   updateSpawn();
 }
 function selectMate(id) {
   selectSpawn({ mate:id });
 }
-// The place chosen for him stays as long as he can drop in there, so that it doesn't jump about under his finger. Only
-// just after the map opened does a mate still take the place of a flag or the base: at the start of a match they land then
+// The squad comes first: a mate one can join is chosen as soon as there is one, and stays chosen as long as he can be joined, so that it doesn't jump
+// about. What the player chose himself stays; if that is lost (the flag falls, the mate is shot at), a place is chosen for him again
 function suggest() {
-  const b = client.battle, own = client.team && b?.bases[client.team - 1];
-  if (!suggested || wish || !own || (selection && !spawnReason() && (selection.mate || performance.now() - openedAt > 3000))) return;
-  selection = firstChoice(client.squad, [...(names()?.values() || [])], client.team, drops(b, client.team), client.waits ? own : client.s) || (homeless(b, client.team) ? { plane: true } : null);   // (without a base there is always the plane)
+  const b = client.battle, own = client.team && b?.bases[client.team - 1]; if (wish || !own) return; const lost = selection && spawnReason();
+  if (!lost) held = false; else if (!suggested && !(held && client.squad?.mates.some((m) => m.id === selection.mate))) suggested = true;
+  if (!suggested || (selection && !lost && selection.mate)) return;
+  const to = firstChoice(client.squad, [...(names()?.values() || [])], client.team, drops(b, client.team, client.squad?.first), client.waits ? own : client.s) || (homeless(b, client.team) ? { plane: true } : null);   // (without a base there is always the plane)
+  if (keyOf(to) !== keyOf(selection)) { if (selection) movedAt = performance.now(); selection = to; }
 }
 function spawnReason() {
   if (!selection) return 'Select a spawn point';
   if (selection.plane) return homeless(client.battle, client.team) ? '' : 'Location unavailable';
   if (selection.mate) {
     return whyNot(client.squad, selection.mate);
-  } else if (client.battle && !drops(client.battle,client.team).some(p => p.x === selection.x && p.z === selection.z)) {
+  } else if (client.battle && !drops(client.battle,client.team,client.squad?.first).some(p => p.x === selection.x && p.z === selection.z)) {
     return 'Location unavailable';
   }
   return '';
@@ -258,22 +266,21 @@ function spawnReason() {
 function updateSpawn() {
   suggest();
   const reason = spawnReason();
-  const point = selection?.mate ? names()?.get(selection.mate) : selection?.plane ? null : selection;
-  again.put(again.selected,point);
+  again.select(selection);
   let title = 'selected location';
   if (selection?.mate) title = nameOf(selection.mate);
-  else if (selection?.base) title = 'base';
+  else if (selection?.base) title = homeAt(world.map, selection) === selection ? 'base' : 'the ship';
   else if (selection?.plane) title = 'the plane';
   else if (selection && client.battle) {
     const i = client.battle.flags.findIndex(f => f.x===selection.x && f.z===selection.z);
-    if (i>=0) title = 'flag '+flagName(client.battle, i);
+    if (i>=0) title = client.battle.flags[i].hq ? 'the attacked base' : 'flag '+flagName(client.battle, i);
   }
   const label = reason || (selection.plane ? 'Spawn in the plane' : 'Spawn at '+title);
   if (spawnButton.textContent !== label) spawnButton.textContent = label;
   spawnButton.disabled = !!reason;
 }
 spawnButton.onclick = () => {
-  if (!spawnReason()) land(selection);
+  if (!spawnReason() && performance.now() - movedAt > 300) land(selection);   // (just after another place was chosen for him he may have meant the one before)
 };
 $('#jump').onclick = () => land({ plane:true });
 // our side's squads, beside that map. The server decides; asked for says which one we wait to hear about
@@ -436,7 +443,7 @@ let fresh = false;   // just dropped in: nothing carries over from where the sol
 const SHEETS = ['#menu', '#drop', '#clips', '#board', '#leave'], sheet = () => SHEETS.map($).find((e) => !e.hidden && !e.classList.contains('held')) || null;
 function show(id, open) { if (open === !$(id).hidden) return false; if (!open && !pair && client.waits && client.map) { if (id === '#drop') return false; return show('#drop', true); }   // (he hasn't dropped in yet: back to the map)
   for (const s of SHEETS) $(s).hidden = !(open && s === id); panesShown(); if (open) document.body.dataset.sheet = id.slice(1); else delete document.body.dataset.sheet; if (open) { document.exitPointerLock?.(); fingers.let(); input.clearActions(); } else { document.activeElement?.blur?.(); if (input.mode === 'kbm') input.requestLock(); } return true; }
-function dropMap(open) { if (open && !client.alive && !client.waits) return; if (show('#drop', open) && open) { const base = client.battle?.bases[client.team - 1]; selection = null; suggested = true; openedAt = performance.now(); again.show(world.map, client.waits ? base || world.map.meta.spawn : client.s); again.battle(client.battle, client.team); again.box.focus({ preventScroll: true }); } }
+function dropMap(open) { if (open && !client.alive && !client.waits) return; if (show('#drop', open) && open) { const base = client.battle?.bases[client.team - 1]; selection = null; suggested = true; held = false; steps.on = true; again.show(world.map, client.waits ? homeAt(world.map, base) || world.map.meta.spawn : client.s); again.battle(client.battle, client.team, client.squad?.first); again.box.focus({ preventScroll: true }); } }
 // away from a sheet: from what the menu opened to ask or to set, back to the menu
 let keymap = null;   // the controls screen, once it has been opened
 // away from a sheet: to the menu again with the focus where it was, if it was opened from there, or to the map, or into the game
@@ -501,7 +508,7 @@ const firstIn = (root) => (root?.id === 'loading' ? $('#toStart') : root?.id ===
 function foot(root) {
   const box = $('#foot'), { mode, padStyle: style } = input; if (!root || !hintsOn() || keymap?.busy || root.id === 'loading') return showFoot(box, []); const e = nav.now(root), P = (b) => input.padLabel(b), stays = client.waits && root === $('#drop');
   if (root !== $('#drop')) return showFoot(box, footOf({ mode, style, e, tabs: root === $('#menu'), back: (root === $('#menu') && !client.waits) ? 'Back to the game' : 'Back' }));
-  if (mode === 'pad' && !onList) return showFoot(box, [['Stick', 'Move on the map'], [P(0), selection && again.mark.hidden && !spawnReason() ? 'Drop in' : 'Pick a place'], ['✚', 'Class, squads and more'], [`${P(4)} ${P(5)}`, 'Zoom'], [P(3), 'Whole map'], ...(stays ? [] : [[P(1), 'Close']])]);
+  if (mode === 'pad' && !onList) return showFoot(box, [['Stick or ✚', client.battle ? 'Go to a place' : 'Move on the map'], [`${P(4)} ${P(5)}`, 'Next place'], [P(0), 'Drop in'], [P(2), 'Class, squads and more'], [`${P(6)} ${P(7)}`, 'Zoom'], [P(3), 'Whole map'], ...(stays ? [] : [[P(1), 'Close']])]);
   showFoot(box, mode === 'pad' ? footOf({ mode, style, e, back: 'To the map' }) : footOf({ mode, style, e: e || true, back: stays ? '' : 'Close' }));
 }
 let onList = false;
@@ -521,11 +528,12 @@ function pads(dt) {   // the gamepad: menus and maps while one is up, the soldie
   else input.pollGamepad(dt, { menuKey: 'PadMenu' });
   if (keymap?.busy) { input.pressed.clear(); return; } if (input.consume('PadMenu') && joined) { if (root && !(client.waits && root === $('#drop'))) back(root); else if (root) openFrom(() => menu(true)); else menu(true); return; }
   foot(root); if (input.device !== 'pad') { onList = false; return; } const keys = Object.keys(KEYS).filter((k) => input.consume(k)).map((k) => KEYS[k]); if (!root) return;
-  if (root === $('#drop') && !(onList && root.contains(document.activeElement))) {   // the stick is for the map; the cross goes to the squads and buttons beside it, the stick or B back
-    const [x, y] = input.sticks(), v = 260 * dt; onList = false; if (x || y) { again.nudge(x * v, y * v); return; }
-    for (const k of keys) { if (k === 'before') again.magnify(0.5); else if (k === 'after') again.magnify(2); else if (k === 'back') { back(root); return; } else if (k === 'ok') { if (selection && again.mark.hidden && !spawnReason()) spawnButton.click(); else again.take(); return; } else { onList = true; nav.set(spawnButton.disabled ? root.querySelector('.kits button.on') : spawnButton, root); return; } } if (input.consume('PadY')) again.reset(); return;
+  if (root === $('#drop') && !(onList && root.contains(document.activeElement))) {   // stick and cross go from place to place; X goes to the squads and buttons beside the map, the stick or B back
+    const { x, y, hit } = input.mapPad(); onList = false; if (!again.b) again.nudge(x * 260 * dt, y * 260 * dt); else { const to = steps.read(x, y, dt); if (to) again.go(...to); }
+    if (hit.has(2)) { onList = true; nav.set(root.querySelector('.deploy-mates button:not([hidden])') || root.querySelector('.kits button.on') || spawnButton, root); return; } if (hit.has(6)) again.magnify(0.5); if (hit.has(7)) again.magnify(2);
+    for (const k of keys) { if (k === 'before') again.cycle(-1); else if (k === 'after') again.cycle(1); else if (k === 'back') { back(root); return; } else if (k === 'ok') { again.take(); return; } } if (input.consume('PadY')) again.reset(); return;
   }
-  if (root === $('#drop')) { const [x, y] = input.sticks(); if (x || y || keys.includes('back')) { onList = false; again.box.focus({ preventScroll: true }); return; } }
+  if (root === $('#drop')) { const [x, y] = input.sticks(); input.mapPad(); steps.on = true; if (x || y || keys.includes('back')) { onList = false; again.box.focus({ preventScroll: true }); return; } }
   else { onList = false; nav.keep(root, firstIn(root)); } for (const k of keys) { nav.go(root, k, firstIn(root)); if (sheet() !== root) return; }
 }
 // ---- the menu ----
@@ -809,7 +817,7 @@ function turn(now) {
     mine.sit(s, inCar, camera.position, dt); if (inCar.kind === TANKS) mine.group.visible = false; if (!s.seat && inCar.c.hit > (inCar.kind ? 3 : 1.5)) { shake = Math.min(1.5, shake + inCar.c.hit * 0.15); sound.crash(inCar.c.x, inCar.c.y, inCar.c.z, inCar.c.hit); inCar.c.hit = 0; if (stick >= 0) client.map.cars[stick].hit = 0; } }
   else if (client.alive && s.air) { if (s.air === 3 && was.air === 2) sound.canopy(s.x, s.y, s.z, true); if (mine.jolted) { mine.jolted = false; shake = 1.6; } if (s.air === 2 && was.air === 1) shake = 0.8; once('shoved', s.air === 1 && s.ey > 0 && P.left < SHOVE + 0.1 && P.left > SHOVE - 0.4, (v) => { if (v) { shake = 2.4; sound.struck(); } }); lookSky(s, client.offset, dt); mine.aloft(s, dt, world.map, camera.position, client.offset, plane); }
   else if (client.alive) { if (s.man && world.map.guns?.[s.man - 1]) { lookGun(s, dt); mine.group.visible = false; } else { post.in = 0; look(s, client.offset, dt); } mine.update(s, dt, world.map, camera.position, client.offset); mark(s.act); if (mine.low.id) mark(mine.low.id); if (mine.up.id) mark(mine.up.id); if (s.hit && s.hitN) mark(CLIPS.findIndex((c) => c.name === 'hit_head') + s.hit); }
-  else if (client.waits && client.battle?.bases[client.team - 1]) { const q = client.battle.bases[client.team - 1], l = Math.hypot(q.x, q.z) || 1; camera.position.set(q.x * (1 + 70 / l), heightAt(world.map, q.x, q.z) + 45, q.z * (1 + 70 / l)); camera.lookAt(0, heightAt(world.map, 0, 0), 0); }   // (not dropped in yet: over our base, towards the middle)
+  else if (client.waits && client.battle?.bases[client.team - 1]) { const q = homeAt(world.map, client.battle.bases[client.team - 1]), l = Math.hypot(q.x, q.z) || 1; camera.position.set(q.x * (1 + 70 / l), heightAt(world.map, q.x, q.z) + 45, q.z * (1 + 70 / l)); camera.lookAt(0, heightAt(world.map, 0, 0), 0); }   // (not dropped in yet: over our base, towards the middle)
   // getting in or out of a car: the camera glides over, instead of jumping
   const inside = !!inCar && client.alive; if (inside !== glide.in) { glide.in = inside; glide.from.copy(glide.last || camera.position); glide.t = glide.from.distanceTo(camera.position) < (inCar?.kind ? 24 : 12) ? 0 : 1; } if (glide.t < 1) { if (inside) { glide.from.x += s.vx * dt; glide.from.y += s.vy * dt; glide.from.z += s.vz * dt; } glide.t = Math.min(1, glide.t + dt / 0.7); const e = glide.t * glide.t * (3 - 2 * glide.t); camera.position.lerpVectors(glide.from, camera.position, e); } (glide.last ??= new THREE.Vector3()).copy(camera.position);
   descend(s,now);
@@ -842,16 +850,16 @@ function turn(now) {
   lines?.update(rides, [...(client.alive ? [[s, mine]] : []), ...bodies.filter((o) => o !== s).map((o) => [o, others.get(o.id)])], assets.roped, dt, camera.position, world.second?.position, 0.6 / Math.tan(camera.fov * Math.PI / 360));
   if (s.air !== 3 && !mine.touch || !client.alive) mine.hang = null; was.air = client.alive ? s.air : 0; chutes.update([mine, ...others.values()].filter((v) => v.hang).map((v) => v.hang), dt, (x, z) => Math.max(floorAt(world.map, x, z, 1e4, heightAt(world.map, x, z)), waterAt(world.map, x, z) ?? -1e9), world.second ? [camera.position, world.second.position] : [camera.position], 0.6 / Math.tan(camera.fov * Math.PI / 360)); once('lamp', client.alive && s.air === 1 ? P.green : null, (g) => { if (g !== null && g !== undefined) sound.buzzer(g); });
   world.ruins.update(dt, camera); if (world.ruins.jolt) { shake = Math.max(shake, Math.min(1.1, shake + world.ruins.jolt)); world.ruins.jolt = 0; }
-  world.burn(world.map.fire, client.net.serverTick() / TICK_RATE, dt, camera.position); glints(bodies.filter((b) => b !== s)); if (world.grass) world.grass.packs = client.packs; packs.update(client.packs, dt, camera.position, useful, world.second?.position); const zoom = 0.6 / Math.tan(camera.fov * Math.PI / 360); sentries.update(client.sentries, dt, camera.position, { zoom, ours: ourSentry, fight, sound, hidden: (q) => !!fight.secret?.(q.by) }); depots.update(world.map, dt, camera.position, fight, client.depotHealth); camp.update(world.map, dt, camera.position, world.second?.position); lamps.update(dt, camera.position, sound); posts.update(world.map.guns, dt, camera.position, { zoom, own: client.alive && s.man ? { man: s.man, yaw: input.yaw, pitch: input.pitch } : null, team: client.team, fight, hidden: (g) => !!fight.secret && g.team !== client.team }); charges.aim(client.alive && !s.dead && s.hp > 0 && !s.man && !s.ride && !s.air && s.weapon === CHARGE && !s.next && !(sticks(s.act) && s.actT >= counts(s.act)) && CLASSES[s.kit].gadget > 1 && carried(s, CLASSES[s.kit].gadget) > 0 ? chargeOf(world.map, s, CLASSES[s.kit].gadget) : null, cars, world.map.cars); charges.update(client.charges, cars, dt, camera.position, { own: client.id, ours: ourSentry, sound, hidden: (q) => !!fight.secret?.(q.owner) }); mender.update(client.alive && s.weapon === TOOL ? client.mends : null, world.map, rides, dt); refill(s, client.offset); fight.update(dt, world.map, bodies.filter((b) => b.air !== 1), camera.position);
+  world.burn(world.map.fire, client.net.serverTick() / TICK_RATE, dt, camera.position); glints(bodies.filter((b) => b !== s)); if (world.grass) world.grass.packs = client.packs; packs.update(client.packs, dt, camera.position, useful, world.second?.position); const zoom = 0.6 / Math.tan(camera.fov * Math.PI / 360); sentries.update(client.sentries, dt, camera.position, { zoom, ours: ourSentry, fight, sound, hidden: (q) => !!fight.secret?.(q.by) }); depots.update(world.map, dt, camera.position, fight, client.depotHealth); camp.update(world.map, dt, camera.position, world.second?.position); ships?.update(world.map, dt, camera.position, world.second?.position, ownerOf(world.map, client.battle)); world.houses.ships = ships?.all; lamps.update(dt, camera.position, sound); posts.update(world.map.guns, dt, camera.position, { zoom, own: client.alive && s.man ? { man: s.man, yaw: input.yaw, pitch: input.pitch } : null, team: client.team, fight, hidden: (g) => !!fight.secret && g.team !== client.team }); charges.aim(client.alive && !s.dead && s.hp > 0 && !s.man && !s.ride && !s.air && s.weapon === CHARGE && !s.next && !(sticks(s.act) && s.actT >= counts(s.act)) && CLASSES[s.kit].gadget > 1 && carried(s, CLASSES[s.kit].gadget) > 0 ? chargeOf(world.map, s, CLASSES[s.kit].gadget) : null, cars, world.map.cars); charges.update(client.charges, cars, dt, camera.position, { own: client.id, ours: ourSentry, sound, hidden: (q) => !!fight.secret?.(q.owner) }); mender.update(client.alive && s.weapon === TOOL ? client.mends : null, world.map, rides, dt); refill(s, client.offset); fight.update(dt, world.map, bodies.filter((b) => b.air !== 1), camera.position);
   for (const [id, v] of others) if (!here.has(id)) { v.dispose(); others.delete(id); }
   const field = soloTesting && (tests?.field() ?? true);
   const matchHud = field ? null : client.battle;
   mine.wear(swapped ? 3 - (client.team || 1) : client.team, s.kit); bareheaded(mine, s, client.alive); helmets.update(dt); world.raise(matchHud, client.team, dt);
-  if (!$('#drop').hidden) { again.battle(client.battle, client.team); again.people(client.waits ? null : s, bodies.filter((b) => b !== s && (!client.team || b.team === client.team)), client.team, client.squad); again.plane(client.battle?.push && client.battle.push.side !== client.team ? [] : wings.slice(0, planesOf(client.map?.wave)).map((w) => w.P)); once('fly', P.green ? 'Jump from the plane now' : `Jump from the plane, in ${Math.max(1, Math.ceil(P.wait))} s`, (t) => { $('#jump').textContent = t; }); $('#jump').hidden = !!client.battle?.push && (client.battle.push.side !== client.team || !!selection?.plane); $('#jump').disabled = s.air > 0 && !s.dead; squadList.update(client.battle && client.team ? client.squad : null, client.id, nameOf, kitOf, selection?.mate, selectMate, client.team);
-    if (mapSide !== client.team) { mapSide = client.team; const base = client.battle?.bases[client.team - 1]; selection = null; suggested = true; openedAt = performance.now(); if (client.waits && base) again.show(world.map, base); }   // (the other side: another base, and nothing chosen there yet)
+  if (!$('#drop').hidden) { again.battle(client.battle, client.team, client.squad?.first); again.people(client.waits ? null : s, bodies.filter((b) => b !== s && (!client.team || b.team === client.team)), client.team, client.squad); again.plane(client.battle?.push && client.battle.push.side !== client.team ? [] : wings.slice(0, planesOf(client.map?.wave)).map((w) => w.P)); once('fly', P.green ? 'Jump from the plane now' : `Jump from the plane, in ${Math.max(1, Math.ceil(P.wait))} s`, (t) => { $('#jump').textContent = t; }); $('#jump').hidden = !!client.battle?.push && (client.battle.push.side !== client.team || !!selection?.plane); $('#jump').disabled = s.air > 0 && !s.dead; squadList.update(client.battle && client.team ? client.squad : null, client.id, nameOf, kitOf, selection?.mate, selectMate, client.team);
+    if (mapSide !== client.team) { mapSide = client.team; const base = client.battle?.bases[client.team - 1]; selection = null; suggested = true; held = false; if (client.waits && base) again.show(world.map, homeAt(world.map, base)); }   // (the other side: another base, and nothing chosen there yet)
     updateSpawn(); sidePicker.update(client, !client.landed); kitPicker.update(client.kit, client.waits || s.dead ? -1 : s.kit, CLASSES.map((c, k) => client.squad?.mates.filter((m) => kitOf(m.id) === k).length || 0));
     once('dropSide', client.battle && client.team ? `You fight for the ${SIDES[client.team]}. ` : '', (t) => { $('#dropSide').textContent = t; });
-    once('dropText', client.battle ? 'Select a base, held flag or squadmate, then confirm your spawn. ' : 'Choose where you want to land. ', (t) => { $('#dropText').textContent = t; });
+    once('dropText', client.squad?.first ? 'You defend: everyone starts in the base that is attacked. ' : client.battle ? 'Select a base, held flag or squadmate, then confirm your spawn. ' : 'Choose where you want to land. ', (t) => { $('#dropText').textContent = t; });
     once('dropping', wish ? 'Dropping in…' : client.waits || s.dead ? 'Choose where to drop in' : s.hp === 0 ? 'You are down' : 'Drop in somewhere else', (t) => { $('#dropTitle').textContent = t; }); once('home', client.waits, (w) => { spawnButton.hidden = false; $('#drop .close').hidden = w; $('#drop .nokeys').hidden = w; }); }
   const finished = !!client.battle?.winner || !!finalReport;
   if (pair) {

@@ -6,8 +6,9 @@ import { count, down, points, report, prepareCareer } from './statistics.js';
 // The battle of the match (shared/battle.js): who is on which side, who holds the flags, the tickets, the score, and the
 // bots that fill the places people leave empty.
 import { Push } from './breakthrough.js';
-import { BREAKTHROUGH, MODES, OVER, POINTS, SIDES, TICKETS, WHY, drops, facing, friends, homeless, idle, inZone, nearest, other, toFace } from '../shared/battle.js';
-import { TICK_RATE, landing } from '../shared/sim.js';
+import { BREAKTHROUGH, MODES, OVER, POINTS, SIDES, TICKETS, WHY, drops, facing, friends, homeless, idle, inOrder, inZone, nearest, other, toFace } from '../shared/battle.js';
+import { TICK_RATE, groundAt, landing } from '../shared/sim.js';
+import { pushOut, toHouse, toWorld } from '../shared/houses.js';
 import { wrapAngle } from '../fieldkit/core/math.js';
 import { writeFlag, writePoints } from '../shared/protocol.js';
 import { SPARE, gunIn } from '../shared/weapons.js';
@@ -15,6 +16,7 @@ import { classOf } from '../shared/classes.js';
 import { heightAt } from '../shared/terrain.js';
 import { offRoad } from '../shared/trees.js';
 import { fortAt, yard } from '../shared/fort.js';
+import { DECK, berth, hqOn, shipAt, shipBy, wakes } from '../shared/ships.js';
 import { Nav, lay } from './nav.js';
 import { Bots } from './bots.js';
 import { resetFixtures } from '../shared/lights.js';
@@ -23,16 +25,20 @@ import { Squads } from './squads.js';
 import { LEVELS, MATE } from '../shared/squad.js';
 
 const PARKED = 4, LOOK = 10;   // places for cars at a base; ticks between two looks at the flags
+// is there open deck under (x, z) of ship h (not a room of its tower), and room to stand on it?
+export function onDeck(map, h, x, z) { const y = h.y + DECK, [a, b] = toHouse(h, x, z); if (Math.abs(a) > 17.5 || Math.abs(b) > 80 || (a < -8.5 && Math.abs(b - 2.2) < 15) || Math.abs(groundAt(map, x, z, y + 0.3) - y) > 0.1) return false; const [u, v] = pushOut(map, x, z, y + 0.3, y + 1.8, 0.5); return Math.abs(u - x) + Math.abs(v - z) < 1e-3; }
 export class Battle {
   // size: soldiers in all; bots take the places nobody has
   constructor(game, size, luck = Math.random) { this.game = game; this.size = this.full = size; this.luck = luck; this.level = 1; this.mode = 0; this.push = null; this.rest = ''; this.kept = new Map(); this.squads = new Squads(game, this); this.bots = new Bots(game, this, luck); this.spotting = new Spotting(this); }
   // rest, for testing: 'away', no bots but those who were called for; 'still', they stand where they are and do nothing. The
   // match stands still meanwhile: no tickets, no flags, no winner
   open() {
-    const { map } = this.game.current; this.nav = new Nav(map); const at = lay(map, this.nav); if (!at) throw new Error(`no room for a battle on ${map.meta.name}`); this.bases = at.bases; this.home = at.bases[0]; this.own = at.flags; const fort = fortAt(map, this.home), y = fort && yard(fort).yard; this.all = y ? [...at.flags, { x: Math.round(y.x), z: Math.round(y.z), hq: true }] : at.flags; this.places = this.own; this.ways = this.all.map((f) => this.nav.field(f.x, f.z)); this.nav.rescue(this.ways[0]); this.bots.open(); this.park(); this.fresh();
+    const { map } = this.game.current; this.nav = new Nav(map); const at = lay(map, this.nav); if (!at) throw new Error(`no room for a battle on ${map.meta.name}`); this.bases = at.bases; this.home = at.bases[0]; const own = this.own = inOrder(at.flags, ...at.bases); const fort = fortAt(map, this.home), y = fort && yard(fort).yard, ship = shipBy(map, this.home); this.all = ship ? [...own, hqOn(ship)] : y ? [...own, { x: Math.round(y.x), z: Math.round(y.z), hq: true }] : own; this.places = this.own; this.ways = this.all.map((f) => this.toFlag(f)); this.nav.rescue(this.ways[0]); this.bots.open(); this.park(); this.fresh();
   }
   // houses were put up or taken away: the squares under them, and every way worked out anew
-  rebuilt() { if (!this.nav) return; this.nav.around(); this.ways = this.all.map((f) => this.nav.field(f.x, f.z)); this.nav.rescue(this.ways[0]); this.bots.motor.open(); }
+  rebuilt() { if (!this.nav) return; this.nav.around(); this.ways = this.all.map((f) => this.toFlag(f)); this.nav.rescue(this.ways[0]); this.bots.motor.open(); }
+  // the way to a flag; to one on a ship into the water by its side, from where the grappling hook goes up (bots.js, reboards)
+  toFlag(f) { const h = f.deck && shipAt(this.game.current.map, f.x, f.z); if (h) for (const side of [30, -30]) { const [x, z] = toWorld(h, side, 0); if (this.nav.passes(x, z)) return this.nav.field(x, z); } return this.nav.field(f.x, f.z); }
   // flags and tickets as at the start of a battle, or of a round of Breakthrough (server/breakthrough.js)
   lay() { this.awake = new WeakSet(); this.flags = this.places.map((f) => ({ ...f, owner: 0, hold: 0 })); this.tickets = [0, TICKETS, TICKETS]; this.winner = 0; this.left = 0; this.bled = 0; this.game.current.map.wave = this.game.current.map.shut = null; this.push?.lay(); this.bots.fresh(); this.squads.fresh(); }
   // (own: the map's flags; all: with the HQ flag in the attackers' base as the last, which only Breakthrough has. The ways to all of them are kept)
@@ -50,12 +56,14 @@ export class Battle {
   remember({ key, sided, team, squad, kills, falls, score, stats, st, awards, name, played, service }) { if (!key || !team) return; this.kept.set(key, { sided, team, squad, kills, falls, score, stats, st, awards, name, played, service }); if (this.kept.size > 256) this.kept.delete(this.kept.keys().next().value); }
   // where p lands: near the place of his side's that is nearest to the one he asked for
   where(p, place) {
-    const { map } = this.game.current, mate = place?.mate && this.game.players.get(place.mate); if (place?.mate) { if (this.squads.mates(p, mate)) { const state = this.squads.wait(p) ? -1 : this.squads.state(mate), at = state === MATE.SEAT ? this.squads.beside(mate,p) : state === MATE.READY && this.squads.behind(mate); if (at) return at; place = { x: mate.s.x, z: mate.s.z }; } else place = null; }   // (not safe by him any more: the nearest place that is ours)
+    const { map } = this.game.current; if (place?.ship) return this.aboard(place.ship, p, place.deck);   // (a bot with a vehicle to go to: crews.js)
+    if (this.push?.starts(p)) place = null;   // (a defender's first time: the base that is attacked, whatever he asked for)
+    const mate = place?.mate && this.game.players.get(place.mate); if (place?.mate) { if (this.squads.mates(p, mate)) { const state = this.squads.wait(p) ? -1 : this.squads.state(mate), at = state === MATE.SEAT ? this.squads.beside(mate,p) : state === MATE.READY && this.squads.behind(mate); if (at) return at; place = { x: mate.s.x, z: mate.s.z }; } else place = null; }   // (not safe by him any more: the nearest place that is ours)
     // a defender's first place in a round is right at its flag, also where nobody may drop in later on
-    const post = (!place || (!place.mate && this.push?.gathers(p))) && p && this.push && !this.awake.has(p) ? this.push.post(p.team, this.luck()) : null; if (post) { place = post; this.awake.add(p); }
+    const post = (!place || (!place.mate && this.push?.gathers(p))) && p && this.push && !this.awake.has(p) ? this.push.post(p, this.luck()) : null; if (post) { place = post; this.awake.add(p); if (post.deck) return this.guards(post); }
     const to = post || (place ? nearest(drops(this, p.team), place) : this.bases[p.team - 1]); let best = null, most = -1;
     if (!to || (!place && homeless(this, p.team))) return { plane: true };   // (their base isn't theirs yet)
-    const fort = (!place || to.base) && fortAt(map, to); if (fort) return this.bunk(fort, p);
+    const fort = (!place || to.base) && fortAt(map, to); if (fort) return this.bunk(fort, p); const ship = p && (!p.bot || (!place && this.squads.guide(p)?.alive)) && (!place || to.base) && shipBy(map, to); if (ship) return this.aboard(ship, p);   // (bots go ashore at the landing place, but for those who begin with a person of their squad or fetch a vehicle on board)
     for (let k = 0; k < 6; k++) { const a = this.luck() * Math.PI * 2, r = 8 + this.luck() * 14, q = landing(map, to.x + Math.sin(a) * r, to.z + Math.cos(a) * r); if (!this.nav.open(q.x, q.z)) continue; let d = 60; for (const e of this.game.players.values()) if (e.alive && !e.s.dead && e.team !== p.team) d = Math.min(d, Math.hypot(e.s.x - q.x, e.s.z - q.z)); for (const e of this.game.players.values()) if (e.alive && e !== p && !e.s.dead && Math.hypot(e.s.x - q.x, e.s.z - q.z) < 1.5) d -= 40; if (d > most) { most = d; best = q; } }
     return best || landing(map, to.x, to.z);
   }
@@ -63,6 +71,17 @@ export class Battle {
   bunk(fort, p) {
     const { map } = this.game.current, y = heightAt(map, fort.x, fort.z) + 1; let best = null, most = -1; const places = yard(fort)[p && !this.awake.has(p) ? 'wakes' : 'drops']; if (p) this.awake.add(p); for (const q of places) { let d = 3 + this.luck(); for (const e of this.game.players.values()) if (e.alive && !e.s.dead && Math.abs(e.s.y - y) < 3) d = Math.min(d, Math.hypot(e.s.x - q.x, e.s.z - q.z)); if (d > most) { most = d; best = q; } }
     return { x: best.x, z: best.z, y, indoors: true };
+  }
+  // on deck round the HQ flag of a ship, where a defender begins: a free place, and as far from the others as there is room
+  guards(f) {
+    const { map } = this.game.current, h = shipAt(map, f.x, f.z), y = h.y + DECK; let best = null, most = -1;
+    for (let k = 0; k < 14; k++) { const a = this.luck() * Math.PI * 2, r = 4 + this.luck() * 16, x = f.x + Math.sin(a) * r, z = f.z + Math.cos(a) * r; if (!onDeck(map, h, x, z)) continue; let d = 6 + this.luck(); for (const e of this.game.players.values()) if (e.alive && !e.s.dead && Math.abs(e.s.y - y) < 2) d = Math.min(d, Math.hypot(e.s.x - x, e.s.z - z)); if (d > most) { most = d; best = { x, z }; } }
+    return { ...(best || { x: f.x, z: f.z }), y: y + 0.1, indoors: true };
+  }
+  // on a hangar ship: on deck by the helicopters, or down by the boats if only there something waits; there the place where most room is
+  aboard(h, p, deck) {
+    const { map } = this.game.current, ready = (kinds) => (map.cars || []).some((c) => kinds.includes(c.kind) && shipAt(map, c.x, c.z) === h && this.game.garage.ready(c)); deck ??= ready([1, 3]) || !ready([4]); let best = null, most = -1;
+    for (const name of wakes(deck)) { const q = berth(h, name); let d = 3 + this.luck(); for (const e of this.game.players.values()) if (e.alive && e !== p && !e.s.dead && Math.abs(e.s.y - q.y) < 2) d = Math.min(d, Math.hypot(e.s.x - q.x, e.s.z - q.z)); if (d > most) { most = d; best = q; } } return { x: best.x, z: best.z, y: best.y + 0.1, indoors: true };
   }
   // just landed on his feet: he looks at the mate he asked for, or where there is something to do. The view is turned in the browser, by the same rule (main.js)
   face(p, mate) { const at = toFace(this, p.team, p.s, mate && this.squads.mates(p, mate) && !mate.s.ride ? mate.s : null); if (at) p.s.yaw = p.s.aimYaw = Math.fround(wrapAngle(facing(p.s, at))); }

@@ -44,5 +44,5 @@ export class Lookouts {
   }
   send(p, at, now) { const b = p.bot; b.watched = at; b.watch = { at, there: false, stays: false, since: now, seen: now, till: now + (at.field[this.battle.nav.at(p.s.x, p.s.z)] / 2 + 25) * TICK_RATE }; }
   // where he looks: over the flag and what is about it; now and then through the glass, and whoever is in front of him may see it glint
-  gaze(p, i, now) { const W = p.bot.watch; if (!W?.there) return null; const s = p.s, f = this.battle.flags[W.at.f], t = now + p.bot.off; W.glass = t % 660 < 260; if (W.glass) i.buttons |= BTN.AIM; return [Math.atan2(f.x - s.x, f.z - s.z) + Math.sin(t * 0.006) * (W.glass ? 0.12 : 0.45), Math.atan2(heightAt(this.map, f.x, f.z) + 1 - s.y - s.eye, Math.hypot(f.x - s.x, f.z - s.z))]; }
+  gaze(p, i, now) { const W = p.bot.watch; if (!W?.there) return null; const s = p.s, f = this.battle.flags[W.at.f], t = now + p.bot.off; W.glass = t % 660 < 260; if (W.glass) i.buttons |= BTN.AIM; return [Math.atan2(f.x - s.x, f.z - s.z) + Math.sin(t * 0.006) * (W.glass ? 0.12 : 0.45), Math.atan2((f.deck ?? heightAt(this.map, f.x, f.z)) + 1 - s.y - s.eye, Math.hypot(f.x - s.x, f.z - s.z))]; }
 }

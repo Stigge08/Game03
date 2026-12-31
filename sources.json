@@ -70,7 +70,8 @@
       "art/sounds/radio/export": "assets/sounds/radio",
       "art/equipment/rappel_rope_generic/export": "assets/equipment/rappel_rope_generic",
       "art/equipment/parachute_generic/export": "assets/equipment/parachute_generic",
-      "art/equipment/grapple_generic/export": "assets/equipment/grapple_generic"
+      "art/equipment/grapple_generic/export": "assets/equipment/grapple_generic",
+      "art/ships/hangar_ship_generic/export": "assets/ships/hangar_ship_generic"
     }
   }
 }

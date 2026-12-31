@@ -59,12 +59,16 @@ export const headOf = (x, z) => (Math.hypot(x, z) < 12 ? [0, 1] : [-x / Math.hyp
 const floodsOf = (map) => fortsOf(map).flatMap((f) => { const y = heightAt(map, f.x, f.z); return things().filter((t) => t.k === 'light').map((t) => { const [x, z] = fromFort(f, t.x, t.z), [a, b] = headOf(t.x, t.z), [dx, dz] = fromFort({ ...f, x: 0, z: 0 }, a, b); const heads = [-.6, .6].map(a => ({ x: x + dz*a + dx*.26, y: y + HIGH, z: z - dx*a + dz*.26, radius: .32 }));
     return { x, y: y + HIGH, z, dx, dz, heads }; }); });
 
+// and those on the tower of a hangar ship, over its deck: [x, z, which way] on board
+const TOWER = [[-16, 14.5, 0, 1], [-10.3, 2.2, 1, 0], [-16, -10.1, 0, -1]];
+const deckLights = (map) => (map.houses?.hulls || []).flatMap((h) => TOWER.map(([a, b, u, v]) => { const [x, z] = toWorld(h, a, b), dx = u * h.c + v * h.s, dz = -u * h.s + v * h.c, y = h.y + 12 + HIGH; return { x, y, z, dx, dz, heads: [-0.6, 0.6].map((q) => ({ x: x + dz * q, y, z: z - dx * q, radius: 0.32 })) }; }));
+
 // Stable wire order: fort heads first, then house and wiring order.
 const cache = new WeakMap();
 export function fixtures(map) {
   const prior = cache.get(map);
   if (prior && prior.houses === map.houses && prior.forts === map.meta?.forts && prior.roads === map.meta?.roads && prior.battle === map.meta?.battle) return prior;
-  const floods = map.meta?.forts ? floodsOf(map) : [], list = floods.flatMap(f => f.heads);
+  const floods = [...(map.meta?.forts ? floodsOf(map) : []), ...deckLights(map)], list = floods.flatMap(f => f.heads);
   for (const h of map.houses?.list || []) {
     for (const lamp of wiring(h)?.lamps || []) {
       const [x,z] = toWorld(h, lamp.x, lamp.z);

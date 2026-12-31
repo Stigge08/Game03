@@ -16,7 +16,7 @@ const LEAST = 500;         // squares of water that hang together: less than tha
 const STAY = 45 * TICK_RATE, SHARE = 700;   // how long it lies by one flag; squares worked out in one tick
 // Where a boat can go on this map. It takes some 100 ms, so it is made once, when the boats are put out, never in the middle of a battle
 const known = new WeakMap();
-const waters = (map) => { let nav = known.get(map); if (!nav) known.set(map, (nav = new Nav(map, false, true))); return nav; };
+export const waters = (map) => { let nav = known.get(map); if (!nav) known.set(map, (nav = new Nav(map, false, true))); return nav; };
 // The water a base's boat lies on: the nearest to it with room, from which one gets somewhere. { x, z, yaw }, or null
 export function harbour(map, b, but = []) {
   const nav = waters(map), done = new Map(); for (let r = 8; r < 230; r += 6) for (let k = 0; k < 24; k++) {

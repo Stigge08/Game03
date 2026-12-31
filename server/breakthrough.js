@@ -27,13 +27,17 @@ export class Push {
     const { battle } = this, { game } = battle; if (p.team !== this.side || this.hq || this.sector > 1 || this.turn || battle.awake.has(p)) return false; if (p.bot && p.squad % 4 === 3 && [...battle.squads.members(p)].every((q) => q.bot)) return false;
     const P = planeAt(game.tick, game.current.map.half, game.current.map.wave); if (P.k || P.left < 6) return false; battle.awake.add(p); return true;
   }
+  // A ship's deck is small and has no cover: every other squad of the defenders' bots waits at the next sector instead, or nobody gets down on it alive
+  ashore(p) { return !!this.battle.places.at(-1).deck && !!p.bot && p.squad % 2 === 1 && [...this.battle.squads.members(p)].every((q) => q.bot); }
   // still at the start of a round fought for the base: the defenders begin there, whatever place they asked for
-  gathers(p) { return this.hq && this.sector === 1 && this.opens > 0 && !!p && p.team !== this.side; }
+  gathers(p) { return this.hq && this.sector === 1 && this.opens > 0 && !!p && p.team !== this.side && !this.ashore(p); }
+  // A person who defends and hasn't been in this round yet: they always start in the base that is attacked, and are given nothing else to choose, also when the fight there is on
+  starts(p) { return this.hq && this.sector === 1 && !this.turn && !!p && !p.bot && p.team !== this.side && !this.battle.awake.has(p); }
   // where a defender is when a round begins: most at the first sector's flags, some at the next. Otherwise it falls before they are there
-  post(team, luck) { if (team === this.side || this.sector > 1 || (this.hq && !this.opens)) return null; const list = this.battle.flags.filter((f) => f.sector === (this.hq || luck < 0.8 ? 1 : 2)); return list[Math.floor(luck * 997) % list.length]; }
+  post(p, luck) { const { team } = p; if (team === this.side || this.sector > 1 || (this.hq && !this.opens && !this.starts(p))) return null; const list = this.battle.flags.filter((f) => f.sector === (this.ashore(p) ? 2 : this.hq || !p.bot || luck < 0.8 ? 1 : 2)); return list[Math.floor(luck * 997) % list.length]; }
   // Is flag f one a squad of bots may be for? Where all is about a single flag one squad of the defenders in four waits at the next
   // sector, or all sixteen stand round it and nobody gets in
-  serves(f, team, squad) { return f.sector === this.sector || (team !== this.side && squad % 4 === 3 && f.sector === this.sector + 1 && this.fought.length === 1 && !this.fought[0].hq); }
+  serves(f, p) { const { team, squad } = p; if (this.sector === 1 && team !== this.side && this.ashore(p)) return f.sector === 2; return f.sector === this.sector || (team !== this.side && squad % 4 === 3 && f.sector === this.sector + 1 && this.fought.length === 1 && !this.fought[0].hq); }
   // may this flag be taken now?
   open(f) { return f.sector === this.sector && !this.opens && !this.turn; }
   get fought() { return this.battle.flags.filter((f) => f.sector === this.sector); }

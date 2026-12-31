@@ -19,7 +19,7 @@ function field(seed = 11, tall = 0) {
   return { g, map, add, sit, person: (team, x, z) => put(g.add('Ada', null), team, x, z), bot: (team, x, z) => put(g.battle.bots.add(team), team, x, z), run: (s, each) => { for (let i = 0; i < s * 60; i++) { g.update(); if (each?.(i)) return true; } return false; } };
 }
 test('two bots walk to an empty tank, take driver and gunner, and drive it to the flag', () => {
-  const { g, map, add, bot, run } = field(), c = add(newTank(map, 0, 0, 1)), a = bot(1, 20, 5), b = bot(1, 24, 9); assert.ok(run(70, () => c.seats[0] && c.seats[1] && Math.hypot(c.x, c.z - 200) < 16), `at ${c.x} ${c.z}, seats ${c.seats}`); assert.ok(a.s.ride && b.s.ride); assert.ok(run(20, () => g.battle.flags[0].owner === 1), 'and hold it');
+  const { g, map, add, bot, run } = field(), c = add(newTank(map, 0, 0, 1)), a = bot(1, 20, 5), b = bot(1, 24, 9); assert.ok(run(70, () => c.seats[0] && c.seats[1] && Math.hypot(c.x, c.z - 200) < 16), `at ${c.x} ${c.z}, seats ${c.seats}`); assert.ok(a.s.ride && b.s.ride); assert.ok(run(20, () => g.battle.flags.find((f) => !f.x && f.z === 200).owner === 1), 'and hold it');
 });
 test('a tank’s crew shoots a tank to pieces, and not one of its own side', () => {
   const { map, add, sit, bot, person, run } = field(), c = add(newTank(map, 0, 0, 0)), foe = add(newTank(map, 20, 120, 2)), mate = add(newTank(map, -30, 90, 2)); sit(bot(1, 0, 0), c, 0); sit(bot(1, 0, 0), c, 1); const e = person(2, 200, 0), m = bot(1, 200, 9); sit(e, foe, 0); sit(m, mate, 2); assert.ok(run(90, () => { e.s.hp = 100; return foe.hp <= 0; }), `left ${foe.hp}`); assert.equal(mate.hp, 100);

@@ -2,8 +2,10 @@
 import { DRY } from '/shared/terrain.js';
 import { landing } from '/shared/sim.js';
 import { M, toWorld } from '/shared/houses.js';
-import { drops, flagName, homeless, nearest } from '/shared/battle.js';
+import { drops, flagName, homeless, shutWhy } from '/shared/battle.js';
 import { MATE, canJoin } from '/shared/squad.js';
+import { homeAt } from '/shared/ships.js';
+import { keyOf, spread, stepTo } from './spawns.js';
 
 const mixed = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), step = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function paint(canvas, { n, h, w, trees, size, half, houses, meta: { roads } }) {
@@ -21,9 +23,9 @@ export function paint(canvas, { n, h, w, trees, size, half, houses, meta: { road
   c.fillStyle = 'rgb(222,216,204)'; c.strokeStyle = 'rgba(40,36,32,.9)'; c.lineWidth = 0.5; for (const h of houses?.list || []) { c.beginPath(); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [x, z] = toWorld(h, a * h.w * M.cell / 2, b * h.d * M.cell / 2); c.lineTo(U(x), U(z)); } c.closePath(); c.fill(); c.stroke(); }
 }
 export class MapView {
-  // onPick({ x, z }, moved): a place was chosen; moved: it wasn't one to stand on, so this is the nearest that is
-  constructor(parent, onPick) {
-    this.onPick = onPick; this.map = null; this.dots = []; const b = (this.box = document.createElement('div')); b.className = 'map'; b.tabIndex = 0; b.setAttribute('role', 'application'); b.setAttribute('aria-label', 'Map. Click where to land, or move the marker with the arrow keys and press Enter.'); this.canvas = document.createElement('canvas'); b.append(this.canvas); parent.append(b); this.spawn = this.dot('spawn'); this.mark = this.dot('pick'); this.selected = this.dot('selected'); this.me = this.dot('me'); this.wing = this.dot('plane'); this.wing.innerHTML = '<svg viewBox="-12 -12 24 24"><path d="M0-11 1.6-7 1.6-3 11 1 11 3.4 1.6 1.6 1.2 7 4 9.4 4 11 0 10-4 11-4 9.4-1.2 7-1.600 1.600-11 3.400-11 1-1.600-3-1.600-7Z"/></svg>'; this.wing2 = this.dot('plane'); this.wing2.innerHTML = this.wing.innerHTML;
+  // onPick({ x, z }, moved): a place was chosen; moved: it wasn't one to stand on, so this is the nearest that is. onTake(): Enter, on what is chosen
+  constructor(parent, onPick, onTake = () => {}) {
+    this.onPick = onPick; this.onTake = onTake; this.chosen = null; this.choices = []; this.targets = []; this.map = null; this.dots = []; const b = (this.box = document.createElement('div')); b.className = 'map'; b.tabIndex = 0; b.setAttribute('role', 'application'); b.setAttribute('aria-label', 'Map. Click where to drop in, or go from place to place with the arrow keys and press Enter.'); this.canvas = document.createElement('canvas'); b.append(this.canvas); parent.append(b); this.spawn = this.dot('spawn'); this.mark = this.dot('pick'); this.selected = this.dot('selected'); this.over = this.dot('hover'); this.me = this.dot('me'); this.wing = this.dot('plane'); this.wing.innerHTML = '<svg viewBox="-12 -12 24 24"><path d="M0-11 1.6-7 1.6-3 11 1 11 3.4 1.6 1.6 1.2 7 4 9.4 4 11 0 10-4 11-4 9.4-1.2 7-1.600 1.600-11 3.400-11 1-1.600-3-1.600-7Z"/></svg>'; this.wing2 = this.dot('plane'); this.wing2.innerHTML = this.wing.innerHTML;
     this.events = [];
     this.activityVisible = false;
     this.zoom = 1;
@@ -53,12 +55,13 @@ export class MapView {
       drag = { x:e.clientX, y:e.clientY, cx:this.cx, cz:this.cz, moved:false };
     };
     b.onpointermove = e => {
-      if (!drag) return;
+      if (!drag) { this.hover(tools.contains(e.target) ? null : this.near(this.point(e))); return; }
       const dx = e.clientX-drag.x, dy = e.clientY-drag.y;
       if (Math.hypot(dx,dy)>5) drag.moved = true;
       if (drag.moved) this.center(drag.cx+dx*this.span/b.clientWidth,drag.cz+dy*this.span/b.clientWidth);
     };
     b.onpointercancel = () => { drag = null; };
+    b.onpointerleave = () => this.hover(null);
     b.onpointerup = e => {
       if (drag && !drag.moved) {
         const p = this.point(e);
@@ -69,7 +72,7 @@ export class MapView {
     b.onkeydown = e => {
       if (e.target !== b) return;
       const dir = {ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
-      if (dir) this.nudge(dir[0]*12,dir[1]*12);
+      if (dir) this.go(...dir,12);
       else if (e.key==='Enter') this.take();
       else if (e.key==='+' || e.key==='=') this.magnify(2);
       else if (e.key==='-') this.magnify(0.5);
@@ -102,6 +105,7 @@ export class MapView {
     this.canvas.style.transform = `translate(${100*this.cx/this.span}%,${100*this.cz/this.span}%) scale(${this.zoom})`;
     this.scale.textContent = Math.round(this.span/5)+' m';
     this.scale.style.width = this.box.clientWidth/5+'px';
+    this.gather();
     this.put(this.spawn,this.b ? null : this.map.meta.spawn);
     this.put(this.mark,this.cursor);
   }
@@ -149,30 +153,43 @@ export class MapView {
   show(map, from = map.meta.spawn) {   // from: where the marker starts when it is moved by keys or a stick
     this.from = { x: from.x, z: from.z }; if (map !== this.map) { this.events.length = 0; this.map = map; paint(this.canvas, map); this.put(this.spawn, map.meta.spawn); } this.reset(); }
   // the battle: its flags and our base are the places to choose from. team 0: nothing to choose yet
-  battle(b, team) {
-    this.activity(); this.b = b; this.team = team; this.pins ??= []; const list = b ? [...b.flags.map((f, i) => ({ f, text: flagName(b, i), cls: !f.owner ? '' : f.owner === team ? 'us' : 'them' })).filter((q) => !q.f.hq || homeless(b, team) || b.push.side !== team), ...(team && !homeless(b, team) ? [{ f: b.bases[team - 1], text: '▲', cls: 'us base' }] : [])] : []; this.spawn.hidden = !!b; const free = b && team ? drops(b, team) : [];
-    while (this.pins.length < list.length) this.pins.push(this.dot('place')); this.pins.forEach((d, i) => { const q = list[i]; this.put(d, q?.f || null); if (!q) return; const blocked = !q.cls.includes('base') && !free.includes(q.f);
-      const c = `place ${q.cls}${blocked?' blocked':''}${q.f.hold && Math.abs(q.f.hold)<100?' contested':''}`; if (d.className !== c) d.className = c; if (d.textContent !== q.text) d.textContent = q.text; });
+  battle(b, team, first = false) {   // first: a defender begins, and there is only one place (drops)
+    this.activity(); this.first = first; this.b = b; this.team = team; this.pins ??= []; const list = b ? [...b.flags.map((f, i) => ({ f, text: flagName(b, i), cls: !f.owner ? '' : f.owner === team ? 'us' : 'them' })).filter((q) => !q.f.hq || homeless(b, team) || b.push.side !== team), ...(team && !homeless(b, team) ? [{ f: b.bases[team - 1], text: '▲', cls: 'us base' }] : [])] : []; this.shown = list.map((q) => q.f); this.spawn.hidden = !!b; const free = b && team ? drops(b, team, first) : [];
+    while (this.pins.length < list.length) this.pins.push(this.dot('place')); this.pins.forEach((d, i) => { const q = list[i]; this.put(d, q ? homeAt(this.map, q.f) : null); if (!q) return; const blocked = q.cls.includes('base') ? first : !free.includes(q.f);
+      const c = `place ${q.cls}${blocked?' blocked':''}${q.f.hold && Math.abs(q.f.hold)<100?' contested':''}`; const why = !blocked ? '' : q.f.sector ? shutWhy(b, team, q.f, first) : first ? 'Next life' : ''; if (d.className !== c + (why ? ' later' : '')) d.className = c + (why ? ' later' : ''); if ((d.dataset.why || '') !== why) d.dataset.why = why; if (d.textContent !== q.text) d.textContent = q.text; });
   }
-  // sure: only what one can drop in on now (by gamepad the marker can't tell a mate from the base under them)
-  pick(x, z, sure = false) { if (this.b) { if (!this.team) return; const available = [...drops(this.b, this.team), ...(this.targets || []).filter((q) => q.open || !sure)];
-    const p = nearest(available, { x, z }); if (!p) return;
-    const blocked = this.b.flags.find(f => !available.includes(f) && Math.hypot(f.x-x,f.z-z)<this.span*0.025);
-    if (blocked && Math.hypot(p.x-x,p.z-z)>this.span*0.025) {
-      this.put(this.mark,blocked);
-      this.mark.animate([{ opacity:0 },{ opacity:1 }],{duration:280,iterations:2});
-      return;
-    }
-    this.cursor = p; this.put(this.mark, null); return this.onPick(p, false); } const p = landing(this.map, x, z); this.cursor = p; this.put(this.mark, p); this.onPick(p, Math.hypot(p.x - x, p.z - z) > 1.5); }
-  // by gamepad: a stick moves the marker (metres right and down the page), then take() picks the place
+  // What can be chosen just now, and where it is seen: { q, key, x, z }, mates first. Only these take a click or a step, so nobody one can't join
+  // is ever in the way; and mates beside a place are drawn a little aside of it (spread)
+  gather() {
+    if (!this.map) return; const m = this.span / (this.box.clientWidth || 700), P = (p) => ({ x: -p.x / m, y: -p.z / m }), free = this.b && this.team ? drops(this.b, this.team, this.first) : [], pins = (this.shown || []).map((q) => P(homeAt(this.map, q)));
+    const mates = this.targets.filter((q) => q.open), at = spread(pins, mates.map((q) => ({ ...P(q), id: q.mate }))); this.choices = [...mates.map((q, i) => ({ q, key: keyOf(q), x: -at[i].x * m, z: -at[i].y * m })), ...free.map((q) => { const { x, z } = homeAt(this.map, q); return { q, key: keyOf(q), x, z }; })];
+    if (this.b && this.team && homeless(this.b, this.team)) this.choices.push({ q: { plane: true }, key: 'plane', x: this.wingAt?.x ?? 0, z: this.wingAt?.z ?? this.map.half * 0.96 });
+  }
+  // the one under the pointer, or null
+  near(p, reach = 26) { let best = null, least = reach * this.span / (this.box.clientWidth || 700); for (const c of this.choices) { const d = Math.hypot(c.x - p.x, c.z - p.z); if (d < least) { least = d; best = c; } } return best; }
+  hover(c) { this.put(this.over, c); this.box.style.cursor = c ? 'pointer' : ''; }
+  // what is chosen, by whoever keeps it (main.js): the ring goes round it as it is drawn
+  select(q) { this.chosen = q; const k = keyOf(q), c = this.choices.find((o) => o.key === k); this.selected.classList.toggle('mated', !!q?.mate); this.put(this.selected, c || (q && !q.plane && q.x !== undefined ? homeAt(this.map, q) : null)); }
+  pick(x, z) { if (this.b) { if (!this.team) return; const hit = this.near({ x, z }); if (hit) return this.choose(hit); const r = this.span * 0.025, no = this.b.flags.find((f) => { const h = homeAt(this.map, f); return Math.hypot(h.x - x, h.z - z) < r; });
+    if (no) { this.put(this.mark, homeAt(this.map, no)); this.mark.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280, iterations: 2 }).onfinish = () => this.put(this.mark, null); return; }   // (a flag that isn't ours: it blinks)
+    const c = this.near({ x, z }, Infinity); return c ? this.choose(c) : undefined; }
+    const p = landing(this.map, x, z); this.cursor = p; this.put(this.mark, p); this.onPick(p, Math.hypot(p.x - x, p.z - z) > 1.5); }
+  choose(c) { this.put(this.mark, null); this.show1(c); this.onPick(c.q, false); }
+  // moved into the picture, if it is zoomed in and lies outside
+  show1(c) { if (Math.abs(c.x - this.cx) > this.span * 0.45 || Math.abs(c.z - this.cz) > this.span * 0.45) this.center(c.x, c.z); }
+  // to the next place to drop in on in a direction, right and down the page; without a battle there are none, and a marker moves (far: metres)
+  go(right, down, far) { if (!this.map) return; if (!this.b) return this.nudge(right * far, down * far); const k = keyOf(this.chosen), from = this.choices.find((c) => c.key === k), P = (c) => ({ x: -c.x, y: -c.z }); if (!from) { if (this.choices.length) this.choose(this.choices[0]); return; }
+    const all = this.choices.filter((c) => c !== from), s = this.box.clientWidth / this.span || 1, i = stepTo(all.map(P).map((p) => ({ x: p.x * s, y: p.y * s })), { x: -from.x * s, y: -from.z * s }, right, down); if (i >= 0) this.choose(all[i]); }
+  // the next or the one before, round and round: squad mates, the base, the flags
+  cycle(by) { const n = this.choices.length, k = keyOf(this.chosen); if (!n) return; const i = this.choices.findIndex((c) => c.key === k); this.choose(this.choices[i < 0 ? 0 : (i + by + n) % n]); }
   nudge(right, down) { if (!this.map || (!right && !down)) return; const c = this.cursor || this.from, H = this.map.half - 14; this.cursor = { x: Math.max(-H, Math.min(H, c.x - right/this.zoom)), z: Math.max(-H, Math.min(H, c.z - down/this.zoom)) }; this.put(this.mark, this.cursor);
     if (Math.abs(this.cursor.x-this.cx)>this.span*0.43 || Math.abs(this.cursor.z-this.cz)>this.span*0.43) this.center(this.cursor.x,this.cursor.z);
   }
   // the transport plane, on its way over
-  plane(list) { if (!this.map) return; const H = this.map.half * 1.02; [this.wing, this.wing2].forEach((w, i) => { const P = list[i]; this.put(w, P && Math.abs(P.x) < H && Math.abs(P.z) < H ? P : null); if (P) w.firstChild.style.transform = `rotate(${-P.yaw}rad)`; }); }
-  take() { const c = this.cursor || this.from; if (c) this.pick(c.x, c.z, true); }
-  // squad: ours, as told: mates are green with their names, and can be chosen; whoever one can't drop in on is drawn hollow (canJoin)
+  plane(list) { if (!this.map) return; const H = this.map.half * 1.02; this.wingAt = list.find((P) => P && Math.abs(P.x) < H && Math.abs(P.z) < H) || null; [this.wing, this.wing2].forEach((w, i) => { const P = list[i]; this.put(w, P && Math.abs(P.x) < H && Math.abs(P.z) < H ? P : null); if (P) w.firstChild.style.transform = `rotate(${-P.yaw}rad)`; }); }
+  take() { if (this.b) return this.onTake(); const c = this.cursor || this.from; if (!this.mark.hidden && c) this.pick(c.x, c.z); this.onTake(); }
+  // squad: ours, as told: mates are green with their names, and can be chosen; whoever one can't drop in on is a small ring under all else (canJoin)
   people(me, others, team = 0, squad = null) {
-    const mates = new Map(squad?.mates.map((m) => [m.id, canJoin(m.state) && squad.wait ? MATE.NEAR : m.state])); this.targets = others.filter((o) => mates.has(o.id)).map((o) => ({ x: o.x, z: o.z, mate: o.id, open: canJoin(mates.get(o.id)) }));
-    this.put(this.me, me); if (me) this.me.style.transform = `rotate(${-me.yaw}rad)`; while (this.dots.length < others.length) this.dots.push(this.dot('other')); this.dots.forEach((d, i) => { const o = others[i], state = o && mates.get(o.id); this.put(d, o); d.classList.toggle('us', !!team); d.classList.toggle('mate', state !== undefined); d.classList.toggle('ready', canJoin(state)); const name = state !== undefined ? o.name : ''; if ((d.dataset.name || '') !== name) d.dataset.name = name; }); }
+    const mates = new Map(squad?.mates.map((m) => [m.id, canJoin(m.state) && (squad.wait || squad.first) ? MATE.NEAR : m.state])); this.targets = others.filter((o) => mates.has(o.id)).map((o) => ({ x: o.x, z: o.z, mate: o.id, open: canJoin(mates.get(o.id)) })); this.gather();
+    this.put(this.me, me); if (me) this.me.style.transform = `rotate(${-me.yaw}rad)`; while (this.dots.length < others.length) this.dots.push(this.dot('other')); this.dots.forEach((d, i) => { const o = others[i], state = o && mates.get(o.id); this.put(d, (o && this.choices.find((c) => c.q.mate === o.id)) || o); d.classList.toggle('us', !!team); d.classList.toggle('mate', state !== undefined); d.classList.toggle('ready', canJoin(state)); const name = canJoin(state) ? o.name : ''; if ((d.dataset.name || '') !== name) d.dataset.name = name; }); }
 }

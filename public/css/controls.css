@@ -39,3 +39,10 @@
 .foot { display:flex; flex-wrap:wrap; gap:4px 20px; font-size:13px; color:var(--dim) } .foot[hidden] { display:none } .foot kbd { font:600 12px/1 inherit; font-family:inherit; color:var(--ink); border:1px solid #eef0e657; border-bottom-width:2px; border-radius:4px; padding:2px 6px; background:#ffffff14 }
 /* the grappling hook on a gamepad: a tap of the same button reloads */
 #use.hold::before { content: 'Hold '; }
+
+/* under water: how much breath is left, and what brings him up again (swim-view.js) */
+.breath { position: absolute; left: 50%; bottom: 19%; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; font-size: 13px; color: #e8f3f2; text-shadow: 0 1px 3px #0009; pointer-events: none; }
+.breath[hidden], .breath i[hidden] { display: none; }
+.breath i { width: 150px; height: 4px; border-radius: 2px; background: #04191c80; overflow: hidden; }
+.breath b { display: block; height: 100%; background: #bfeaf0; }
+.breath.low b { background: #ff8a5c; }

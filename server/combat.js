@@ -1,3 +1,4 @@
+import { LUNG, below } from '../shared/swim.js';
 import { HANGS, SHAKEN, drop } from '../shared/grapple.js';
 import { rattle } from '../shared/heli.js';
 import { explosiveUse, fired, hitEnemy } from './service.js';
@@ -27,6 +28,7 @@ export const WAIT = 3 * TICK_RATE, CALM = 6 * TICK_RATE;   // ticks from death t
 // how many ticks back `see` (protocol.js) lies from now
 export function ticksBack(now, see) { const d = ((now * 4 - see) & 65535) / 4; return d > 8192 ? 0 : Math.min(MAX_BACK, d); }
 
+const DROWNS = 10;   // each half second under water without breath
 export class Combat {
   // harmless: hits count and show, but nobody loses anything (the benchmark, which must stay the same fight)
   constructor(game, { harmless = false } = {}) { this.game = game; this.harmless = harmless; this.bullets = []; this.nades = []; this.later = []; this.pose = {}; }   // later: [tick, what then happens]
@@ -45,7 +47,7 @@ export class Combat {
     for (const p of this.game.players.values()) if (p.s.fell) this.landed(p);
     if (this.later.length) { const due = this.later.filter((q) => q[0] <= this.game.tick); if (due.length) { this.later = this.later.filter((q) => q[0] > this.game.tick); for (const q of due) this.game.part('a blast', q[1]); } }
     const ends = [], { game } = this, map = game.current.map, now = game.tick, cars = map.cars || [], boxes = cars.map((c) => c.box); this.boxes ??= []; this.boxes[now % KEEP] = boxes;   // (cars too are met where the shooter saw them)
-    for (const p of game.players.values()) { if (!p.alive) continue; const q = p.past[now % KEEP], s = p.s; q.tick = now; q.x = s.x; q.y = s.y; q.z = s.z; q.yaw = s.yaw; q.aimYaw = s.aimYaw; q.aimPitch = s.aimPitch; q.aim = s.aim; q.weapon = s.weapon; q.air = s.air; q.vx = s.vx; q.vz = s.vz; q.crouch = s.crouch; q.prone = s.prone; q.act = s.act; q.actT = s.actT; q.ride = s.ride; q.hang = s.hang; }
+    for (const p of game.players.values()) { if (!p.alive) continue; const q = p.past[now % KEEP], s = p.s; q.tick = now; q.x = s.x; q.y = s.y; q.z = s.z; q.yaw = s.yaw; q.aimYaw = s.aimYaw; q.aimPitch = s.aimPitch; q.aim = s.aim; q.weapon = s.weapon; q.air = s.air; q.vx = s.vx; q.vz = s.vz; q.crouch = s.crouch; q.prone = s.prone; q.act = s.act; q.actT = s.actT; q.ride = s.ride; q.hang = s.hang; q.swim = s.swim; q.swimT = s.swimT; }
     this.nades = this.nades.filter((g) => { toss(map, g, DT); if (g.smoke) { if (g.t < POT.fuse) return true; if (!g.wet) game.screens.pop(g); return false; } if (g.t < FUSE) return true; ends.push([BOOM.grenade, g.x, g.y + 0.05, g.z, g.by, false, { kit: g.kit, service:g.service }]); return false; });
     this.bullets = this.bullets.filter((b) => {
       const then = b.back > 0 && this.boxes[(now - Math.round(b.back) + KEEP) % KEEP]; if (then && then.length === cars.length) cars.forEach((c, i) => { c.box = then[i]; }); const ax = b.x, ay = b.y, az = b.z, from = b.gone, met = fly(map, b, DT), bx = met ? met.x : b.x, by = met ? met.y : b.y, bz = met ? met.z : b.z; let hit = null, who = null;
@@ -86,12 +88,12 @@ export class Combat {
     const v = Math.hypot(b.vx, b.vz) || 1, way = sniper ? Math.atan2(b.vx, b.vz) : Math.atan2(b.vx / v * 2.5 + p.s.vx, b.vz / v * 2.5 + p.s.vz);   // he falls the way the shot and his own speed carry him
     flinch(p.s, hit.part, hit.arm); this.harm(p, by, n, way, flags, b.from, { service: b.service, distance: dist, head, sniper, sentry: !!b.from, kit: b.from ? 4 : b.kit });
   }
-  // n: how much; way: how he falls if it is too much (in the air he dies at once: nobody could help); by: whose doing
+  // n: how much; way: how he falls if it is too much (in the air and in the water he dies at once: nobody could help); by: whose doing
   harm(p, by, n, way, flags = 0, from = by.s, source) {
     if (p.target) return this.game.practice.struck(p, by, n, flags); const now = this.game.tick, head = flags & 1, stood = p.s.hp > 0; if (friends(by, p)) by = p; p.hurtAt = now; p.hurtFrom = from; p.hurtBy = by;
     if (!this.harmless) {
       if (stood && n > 0) contribute(this.game, p, by, Math.min(n, p.s.hp), 0, source?.kit);
-      if (p.s.hp === 0) { p.blood = Math.max(0, p.blood - n); if (!p.blood) flags |= 4; } else { p.s.hp = Math.max(0, p.s.hp - n); if (!p.s.hp) flags |= head || p.s.air ? 4 : 2; }
+      if (p.s.hp === 0) { p.blood = Math.max(0, p.blood - n); if (!p.blood) flags |= 4; } else { p.s.hp = Math.max(0, p.s.hp - n); if (!p.s.hp) flags |= head || p.s.air || p.s.swim ? 4 : 2; }
       if (stood && (flags & 2 || (flags & 4 && source?.sniper))) {
         knock(this.game.current.map, p.s, way, !!source?.grenadeLift, !!source?.sniper);
         if (flags & 2) { p.blood = 100; p.downAt = now; }
@@ -122,6 +124,7 @@ export class Combat {
   live(p, now) {
     const s = p.s; if (s.dead) return; const use = !!(s.buttons & BTN.USE);
     if (s.hp > 0) {
+      if (s.lung >= LUNG && below(s) && now % 30 === 0) { this.harm(p, p, DROWNS, null, 0); if (s.dead) return; }   // (out of breath)
       if (s.hp < 100 && now - p.hurtAt > HEAL_AFTER && now % 6 === 0) s.hp++;
       const q = use && !isDown(s) && !getsUp(s) && s.grounded && !s.ride ? this.fallen(p) : null; if (!q) { p.help = p.helped = 0; return; }   // helping someone up
       p.help = q.help = (p.whom === q ? p.help : 0) + 1; p.whom = q; const need = Math.round(helpTime(s) * TICK_RATE); p.helped = Math.min(100, Math.round(p.help / need * 100)); q.helped = q.helpAt === now ? Math.max(q.helped, p.helped) : p.helped; q.helpAt = now; if (p.help >= need) {   // (two at it: each counts for themselves, and he sees how far the first is)

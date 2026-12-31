@@ -1,3 +1,4 @@
+import { dry, waterSide } from './swim-view.js';
 import { AwardFeed } from './awards.js';
 import { helpAim } from './aimhelp.js';
 import { sendSquad } from './teamwork.js';
@@ -185,9 +186,11 @@ export class LocalPair {
     } else if (ready) {
       const a = pad.yaw, p = pad.pitch, side = s.side, at = driving.foot || s, off = driving.foot ? [0, 0, 0] : guest.offset;
       const x = at.x + off[0] - Math.cos(a) * side;
-      const y = at.y + off[1] + s.eye;
+      let y = at.y + off[1] + s.eye;
       const z = at.z + off[2] + Math.sin(a) * side;
       const dx = Math.sin(a) * Math.cos(p), dy = Math.sin(p), dz = Math.cos(a) * Math.cos(p);
+      const focus = { x, y, z }, wet = waterSide(guest.map, s, focus);
+      y = focus.y;
       let d = this.second.through || this.second.binocular ? .05 : s.aim ? 1.6 : 3.3;
       for (const hit of [houseHit, carHit]) {
         if (seated(s) && hit === carHit) continue;
@@ -195,6 +198,7 @@ export class LocalPair {
         if (wall) d = Math.max(0.1, d * wall.t - 0.2);
       }
       while (d > 0.2 && y - dy * d < heightAt(guest.map, x - dx * d, z - dz * d) + 0.2) d -= 0.15;
+      if (s.swim) while (d > 0.2 && !dry(guest.map, wet, x - dx * d, y - dy * d, z - dz * d)) d -= 0.15;
       camera.position.set(x - dx * d, y - dy * d, z - dz * d);
       camera.lookAt(x + dx, y + dy, z + dz);
       camera.aspect = firstCamera.aspect;

@@ -3,17 +3,20 @@
 import { MOVE } from '../shared/sim.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
 import { near, toBreak } from '../shared/trees.js';
+import { FALLS, LINE, STANDS, runs } from '../shared/swim.js';
 import { CAR } from '../shared/car.js';
 import { K, M, army, ceiling, houseHit, spot, toHouse, toWorld } from '../shared/houses.js';
 
 export const SQUARE = 4;
+const SWIMS = 4.5;   // how much slower than walking the water is, and nobody can shoot there: they cross it where it saves a good way round
 const AROUND = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
 export class Nav {
   constructor(map, wheels = false) {   // wheels: for a car, which needs more room between the trunks and gentler ground
-    this.wheels = wheels; this.map = map; const n = (this.n = Math.floor(map.size / SQUARE)), c = map.meta.course; this.y = new Float32Array(n * n); this.cost = new Float32Array(n * n);   // cost: how much slower than open ground; 0: no way
+    this.wheels = wheels; this.map = map; const n = (this.n = Math.floor(map.size / SQUARE)), c = map.meta.course; this.y = new Float32Array(n * n); this.cost = new Float32Array(n * n);   // cost: how much slower than open ground; 0: no way; less than 0: he swims there, so it is a way but no ground to stand on (`open`)
     for (let k = 0; k < n * n; k++) {
       const [x, z] = this.mid(k), y = (this.y[k] = heightAt(map, x, z)), w = waterAt(map, x, z), deep = w === null ? 0 : w - y, gx = (heightAt(map, x + 2, z) - heightAt(map, x - 2, z)) / 4, gz = (heightAt(map, x, z + 2) - heightAt(map, x, z - 2)) / 4, g = Math.sqrt(gx * gx + gz * gz);
       const out = Math.max(Math.abs(x), Math.abs(z)) > map.half - MOVE.margin - 4, course = c && x > c.x - 14 && x < c.x + 14 && z > c.z - 4 && z < c.z + 22; this.cost[k] = out || course || deep > (wheels ? 0.45 : 0.95) || g > (wheels ? 0.5 : 0.9) ? 0 : 1 + g * 1.2 + Math.max(0, deep - 0.2) * 3;
+      if (!wheels && deep > 0.95 && !out && !course && !((runs(map, x, z, w)?.[2] || 0) > FALLS)) { this.cost[k] = -SWIMS; this.y[k] = Math.max(y, w - LINE); }
       if (wheels && this.cost[k]) for (const i of near(map, x, z, 4)) { const T = map.trees, d = Math.hypot(T.x[i] - x, T.z[i] - z) - T.r[i]; if (d < 2.1 && toBreak(T, i) > CAR.mass * 7) { this.cost[k] = 0; break; } if (d < 3.4) this.cost[k] += 2; }   // (thin ones it runs down)
     }
     if (map.houses) this.around();
@@ -35,6 +38,9 @@ export class Nav {
   // is it open all the way, straight from one place to the other?
   free(x, z, X, Z) { const l = Math.hypot(X - x, Z - z); for (let d = 1; d < l; d++) if (!this.open(x + (X - x) * d / l, z + (Z - z) * d / l)) return false; return this.open(X, Z); }
   open(x, z) { const k = this.at(x, z); return k >= 0 && this.cost[k] > 0; }
+  // the same, but water he can swim through counts too
+  clear(x, z, X, Z) { const l = Math.hypot(X - x, Z - z); for (let d = 1; d <= l; d++) { const k = this.at(x + (X - x) * d / l, z + (Z - z) * d / l); if (k < 0 || !this.cost[k]) return false; } return true; }
+  passes(x, z) { const k = this.at(x, z); return k >= 0 && this.cost[k] !== 0; }   // (to walk or to swim)
   // metres (roughly) to (x, z) from every square: Infinity where there is no way, or it is further than `reach`
   field(x, z, reach = Infinity) { return this.flood(x, z, reach).next().value; }
   // the same, a slice at a time: after every `most` squares it stops and gives nothing yet
@@ -45,27 +51,29 @@ export class Nav {
     let done = 0; while (items.length) {
       if (++done % most === 0) yield null; const [v, k] = pop(); if (v > d[k]) continue; const i = k % n, j = (k - i) / n;
       for (let q = 0; q < 8; q++) { const a = i + AROUND[q][0], b = j + AROUND[q][1]; if (a < 0 || b < 0 || a >= n || b >= n) continue; const m = b * n + a; if (!cost[m]) continue; if (q > 3 && (!cost[j * n + a] || !cost[b * n + i])) continue;
-        const l = q > 3 ? SQUARE * Math.SQRT2 : SQUARE; if (Math.abs(y[m] - y[k]) > l * 0.95) continue; const t = Math.fround(v + l * (cost[m] + cost[k] || 1) / 2);   // (as it is kept: a finer number would look shorter than itself, for ever)
+        const l = q > 3 ? SQUARE * Math.SQRT2 : SQUARE; if (Math.abs(y[m] - y[k]) > l * (cost[m] < 0 && cost[k] < 0 ? 0.3 : 0.95) || (cost[m] < 0 !== cost[k] < 0 && !this.wades(k, m, q))) continue; const t = Math.fround(v + l * (Math.abs(cost[m]) + Math.abs(cost[k]) || 1) / 2);   // (as it is kept: a finer number would look shorter than itself, for ever)
          if (t < d[m] && t < reach) { d[m] = t; push(t, m); } }
     }
     return d;
   }
   // The way out of where there is no way (a steep stream bed under a parachute, a river's edge): for each such square the one
-  // beside it to go to (the furthest along, or he comes back to where he slid in), until one is back on `field`. Asks the ground what sim.js asks: nobody climbs what is too steep, or wades deeper
+  // beside it to go to (the furthest along, or he comes back to where he slid in), until one is back on `field`. Asks the ground what sim.js asks: nobody climbs what is too steep, or swims up a fall
   rescue(field) {
     const { n } = this, out = (this.out = new Int32Array(n * n).fill(-1)); let ring = []; for (let k = 0; k < n * n; k++) if (field[k] < Infinity) ring.push(k);
     while (ring.length) { const more = []; for (const k of ring) { const i = k % n, j = (k - i) / n; for (const [a, b] of AROUND) { const m = k + b * n + a; if (i + a < 0 || i + a >= n || j + b < 0 || j + b >= n || field[m] < Infinity || (out[m] >= 0 && !(field[k] < field[out[m]])) || !this.walks(m, k)) continue; if (out[m] < 0) more.push(m); out[m] = k; } } ring = more; }
   }
+  // from land into the water or out of it, both ways, between a square and its neighbour q: asked of the ground once, since that never changes
+  wades(k, m, q) { const S = (this.shore ??= new Uint8Array(this.n * this.n * 8)), i = k * 8 + q; return (S[i] ||= this.walks(m, k) && this.walks(k, m) ? 1 : 2) === 1; }
   walks(from, to) {
-    const { map } = this, [x, z] = this.mid(from), [X, Z] = this.mid(to), l = Math.hypot(X - x, Z - z), dx = (X - x) / l, dz = (Z - z) / l, e = 0.8, deep = (a, b) => { const w = waterAt(map, a, b); return w === null ? 0 : w - heightAt(map, a, b); }; let was = deep(x, z);
+    const { map } = this, [x, z] = this.mid(from), [X, Z] = this.mid(to), l = Math.hypot(X - x, Z - z), dx = (X - x) / l, dz = (Z - z) / l, e = 0.8, deep = (a, b) => { const w = waterAt(map, a, b); return w === null ? 0 : w - heightAt(map, a, b); }; let was = null;
     if (Math.max(Math.abs(x), Math.abs(z)) > map.half - MOVE.margin) return false;
-    for (let d = 0; d <= l; d += 1) { const a = x + dx * d, b = z + dz * d, gx = (heightAt(map, a + e, b) - heightAt(map, a - e, b)) / (2 * e), gz = (heightAt(map, a, b + e) - heightAt(map, a, b - e)) / (2 * e), w = deep(a, b); if (gx * dx + gz * dz > 0 && Math.hypot(gx, gz) > MOVE.slope * 0.97) return false; if (w > MOVE.wade && w > was + 0.01) return false; was = w; }
+    for (let d = 0; d <= l; d += 1) { const a = x + dx * d, b = z + dz * d, gx = (heightAt(map, a + e, b) - heightAt(map, a - e, b)) / (2 * e), gz = (heightAt(map, a, b + e) - heightAt(map, a, b - e)) / (2 * e), w = deep(a, b); if (gx * dx + gz * dz > 0 && Math.hypot(gx, gz) > MOVE.slope * 0.97 && w < STANDS) return false; const h = w > 0 ? heightAt(map, a, b) + w : null; if (w > STANDS && was !== null && h - was > 0.5) return false; was = h; }
     return true;
   }
   // some steps along the way from (x, z), as far as it is open straight ahead (or he cuts a corner through deep water, turns back, and so on for ever): a place to head for, or null when there is no way or he is there
   next(field, x, z, steps = 3) {
     const { n } = this; let k = this.at(x, z); if (k < 0) return null; if (!(field[k] < Infinity)) { if (this.out?.[k] >= 0) return this.mid(this.out[k]); let best = -1; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const m = k + b * n + a; if (m >= 0 && m < field.length && field[m] < (best < 0 ? Infinity : field[best])) best = m; } return best < 0 ? null : this.mid(best); }
-    if (field[k] < SQUARE) return null; for (let s = 0; s < steps; s++) { let best = k; const i = k % n, j = (k - i) / n; for (let q = 0; q < 8; q++) { const a = i + AROUND[q][0], b = j + AROUND[q][1]; if (a < 0 || b < 0 || a >= n || b >= n) continue; if (q > 3 && (!this.cost[j * n + a] || !this.cost[b * n + i])) continue; const m = b * n + a; if (field[m] < field[best]) best = m; } if (best === k || (s && !this.free(x, z, ...this.mid(best)))) break; k = best; } return this.mid(k);
+    if (field[k] < SQUARE) return null; for (let s = 0; s < steps; s++) { let best = k; const i = k % n, j = (k - i) / n; for (let q = 0; q < 8; q++) { const a = i + AROUND[q][0], b = j + AROUND[q][1]; if (a < 0 || b < 0 || a >= n || b >= n) continue; if (q > 3 && (!this.cost[j * n + a] || !this.cost[b * n + i])) continue; const m = b * n + a; if (field[m] < field[best]) best = m; } if (best === k || (s && !this.clear(x, z, ...this.mid(best)))) break; k = best; } return this.mid(k);
   }
 }
 // Someone has got into a house and has nowhere to go in it: the doorway he sees that is nearest, and then the ground outside

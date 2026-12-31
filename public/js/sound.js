@@ -20,7 +20,7 @@ const RADIO = { order: [660, 880, 880], idea: [700, 700], yes: [620, 830], no: [
 const OF = {
   weapons: ['shot', 'crack', 'impact', 'boom', 'ring', 'launch', 'cannon', 'breech', 'rocket', 'pin', 'clink', 'flare', 'whistle', 'casing', 'draw', 'struck', 'helmetOff', 'helmetLands', 'click', 'crumble', 'breaks', 'glass', 'slam', 'creak', 'sentry', 'mend', 'placed', 'stick', 'beep', 'glance', 'smoke', 'hiss'],
   vehicles: ['motors', 'motor', 'clatter', 'rotor', 'clang', 'crash', 'burst', 'rim', 'door', 'servo', 'aloft', 'slide', 'buzzer', 'jet'],
-  around: ['grapple', 'flick', 'happen', 'step', 'fall', 'landed', 'canopy', 'rustle', 'snap', 'thud', 'song', 'owl', 'blaze', 'burn', 'weather', 'update'],
+  around: ['swim', 'grapple', 'flick', 'happen', 'step', 'fall', 'landed', 'canopy', 'rustle', 'snap', 'thud', 'song', 'owl', 'blaze', 'burn', 'weather', 'update'],
   radio: ['speak', 'radio', 'flag'], screen: ['marked', 'pick'],
 };
 export class Sound extends AudioCore {
@@ -28,7 +28,7 @@ export class Sound extends AudioCore {
   ready() {
     // One value that is no number stays in a filter for good, and the browser then plays nothing at all. The engine's muffling
     // filter lies in the way of every sound and the game never closes it, so it is left out; tend() watches the rest.
-    this.ear = this.ctx.createAnalyser(); this.ear.fftSize = 32; this.master.connect(this.ear); this.master.disconnect(this.muffler); this.open = this.ctx.createGain(); this.master.connect(this.open).connect(this.mix); this.deaf = null; this.clock = null;
+    this.ear = this.ctx.createAnalyser(); this.ear.fftSize = 32; this.master.connect(this.ear); this.master.disconnect(this.muffler); this.open = this.ctx.createGain(); this.sunk = this.ctx.createBiquadFilter(); this.sunk.type = 'lowpass'; this.sunk.Q.value = 0.3; this.sunk.frequency.value = 20000; this.under_ = false; this.master.connect(this.open).connect(this.sunk).connect(this.mix); this.deaf = null; this.clock = null;
     // filters and places worked out 375 times a second instead of 48,000: it can't be heard, and it is much less work
     const slow = (o, keys) => { for (const k of keys) if (o[k]) try { o[k].automationRate = 'k-rate'; } catch { /* (not in every browser) */ } return o; }, x = this.ctx, B = x.createBiquadFilter.bind(x), P = x.createPanner.bind(x), where = ['positionX', 'positionY', 'positionZ'];
     x.createBiquadFilter = () => slow(B(), ['frequency', 'Q', 'gain', 'detune']); x.createPanner = () => slow(P(), where); slow(x.listener, [...where, 'forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ']);
@@ -39,7 +39,7 @@ export class Sound extends AudioCore {
     const n = Math.floor(c.sampleRate * 5), ir = c.createBuffer(2, n, c.sampleRate); for (let k = 0; k < 2; k++) { const q = ir.getChannelData(k); let a = 0, b2 = 0; for (let i = 0; i < n; i++) { const u = i / n; a += ((Math.random() * 2 - 1) - a) * (0.03 * (1 - u) + 0.008); b2 += (a - b2) * 0.08; q[i] = b2 * (1 - u) ** 2.2 * Math.min(1, i / (c.sampleRate * 0.12)) * (1 + 0.5 * Math.sin(u * 40 + k)); } }
     const far = c.createConvolver(), into = c.createGain(), wet = c.createGain(), dry = c.createGain(); far.buffer = ir; wet.gain.value = 1.5; dry.gain.value = 0.6; into.connect(dry).connect(this.master); into.connect(far); wet.connect(this.master); this.roll = { in: into, far, wet, on: false, busy: 0 }; this.rolls();
   }
-  forget() { this.playing = []; this.deaf = this.open = null; this.beds = null; this.bus = null; this.moving = []; this.sky = null; this.engines = null; this.turned = null; this.hearth = this.air = null; this.flying = 0; }
+  forget() { this.playing = []; this.deaf = this.open = this.sunk = null; this.beds = null; this.bus = null; this.moving = []; this.sky = null; this.engines = null; this.turned = null; this.hearth = this.air = null; this.flying = 0; }
   buffer(secs, fill) { const r = this.ctx.sampleRate, b = this.ctx.createBuffer(1, Math.floor(secs * r), r), d = b.getChannelData(0); fill(d, r); const n = Math.floor(r * 0.05); for (let i = 0; i < n; i++) d[i] = d[i] * (i / n) + d[d.length - n + i] * (1 - i / n); return b; }   // (the seam is blended, so a loop doesn't click)
   crickets() { return this.buffer(8, (d, r) => { for (let k = 0; k < 7; k++) { const f = 3300 + k * 230 + rnd(-60, 60), rate = rnd(1.1, 2.3), v = rnd(0.02, 0.075), off = Math.random(); for (let i = 0; i < d.length; i++) { const t = i / r, p = (t * rate + off) % 1; if (p > 0.34) continue; const trill = Math.max(0, Math.sin(p * rate ** -1 * 6.283 * 34)); d[i] += Math.sin(t * f * 6.283) * trill * trill * v * Math.sin(p / 0.34 * 3.1416); } } }); }
   get war() { return this.level.war; }
@@ -188,7 +188,7 @@ export class Sound extends AudioCore {
   // made anew each time and taken out after: it costs nothing otherwise, and can't stay broken (see ready)
   deafen(k) {
     if (!this._live() || !this.open) return; const c = this.ctx, t = c.currentTime, secs = 1.2 + 4.3 * k, was = this.deaf; if (was && was.k * clamp01((was.till - t) / was.secs) > k) return;   // (still worse from the last one)
-    let D = was; if (!D) { D = this.deaf = { f: c.createBiquadFilter(), g: c.createGain(), ring: c.createGain() }; D.f.type = 'lowpass'; D.f.Q.value = 0.4; D.f.frequency.value = 9000; D.g.gain.value = 0; this.master.connect(D.f).connect(D.g).connect(this.mix); D.ring.connect(this.mix); }
+    let D = was; if (!D) { D = this.deaf = { f: c.createBiquadFilter(), g: c.createGain(), ring: c.createGain() }; D.f.type = 'lowpass'; D.f.Q.value = 0.4; D.f.frequency.value = 9000; D.g.gain.value = 0; this.master.connect(D.f).connect(D.g).connect(this.sunk); D.ring.connect(this.mix); }
     D.ring.gain.value = this.level.weapons; Object.assign(D, { k, secs, till: t + secs }); const on = t + 0.09,   // (the blow itself is heard first)
       hold = secs * 0.3, to = (p, v, at, tau) => p.setTargetAtTime(v, at, tau); for (const p of [this.open.gain, D.g.gain, D.f.frequency]) p.cancelScheduledValues(t);
     to(this.open.gain, 1 - Math.min(1, 0.55 + k), on, 0.03); to(D.g.gain, Math.min(1, 0.55 + k) * 0.85, on, 0.03); to(D.f.frequency, 1500 - 1080 * k, on, 0.03); to(D.f.frequency, 7000, t + hold, secs * 0.35); to(this.open.gain, 1, t + secs * 0.75, secs * 0.12); to(D.g.gain, 0, t + secs * 0.75, secs * 0.12);
@@ -332,6 +332,16 @@ export class Sound extends AudioCore {
     if (what === 'shot') { this._noise(c.out, t, 0.07, { type: 'lowpass', freq: 1500, q: 0.5, gain: 1, attack: 0.001, sweepTo: 240 }); this._tone(c.out, t, 0.08, 190, 70, 0.8); this._noise(c.out, t + 0.03, 0.34, { type: 'bandpass', freq: 3400, q: 1.6, gain: 0.22, attack: 0.03, sweepTo: 2100 }); }
     else if (what === 'caught') { this._noise(c.out, t, 0.02, { type: 'highpass', freq: 2400, q: 0.6, gain: 0.8, attack: 0.0004 }); for (const [f, g] of [[1260, 0.4], [2130, 0.28], [3480, 0.16]]) this._tone(c.out, t, 0.12, f * rnd(0.97, 1.03), f * 0.98, g); this._noise(c.out, t + 0.09, 0.11, { type: 'bandpass', freq: 1700, q: 1.2, gain: 0.35, attack: 0.02, sweepTo: 900 }); }
     else { this._noise(c.out, t, 0.05, { type: 'lowpass', freq: 420, q: 0.6, gain: 0.8, attack: 0.002, sweepTo: 140 }); this._noise(c.out, t + 0.02, 0.09, { type: 'bandpass', freq: rnd(1300, 2100), q: 0.8, gain: 0.16, attack: 0.015 }); }
+  }
+  // his ears are under water: all the rest is dull and far
+  below(on) { if (!this.sunk || !this._live() || on === this.under_) return; this.under_ = on; this.sunk.frequency.cancelScheduledValues(this.ctx.currentTime); this.sunk.frequency.setTargetAtTime(on ? 420 : 20000, this.ctx.currentTime, on ? 0.05 : 0.12); }
+  // swimming: 'stroke' (an arm through the water), 'under' (the same down there), 'in', 'down' (he dives), 'up' (head out, and a breath), 'out'
+  swim(what, x, y, z) {
+    const big = what === 'in' || what === 'up' || what === 'out' || what === 'down', c = this._chain([x, y, z], big ? 1.5 : what === 'under' ? 0.8 : 0.7, big ? 50 : 28, 0.04); if (!c) return; const t = c.when, N = (at, dur, o) => this._noise(c.out, t + at, dur, { q: 0.6, ...o });
+    if (what === 'under') { N(0, 0.6, { type: 'lowpass', freq: 380, gain: 0.8, attack: 0.18, sweepTo: 160 }); for (let i = 0; i < 4; i++) { const f = rnd(180, 420); this._tone(c.out, t + rnd(0.1, 0.6), 0.07, f, f * 1.9, 0.16); } return; }
+    N(0, big ? 0.55 : 0.42, { type: 'bandpass', freq: rnd(700, 1000), gain: big ? 0.9 : 0.5, attack: big ? 0.015 : 0.1, sweepTo: 380 }); N(0.05, big ? 0.7 : 0.35, { type: 'highpass', freq: 2600, gain: big ? 0.28 : 0.12, attack: 0.06 });
+    for (let i = 0; i < (big ? 9 : 4); i++) { const f = rnd(420, 1100); this._tone(c.out, t + rnd(0.08, big ? 0.8 : 0.45), 0.045, f, f * rnd(1.4, 2), rnd(0.05, 0.13)); }
+    if (what === 'up') N(0.25, 0.5, { type: 'bandpass', freq: 1500, q: 1.1, gain: 0.32, attack: 0.16, sweepTo: 2300 });
   }
   beep(x, y, z, k) { const c = this._chain([x, y, z], 5, 70, 0.08, false); if (!c) return; const t = c.when, f = 2050 + 420 * k; this._tone(c.out, t, 0.055, f, f, 0.55); this._tone(c.out, t, 0.055, f * 2, f * 2, 0.14); }
   // a stroke of the repair tool: the hiss of the flame, and its crackle where it is held on something (at)

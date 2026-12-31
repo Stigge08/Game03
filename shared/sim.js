@@ -22,6 +22,7 @@ import { besideSentries, sentryOf, sentryWait } from './sentry.js';
 import { KINDS as BASE_GUNS, besideGuns, gunBullet, gunBy, limit } from './emplacement.js';
 import { CHARGE, carried, chargeOf, press } from './charges.js';
 import * as hook from './grapple.js';
+import * as sea from './swim.js';
 import { HELI, NOSE, PODS, clear, gunAim } from './heli.js';
 import { TANK, hatchAim, kick, layGun, mans } from './tank.js';
 import { SEAT as ROOF_SEAT, roofAim } from './roofgun.js';
@@ -46,12 +47,12 @@ export const ticksOf = (id) => Math.round(CLIPS[id - 1].dur / (CLIPS[id - 1].rat
 
 // The view's line: how high over the feet and how far to the right. up: ticks the weapon has been up; ready: ticks it
 // stays up after the last shot; cool: ticks to the next one; shots: counted, so others see each one
-const EYE = { stand: 1.58, crouch: 1.12, down: 0.7, armed: 0.84, hip: 0.42, aim: 0.66 }, RAISE = 4, READY = 45, COOLING = 2, WARMS = 17;
+const EYE = { stand: 1.58, crouch: 1.12, down: 0.7, armed: 0.84, hip: 0.42, aim: 0.66, swims: 1.95, under: 1.5 }, RAISE = 4, READY = 45, COOLING = 2, WARMS = 17;
 export function newSoldier(kit = 0) {   // kit: his class (classes.js)
   const C = CLASSES[kit]; return { kit, lightOff: false, lightBroken: false, helmet: C.helmet, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aimYaw: 0, aimPitch: 0, grounded: true, crouch: false, prone: false, aim: false, buttons: 0,
     weapon: 0, next: 0, launched: false, knockback: 0, act: 0, actT: 0, hit: 0, hitN: 0, ex: 0, ey: 0, ez: 0, ox: 0, oz: 0, hang: 0,
     eye: EYE.stand, side: EYE.hip, hp: 100, dead: false, mag: C.gun.mag, spare: C.gun.spare, mag2: GUNS[2].mag, spare2: GUNS[2].spare, mag3: GUNS[C.launcher]?.mag || 0, spare3: C.rockets, nades: C.nades, smokes: C.smokes, packs: isPack(C.tool) ? HAS : 0, lob: 0, pull: 0, cool: 0, heat: 0, up: 0, ready: 0, shots: 0, aid: 0, grab: 0, ride: 0, seat: 0, man: 0,   // man: which gun of a base he is at, counted from 1 (emplacement.js); ride: which car he sits in, counted from 1
-    air: 0, leg: 0, call: 1, flare: 0, wait: 0, laid: 0, grap: 0, grapT: 0, grapH: 0, grapB: 0, grapI: 0, grapC: 0, turn: 0 };   // air: in the plane, falling, under a parachute (sky.js). call: what a flare asks for, flare: ticks since he began to fire one, wait: ticks until the next (strike.js), or until he has another pack (packs.js), of which he carries `packs`; lob: the grenade he throws is a smoke grenade (smokes: how many he has); laid: how many breach packs or proximity bombs he has used (charges.js)
+    air: 0, leg: 0, call: 1, flare: 0, wait: 0, laid: 0, grap: 0, grapT: 0, grapH: 0, grapB: 0, grapI: 0, grapC: 0, turn: 0, swim: 0, swimT: 0, lung: 0 };   // air: in the plane, falling, under a parachute (sky.js). call: what a flare asks for, flare: ticks since he began to fire one, wait: ticks until the next (strike.js), or until he has another pack (packs.js), of which he carries `packs`; lob: the grenade he throws is a smoke grenade (smokes: how many he has); laid: how many breach packs or proximity bombs he has used (charges.js)
 }
 export function spawnSoldier(s, map, offset = [0, 0], from = map.meta.spawn) {
   const x = from.x + offset[0], z = from.z + offset[1];
@@ -246,6 +247,7 @@ function recoilDistance(map, s, way) {
 }
 export function knock(map, s, way = null, launched = false, sniper = false) {
   if (s.ride) leave(map, s, true); if (s.grap >= hook.HANGS) { way = s.yaw + Math.PI; hook.drop(s); }   // (from the grappling hook's rope: away from the wall, whoever hit him)
+  if (s.swim) return;   // (in the water he drifts: swim.js)
   const lay = s.prone;
   if (lay) {
     s.x -= Math.sin(s.yaw) * LIE; s.z -= Math.cos(s.yaw) * LIE;
@@ -271,7 +273,7 @@ function turnOver(map, s) {
   const H = map.half - MOVE.margin, [x, z] = collide(map, s, clamp(s.x + Math.sin(s.yaw) * LIE, -H, H), clamp(s.z + Math.cos(s.yaw) * LIE, -H, H), MOVE.low), g = groundAt(map, x, z, s.y), w = waterAt(map, x, z);
   if (Math.abs(g - s.y) < 0.9 && !(w !== null && w - g > MOVE.wade)) { s.x = x; s.y = g; s.z = z; } s.yaw = wrapAngle(s.yaw + Math.PI); settle(s);
 }
-export function perish(map, s, way = null) { if (!isDown(s)) knock(map, s, way); else if (s.act !== ID.downed) { turnOver(map, s); begin(s, ID.downed); s.actT = ticksOf(ID.downed); } s.hp = 0; s.dead = true; }   // (from sitting: lies down again)
+export function perish(map, s, way = null) { if (s.swim) { Object.assign(s, { hp: 0, dead: true, act: 0, actT: 0, next: 0, ox: 0, oz: 0, hang: 0 }); s.swim = sea.below(s) ? sea.UNDER : sea.FLOATS; s.swimT = 0; return; } if (!isDown(s)) knock(map, s, way); else if (s.act !== ID.downed) { turnOver(map, s); begin(s, ID.downed); s.actT = ticksOf(ID.downed); } s.hp = 0; s.dead = true; }   // (from sitting: lies down again)
 // how far (x, z) is from someone lying down, head to feet; REACH: near enough to help
 export const REACH = 1.6;
 export function toFallen(q, x, z) { const f = Math.sin(q.yaw), g = Math.cos(q.yaw), flat = q.act === ID.downed, k = clamp((x - q.x) * f + (z - q.z) * g, flat ? 0 : -0.7, flat ? 1.8 : 0.9); return Math.hypot(q.x + f * k - x, q.z + g * k - z); }
@@ -284,8 +286,8 @@ function jump(s) { if (s.act && !clipOf(s.act).soft) { s.vy = MOVE.jump; s.groun
 // trying for GRAB ticks (`grab`), so a car that comes past can be caught
 const GRAB = 45;
 function board(map, s) {
-  const to = s.grounded && !s.dead && !s.prone && !isDown(s) && !getsUp(s) && map.cars && !clipOf(s.act)?.travel ? seatFor(map, s) : null; if (!to) return false; const door = atDoor(map, s, to), { x, y, z } = s;
-  Object.assign(s, { weapon: 0, next: 0, launched: false, knockback: 0, act: 0, actT: 0, up: 0, ready: 0, cool: 0, heat: 0, eye: EYE.stand, side: EYE.hip, ox: 0, oz: 0, grab: 0, flare: 0 }); sit(map, s, to); if (map.cars[to.car - 1].kind) return true; if (door) begin(s, ID.vehicle_enter_driver); else { Object.assign(s, { x, y, z }); hop(map, s); } ride(map, s); return true;
+  const to = (s.grounded || s.swim === sea.FLOATS) && !s.dead && !s.prone && !isDown(s) && !getsUp(s) && map.cars && !clipOf(s.act)?.travel ? seatFor(map, s) : null; if (!to) return false; const door = atDoor(map, s, to), { x, y, z } = s;
+  Object.assign(s, { weapon: 0, next: 0, launched: false, knockback: 0, act: 0, actT: 0, up: 0, ready: 0, cool: 0, heat: 0, eye: EYE.stand, side: EYE.hip, ox: 0, oz: 0, grab: 0, flare: 0, swim: 0, swimT: 0 }); sit(map, s, to); if (map.cars[to.car - 1].kind) return true; if (door) begin(s, ID.vehicle_enter_driver); else { Object.assign(s, { x, y, z }); hop(map, s); } ride(map, s); return true;
 }
 function command(map, s, cmd, shot, input) {
   const hooks = cmd === CMD.HOOK; if (hooks) cmd = CMD.USE;   // (as USE, and the grappling hook if there is nothing else: whoever asks has its clips)
@@ -474,6 +476,13 @@ function manning(map, s, input, shot) {
 // Where his hook would hold now, or null (also what the marker on the screen asks)
 export const hookFor = (map, s) => (hook.ready(s) && s.grounded && !s.aid && !s.man && !s.flare && !s.next && !s.aim && !s.dead && !busy(s) && !isDown(s) ? hook.hookAt(map, s, groundAt, houseHit, blockedAt) : null);
 const blockedAt = (map, s, x, z) => { const [a, b] = collide(map, s, x, z, MOVE.tall); return Math.abs(a - x) + Math.abs(b - z) > 0.02; };
+// In deep water: what he had in his hands is on his back, and comes out again on land
+export function intoWater(s) { const k = kept(s) || (s.weapon ? THROW + (s.weapon <= 3 ? s.weapon : 1) : 0); s.weapon = 0; s.next = k; sea.begin(s); settle(s); }
+function swimming(map, s, input) {
+  const pressed = input.buttons & ~s.buttons, b = input.buttons; s.buttons = b; s.aimYaw = input.yaw; s.aimPitch = input.pitch; s.eye += ((s.swim === sea.UNDER || s.swim === sea.DIVES ? EYE.under : EYE.swims) - s.eye) * 0.08; s.side += (EYE.hip - s.side) * 0.17;
+  if (input.cmd === CMD.USE && s.hp > 0 && board(map, s)) return settle(s); const l = Math.max(1, Math.hypot(input.mx, input.mz));
+  sea.swim(map, s, { mx: input.mx / l, mz: input.mz / l, down: !!(b & BTN.CROUCH), pressed: !!(pressed & BTN.CROUCH), jump: !!(b & BTN.JUMP), fast: !!(b & BTN.SPRINT), slow: !!(b & BTN.WALK), yaw: input.yaw, pitch: input.pitch }, groundAt, collide, map.half); settle(s);
+}
 // On the hook: he shoots it, walks to the wall, clips on, and is on the rope (grapple.js). Hanging still he has his pistol
 function grappling(map, s, input, shot) {
   const pressed = input.buttons & ~s.buttons, trigger = !!(input.buttons & BTN.FIRE), sights = !!(input.buttons & BTN.AIM), off = !!(pressed & BTN.CROUCH), use = input.cmd === CMD.USE || input.cmd === CMD.HOOK; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch; s.vx = s.vz = 0; s.aim = false;
@@ -506,7 +515,7 @@ export function step(map, s, input, shot) {
   if (s.wait || s.packs < HAS) more(s, classOf(s).tool);
   if (s.man) { if (map.guns?.[s.man - 1]?.hp > 0 && s.hp > 0 && !s.dead && !s.ride && !s.air) return manning(map, s, input, shot); s.man = s.up = 0; s.heat = 0; }
   if (s.air) { s.aid = 0; return sky(map, s, input); }
-  if (s.ride) { if (map.cars?.[s.ride - 1]) return riding(map, s, input, shot); s.ride = 0; } s.hold = false; s.hang = 0; if (clipOf(s.act)?.car) begin(s, 0);
+  if (s.ride) { if (map.cars?.[s.ride - 1]) return riding(map, s, input, shot); s.ride = 0; } s.hold = false; if (s.swim) return swimming(map, s, input); if (s.lung) s.lung = Math.max(0, s.lung - sea.GASP); s.hang = 0; if (clipOf(s.act)?.car) begin(s, 0);
   if (map.cars?.length && s.hp > 0 && !s.dead && !s.prone && !s.aid && !isDown(s) && !getsUp(s) && !clipOf(s.act)?.travel && upRamp(map, s)) { Object.assign(s, { next: 0, act: 0, actT: 0, ready: 0, eye: EYE.stand, side: EYE.hip, grab: 0, flare: 0, crouch: false, aim: false, buttons: input.buttons }); return settle(s); }
   const pressed = input.buttons & ~s.buttons; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch;
   if (s.aid || input.buttons & BTN.USE) input = helping(map, s, input);
@@ -554,9 +563,10 @@ export function step(map, s, input, shot) {
   if (c?.loop && c.upper && s.aim) { begin(s, 0); c = null; }
 
   if (s.act === ID.revive_other_loop && !s.aid && wants) { begin(s, ID.revive_other_exit); return settle(s); }   // (the test panel)
-  if (!s.act && s.next > THROW && !s.weapon && !s.aid && s.grounded) { rearm(s); c = clipOf(s.act); }   // (up again: what he had in his hands comes out)
+  if (s.weapon && !s.act && !s.next && s.grounded && (waterAt(map, s.x, s.z) ?? -1e9) > s.y + 1.2) { s.next = THROW + (s.weapon <= 3 ? s.weapon : 1); putAway(s); }   // (up to his chest in water: on his back, before he swims)
+  if (!s.act && s.next > THROW && !s.weapon && !s.aid && s.grounded && !((waterAt(map, s.x, s.z) ?? -1e9) > s.y + 1.1)) { rearm(s); c = clipOf(s.act); }   // (up again: what he had in his hands comes out)
   // crouching and standing up
-  const low = !!(input.buttons & BTN.CROUCH) || s.act === ID.stick_charge_ground;
+  const low = (!!(input.buttons & BTN.CROUCH) && !((waterAt(map, s.x, s.z) ?? -1e9) > s.y + 0.85)) || s.act === ID.stick_charge_ground;
   if (s.grounded && !locked && low !== s.crouch && (low || headroom(map, s))) { s.crouch = low; if (!wants && (!s.act || c?.soft)) begin(s, low ? ID.stand_to_crouch : ID.crouch_to_stand); }
   // and on down on the front, with a gun in his hands: as soon as he has sunk into the crouch and there is room
   if (input.buttons & BTN.PRONE && s.crouch && s.eye < 1.25 && s.grounded && !locked && s.weapon >= 1 && s.weapon <= 3 && !s.next && !s.aid && (!s.act || c?.soft)) { const at = roomToLie(map, s); if (at) { s.prone = true; begin(s, ID.crouch_to_prone); s.ex = at.x; s.ez = at.z; s.ey = at.yaw; s.vx = s.vz = 0; s.aim = false; s.up = 0; return settle(s); } }
@@ -588,7 +598,6 @@ export function step(map, s, input, shot) {
   let [x, z] = collide(map, s, s.x + s.vx * DT, s.z + s.vz * DT, tall);
   x = clamp(x, -H, H); z = clamp(z, -H, H);
   const w1 = waterAt(map, x, z), d1 = w1 === null ? 0 : w1 - heightAt(map, x, z);
-  if (d1 > MOVE.wade && d1 > depth) { x = s.x; z = s.z; s.vx = s.vz = 0; }   // no swimming yet: deep water stops you
   if (s.grounded) { s.vx = (x - s.x) / DT; s.vz = (z - s.z) / DT; }
   s.x = x; s.z = z;
   const g = groundAt(map, x, z, s.y);
@@ -597,6 +606,10 @@ export function step(map, s, input, shot) {
     s.vy -= MOVE.gravity * DT; const was = s.y; s.y += s.vy * DT;
     if (map.houses && s.vy > 0) { const over = ceiling(map, x, z, was + 0.9) - tall; if (s.y > over) { s.y = Math.max(was, over); s.vy = 0; } }   // (his head against the ceiling)
     if (s.y <= g) { const hard = -s.vy; s.y = g; s.vy = 0; s.grounded = true; if (hard > 2.4 && !wants && !busy(s)) begin(s, ID.land); }
+  }
+  if (w1 !== null && !locked && !isDown(s) && s.hp > 0) {   // out of his depth he swims; and a bank he can't walk up he climbs
+    if (w1 - s.y > sea.STARTS && w1 - g > sea.STARTS) return intoWater(s);
+    if (s.grounded && w1 - s.y > 0.7 && wants) { const l = Math.hypot(dx, dz), at = sea.edge(map, s, dx / l, dz / l, groundAt, collide); if (at) { intoWater(s); sea.climb(s, at); return settle(s); } }
   }
   // facing: the way it goes. While aiming the body keeps to the aim: straight aside he steps sideways, back he walks
   // backwards, and in between he turns a little (crouched there are only steps ahead, and those reversed)

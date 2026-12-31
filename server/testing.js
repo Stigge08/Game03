@@ -12,7 +12,8 @@ import { newTank, onHull } from '../shared/tank.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { fixtures, lights, wiring, setBroken } from '../shared/lights.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
-import { TICK_RATE, groundAt, knock, newSoldier, windowFor, spawnSoldier, landing, outfit, restock } from '../shared/sim.js';
+import { TICK_RATE, groundAt, knock, newSoldier, windowFor, spawnSoldier, landing, outfit, restock, intoWater } from '../shared/sim.js';
+import { LINE, LUNG, UNDER, runs } from '../shared/swim.js';
 import { CLASSES, gadgetOf } from '../shared/classes.js';
 import { CHARGE, NEAR, chargeOf } from '../shared/charges.js';
 import { MATE, SQUAD } from '../shared/squad.js';
@@ -21,7 +22,7 @@ import { fits } from '../shared/prone.js';
 import { midOf, plotOf } from '../shared/fire.js';
 import { bulletOf, meet } from '../shared/bullets.js';
 import { treeAt } from '../shared/trees.js';
-import { GONE, K, M, MOST_HOUSES, STONE, WOOD, army, setHouses, raise, houseHit, quarter, spot, toHouse, toWorld } from '../shared/houses.js';
+import { CONCRETE, GONE, K, WHOLE, M, MOST_HOUSES, STONE, WOOD, army, setHouses, raise, snap, houseHit, quarter, spot, toHouse, toWorld } from '../shared/houses.js';
 import { OFTEN, place, village } from '../shared/build.js';
 import { HANGS, WALL, begin, beside, hookAt, openings } from '../shared/grapple.js';
 import { SAY } from '../shared/squad.js';
@@ -84,6 +85,14 @@ const THINGS = {
   l_step: { group: 'Transport doors and jumping', name: 'I stand in its hold, 2 m up, side doors open', does: (t, p, l) => t.heli(p, l, { up: 2, seat: CREW, kind: LIFT, sides: true }) },
   l_jump: { group: 'Transport doors and jumping', name: 'I stand in its hold, 130 m up: green light', does: (t, p, l) => t.heli(p, l, { up: 130, seat: CREW, kind: LIFT }) },
   l_low: { group: 'Transport doors and jumping', name: 'I stand in its hold, 60 m up: red light', does: (t, p, l) => t.heli(p, l, { up: 60, seat: CREW, kind: LIFT }) },
+  sw_deep: { group: 'Swimming', name: 'I float in deep water: swim, dive, come up', does: (t, p) => t.bathe(p, 'deep') },
+  sw_shore: { group: 'Swimming', name: 'On a shore: walk in, and out again', does: (t, p) => t.bathe(p, 'shore') },
+  sw_edge: { group: 'Swimming', name: 'In the water before a jetty: climb out', does: (t, p) => t.bathe(p, 'edge') },
+  sw_breath: { group: 'Swimming', name: 'Under water with 5 s of breath left', does: (t, p) => t.bathe(p, 'breath') },
+  sw_fall: { group: 'Swimming', name: 'I hang under a parachute over deep water', does: (t, p) => t.bathe(p, 'fall') },
+  sw_dead: { group: 'Swimming', name: 'I float, and in 5 s I am shot', does: (t, p) => t.bathe(p, 'dead') },
+  sw_bot: { group: 'Swimming', name: 'A mate swims past me and goes ashore', does: (t, p) => t.bathe(p, 'mate') },
+  sw_foe: { group: 'Swimming', name: 'I stand on a shore, an enemy swims: shoot, and he dives', does: (t, p) => t.bathe(p, 'foe') },
   gh_window: { group: 'Grapple hook', name: 'Before a high window with glass', does: (t, p, l) => t.hook(p, l, false) },
   gh_roof: { group: 'Grapple hook', name: 'Before the edge of a roof', does: (t, p, l) => t.hook(p, l, true) },
   gh_hangar: { group: 'Grapple hook', name: 'Before the hangar of our base', does: (t, p) => t.climb(p, K.vault) },
@@ -382,9 +391,9 @@ export class Testing {
   // The last test ends: its vehicles, targets, soldiers and what they left lying about go, and he stands on the ground, whole. Houses and
   // models put down stay. True if there are vehicles that take a moment to go
   fresh(p) {
-    const { game, map } = this, { s } = p, b = game.battle; this.running = false; clearInterval(p.refill); this.dismiss(); p.foe = null; if (s.ride || s.air || s.man || s.grap || s.hp <= 0) { game.garage.out(p); spawnSoldier(s, map, [0, 0], landing(map, s.x, s.z)); } s.hp = 100; p.hurtAt = p.shotAt = -1e9;
+    const { game, map } = this, { s } = p, b = game.battle; this.running = false; clearInterval(p.refill); this.dismiss(); p.foe = null; if (s.ride || s.air || s.man || s.grap || s.swim || s.hp <= 0) { game.garage.out(p); spawnSoldier(s, map, [0, 0], landing(map, s.x, s.z)); } s.hp = 100; p.hurtAt = p.shotAt = -1e9;
     const cars = this.own, gone = this.order.filter((o) => o === 'car' || o === 'targets' || o.pads); this.order = this.order.filter((o) => !gone.includes(o)); if (gone.includes('targets')) game.practice.clear(); for (const o of gone) if (o.pads) this.releaseRange(o); const houses = new Set(gone.flatMap((o) => o.houses || [])); if (houses.size) game.build(map.houses.list.filter((h) => !houses.has(h))); if (cars) this.remove(cars);
-    if (b) for (const q of [...b.bots.all()]) { if (b.rest === 'away') { b.bots.leave(q); continue; } Object.assign(q.bot, { free: false, crew: false, calm: 0, noAid: 0, patrol: null, request: null }); if (q.bot.hold === Infinity) q.bot.hold = 0; }
+    if (b) for (const q of [...b.bots.all()]) { if (b.rest === 'away') { b.bots.leave(q); continue; } Object.assign(q.bot, { ashore: null, free: false, crew: false, calm: 0, noAid: 0, patrol: null, request: null }); if (q.bot.hold === Infinity) q.bot.hold = 0; }
     if (b?.rest) { game.charges.clear(); game.sentries.clear(); game.screens.clear(); game.strikes.clear(); game.packs.list = []; game.combat.bullets = []; game.combat.nades = []; } return !!cars;
   }
   // to another place on the map, on his feet
@@ -700,6 +709,29 @@ export class Testing {
     for (let d = type === 'barn' ? 14 : 11; d < 34; d += 2) for (const a of [0, 0.25, -0.25, 0.5, -0.5]) { const h = place(map, { type, seed, x: s.x + Math.sin(yaw + a) * d, z: s.z + Math.cos(yaw + a) * d, t, face: 0 }); if (h && this.clear(h)) return this.build([h], { type, x: h.x, z: h.z, t }); } return this.build([]);
   }
   // a bot who uses the hook at a house by a flag, and he where he sees it
+  // In or by the water nearest to him. The places are looked for once for each map: deep water with room round it, shores one walks in from, edges one climbs out over
+  waters() {
+    const { map } = this; if (this.wet?.map === map) return this.wet; const W = (this.wet = { map, deep: [], shore: [] }), H = map.half - 30, depth = (x, z) => { const w = waterAt(map, x, z); return w === null ? -1 : w - heightAt(map, x, z); };
+    for (let z = -H; z <= H; z += 4) for (let x = -H; x <= H; x += 4) { const d = depth(x, z); if (d < 1.6 || runs(map, x, z, waterAt(map, x, z))) continue;   // (still water only)
+      if (d > 3.2 && [0, 1, 2, 3, 4, 5, 6, 7].every((k) => depth(x + Math.sin(k * 0.785) * 9, z + Math.cos(k * 0.785) * 9) > 2.3)) W.deep.push({ x, z, yaw: 0 });
+      for (let k = 0; k < 8; k++) { const yaw = k * Math.PI / 4, S = Math.sin(yaw), C = Math.cos(yaw); let l = 1; while (l < 16 && depth(x + S * l, z + C * l) > 0.15) l += 1; if (l >= 16) continue; const X = x + S * (l + 1.5), Z = z + C * (l + 1.5), q = landing(map, X, Z); if (l > 4 && Math.hypot(q.x - X, q.z - Z) < 0.1 && depth(X, Z) < 0 && this.battlesOpen(X, Z)) W.shore.push({ x: X, z: Z, yaw: yaw + Math.PI, from: { x, z } }); } }
+    return W;
+  }
+  battlesOpen(x, z) { const n = this.game.battle?.nav; return !n || n.open(x, z); }
+  bathe(p, what) {
+    const { map, game } = this, { s } = p; if (s.hp <= 0 || s.ride) return NO('On your feet, please'); const W = this.waters(), list = W[what === 'shore' || what === 'foe' ? 'shore' : 'deep']; if (!list.length) return NO('No such water on this map'); const near = (l, o) => l.reduce((a, q) => { const d = Math.hypot(q.x - o.x, q.z - o.z); return d < a.d ? { d, q } : a; }, { d: Infinity }).q, at = near(list, s), w = waterAt(map, at.x, at.z);
+    let yaw = at.yaw; if (list === W.deep) { const q = W.shore.length ? near(W.shore, at) : at; yaw = Math.atan2(q.x - at.x, q.z - at.z); } const said = (text) => ({ ...YES(text), yaw, pitch: what === 'fall' ? -0.5 : -0.12 }); Object.assign(s, { act: 0, actT: 0, crouch: false, prone: false, air: 0, grap: 0, swim: 0, lung: 0, hp: 100 }); this.stand(p, at, w ?? heightAt(map, at.x, at.z), yaw); s.aimYaw = yaw; p.safeTill = game.tick + 15 * TICK_RATE;
+    if (what === 'shore') return said('Walk on into the water');
+    if (what === 'fall') { yaw += Math.PI; s.yaw = s.aimYaw = yaw; Object.assign(s, { air: 3, up: 200, grounded: false, y: w + 14, weapon: 0, next: 0, vy: -4 }); return said('He swims where he comes down'); }
+    if (what !== 'foe') { intoWater(s); s.y = Math.fround(w - LINE); if (what === 'breath') { s.swim = UNDER; s.y = Math.fround(w - LINE - 1.4); s.lung = LUNG - 300; return said('Hold on to crouch, or come up with Jump'); } }
+    if (what === 'edge') { const X = at.x + Math.sin(yaw) * 9.5, Z = at.z + Math.cos(yaw) * 9.5, h = raise(snap({ x: X, z: Z, y: w + 0.42, t: Math.round((yaw + Math.PI) / (Math.PI / 8)) & 15, w: 3, d: 3, n: 1, m: CONCRETE, b: [{ k: K.pave, i: 1, j: 1, f: 0, s: 0, h: 0, st: WHOLE, m: 0 }] })); this.build([h], { type: 'house', x: X, z: Z, t: h.t }); return said('Swim on: he climbs out by himself'); }
+    if (what === 'dead') { this.bring(p); setTimeout(() => { if (game.players.get(p.id) !== p || !s.swim) return; const by = [...game.players.values()].find((e) => e.bot && e.team && e.team !== p.team && !e.target) || p; game.combat.harm(p, by, 100, null, 0); }, 5000); return said('In 5 s'); }
+    if (what === 'mate' || what === 'foe') {
+      const mate = what === 'mate', b = game.battle; if (!b) return NO('Only in a battle'); this.bring(p, mate, 1); const q = [...b.bots.all()].filter((o) => (o.team === p.team) === mate && o.alive && !o.s.dead && o.s.hp > 0 && !o.target && !o.s.ride).sort((m, n) => b.squads.mates(p, m) - b.squads.mates(p, n))[0];   // (one of another squad: a mate stays with him) if (!q) return NO('No such bot is alive just now');
+      const S = Math.sin(yaw), C = Math.cos(yaw), from = mate ? { x: at.x + S * 5 - C * 2.5, z: at.z + C * 5 + S * 2.5 } : at.from, v = waterAt(map, from.x, from.z); this.armed(q, 0, from.x, from.z, yaw); Object.assign(q.s, { x: Math.fround(from.x), z: Math.fround(from.z), y: Math.fround((v ?? heightAt(map, from.x, from.z)) - LINE) }); if (v !== null) intoWater(q.s); q.safeTill = 0; Object.assign(q.bot, { free: true, hold: 0, climb: null, watch: null, house: null, lie: null, ashore: mate && W.shore.length ? ((o) => [o.x, o.z])(near(W.shore, from)) : null }); if (!mate) yaw = Math.atan2(from.x - at.x, from.z - at.z); return said(mate ? `${q.name} swims ashore` : `${q.name} is in the water`);
+    }
+    return said('Crouch dives, Jump comes up');
+  }
   climber(p, why, foe = false) {
     const b = this.game.battle, { map } = this, K = b?.bots.craft.climbers; if (!b) return NO('Only in a battle'); if (p.s.hp <= 0 || p.s.ride || p.s.air) return NO('On your feet, please'); const all = [...K.of.values()].flatMap((q) => q.list).filter((q) => q.h.again === q.again && (why === 'window' ? !q.o.roof : q.sees)); if (!all.length) return NO('The places are being looked for: try again in half a minute'); const at = all[Math.floor(Math.random() * all.length)], { o } = at, from = (out, side) => { const [x, z] = beside(o, side, WALL + out); return { x, z }; };
     const me = why === 'lead' ? at : from(16, 7), yaw = why === 'lead' ? o.yaw : Math.atan2(o.x - me.x, o.z - me.z); this.bring(p, !foe, why === 'lead' ? 2 : 1); const team = [...b.bots.all()].filter((q) => (why === 'lead' ? b.squads.mates(p, q) : (q.team !== p.team) === foe) && q.alive && !q.s.dead && q.s.hp > 0 && !q.target).slice(0, why === 'lead' ? 2 : 1); if (!team.length) return NO('No such bot is alive just now');

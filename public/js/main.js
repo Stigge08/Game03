@@ -37,6 +37,7 @@ import { TankHud } from './tankhud.js';
 import { TransportView, loadTransport } from './render/transport.js';
 import { RopeView } from './render/ropes.js';
 import { HookHint } from './hook-hint.js';
+import { Breath, dry, sunk, waterSide } from './swim-view.js';
 import { HookMark, HookView } from './render/hook.js';
 import { LiftHud } from './lifthud.js';
 import { HeightMeter } from './height.js';
@@ -48,6 +49,7 @@ import { houseHit, indoors, toWorld, topAt as floorAt } from '/shared/houses.js'
 import { PRONE } from '/shared/prone.js';
 import { wrapAngle } from '/fieldkit/core/math.js';
 import { decodeMap, heightAt, waterAt } from '/shared/terrain.js';
+import { CLIMBS, DIVES, FLOATS, RISES, UNDER, inClip } from '/shared/swim.js';
 import { treeAt } from '/shared/trees.js';
 import { FightHud } from './fighthud.js';
 import { BattleHud, whose } from './battlehud.js';
@@ -110,7 +112,7 @@ const physicalFalls = !mobile || new URLSearchParams(location.search).get('rapie
 // Keep a same-build comparison available on phones without changing desktop contexts.
 const antialias = !mobile || new URLSearchParams(location.search).get('msaa') === '1';
 const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas, { antialias }), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000);
-const hooked = new HookHint(), rides = []; let plane = null, chutes = null, lines = null, hooks = null, packs = null, sentries = null, posts = null, depots = null, camp = null, lamps = null, charges = null, mender = null, helmets = null, fight = null, world = null, assets = null, mine = null, pendingMap = null, joined = false; const others = new Map(), seen = new Set();
+const hooked = new HookHint(), breath = new Breath(document.body), rides = []; let plane = null, chutes = null, lines = null, hooks = null, packs = null, sentries = null, posts = null, depots = null, camp = null, lamps = null, charges = null, mender = null, helmets = null, fight = null, world = null, assets = null, mine = null, pendingMap = null, joined = false; const others = new Map(), seen = new Set();
 const sound = new Sound(), heard = sound.rec.load(), radio = new Radio((id) => (sound.speaks ? sound.spoken.has(id) : 0), (id, k, said) => sound.speak(id, k, said)); const say = (t) => { $('#say').hidden = !t; if (t) $('#say').textContent = t; };
 
 const soloTesting = new URLSearchParams(location.search).has('testing');
@@ -605,11 +607,18 @@ const CUES = { breech_shut: 'shut', rocket_home: 'in', breech_open: 'out', mag_i
 const GADGET_PICS = ['', cells.get('gadget').pic.innerHTML, '<svg viewBox="0 0 24 24"><path class="f" fill-rule="evenodd" d="M5 3h14v3h1.500v2H19v8h1.500v2H19v3H5v-3H3.500v-2H5V8H3.500V6H5zM9 9v6h6V9zM11 11h2v2h-2z"/></svg>', '<svg viewBox="0 0 24 24"><path class="f" d="M12 10a3 3 0 0 1 3 3h3.500l2.500 4.500H3L5.500 13H9a3 3 0 0 1 3-3zM11 3h2v4.500h-2zM4.800 5.200l1.500-1.300 2.900 3.300-1.500 1.300zM19.200 5.200l-1.500-1.300-2.900 3.300 1.500 1.300z"/></svg>'];
 // somebody on a rope is heard as he slides (v: what is remembered of him)
 function slides(v, o, dt, own) { const h = o.hang > 0 ? o.hang : 0, was = v.rope || 0; v.rope = h; if (!was || h <= was) return; v.rub = (v.rub || 0) - dt; if (v.rub < 0) { v.rub = 0.13; sound.slide(o.x, o.y, o.z, own, (h - was) / dt); } }
+// a swimmer is heard, and stirs the water where he goes under and comes up (v: what is remembered of him; view: his SoldierView)
+function splashes(v, o, view) {
+  const was = v.wet || 0, now = o.swim || 0, w = waterAt(world.map, o.x, o.z) ?? o.y, S = view?.S; v.wet = now; const loud = (what, power) => { sound.swim(what, o.x, w, o.z); if (power) world.spray.splash(o.x + Math.sin(o.yaw) * 0.5, w, o.z + Math.cos(o.yaw) * 0.5, power); };
+  if (now !== was && !o.dead) { if (now === FLOATS && !was) loud('in', 0.35); else if (now === DIVES) loud('down', 0.3); else if (now === RISES) v.rises = true; else if (now === CLIMBS) loud('out', 0.35); } if (v.rises && (now !== RISES || inClip(o) > 0.9)) { v.rises = false; loud('up', 0.45); }
+  if (S && S.stroke !== v.strokes) { if (v.strokes !== undefined && now) loud(now === UNDER ? 'under' : 'stroke', 0); v.strokes = S.stroke; }
+}
 const onMine = {}, STILL = { yaw: 0, mx: 0, mz: 0 }, roofOver = (map, s) => groundAt(map, s.x, s.z, 1e4) > s.y + 2;
 // Whoever comes through a window takes glass and bars with him: at the clip's own mark, or as he sits down on the sill
 const KNOCKS = new Map([[BREAK, CLIPS[BREAK - 1].marks.window_break], [RUN_IN, CLIPS[RUN_IN - 1].marks.window_break], [IN, CLIPS[IN - 1].marks.hand_l_down]]);
 function knocks(o) { const at = KNOCKS.get(o.act); if (at !== undefined && secondsIn(o) >= at) world.houses.knock(o.x, o.y, o.z, o.yaw, (x, z, y) => groundAt(world.map, x, z, y + 0.3)); }
 function hud(s) {
+  breath.update(world.map, client.alive && !pair ? s : {}, 1 / 60, hintsOn() && input.mode !== 'touch', (k, n) => input.cap(k, n));
   let plate = null; const down = isDown(s), help = !down && !s.dead && client.nearDown; let use = s.dead ? '' : s.hp === 0 ? 'Give up (hold)' : down ? 'Get up' : help ? `Help up (hold ${helpTime(s)} s)` : s.air ? (s.dead ? '' : s.air === 1 ? (s.ey || !planeNow?.green ? '' : 'Jump') : s.air === 2 && s.up > 40 && !s.ey ? 'Open the parachute' : '') : s.ride ? (s.act || inLift(s) && (s.seat || flown(s) > STEP / 3) ? '' : flown(s) ? (flown(s) >= CHUTE ? 'Jump out' : flown(s) > 1.2 ? '' : 'Get out') : 'Get out') : s.man ? 'Leave the gun' : gunBy(world.map, s) ? 'Take the gun' : seatFor(world.map, s) ? 'Get in' : s.grounded && lamps?.lit && (plate = switchAt(world.map, s)) ? `Light ${plate.h.dark ? 'on' : 'off'}` : ''; const grips = hooked.see(world.map, s, assets.later && client.alive, !!use); if (grips) use = grips.text; input.hook = !!grips?.shoots; input.helping = !!help; input.near = !!use && !input.hook; once('slot', input.orders.want ?? holding(s), (k) => { for (const [id, c] of cells) c.b.classList.toggle('on', id === (k === CHARGE ? 'gadget' : k)); }); once('throw', s.act === ID.grenade_throw, (on) => cells.get('grenade').b.classList.toggle('on', on));
   once('kit', s.kit, (k) => { cells.get(1).pic.replaceChildren(assets.pics[k]); if (CLASSES[k].launcher) cells.get(3).pic.replaceChildren(assets.tubes[CLASSES[k].launcher]); cells.get(1).b.lastChild.textContent = CLASSES[k].gunName; cells.get(1).b.setAttribute('aria-label', CLASSES[k].gunName); for (const q of [3, 4, 5]) cells.get(q).b.hidden = !carries(s, q) && !(q === 4 && PACKS[CLASSES[k].tool]?.holds); cells.get('gadget').b.hidden = !CLASSES[k].gadget; cells.get('gadget').pic.innerHTML = GADGET_PICS[CLASSES[k].gadget || 1]; cells.get('gadget').b.setAttribute('aria-label', GADGETS[CLASSES[k].gadget || 1].name); const gun = gunIn(s, 3); if (gun) { cells.get(3).b.lastChild.textContent = gun.name.split(' ')[0] + 's'; cells.get(3).b.setAttribute('aria-label', gun.name); } if (CLASSES[k].tool) { cells.get(4).pic.innerHTML = CLASSES[k].tool === DETONATOR ? TRIGGER : PACK_PICS[CLASSES[k].tool] || SPANNER; cells.get(4).b.setAttribute('aria-label', PACKS[CLASSES[k].tool].name); } });
   const tool = PACKS[CLASSES[s.kit].tool], left = tool?.wait && !s.packs ? Math.ceil(s.wait / TICK_RATE) : 0; once('tool', tool ? tool.name + left + s.packs : '', () => { if (!tool) return; const { b } = cells.get(4); b.lastChild.textContent = left ? `${tool.name} ${left} s` : tool.holds ? `${tool.name} ${s.packs}` : tool.name; b.style.opacity = left ? 0.45 : ''; });
@@ -711,8 +720,8 @@ function look(s, off, dt) {   // over the right shoulder, pulled in before anyth
   // lying down, the hips are ahead of where he stood; and when he turns over to sit he is moved to them at once
   const low = isDown(s) || lean.down || lean.lay, jx = lean.x0 - s.x, jz = lean.z0 - s.z, j = Math.hypot(jx, jz), q = 1 - Math.exp(-dt * 4), lies = s.act === ID.downed ? LIE : 0; if (low && j > 0.3 && j < 2.5) { lean.x += jx; lean.z += jz; } else if (j > 3) lean.x = lean.z = 0;
   lean.x += (Math.sin(s.yaw) * lies - lean.x) * q; lean.z += (Math.cos(s.yaw) * lies - lean.z) * q; lean.x0 = s.x; lean.z0 = s.z; lean.down = isDown(s); lean.lay = s.prone;
-  focus.set(s.x + lean.x + off[0] - Math.cos(y) * side, s.y + off[1] + mine.lift + s.eye, s.z + lean.z + off[2] + Math.sin(y) * side); let d = dist;
-  for (let t = 0.3; t <= dist; t += 0.15) { const x = focus.x - fx * t, z = focus.z - fz * t, w = waterAt(world.map, x, z), floor = Math.max(heightAt(world.map, x, z) + 0.25, w === null ? -1e9 : w + 0.2); if (focus.y - fy * t < floor || treeAt(world.map, x, z, 0.12)) { d = Math.max(0.3, t - 0.15); break; } }
+  focus.set(s.x + lean.x + off[0] - Math.cos(y) * side, s.y + off[1] + mine.lift + s.eye, s.z + lean.z + off[2] + Math.sin(y) * side); let d = dist; const wet = waterSide(world.map, s, focus);   // (under water the view goes under with him: swim-view.js)
+  for (let t = 0.3; t <= dist; t += 0.15) { const x = focus.x - fx * t, z = focus.z - fz * t; if (!dry(world.map, wet, x, focus.y - fy * t, z) || treeAt(world.map, x, z, 0.12)) { d = Math.max(0.3, t - 0.15); break; } }
   const metal = carHit(world.map, focus.x, focus.y, focus.z, -fx * (d + 0.2), -fy * (d + 0.2), -fz * (d + 0.2)); if (metal) d = Math.max(0.3, Math.min(d, metal.t * (d + 0.2) - 0.2));
   d = walls(s, d, fx, fy, fz, dt);
   lean.near = s.prone && d < (lean.near ? 0.95 : 0.85); if (lean.near || d < 0.55) mine.group.visible = false;   // (lying down and looking up, the ground pushes the view in against his back: then we see through his eyes)
@@ -813,7 +822,7 @@ function turn(now) {
     if (n && n<4 && client.team && o.team===client.team && !$('#drop').hidden) again.activityAt(o,true);
     if (n && n < 4 && o.weapon === TOOL && CLASSES[o.kit].tool === REPAIRS && !fight.secret?.(o.id)) fight.mend(world.map, Object.assign({}, o, { side: 0.6, eye: o.crouch ? 1.12 : 1.58 }), false, v.nozzle(nozzle));
     if (n && n < 4 && gunOf(o)) fight.shot(bulletOf(world.map, Object.assign({}, o, { side: 0.6, eye: o.prone ? PRONE.eye : o.crouch ? 1.12 : 1.58, heat: 30 }), o.shots, true), v, false, o.id);
-    if (o.hang > 0 || v.rope) slides(v, o, dt, false);
+    if (o.hang > 0 || v.rope) slides(v, o, dt, false); if (o.swim || v.wet) splashes(v, o, v);
     if ((o.act === ID.land) !== !!v.lands) { v.lands = o.act === ID.land; if (v.lands) sound.landed(o.x, o.y, o.z); }
     if (helps(o)) kneeling.push(o); bareheaded(v, o, o.alive !== false); v.helped = tended(o); o.down = isDown(o); if (o.down && !o.dead && (!client.team || o.team === client.team) && toFallen(o, s.x, s.z) < REACH) client.nearDown = true; }
   for (const o of bodies) knocks(o); world.houses.openings.update(dt);
@@ -845,7 +854,7 @@ function turn(now) {
   const actors = timing ? performance.now() : 0;
   const tactical = !$('#drop').hidden;
   if (tactical) positionOverhead();
-  world.update(tactical ? overhead : camera, foe || s, time, bodies.filter((b) => !b.ride && !b.air), client.net.serverTick() / TICK_RATE);
+  sound.below(!tactical && sunk(world.map, camera.position)); world.update(tactical ? overhead : camera, foe || s, time, bodies.filter((b) => !b.ride && !b.air), client.net.serverTick() / TICK_RATE);
   const prepared = timing ? performance.now() : 0;
   chip.begin();
   if (pair) pair.hud.hidden = tactical || !!sheet() || !!finalReport;
@@ -873,7 +882,7 @@ function turn(now) {
   hudSquad.answers(client.alive && client.squad ? input.talk.pick : -1); hudSquad.update((matchHud || client.squad?.mates.some(m => m.id !== client.id)) && client.team ? client.squad : null, client.id, nameOf, input.cap('talk', 'the flag button'), kitOf, client.team); sound.under = room.in; if (!Q.off.sound) sound.update(world, camera, deathcam.at && foe ? deathcam.at.yaw : input.yaw, time, dt); sound.motors(rides, s.ride - 1, dt); sound.blaze(world.wild.near, dt); sound.aloft(plane, client.alive && s.air === 1 ? 1 + clamp(-s.oz / 6, 0, 1.4) : 0, client.alive && s.air > 1 ? clamp((s.air === 2 ? mine.down : mine.down * 1.6) / 72 || 0, 0, 1) : 0, client.alive && s.air === 3, dt);
   if (tabNow === 'graphics' && !$('#menu').hidden) { const h = world.air.w.hour; $('#time').textContent = clock(h); if ($('#hour').disabled || fixed.hour === null) $('#hour').value = h; }
   for (const [id, b] of buttons) b.classList.toggle('now', id === s.act);
-  if (s.hang > 0 || onMine.rope) slides(onMine, s, dt, true);
+  if (s.hang > 0 || onMine.rope) slides(onMine, s, dt, true); if (s.swim || onMine.wet) splashes(onMine, s, mine);
   input.adsAmount = aim; input.opt.adsLook = crewed(s) ? slowing(s.weapon === HATCH ? 38 : inTank(s) ? 15 : 17) : scoped ? { mouse: 0.86, pad: 0.86, touch: 0.86 } : slowing(sighted ? sights.fov : scopeOf(s).zoom[0], scopeOf(s).look); hud(s); const spot = scoped ? spotted(world.map, s) : null; hudAir.update(s, { P, up: s.air > 1 ? above(world.map, s) : 0, down: s.air ? -s.vy : 0, scoped, seen: spot && Math.hypot(spot.x - s.x, spot.y - s.y, spot.z - s.z), danger: fight.strikes.danger(s.x, s.z), mode: input.mode, keys: { use: input.cap('use', 'Use'), jump: input.cap('jump', 'The up arrow'), fire: input.cap('fire', 'Fire'), aim: input.cap('aim', 'Aim'), next: input.mode === 'pad' ? '↑ ↓' : input.cap('reload', 'The round arrow'), calls: SLOTS.map((q) => (input.mode === 'kbm' ? input.cap(q.act) : '')) } }); hudHeli.update(s, client.alive && !s.dead && inCar?.kind === 1 ? inCar.c : null, world.map, onScreen, flown(s), input.cap('use'), dt); { const c = client.alive && !s.dead && inCar?.kind & 1 ? inCar.c : null; hudHigh.update(c ? flown(s) : null, c?.vy || 0, dt, { top: c?.kind === LIFTS ? LIFTER.high : HELI.high, jump: CHUTE, light: SAFE, ropes: c?.kind === LIFTS ? ROPE : 0 }); } hudLift.update(s, client.alive && !s.dead && inCar?.kind === LIFTS ? inCar.c : null, flown(s), { use: input.cap('use'), jump: input.cap('jump', 'The up arrow'), ramp: input.cap('gadget'), doors: input.cap('doors') }); hudTank.update(s, client.alive && !s.dead && inCar && (inCar.kind === TANKS || (!inCar.kind && s.weapon === HATCH && !s.act)) ? inCar.c : null, { map: world.map, to: onScreen, bases: client.battle?.bases, team: client.team, sighted: !!inCar?.shut, range: driving.range, dt, key: input.cap('grenade'), loaded: () => sound.breech() }); const gun = seated(s) ? null : gunOf(s); hudFight.update(s, { grenades: fight.nades, night: world.nightNow, gun, sighted, scope: scopeOf(s).reticle && aim > 0.6 && s.aim ? scopeOf(s) : null, fov: scopeOf(s).zoom[sights.step] ?? 46, trail: sights, breath: sway.left, holds: sway.held, tips: scopeOf(s).breath && sighted ? (input.mode === 'touch' ? 'Tap the rifle: closer' : `${input.cap('sprint')} holds your breath · ${input.cap('next')} zoom`) : '', gap: gun ? Math.tan(spreadOf(gun, s, !!(s.aim && s.buttons & BTN.AIM))) * innerHeight / 2 / Math.tan(camera.fov * Math.PI / 360) + 5 : 0, yaw: input.yaw, blood: client.blood, helped: client.helped, helping: s.hp > 0, dead: s.dead, hold: input.cap('use', 'the button'), draw: s.hp === 0 && sits(s) && !armed(s) && s.mag2 + s.spare2 > 0 ? input.cap('fire', 'Fire') : '', dt });
   const M = reloads(s.act) ? CLIPS[s.act - 1].marks : null, low = mine?.gunD; const pumps = !M && (mine?.shot || (low?.id === 'reload_downed_light' && low)), N = pumps ? (CLIPS[pumps.id - 1] || DOWNED[pumps.id]).marks : M, cue = N && Object.entries(CUES).find(([n]) => N[n] !== undefined && (pumps ? pumps.t : secondsIn(s)) > N[n]); once('reload', cue ? s.act + cue[0] : '', () => { if (cue) sound.click(cue[1]); }); once('dry', !!gun && !s[MAG[s.weapon]] && !s[SPARE[s.weapon]] && !!(s.buttons & BTN.FIRE), (v) => { if (v) sound.click('dry'); }); once('drawn', DRAW.includes(s.act) || s.act === THIGH_DRAW ? s.act : low?.id === 'draw_downed_light' ? -1 : 0, (v) => { if (v) sound.draw(); }); once('landed', s.act === ID.land, (v) => { if (v) sound.landed(s.x, s.y, s.z); });
   pace.gpu = chip.ms; if (!document.hidden && !Q.sharp && pace.frame(raw)) size(); if (choice.ready === 'auto' && joined && !document.hidden && auto.frame(raw, pace.scale, pace.busy)) { choice.level = auto.level; useGraphics(); keepGraphics(); }

@@ -613,6 +613,9 @@ body.archive { background:radial-gradient(ellipse at top,#344348,#081317); color
 #pairHUD .battle .side { min-width:48px; font-size:19px; text-align:center }
 #pairHUD .battle small { display:none }
 #pairHUD .zone { top:42px; font-size:13px }
+#pairHUD .battle:has(.stage:not([hidden])) ~ .zone { top:60px }
+#pairHUD .local-combat:has(.local-call:not([hidden])) .news { top:calc(17% + 42px) }
+#pairHUD .between { top:24%; padding:12px 16px }
 #pairHUD :is(.local-optics,.watching) :is(.battle,.zone,.pin) { display:none }
 #pairHUD .pin { opacity:.84 }
 #pairHUD .pin.nearAim { opacity:.15 }
@@ -624,3 +627,20 @@ body.archive { background:radial-gradient(ellipse at top,#344348,#081317); color
 .sides button small { font-size:11.5px; opacity:.8 }
 #drop .sides button[aria-pressed=true] { border-color:var(--act); background:#e2a33b1a; box-shadow:inset 3px 0 var(--act); color:var(--act) }
 #drop .sides p { font-size:12.5px } #drop .sides p:empty { display:none } #drop .sides p.no, .local-deploy .side.no { color:#ff9d86 }
+/* Breakthrough: the break between the rounds, and how both went (public/js/rounds.js) */
+.between { position: absolute; left: 50%; top: 27%; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; text-align: center; box-sizing: border-box; width: min(520px, calc(100% - 24px)); padding: 16px 22px; border-radius: 4px; border-top: 3px solid #f5ce85; background: rgba(12, 21, 24, .9); color: #eef4f3; }
+.between[hidden] { display: none; }
+.between .head { font-size: 13px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #f5ce85; }
+.between .job { margin-top: 4px; font-size: 26px; font-weight: 700; line-height: 1.1; }
+.between .goal { font-size: 16px; font-weight: 600; }
+.between .how { font-size: 13px; opacity: .85; }
+.between .left { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: #f5ce85; }
+.round { display: grid; gap: 5px; width: 100%; font-variant-numeric: tabular-nums; }
+.round .who { font-size: 14px; font-weight: 700; } .round.us .who { color: var(--us); } .round.them .who { color: var(--them); }
+.round .facts { font-size: 13px; opacity: .9; }
+.round .sectors { display: flex; gap: 4px; }
+.round .sector { position: relative; isolation: isolate; flex: 1; overflow: hidden; padding: 3px 0; border-radius: 2px; background: #ffffff1c; font-size: 12px; font-weight: 700; line-height: 1.2; text-align: center; text-shadow: 0 1px 2px #000; }
+.round .sector i { position: absolute; z-index: -1; left: 0; top: 0; bottom: 0; } .round.us i { background: #1f5fae; } .round.them i { background: #a5301f; }
+#results .rounds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; margin: 0 0 12px; padding: 10px 14px; background: #ffffff09; }
+#results .rounds .why { grid-column: 1 / -1; font-size: 15px; font-weight: 700; color: #ffd388; }
+@media (max-width: 650px) { #results .rounds { grid-template-columns: 1fr; } }

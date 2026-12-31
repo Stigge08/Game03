@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { decodeMap } from '../shared/terrain.js';
-import { PUSH, TICKETS, drops, flagName, homeless, inPlay, other, readBattle, sectorsOf, toFace, waveOf, writeBattle } from '../shared/battle.js';
+import { PUSH, TICKETS, drops, flagName, decides, homeless, idle, inPlay, other, readBattle, sectorsOf, toFace, waveOf, writeBattle } from '../shared/battle.js';
 import { planeAt, planesOf, soonest } from '../shared/plane.js';
 import { inside } from '../shared/fort.js';
 import { seatFor, shut } from '../shared/car.js';
@@ -66,7 +66,7 @@ test('bots go where the fight is, and an order for another sector is none', () =
   run(PUSH.lands + 1); take(1); run(1); assert.equal(b.squads.ordered(p), -1); for (const q of all) assert.ok(inPlay(b, b.flags[b.bots.goal(q)])); assert.ok(g.players.size);
 });
 test('over the wire, and Conquest as it was', () => {
-  const { b, P } = match(), told = () => readBattle(new Reader(writeBattle(new Writer(256), b).bytes())); P.results[1] = { reach: 131 }; const t = told(); assert.deepEqual(t.flags.map((f) => [f.sector, f.owner]), b.flags.map((f) => [f.sector, f.owner])); assert.deepEqual(t.push, { side: P.side, round: 1, sector: 1, opens: P.opens, turn: 0, late: 0, began: P.began, reach: 0, results: [null, { reach: 131 }, null] });
+  const { b, P } = match(), told = () => readBattle(new Reader(writeBattle(new Writer(256), b).bytes())); P.results[1] = { reach: 131, tickets: 7, took: 431 * 60 }; const t = told(); assert.deepEqual(t.flags.map((f) => [f.sector, f.owner]), b.flags.map((f) => [f.sector, f.owner])); assert.deepEqual(t.push, { side: P.side, round: 1, sector: 1, opens: P.opens, turn: 0, late: 0, began: P.began, reach: 0, results: [null, { reach: 131, tickets: 7, secs: 431 }, null] });
   b.start(1, 0); assert.equal(b.push, null); assert.deepEqual(b.tickets, [0, TICKETS, TICKETS]); assert.equal(told().push, undefined); assert.ok(told().flags.every((f) => f.sector === undefined && f.owner === 0));
 });
 // ---- with military bases: the attackers' own comes first ----
@@ -91,4 +91,15 @@ test('all four sectors taken is as far as one can get, and the browser is told t
 test('two planes over the base, so that one is always near', () => {
   const { g, b, P } = match(true), { map } = g.current, hq = b.flags.at(-1); assert.equal(planesOf(map.wave), 2); assert.equal(planesOf(null), 1); let longest = 0; const near = [1e9, 1e9];
   for (let t = 60 * 4; t < 60 * 240; t += 6) { const at = P.began + t; longest = Math.max(longest, soonest(at, map.half, map.wave).wait); for (const n of [0, 1]) { const p = planeAt(at, map.half, map.wave, n); if (p.green) near[n] = Math.min(near[n], Math.hypot(p.x - hq.x, p.z - hq.z)); } } assert.ok(longest < 15, `${longest}`); assert.ok(near.every((d) => d < 40), near.join());
+});
+test('between the rounds nobody is hurt and nothing counts', () => {
+  const { g, b, P, add, run } = match(), a = add(P.side), d = add(other(P.side)); run(PUSH.lands + 1); P.over(); assert.ok(idle(b)); const was = [a.score, a.kills, d.falls, d.s.hp]; d.safeTill = 0; g.combat.harm(d, a, 200, 0); b.gain(a, 100, 1, d.id); assert.deepEqual([a.score, a.kills, d.falls, d.s.hp], was);
+  run(PUSH.turn + 1); assert.equal(P.round, 2); assert.ok(!idle(b)); d.safeTill = 0; g.combat.harm(d, a, 200, 0); assert.ok(a.score > was[0]);
+});
+test('who has won, and what decided it: how far, then the tickets left, then the time', () => {
+  const r = (reach, tickets, took) => ({ reach, tickets, took }); assert.deepEqual(decides(r(100, 0, 9000), r(90, 40, 60)), { by: 'reach', winner: 1 }); assert.deepEqual(decides(r(240, 3, 60), r(240, 9, 9000)), { by: 'tickets', winner: 2 }); assert.deepEqual(decides(r(60, 0, 9000), r(60, 0, 6000)), { by: 'time', winner: 2 });
+});
+test('both rounds go into the career', () => {
+  const { g, b, P, add, run } = match(true), p = add(P.side), kept = []; p.key = 'a'.repeat(32); p.played = true; g.profiles = { pending: Promise.resolve(), read: async () => null, record: (key, m) => kept.push(m) };
+  P.reach = 90; P.took = 600; P.over(); run(PUSH.turn + 1); p.played = true; P.reach = 60; P.took = 1200; P.over(); const [m] = kept; assert.equal(kept.length, 1); assert.equal(m.mode, 1); assert.equal(m.sectors, 4); assert.equal(m.winner, p.team); assert.equal(m.rounds.length, 2); assert.equal(m.rounds[p.team - 1].reach, 90); assert.equal(m.rounds[2 - p.team].secs, 20);
 });

@@ -5,6 +5,8 @@ import { CLASSES } from '/shared/classes.js';
 import { GUNS } from '/shared/weapons.js';
 import { ribbons } from '/shared/awards.js';
 import { labels } from '/shared/statistics.js';
+import { MODES, REACH } from '/shared/battle.js';
+import { clock, farOf } from './rounds.js';
 import { TICK_RATE } from '/shared/sim.js';
 import { medalSvg, serviceRibbon } from './medals.js';
 
@@ -148,8 +150,9 @@ function overview(root,p,rank,storageKey) {
     if (i===1) add(root,'h3','Earlier matches');
     const row = add(root,'details');
     row.open = i === 0;
-    add(row,'summary',[date(m.at),m.map,m.test ? 'Test round' : m.winner===m.team ? 'Victory' : 'Defeat',
-      m.tickets.join('–'),number(m.totals.score)+' pts'].join(' · '));
+    add(row,'summary',[date(m.at),m.map,...(m.mode ? [MODES[m.mode]] : []),m.test ? 'Test round' : m.winner===m.team ? 'Victory' : 'Defeat',
+      m.rounds?.[0] && m.rounds[1] ? m.rounds.map(r=>(r.reach/REACH*m.sectors).toFixed(1)).join('–')+' sectors' : m.tickets.join('–'),number(m.totals.score)+' pts'].join(' · '));
+    if (m.rounds) m.rounds.forEach((r,k)=>{ if (r) add(row,'p',(k+1===m.team ? 'Your attack' : 'Their attack')+': '+farOf(r.reach,m.sectors)+' · '+clock(r.secs)+' · '+r.tickets+' tickets left'); });
     if (m.test) add(row,'p','Test rounds are saved to history only.');
     else if (m.xp != null) add(row,'p',m.xp+' XP'+(m.promoted ? ' · Reached level '+m.level : ''));
     for (const g of rank.goals) if (m.unlocked?.includes(g.id)) add(row,'p','Unlocked · '+g.name);

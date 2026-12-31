@@ -6,7 +6,7 @@ import { count, down, points, report, prepareCareer } from './statistics.js';
 // The battle of the match (shared/battle.js): who is on which side, who holds the flags, the tickets, the score, and the
 // bots that fill the places people leave empty.
 import { Push } from './breakthrough.js';
-import { BREAKTHROUGH, MODES, OVER, POINTS, SIDES, TICKETS, WHY, drops, facing, friends, homeless, inZone, nearest, other, toFace } from '../shared/battle.js';
+import { BREAKTHROUGH, MODES, OVER, POINTS, SIDES, TICKETS, WHY, drops, facing, friends, homeless, idle, inZone, nearest, other, toFace } from '../shared/battle.js';
 import { TICK_RATE, landing } from '../shared/sim.js';
 import { wrapAngle } from '../fieldkit/core/math.js';
 import { writeFlag, writePoints } from '../shared/protocol.js';
@@ -70,10 +70,10 @@ export class Battle {
   // when the plane comes, and doesn't find the fight half over
   arrived(p) { if (p.bot || this.met || this.rest || !this.push) return; this.met = true; if (this.push.round === 1 && this.push.sector === 1 && !this.winner) this.begin(); }
   // told by combat.js: someone went down for good; someone was brought down
-  died(p) { const by = p.felledBy; p.felledBy = null; if (by && this.game.players.get(by.id) === by) this.tell(by, WHY.KILLED, p.id); if (this.winner || this.rest || this.push?.turn) return; p.lifeWork = null; if (p.st) p.st.life = 0; count(p, 'deaths'); p.falls = Math.min(255, p.falls + 1); if (!this.push || this.push.side === p.team) this.tickets[p.team] = Math.max(0, this.tickets[p.team] - 1); }
-  felled(p, by, final, source) { p.felledBy = null; if (by && by !== p && !friends(by, p) && !this.winner) { down(this, p, by, source); by.kills = Math.min(255, by.kills + 1); this.gain(by, POINTS.down, final ? WHY.KILLED : WHY.DOWN, p.id, source?.kit); if (!final) p.felledBy = by; } }
-  helped(p, q) { q.felledBy = null; q.contributors = q.spotter = null; const mate = this.squads.mates(p, q); if (mate && !this.winner) award(p, 'mates'); this.gain(p, mate ? POINTS.mate : POINTS.revive, WHY.HELPED, q.id); }
-  gain(p, n, why, who, kit) { if (this.winner || p.target) return; points(p, why, Math.min(n, 65535 - p.score), kit); p.score = Math.min(65535, p.score + n); this.tell(p, why, who, n); }
+  died(p) { const by = p.felledBy; p.felledBy = null; if (by && this.game.players.get(by.id) === by) this.tell(by, WHY.KILLED, p.id); if (idle(this) || this.rest) return; p.lifeWork = null; if (p.st) p.st.life = 0; count(p, 'deaths'); p.falls = Math.min(255, p.falls + 1); if (!this.push || this.push.side === p.team) this.tickets[p.team] = Math.max(0, this.tickets[p.team] - 1); }
+  felled(p, by, final, source) { p.felledBy = null; if (by && by !== p && !friends(by, p) && !idle(this)) { down(this, p, by, source); by.kills = Math.min(255, by.kills + 1); this.gain(by, POINTS.down, final ? WHY.KILLED : WHY.DOWN, p.id, source?.kit); if (!final) p.felledBy = by; } }
+  helped(p, q) { q.felledBy = null; q.contributors = q.spotter = null; const mate = this.squads.mates(p, q); if (mate && !idle(this)) award(p, 'mates'); this.gain(p, mate ? POINTS.mate : POINTS.revive, WHY.HELPED, q.id); }
+  gain(p, n, why, who, kit) { if (idle(this) || p.target) return; points(p, why, Math.min(n, 65535 - p.score), kit); p.score = Math.min(65535, p.score + n); this.tell(p, why, who, n); }
   tell(p, why, who, n = 0) { if (!p.bot) writePoints(p.events.push(), why, who, n); }
   update() {
     const { game } = this, now = game.tick; if (now % (TICK_RATE / 2) === 0) report(this); if (this.winner) { if (now % TICK_RATE === 0 && --this.left <= 0) this.again(); this.bots.update(); return; }

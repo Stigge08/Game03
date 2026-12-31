@@ -4,7 +4,7 @@ import { award } from './awards.js';
 import { count, damage, assists } from './statistics.js';
 // The cars of the match: those nobody drives roll on and come to rest, whoever stands in the way is run over, and one
 // left far off, on its roof or in deep water goes back to a base. A base is never long without one.
-import { GRACE, LOSES, friends, trespass } from '../shared/battle.js';
+import { GRACE, LOSES, friends, idle, trespass } from '../shared/battle.js';
 import { BOOM } from '../shared/blast.js';
 import { clamp } from '../fieldkit/core/math.js';
 import { BOX, CAR, shove, asTold, drive, flies, heading, leave, newCar, parked, ride, shut, stand, toWorld, upright } from '../shared/car.js';
@@ -138,7 +138,7 @@ export class Garage {
   wreck(c) {
     const { combat, players } = this.game, by = players.get(c.by?.id) || null, inside = c.seats.map((id) => players.get(id)).filter(Boolean);
     const source = { kit: c.credit?.kit };
-    if (by && c.credit?.by === by && c.credit.enemy && !this.game.battle?.winner && (c.doom || this.game.tick - c.shotAt <= 10 * TICK_RATE)) {
+    if (by && c.credit?.by === by && c.credit.enemy && !idle(this.game.battle) && (c.doom || this.game.tick - c.shotAt <= 10 * TICK_RATE)) {
       count(by, 'vehicles', 1, c.credit.kit);
       if (flies(c)) award(by, 'air');
       assists(this.game, c, by, true);

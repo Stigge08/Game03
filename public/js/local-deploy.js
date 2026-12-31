@@ -31,7 +31,7 @@ export class LocalDeploy {
       this.previous = [false, false, false, false, true, true];
       return false;
     }
-    if (!choosing || c.battle?.winner) {
+    if (!choosing || c.battle?.winner || c.battle?.push?.turn && !c.waits) {   // (between two rounds nobody chooses: the next one puts everyone in)
       panel.hidden = true;
       this.retry = 0;
       this.previous = [];

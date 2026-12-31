@@ -16,7 +16,7 @@ import { POT } from '../shared/smoke.js';
 import { BLASTS, BOOM, FUSE, caught, fades, toss } from '../shared/blast.js';
 import { weak } from '../shared/tank.js';
 import { alongOf, shove, toWorld } from '../shared/car.js';
-import { friends } from '../shared/battle.js';
+import { friends, idle } from '../shared/battle.js';
 import { heightAt } from '../shared/terrain.js';
 import { fell, near } from '../shared/trees.js';
 import { writeBlast, writeFell, writeGlance, writeHit, writeHurt, writeThrown } from '../shared/protocol.js';
@@ -80,8 +80,8 @@ export class Combat {
   wound(p, by, gun, dist, hit, b) {
     const now = this.game.tick; if (now < p.safeTill || p.s.dead) return; const head = hit.part === 'head', off = head && p.s.helmet && !this.harmless, n = off ? 0 : head ? 100 : Math.round(damageAt(gun, dist) * (hit.part === 'legs' ? gun.legs : 1)), flags = (head ? 1 : 0) | (off ? 128 : 0); if (off) p.s.helmet = false;   // (whatever the gun: the first in the head takes the helmet, and without one it is the end)
     if (friends(by, p)) { if (off) { flinch(p.s, hit.part, hit.arm); writeHit(by.events.push(), p.id, flags); } return; }   // (a mate's, shot off by a person: for fun, so it is no attack: nobody counts it or takes cover)
-    if (!p.target && by !== p && !this.game.battle?.winner) hitEnemy(by, b);
-    if (off && !p.target && by !== p && by.team && p.team && !this.game.battle?.winner) {
+    if (!p.target && by !== p && !idle(this.game.battle)) hitEnemy(by, b);
+    if (off && !p.target && by !== p && by.team && p.team && !idle(this.game.battle)) {
       count(by, 'helmets', 1, b.from ? 4 : b.kit);
     }
     const sniper = gun === GUNS[8] && !b.from && !p.s.ride && !p.s.air;
@@ -90,6 +90,7 @@ export class Combat {
   }
   // n: how much; way: how he falls if it is too much (in the air and in the water he dies at once: nobody could help); by: whose doing
   harm(p, by, n, way, flags = 0, from = by.s, source) {
+    if (this.game.battle?.push?.turn && by !== p) return;   // (between the rounds of Breakthrough nobody hurts anybody)
     if (p.target) return this.game.practice.struck(p, by, n, flags); const now = this.game.tick, head = flags & 1, stood = p.s.hp > 0; if (friends(by, p)) by = p; p.hurtAt = now; p.hurtFrom = from; p.hurtBy = by;
     if (!this.harmless) {
       if (stood && n > 0) contribute(this.game, p, by, Math.min(n, p.s.hp), 0, source?.kit);

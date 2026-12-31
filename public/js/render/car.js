@@ -31,7 +31,7 @@ export async function loadCar(renderer, soldier) {
   return { m, wreck, dark, worn, lods: lods.map((l) => l.scene), poses: NAMES.map((n) => seated(soldier, lods[0].scene, n)) };
 }
 // leaves out the parts on certain bones: the flat tyres, which lie there with no size. Were there any?
-function without(g, off) { const I = g.index.array, S = g.attributes.skinIndex, keep = []; for (let i = 0; i < I.length; i += 3) if (!off[S.getX(I[i])]) keep.push(I[i], I[i + 1], I[i + 2]); if (keep.length === I.length) return false; g.setIndex(new THREE.BufferAttribute(new I.constructor(keep), 1)); return true; }
+export function without(g, off) { const I = g.index.array, S = g.attributes.skinIndex, keep = []; for (let i = 0; i < I.length; i += 3) if (!off[S.getX(I[i])]) keep.push(I[i], I[i + 1], I[i + 2]); if (keep.length === I.length) return false; g.setIndex(new THREE.BufferAttribute(new I.constructor(keep), 1)); return true; }
 // a simpler shape for its shadow, on the same points: each part by itself, since each hangs on a bone of its own, down to `keep` of its triangles
 // (most of them are small and loose, which the careful way leaves as they are)
 function plainer(g, keep) {

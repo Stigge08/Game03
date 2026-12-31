@@ -6,11 +6,12 @@ export const MODES = ['Conquest', 'Breakthrough'], BREAKTHROUGH = 1;
 // be taken, so that the defenders can fall back; lands: the same for the first, until those from the plane are down; turn: s between the two rounds; late: s the last fight at a flag may go on
 // without tickets
 export const PUSH = { tickets: 55, gain: 25, after: 16, lands: 24, opens: 10, turn: 15, late: 60 };
-// Which of the three sectors each flag is in, by how far along the way from the attackers' base to the other. null: too few flags
-// With hq (an HQ flag as the last of them, in the attackers' own military base) that one is the first sector, and there are four
+// The flags in the order one meets them from one base to the other: so they are lettered, A first, and so Breakthrough takes them
+export const inOrder = (flags, from, to) => { const v = (f) => Math.hypot(f.x - from.x, f.z - from.z) - Math.hypot(f.x - to.x, f.z - to.z); return [...flags].sort((a, b) => v(a) - v(b)); };
+// The sector of each flag in Breakthrough: two flags at a time, in their order; with an odd number the first is alone. null: too few flags
+// With hq (an HQ flag as the last of them, in the attackers' own military base or on their ship) that one is the first sector, and there is one more
 export function sectorsOf(flags, from, to) {
-  if (flags.at(-1)?.hq) return [...sectorsOf(flags.slice(0, -1), from, to).map((n) => n + 1), 1]; if (flags.length < 3) return null; const x = to.x - from.x, z = to.z - from.z, order = flags.map((f, i) => [i, (f.x - from.x) * x + (f.z - from.z) * z]).sort((a, b) => a[1] - b[1]), out = [], n = flags.length;
-  order.forEach(([i], k) => { out[i] = k < Math.floor(n / 3) ? 1 : k < Math.floor(n / 3) + Math.ceil((n - Math.floor(n / 3)) / 2) ? 2 : 3; }); return out;
+  if (flags.at(-1)?.hq) return [...sectorsOf(flags.slice(0, -1), from, to).map((n) => n + 1), 1]; if (flags.length < 3) return null; const order = inOrder(flags, from, to), odd = flags.length % 2; return flags.map((f) => Math.floor((order.indexOf(f) + odd) / 2) + 1);
 }
 // how many sectors there are, and the most an attack can reach (a number of 240, whatever they are)
 export const sectorsIn = (b) => b.flags.reduce((n, f) => Math.max(n, f.sector || 0), 0), REACH = 240;
@@ -22,7 +23,8 @@ export const homeless = (b, team) => b?.push?.side === team && !!untaken(b);
 // b: the battle; at: the tick the round began. first: a point on its first way over, a little before the first sector; edge: on all later ones
 export function waveOf(b, at) {
   const P = b.push, from = b.bases[P.side - 1], to = b.bases[other(P.side) - 1], one = b.flags.filter((f) => f.sector === 1), r = Math.round, x = r(to.x) - r(from.x), z = r(to.z) - r(from.z), l = Math.sqrt(x * x + z * z), u = x / l, v = z / l;
-  const fx = one.reduce((n, f) => n + r(f.x), 0) / one.length, fz = one.reduce((n, f) => n + r(f.z), 0) / one.length, short = one[0].hq ? 0 : 45; return { at, s: -v, c: u, first: [fx - u * short, fz - v * short], edge: [r(from.x) + u * 30, r(from.z) + v * 30] };
+  const fx = one.reduce((n, f) => n + r(f.x), 0) / one.length, fz = one.reduce((n, f) => n + r(f.z), 0) / one.length, short = one[0].hq ? 0 : 45, sea = one[0].hq && Math.hypot(fx - from.x, fz - from.z) > 60;   // (sea: a ship, and `from` is only its landing place: all their planes come over the ship)
+  return { at, s: -v, c: u, first: [fx - u * short, fz - v * short], edge: sea ? [fx, fz] : [r(from.x) + u * 30, r(from.z) + v * 30] };
 }
 // Nothing counts now: the battle is over, or the sides are about to change ends
 export const idle = (b) => !!(b?.winner || b?.push?.turn);
@@ -45,7 +47,7 @@ export const friends = (a, b) => !!a && !!b && a !== b && a.team > 0 && a.team =
 export const KEEP_OUT = 75, GRACE = 8, LOSES = 6;
 // (a military base has guns for that: emplacement.js)
 export const trespass = (bases, team, at, guns = null) => { if (guns) return false; const b = team > 0 && bases?.[other(team) - 1]; return !!b && (at.x - b.x) ** 2 + (at.z - b.z) ** 2 < KEEP_OUT * KEEP_OUT; };
-export const inZone = (f, s) => (s.x - f.x) ** 2 + (s.z - f.z) ** 2 < ZONE * ZONE;
+export const inZone = (f, s) => (s.x - f.x) ** 2 + (s.z - f.z) ** 2 < ZONE * ZONE && !(s.y < f.deck - 1.5 || s.y > f.deck + 2.5);   // (deck: only a flag on a ship has one, and only those on its deck count)
 // Told with every snapshot; bytes that don't change cost next to nothing. hold: -100 all side 1's to 100 all side 2's
 export function writeBattle(w, b) {
   w.u8(b ? (b.push ? 2 : 1) : 0); if (!b) return w; w.u8(b.winner).u8(Math.max(0, b.left)).u16(b.tickets[1]).u16(b.tickets[2]).u8(b.flags.length); for (const f of b.flags) w.pos(f.x).pos(f.z).u8(f.owner | (f.sector || 0) << 2 | (f.hq ? 32 : 0)).i8(Math.round(f.hold));
@@ -59,9 +61,19 @@ export function readBattle(r) {
   return b;
 }
 // where a side may drop in: its base, and flags that are all its own with nobody taking them
-// (In Breakthrough the attackers nowhere until their base is taken (homeless), then at the sector they took last, the defenders in the one that is fought for and the next
-// behind it; but where all is about a single flag only behind it, or it never falls)
-export const drops = (b, team) => [...(homeless(b, team) ? [] : [{ ...b.bases[team - 1], base: true }]), ...b.flags.filter((f) => !f.hq && f.owner === team && Math.abs(f.hold) > 60 && (!b.push || (b.push.side === team ? f.sector === b.push.sector - 1 : (f.sector === b.push.sector && b.flags.some((o) => o !== f && o.sector === f.sector)) || f.sector === b.push.sector + 1)))];
+// In Breakthrough only where the fight is. The defenders: the flags of the sector that is fought for, a single one only as long as nobody is taking it, or it never falls;
+// while that is the HQ, where nobody drops in again, the sector behind it. The attackers: the sector they took last, and nowhere until their base is taken (homeless)
+// first: a defender who begins (squad.js): only the base that is attacked
+const hqFought = (b) => b.flags.some((f) => f.hq && f.sector === b.push.sector);
+export function drops(b, team, first = false) {
+  const P = b.push; if (first && P) return b.flags.filter((f) => f.hq); const here = P && (P.side === team ? P.sector - 1 : P.sector + (hqFought(b) ? 1 : 0)), alone = P && P.side !== team && b.flags.filter((f) => f.sector === here).length === 1;
+  return [...(homeless(b, team) ? [] : [{ ...b.bases[team - 1], base: true }]), ...b.flags.filter((f) => !f.hq && f.owner === team && Math.abs(f.hold) > (alone ? 99 : 60) && (!P || f.sector === here))];
+}
+// For the map to drop in on: why the defenders of Breakthrough can't drop in at flag f of theirs now, in a few words, or ''
+export function shutWhy(b, team, f, first = false) {
+  const P = b?.push; if (!P || P.side === team || !f.sector || f.owner !== team || drops(b, team, first).includes(f)) return ''; if (f.sector <= P.sector) return 'Under attack'; if (f.sector === P.sector + 1 && hqFought(b)) return first ? 'Next life' : '';
+  const names = b.flags.map((q, i) => (q.sector === f.sector - 1 ? flagName(b, i) : '')).filter(Boolean); return `When ${names.join(' + ')} ${names.length > 1 ? 'fall' : 'falls'}`;
+}
 export const nearest = (list, p) => list.reduce((a, q) => (!a || (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < (a.x - p.x) ** 2 + (a.z - p.z) ** 2 ? q : a), null);
 // Where someone who has just dropped in looks, so that he knows where to go. mate: the one he dropped in on, or null, and
 // only while near him; at a flag that flag; at our base the nearest flag that isn't ours. null: nowhere in particular

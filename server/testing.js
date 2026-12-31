@@ -2,6 +2,7 @@
 // (index.js checks). The page asks for one by name; what it is, where it lands and whether there is room is settled here.
 // Models are only to look at: the server keeps where they lie, the page draws them (public/js/render/props.js).
 // A car is a car like any other: anyone can drive it, bots too, and it burns and comes back where it was put down.
+import { berth, shipBy } from '../shared/ships.js';
 import { TARGETS, DISTANCES } from '../shared/range.js';
 import { BLASTS, BOOM } from '../shared/blast.js';
 import { newTyres } from './tyres.js';
@@ -95,6 +96,14 @@ const THINGS = {
   b_hurt: { group: 'Boats', name: 'Damage it: 28 left, it burns', does: (t, p, l) => t.afloat(p, l, (c) => { c.hp = 28; return YES('28 left'); }) },
   b_hit: { group: 'Boats', name: 'A rocket into its side: the one I am in, or look at', does: (t, p, l) => t.afloat(p, l, (c) => { const [x, y, z] = onCar(c, [2.1, 0.8, -1.5]); t.game.combat.blast(BOOM.rocket, x, y, z, p, true); return YES(`${Math.round(c.hp)} left`); }) },
   b_sink: { group: 'Boats', name: 'Blow it up: it burns and goes down', does: (t, p, l) => t.afloat(p, l, (c) => { t.game.garage.hurt(c, 200, p); return YES('It goes down in some seconds'); }) },
+  sh_deck: { group: 'Hangar ship', name: 'I stand on its deck', does: (t, p) => t.aboard(p, 'spawn_deck_1') },
+  sh_boats: { group: 'Hangar ship', name: 'I stand in its boat hangar', does: (t, p) => t.aboard(p, 'spawn_boats_1') },
+  sh_bridge: { group: 'Hangar ship', name: 'I stand on its bridge, high in the tower', does: (t, p) => t.aboard(p, 'place_commander') },
+  sh_hook: { group: 'Hangar ship', name: 'I swim beside it: look up at the edge, Use shoots the hook', does: (t, p) => t.overboard(p) },
+  sh_botHook: { group: 'Hangar ship', name: 'A bot of ours swims beside me and goes up by its hook', does: (t, p) => t.overboard(p, true) },
+  sh_post: { group: 'Hangar ship', name: 'I stand at the big guns’ post, high in the tower', does: (t, p) => t.aboard(p, 'post_1') },
+  sh_heli: { group: 'Hangar ship', name: 'I sit in a helicopter on its deck: take off and land', does: (t, p) => t.aboard(p, 'place_pad_2', 1) },
+  sh_boat: { group: 'Hangar ship', name: 'I have the wheel of a boat inside it: drive out astern', does: (t, p) => t.aboard(p, 'place_boat_2', 4) },
   sw_deep: { group: 'Swimming', name: 'I float in deep water: swim, dive, come up', does: (t, p) => t.bathe(p, 'deep') },
   sw_shore: { group: 'Swimming', name: 'On a shore: walk in, and out again', does: (t, p) => t.bathe(p, 'shore') },
   sw_edge: { group: 'Swimming', name: 'In the water before a jetty: climb out', does: (t, p) => t.bathe(p, 'edge') },
@@ -359,7 +368,7 @@ export class Testing {
   // Breakthrough from the start, with the bots, and p on the side he asked for (server/breakthrough.js)
   breakthrough(p, attack) {
     const b = this.game.battle; if (!b || !p.team) return NO('Only in a battle'); if (b.places.length < 3) return NO('This map has too few flags');
-    b.mode = 1; if ((b.bases[p.team - 1] === b.home) !== attack) b.bases = [b.bases[1], b.bases[0]]; b.begin(); this.game.guns?.open(); return this.rest('', attack ? 'You attack: jump at the green light, and take the base (HQ)' : 'You defend: hold the base (HQ)');
+    b.mode = 1; if ((b.bases[p.team - 1] === b.home) !== attack) b.bases = [b.bases[1], b.bases[0]]; b.begin(); this.game.guns?.open(); return this.rest('', `${attack ? 'You attack: jump at the green light, and take' : 'You defend: hold'} the ${b.flags.at(-1).deck ? 'ship' : 'base'} (HQ)`);
   }
   // something about the round that runs; f: what it does, and gives what to say
   pushed(f) { const b = this.game.battle, P = b?.push; if (!P) return NO('Start Breakthrough first'); if (b.winner || P.turn) return NO('Wait for the next round'); if (b.rest) this.rest('', ''); return YES(f(P)); }
@@ -715,6 +724,19 @@ export class Testing {
   seas() {
     const { map } = this; if (this.sea?.of === map) return this.sea.list; const list = [], half = map.half - 40; for (let z = -half; z <= half; z += 16) for (let x = -half; x <= half; x += 16) { if (waterAt(map, x, z) === null) continue; let best = null; for (let a = 0; a < 8; a++) { const yaw = a * Math.PI / 4; if (!floats(map, x, z, yaw)) continue; let far = 0; while (far < 160 && floats(map, x + Math.sin(yaw) * (far + 14), z + Math.cos(yaw) * (far + 14), yaw)) far += 14; if (!best || far > best.far) best = { x, z, yaw, far }; } if (best) list.push(best); }
     this.sea = { of: map, list: list.sort((a, b) => b.far - a.far) }; return this.sea.list;
+  }
+  // in the water by the ship's side, where the hook reaches its deck. bot: one of ours beside him, sent up
+  overboard(p, bot = false) {
+    const { map, game } = this, { s } = p, h = shipBy(map, game.battle?.bases?.[p.team - 1]) || map.houses?.hulls?.[0]; if (!h) return NO('No hangar ship on this map: put one down in the map editor'); if (s.hp <= 0 || s.ride || s.air) return NO('On your feet, please');
+    const put = (q, o, side, out) => { const [x, z] = beside(o, side, WALL + out), w = waterAt(map, x, z); Object.assign(q.s, { act: 0, actT: 0, crouch: false, prone: false, air: 0, grap: 0, grapC: 0, swim: 0, lung: 0, hp: 100 }); this.stand(q, { x, z }, w, o.yaw); intoWater(q.s); q.s.y = Math.fround(w - LINE); q.s.aimYaw = o.yaw; }, o = openings(h).find((q) => q.n === 14);
+    if (bot) { this.bring(p, true, 1); const q = [...(game.battle?.bots.all() || [])].find((e) => this.fit(e) && !e.s.ride && e.team === p.team); if (!q) return NO('No bot of ours is free: Match, Bots back'); put(q, o, 0, 6); const [x, z] = beside(o, 0, 4.6); Object.assign(q.bot, { free: true, trip: null, with: null, boards: { o, x, z, till: game.tick + 60 * TICK_RATE } }); put(p, o, -5, 9); return { ...YES(`${q.name} goes up`), yaw: o.yaw, pitch: 0.4 }; }
+    put(p, o, 0, 3.6); return { ...YES('Use shoots the hook, then forward goes up'), yaw: o.yaw, pitch: Math.atan2(o.y - s.y - 1.5, 4.4) };
+  }
+  // on board a hangar ship, ours if we have one, at one of its places (shared/ship-parts.js). kind: in a vehicle that is put down there
+  aboard(p, name, kind = 0) {
+    const { map, game } = this, { s } = p, hulls = map.houses?.hulls || [], h = hulls.find((q) => shipBy(map, game.battle?.bases?.[p.team - 1]) === q) || hulls[0]; if (!h) return NO('No hangar ship on this map: put one down in the map editor'); if (this.leaving) return NO('One moment'); if (s.hp <= 0) return NO('On your feet, please'); if (kind && map.cars.length >= MOST_CARS) return NO(`${MOST_CARS} vehicles is the most`);
+    const q = berth(h, name); if (kind && map.cars.some((c) => Math.hypot(c.x - q.x, c.z - q.z) < 7 && Math.abs(c.y - q.y) < 5)) return NO('Something stands there already'); game.garage.out(p); Object.assign(s, { next: 0, act: 0, actT: 0, crouch: false, prone: false, air: 0, swim: 0, swimT: 0, lung: 0, grap: 0 }); this.stand(p, q, q.y, q.yaw);
+    if (!kind) return { ...YES('Aboard'), yaw: q.yaw, pitch: 0 }; const c = kind === 4 ? newBoat(map, q.x, q.z, q.yaw) : newHeli(map, q.x, q.z, q.yaw, kind); c.idle = c.alone = 0; c.put = true; map.cars.push(c); this.own++; this.order.push('car'); sit(map, s, { car: map.cars.length, seat: 0 }); return { ...YES('You have it'), yaw: heading(c), pitch: 0 };
   }
   // a boat on the nearest wide water. seat: with him in it; crew: bots of his side with him; other: a second one ahead, empty or with an enemy crew; swim: he is in the water beside it
   boat(p, { seat = -1, crew = 0, other, swim = false }) {

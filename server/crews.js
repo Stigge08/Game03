@@ -8,6 +8,7 @@ import { friends, inPlay, inZone, other } from '../shared/battle.js';
 import { GRAVITY, meet } from '../shared/bullets.js';
 import { heading, seatsOf, shut, speedOf, upright } from '../shared/car.js';
 import { HELI, SIGHT, clear, placeOn } from '../shared/heli.js';
+import { shipAt, shipBy } from '../shared/ships.js';
 import { M, housesAt, toHouse } from '../shared/houses.js';
 import { veiled } from '../shared/smoke.js';
 import { TANK, breech, muzzle, toHit } from '../shared/tank.js';
@@ -37,7 +38,7 @@ export class Crews {
   worth(p, c, i, now, lead, beside, d) {
     const { map } = this.game.current, s = p.s, { players } = this.game; if ((c.put && !p.bot.crew) || shut(map, c)) return Infinity; if (lead && !lead.bot && !p.bot.crew) return Infinity;   // (one of a person's squad stays with them)
     const pilot = players.get(c.seats[0]); if (pilot && (pilot.team !== p.team || !pilot.bot || (flying(c) && !c.down))) return Infinity; if (c.seats.some((id) => id && players.get(id)?.team !== p.team)) return Infinity;
-    if (d > (pilot ? SEATED : AFOOT) || c.hp < 60 || c.doom || !upright(c) || Math.abs(speedOf(c)) > 1.5 || (c.fuel ?? 100) < (pilot ? 5 : 40) || p.bot.foe) return Infinity; const way = this.way(map, c), left = c.kind === BOAT ? (this.shore(c, s) ?? Infinity) : way ? this.yards.left(way, s.x, s.z) : d < 25 ? d : Infinity; if (!(left < AFOOT * 1.6)) return Infinity;
+    if (d > (pilot ? SEATED : AFOOT) || c.hp < 60 || c.doom || !upright(c) || Math.abs(speedOf(c)) > 1.5 || (c.fuel ?? 100) < (pilot ? 5 : 40) || p.bot.foe) return Infinity; const deck = shipAt(map, c.x, c.z), way = this.way(map, c), left = deck && deck === shipAt(map, s.x, s.z) ? (Math.abs(s.y - c.y) < 5 ? d : Infinity) : c.kind === BOAT ? (this.shore(c, s) ?? Infinity) : way ? this.yards.left(way, s.x, s.z) : d < 25 ? d : Infinity; if (!(left < AFOOT * 1.6)) return Infinity;
     const coming = this.motor.coming(i, p); if (!pilot) {
       if ((c.kind === BOAT ? coming > 2 : coming) || (this.game.garage.people(p.team) && (c.alone || 0) < THEIRS && !p.bot.crew)) return Infinity; for (const q of players.values()) if (!q.bot && q.team === p.team && q.alive && !q.s.dead && !q.s.ride && Math.hypot(q.s.x - c.x, q.s.z - c.z) < 30) return Infinity;   // (people first)
       return left - 60;
@@ -46,14 +47,14 @@ export class Crews {
   }
   // does one stand at his base that nobody is on his way to? Then he drops in there rather than at a flag, one for each
   waits(p, now) {
-    const { map } = this.game.current, { garage } = this.game, B = this.battle.bases[p.team - 1]; this.sent ??= new Map(); for (const c of map.cars || []) { const load = c.kind === LIFT && c.down && this.game.players.get(c.seats[0])?.bot?.in?.phase === 'load' && c.seats.filter(Boolean).length < 7; if (!c.kind || c.put || shut(map, c) || (!load && c.seats.some(Boolean)) || c.hp < 90 || (!load && (c.alone || 0) < (garage.people(p.team) ? THEIRS : 2 * TICK_RATE)) || Math.hypot(c.home.x - B.x, c.home.z - B.z) > (c.kind === BOAT ? 200 : 130) || (c.kind !== BOAT && !this.way(map, c)) || now < (this.sent.get(c) || 0)) continue; this.sent.set(c, now + (c.kind === LIFT ? 3 : 20) * TICK_RATE); return { x: B.x, z: B.z }; } return null;
+    const { map } = this.game.current, { garage } = this.game, B = this.battle.bases[p.team - 1], home = shipBy(map, B); this.sent ??= new Map(); for (const c of map.cars || []) { const ship = c.kind === ARMOUR ? null : home, load = c.kind === LIFT && c.down && this.game.players.get(c.seats[0])?.bot?.in?.phase === 'load' && c.seats.filter(Boolean).length < 7; if (!c.kind || c.put || shut(map, c) || (!load && c.seats.some(Boolean)) || c.hp < 90 || (!load && (c.alone || 0) < (garage.people(p.team) ? THEIRS : 2 * TICK_RATE)) || (ship ? shipAt(map, c.home.x, c.home.z) !== ship || shipAt(map, c.x, c.z) !== ship : Math.hypot(c.home.x - B.x, c.home.z - B.z) > (c.kind === BOAT ? 200 : 130) || (c.kind !== BOAT && !this.way(map, c))) || now < (this.sent.get(c) || 0)) continue; this.sent.set(c, now + (c.kind === LIFT ? 3 : 20) * TICK_RATE); return ship && c.kind !== ARMOUR ? { ship, deck: c.kind !== BOAT } : { x: B.x, z: B.z }; } return null;
   }
   // the way on foot to where it stands, if it still stands there
-  way(map, c) { return Math.hypot(c.x - c.home.x, c.z - c.home.z) < 4 ? this.yards.to(map, c) : null; }
+  way(map, c) { return !shipAt(map, c.home.x, c.home.z) && Math.hypot(c.x - c.home.x, c.z - c.home.z) < 4 ? this.yards.to(map, c) : null; }
   // the same for a boat, over land and swimming, by the soldiers' own squares (nav.js), worked out in slices: metres left, or undefined
   foot(c) { const key = `on foot ${Math.round(c.x / 8)} ${Math.round(c.z / 8)}`; let w = this.homes.get(key); if (!w) this.homes.set(key, (w = { run: this.battle.nav.flood(c.x, c.z, 260, 500), d: null })); if (!w.d) w.d = w.run.next().value || null; return w.d; }
   shore(c, s) { const w = this.foot(c); return w ? w[this.battle.nav.at(s.x, s.z)] : undefined; }
-  walk(s, c) { if (c.kind === BOAT) { const w = this.foot(c), at = w && Math.hypot(c.x - s.x, c.z - s.z) > 9 && this.battle.nav.next(w, s.x, s.z, 3); return at ? [at[0] - s.x, at[1] - s.z] : null; } const w = this.way(this.game.current.map, c); if (!w || Math.hypot(c.x - s.x, c.z - s.z) < 6) return null; const at = this.yards.next(w, s.x, s.z, 3); return at && [at[0] - s.x, at[1] - s.z]; }
+  walk(s, c) { if (shipAt(this.game.current.map, s.x, s.z)) return null; if (c.kind === BOAT) { const w = this.foot(c), at = w && Math.hypot(c.x - s.x, c.z - s.z) > 9 && this.battle.nav.next(w, s.x, s.z, 3); return at ? [at[0] - s.x, at[1] - s.z] : null; } const w = this.way(this.game.current.map, c); if (!w || Math.hypot(c.x - s.x, c.z - s.z) < 6) return null; const at = this.yards.next(w, s.x, s.z, 3); return at && [at[0] - s.x, at[1] - s.z]; }
 
   // ---- in it ----  c.kind 1 to 3, seat 0, or 1 in the tank and the attack helicopter. led: along with a person
   aboard(p, i, c, I, now) {

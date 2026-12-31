@@ -12,8 +12,10 @@ import { KIND as LIFT, ropeOf } from '../shared/transport.js';
 import { aloft, clear, newHeli, slump } from '../shared/heli.js';
 import { BODY, KIND as TANK_KIND, crushes, newTank } from '../shared/tank.js';
 import { KIND as BOAT_KIND, newBoat } from '../shared/boat.js';
-import { harbour } from './boats.js';
+import { harbour, waters } from './boats.js';
+import { shipways } from './shipways.js';
 import { fortAt, yard } from '../shared/fort.js';
+import { berth, shipBy } from '../shared/ships.js';
 import { M, housesAt, toHouse } from '../shared/houses.js';
 import { MOST_DOWN, near } from '../shared/trees.js';
 import { TICK_RATE } from '../shared/sim.js';
@@ -37,13 +39,13 @@ export class Garage {
     const { map } = this.game.current; this.bases = bases.map((b, i) => ({ x: b.x, z: b.z, team: i + 1, spots: spots[i], since: null })); let n = 0;
     for (const c of map.cars) { if (c.kind) continue; const b = this.bases[n % 2], p = b.spots[n >> 1]; n++; if (p) this.put(c, p); }
     // a military base has places for them; elsewhere they are looked for
-    const yards = this.bases.map((b) => { const f = fortAt(map, b); return f && yard(f); });
+    const yards = this.bases.map((b) => { const f = fortAt(map, b); if (f) return yard(f); const h = shipBy(map, b); return h && { pads: [berth(h, 'place_pad_1'), berth(h, 'place_pad_3')] }; });   // (a hangar ship has its helicopters on deck; cars and the tank are at its landing place)
     const pads = this.bases.map((b, i) => yards[i]?.pads[0] || this.pad(b)); if (pads.every(Boolean)) for (const p of pads) this.add(newHeli(map, p.x, p.z, p.yaw));   // (both sides or neither)
     const lifts = this.bases.map((b, i) => yards[i]?.pads[1] || this.pad(b, [pads[i]], 26, 15)); if (lifts.every(Boolean)) for (const p of lifts) this.add(newHeli(map, p.x, p.z, p.yaw, LIFT));
     const stands = this.bases.map((b, i) => yards[i]?.tank || this.pad(b, [pads[i], lifts[i]])); if (stands.every(Boolean)) for (const p of stands) this.add(newTank(map, p.x, p.z, p.yaw));
   }
   // an attack boat for either side, on a map with a sea: on the water nearest to its base (both or neither)
-  launch() { const { map } = this.game.current; if (!this.on || !map.meta.sea) return; const at = []; for (const b of this.bases) at.push(harbour(map, b, at)); for (const p of at) if (p) this.add(newBoat(map, p.x, p.z, p.yaw)); }   // (a side whose base lies inland has none; whoever finds one may take it)
+  launch() { const { map } = this.game.current; if (!this.on || !map.meta.sea) return; if (map.houses?.hulls.length) { waters(map); shipways(map); } const at = []; for (const b of this.bases) { const h = shipBy(map, b); at.push(h ? berth(h, 'place_boat_1') : harbour(map, b, at)); } for (const p of at) if (p) this.add(newBoat(map, p.x, p.z, p.yaw)); }   // (waters takes 0.1 s: now, not when the first bot takes a boat; harbour asks it for bases on land. A side whose base lies inland has none; whoever finds one may take it)
   add(c) { c.idle = c.alone = 0; this.game.current.map.cars.push(c); return c; }
   // a place for a helicopter or a tank: level, open all round and clear of the cars, as near the base as there is one; its nose to the middle of the map
   pad(b, but = [], gap = 18, wide = 9) {

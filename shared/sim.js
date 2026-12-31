@@ -475,20 +475,21 @@ function manning(map, s, input, shot) {
   if (fire && !s.cool && !s.up) { s.cool = G.every; s.heat = Math.min(HOT, s.heat + (G.warms || 0)); if (shot) { const b = gunBullet(g, input.seq & 65535, s.aimYaw, s.aimPitch); b.base = s.man; shot(b, s); } } if (s.heat >= HOT) s.up = 1; else if (s.heat < 25) s.up = 0; settle(s);
 }
 // Where his hook would hold now, or null (also what the marker on the screen asks)
-export const hookFor = (map, s) => (hook.ready(s) && s.grounded && !s.aid && !s.man && !s.flare && !s.next && !s.aim && !s.dead && !busy(s) && !isDown(s) ? hook.hookAt(map, s, groundAt, houseHit, blockedAt) : null);
+export const hookFor = (map, s) => ((s.swim ? s.swim === sea.FLOATS && hook.ready(s) && s.hp > 0 && !s.dead : hook.ready(s) && s.grounded && !s.aid && !s.man && !s.flare && !s.next && !s.aim && !s.dead && !busy(s) && !isDown(s)) ? hook.hookAt(map, s, groundAt, houseHit, blockedAt) : null);
 const blockedAt = (map, s, x, z) => { const [a, b] = collide(map, s, x, z, MOVE.tall); return Math.abs(a - x) + Math.abs(b - z) > 0.02; };
 // In deep water: what he had in his hands is on his back, and comes out again on land
 export function intoWater(s) { const k = kept(s) || (s.weapon ? THROW + (s.weapon <= 3 ? s.weapon : 1) : 0); s.weapon = 0; s.next = k; sea.begin(s); settle(s); }
 function swimming(map, s, input) {
   const pressed = input.buttons & ~s.buttons, b = input.buttons; s.buttons = b; s.aimYaw = input.yaw; s.aimPitch = input.pitch; s.eye += ((s.swim === sea.UNDER || s.swim === sea.DIVES ? EYE.under : EYE.swims) - s.eye) * 0.08; s.side += (EYE.hip - s.side) * 0.17;
-  if (input.cmd === CMD.USE && s.hp > 0 && board(map, s)) return settle(s); const l = Math.max(1, Math.hypot(input.mx, input.mz));
+  if ((input.cmd === CMD.USE || input.cmd === CMD.HOOK) && s.hp > 0 && board(map, s)) return settle(s); if (input.cmd === CMD.HOOK) { const at = hookFor(map, s); if (at) { hook.begin(s, at); return settle(s); } }   // (up onto a ship: he swims to the rope, and hangs on it from the water)
+  const l = Math.max(1, Math.hypot(input.mx, input.mz));
   sea.swim(map, s, { mx: input.mx / l, mz: input.mz / l, down: !!(b & BTN.CROUCH), pressed: !!(pressed & BTN.CROUCH), jump: !!(b & BTN.JUMP), fast: !!(b & BTN.SPRINT), slow: !!(b & BTN.WALK), yaw: input.yaw, pitch: input.pitch }, groundAt, collide, map.half); settle(s);
 }
 // On the hook: he shoots it, walks to the wall, clips on, and is on the rope (grapple.js). Hanging still he has his pistol
 function grappling(map, s, input, shot) {
   const pressed = input.buttons & ~s.buttons, trigger = !!(input.buttons & BTN.FIRE), sights = !!(input.buttons & BTN.AIM), off = !!(pressed & BTN.CROUCH), use = input.cmd === CMD.USE || input.cmd === CMD.HOOK; s.buttons = input.buttons; s.aimYaw = input.yaw; s.aimPitch = input.pitch; s.vx = s.vz = 0; s.aim = false;
   const h = hook.houseOf(map, s), o = h && hook.openings(h).find((q) => q.n === s.grapB); if (s.hp <= 0 || s.dead || isDown(s) || !o || !hook.firm(h, o, s.ex, s.ez)) return hook.drop(s);
-  if (s.cool) s.cool--; s.heat = Math.max(0, s.heat - COOLING); s.eye += (EYE.stand - s.eye) * 0.14; s.crouch = false; hook.turnTo(s, o.yaw);
+  if (s.cool) s.cool--; s.heat = Math.max(0, s.heat - COOLING); s.eye += (((waterAt(map, s.x, s.z) ?? -1e9) > s.y + 0.5 ? EYE.swims : EYE.stand) - s.eye) * 0.14; s.crouch = false; hook.turnTo(s, o.yaw);
   const k = clipOf(s.act); if (k) { s.actT += swaps(s.act) ? (s.grap === hook.HANGS && !stowing(s) ? 1 : QUICK) : 1; const rate = rateOf(s); if (reloading(s) && gunOf(s) && s.actT === Math.round(loadedAt(k) / rate * TICK_RATE)) fill(s, s.weapon); if (s.actT >= Math.round(k.dur / rate * TICK_RATE)) finish(map, s, k); }
   const w = sights && s.weapon ? EYE.aim : EYE.hip; s.side += (besideWall(map, s, w) - s.side) * 0.17;
   if (s.grap < hook.HANGS) {
@@ -496,10 +497,10 @@ function grappling(map, s, input, shot) {
     const [fx, fz] = [s.ex + o.ox * (hook.WALL - o.out), s.ez + o.oz * (hook.WALL - o.out)];
     if (s.grap === hook.SHOOTS) { if (s.grapT >= hook.T.off) { s.grap = hook.WALKS; s.grapT = 0; } return; }
     if (s.grap === hook.WALKS) {
-      const dx = fx - s.x, dz = fz - s.z, l = Math.hypot(dx, dz), d = Math.min(l, hook.PACE * DT); if (l < 0.02) { s.x = fx; s.z = fz; s.grap = hook.STARTS; s.grapT = 0; return; }
-      const [x, z] = collide(map, s, s.x + dx / l * d, s.z + dz / l * d, MOVE.tall); if (s.grapT > 300 || Math.hypot(x - s.x, z - s.z) < d * 0.2) return hook.drop(s); s.vx = (x - s.x) / DT; s.vz = (z - s.z) / DT; s.x = x; s.z = z; s.y = groundAt(map, x, z, s.y); return;
+      const dx = fx - s.x, dz = fz - s.z, l = Math.hypot(dx, dz), d = Math.min(l, hook.PACE * (s.swim ? 0.5 : 1) * DT); if (l < 0.02) { s.x = fx; s.z = fz; s.grap = hook.STARTS; s.grapT = 0; return; }
+      const [x, z] = collide(map, s, s.x + dx / l * d, s.z + dz / l * d, MOVE.tall); if (s.grapT > 300 || Math.hypot(x - s.x, z - s.z) < d * 0.2) return hook.drop(s); s.vx = (x - s.x) / DT; s.vz = (z - s.z) / DT; s.x = x; s.z = z; if (!s.swim) s.y = groundAt(map, x, z, s.y); return;
     }
-    if (s.grapT >= hook.T.start) Object.assign(s, { grap: hook.HANGS, grapT: 0, ox: s.ey - s.y, oz: 0, turn: 0, grounded: false }); return;
+    if (s.grapT >= hook.T.start) Object.assign(s, { grap: hook.HANGS, grapT: 0, ox: s.ey - s.y, oz: 0, turn: 0, grounded: false, swim: 0, swimT: 0 }); return;
   }
   const up = Math.abs(input.mz) > 0.3 ? clamp(input.mz, -1, 1) : 0, side = Math.abs(input.mx) > 0.3 ? -clamp(input.mx, -1, 1) : 0, hangs = s.grap === hook.HANGS;
   if (hangs) {

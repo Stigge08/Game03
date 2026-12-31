@@ -102,7 +102,7 @@ export class Fight {
   bit(o) { if (Q.effects < 1 && (o.kind === 2 || o.kind === 3) && Math.random() > Q.effects) return; if (this.bits.length >= BITS) this.bits.shift(); o.t = -(o.wait || 0); o.seed = Math.random(); o.spin = rnd(0, 6.28); this.bits.push(o); }
   // it hit the world
   land(m, b, own) {
-    const eye = this.eye || m; let far = Math.hypot(m.x - eye.x, m.y - eye.y, m.z - eye.z); const built = m.house && madeOf(m.house, m.block), on = built ? built : m.what === 'solid' || m.what === 'wood' || m.what === 'metal' ? m.what : m.what === 'water' ? 'water' : this.world.under(m.x, m.z); this.sound?.impact(m.x, m.y, m.z, built ? (built === 'boards' ? 'wood' : 'solid') : on, far);
+    const eye = this.eye || m; let far = Math.hypot(m.x - eye.x, m.y - eye.y, m.z - eye.z); const built = m.house && madeOf(m.house, m.block), on = built ? built : m.ship ? 'metal' : m.what === 'solid' || m.what === 'wood' || m.what === 'metal' ? m.what : m.what === 'water' ? 'water' : this.world.under(m.x, m.z); this.sound?.impact(m.x, m.y, m.z, built ? (built === 'boards' ? 'wood' : 'solid') : on, far);
     if (on === 'water') { this.world.spray.splash(m.x, m.y, m.z, 0.7); return; } far = this.near(m, far); if (far > 420) return;
     const k = ON[on] || ON.grass, w = this.wind(), big = far > 60 ? 1.5 : 1, l = Math.hypot(b.vx, b.vy, b.vz) || 1, along = (b.vx * m.nx + b.vy * m.ny + b.vz * m.nz) / l, R = [b.vx / l - 2 * along * m.nx, b.vy / l - 2 * along * m.ny, b.vz / l - 2 * along * m.nz];   // R: the way it would glance off
     const out = (s, wide) => [m.nx * s + R[0] * s * 0.35 + rnd(-wide, wide), m.ny * s + Math.max(0, R[1]) * s * 0.35 + rnd(-wide, wide), m.nz * s + R[2] * s * 0.35 + rnd(-wide, wide)];

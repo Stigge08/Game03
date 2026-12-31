@@ -5,7 +5,7 @@ import { EventQueue, SnapshotSession, createNetStats } from '../fieldkit/server/
 import { packHouses, setHouses } from '../shared/houses.js';
 import { writeDepotHealth } from '../shared/fuel.js';
 import { writeDark, writeFixtures } from '../shared/lights.js';
-import { CMD, landing, newSoldier, person, spawnSoldier, step, TICK_RATE } from '../shared/sim.js';
+import { CMD, intoWater, landing, newSoldier, person, spawnSoldier, step, TICK_RATE } from '../shared/sim.js';
 import { Garage } from './garage.js';
 import { Commander } from './commander.js';
 import { Battle } from './battle.js';
@@ -82,7 +82,7 @@ export class Game {
       return;
     }
     if (!this.battle?.winner && !p.bot && !p.target) p.played = true;
-    p.dropAt = this.tick; p.s.kit = p.kit; this.combat.fresh(p); const push = this.battle?.push; if (push && (place?.plane ? p.team !== push.side : !place && push.flies(p))) place = place ? null : { plane: true }; const asked = place?.mate && this.players.get(place.mate); if (this.battle && !place?.plane) place = this.battle.where(p, place); if (place?.plane) { const c = p.s.ride && this.current.map.cars?.[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; board(this.current.map, p.s, this.tick); p.alive = true; return; } if (!this.battle && place?.mate) place = null; if (place) { spawnSoldier(p.s, this.current.map, [0, 0], place.seat || place.indoors ? place : landing(this.current.map, place.x, place.z)); if (place.seat) sit(this.current.map, p.s, place.seat); else this.battle?.face(p, asked); p.alive = true; return; }   // (straight into a mate's car: squads.js)
+    p.dropAt = this.tick; p.s.kit = p.kit; this.combat.fresh(p); const push = this.battle?.push; if (push && (place?.plane ? p.team !== push.side : !place && push.flies(p))) place = place ? null : { plane: true }; const asked = place?.mate && this.players.get(place.mate); if (this.battle && !place?.plane) place = this.battle.where(p, place); if (place?.plane) { const c = p.s.ride && this.current.map.cars?.[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; board(this.current.map, p.s, this.tick); p.alive = true; return; } if (!this.battle && place?.mate) place = null; if (place) { spawnSoldier(p.s, this.current.map, [0, 0], place.seat || place.indoors || place.swims ? place : landing(this.current.map, place.x, place.z)); if (place.swims) { p.s.y = Math.fround(place.y); intoWater(p.s); } if (place.seat) sit(this.current.map, p.s, place.seat); else this.battle?.face(p, asked); p.alive = true; return; }   // (straight into a mate's car: squads.js)
     const a = p.id * 2.4, r = p.id === 1 ? 0 : 1.2 + (p.id % 5) * 0.35; spawnSoldier(p.s, this.current.map, [Math.sin(a) * r, Math.cos(a) * r * 0.6]); p.alive = true;
   }
   add(name, conn) {

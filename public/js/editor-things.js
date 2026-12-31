@@ -1,5 +1,6 @@
 // What stands on the map, in the editor: marks over bases, flags, houses and the hangar ships' places; taking hold of one,
 // moving, turning, taking away, adding. Every change goes through setDown (shared/lay.js), which makes the ground ready anew.
+import { ShipModel } from './render/ship.js';
 import * as THREE from 'three';
 import { DRY, heightAt, waterAt } from '/shared/terrain.js';
 import { FORT, beyond } from '/shared/fort.js';
@@ -11,6 +12,7 @@ import { modelOf } from './render/houses.js';
 import { SHIP, earth, laneBy, furnish, landAt, setDown, shipFits, thingsOf } from '/shared/lay.js';
 import { wiring } from '/shared/lights.js';
 import { offRoad } from '/shared/trees.js';
+import { inOrder } from '/shared/battle.js';
 
 // whether the walls of two houses meet, seen from above
 function overlap(a, b) {
@@ -26,8 +28,8 @@ export class Things {
   constructor(ctx) { this.ctx = ctx; this.group = new THREE.Group(); this.marks = []; this.picked = null; this.grab = null; this.ring = null; this.box = null; this.stale = false; }   // ctx: { map(), bare(), camera, together() (the whole village?), remember(), changed(text, bad), say(text, bad) }
   // ---- marks ----
   draw() {
-    for (const m of this.marks) m.o.traverse((q) => { q.geometry?.dispose(); q.material?.map?.dispose(); q.material?.dispose(); }); this.group.clear(); this.marks = []; const map = this.ctx.map(), T = this.T = thingsOf(map);
-    (T.bases || []).forEach((p, i) => { this.mark('base', i, p, p.ship ? `${i + 1}⇣` : String(i + 1), C.base[i], p.walls ? this.outline(p, 'base') : this.outline(p, 'flag', C.base[i])); if (p.ship) this.mark('ship', i, { x: p.ship[0], z: p.ship[1] }, `${i + 1}⚓`, C.base[i], this.hull(p.ship[2])); }); (T.flags || []).forEach((p, i) => this.mark('flag', i, p, LETTERS[i], C.flag, this.outline(p, 'flag')));
+    for (const m of this.marks) m.o.traverse((q) => { if (q.parent?.name === 'ship') return; q.geometry?.dispose(); q.material?.map?.dispose(); q.material?.dispose(); }); this.group.clear(); this.marks = []; const map = this.ctx.map(), T = this.T = thingsOf(map);
+    (T.bases || []).forEach((p, i) => { this.mark('base', i, p, p.ship ? `${i + 1}⇣` : String(i + 1), C.base[i], p.walls ? this.outline(p, 'base') : this.outline(p, 'flag', C.base[i])); if (p.ship) this.mark('ship', i, { x: p.ship[0], z: p.ship[1] }, `${i + 1}⚓`, C.base[i], this.lies(i, p.ship[2])); }); (T.flags || []).forEach((p, i) => this.mark('flag', i, p, this.letter(p), C.flag, this.outline(p, 'flag')));
     (T.lamps || []).forEach((p, i) => this.mark('lamp', i, p, '✦', C.lamp));
     if (this.picked) { const { kind, i } = this.picked; if (!this.list(kind)?.[i]) this.picked = null; } this.frame();
   }
@@ -37,6 +39,7 @@ export class Things {
     const pts = []; for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2, u = Math.sin(a), v = Math.cos(a); let r = 14; if (kind === 'base') { r = 30; while (beyond({ x: 0, z: 0, t: p.t }, u * r, v * r) < 0) r += 1; } pts.push(new THREE.Vector3(u * r, 1, v * r)); }
     return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: kind === 'base' ? '#ffd27a' : color, depthTest: false, transparent: true, opacity: 0.8 }));
   }
+  lies(i, t) { if (!this.model) return this.hull(t); const m = new ShipModel(this.model, i + 1); m.show(0, false, true); m.group.rotation.y = t * STEP; return m.group; }   // (the ship itself, once it is loaded)
   hull(t) { const { long: L, wide: W } = SHIP, s = new THREE.Shape([[-W / 2, -L / 2], [W / 2, -L / 2], [W / 2, L * 0.36], [W * 0.2, L / 2], [-W * 0.2, L / 2], [-W / 2, L * 0.36]].map(([x, y]) => new THREE.Vector2(x, y))), g = new THREE.ExtrudeGeometry(s, { depth: 12, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, 12, 0), o = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x77858c })); o.rotation.y = t * Math.PI / 8; return o; }   // (only a mark: its size and way)
   frame() {   // what is chosen: a larger sign, a box round each house, and the ring one turns it by
     for (const o of [this.box, this.ring]) if (o) { this.group.remove(o); o.traverse((q) => { q.geometry?.dispose(); q.material?.dispose(); }); } this.box = this.ring = null; const p = this.picked, map = this.ctx.map(); for (const m of this.marks) m.s.scale.setScalar(p?.kind === m.kind && p.i === m.i ? 0.052 : 0.038); if (!p) return; const at = this.list(p.kind)[p.i];
@@ -60,7 +63,9 @@ export class Things {
   colour() { const g = this.grab, p = this.picked, set = g && this.change(g), T = set && { ...this.T, ...set }; let no = !!T && !!this.bad(T); if (T && !no && p.kind === 'house') { const land = { ...this.ctx.map(), trees: null }, others = T.houses.filter((_, i) => !set.moved.has(i)); return [...set.moved].forEach((i, k) => { const h = reseat(land, T.houses[i]); this.paint(this.box.children[k], !h || !this.room(h, i, others, T)); }); } this.paint(this.box, no); this.paint(this.marks.find((m) => m.kind === p?.kind && m.i === p.i)?.more, no); }
   paint(o, no) { o?.traverse((q) => { if (!q.material) return; q.userData.own ??= q.material.color.getHex(); q.material.color.set(no ? 0xff4030 : q.userData.own); }); }
   list(kind) { return { base: this.T.bases, flag: this.T.flags, house: this.T.houses, lamp: this.T.lamps, ship: this.T.bases?.map((b) => b.ship && { x: b.ship[0], z: b.ship[1], t: b.ship[2] }) }[kind]; }
-  name(p = this.picked) { return !p ? '' : p.kind === 'flag' ? `Flag ${LETTERS[p.i]}` : p.kind === 'house' ? 'House' : p.kind === 'lamp' ? 'Streetlight' : p.kind === 'ship' ? `Side ${p.i + 1}: hangar ship` : `Side ${p.i + 1}: ${this.T.bases[p.i].walls ? 'base on land' : this.T.bases[p.i].ship ? 'landing place' : 'place to drop in'}`; }
+  // flags are lettered from the first base to the other, as in the match
+  letter(f) { const { bases, flags } = this.T; return LETTERS[(bases ? inOrder(flags, ...bases) : flags).indexOf(f)] || ''; }
+  name(p = this.picked) { return !p ? '' : p.kind === 'flag' ? `Flag ${this.letter(this.T.flags[p.i])}` : p.kind === 'house' ? 'House' : p.kind === 'lamp' ? 'Streetlight' : p.kind === 'ship' ? `Side ${p.i + 1}: hangar ship` : `Side ${p.i + 1}: ${this.T.bases[p.i].walls ? 'base on land' : this.T.bases[p.i].ship ? 'landing place' : 'place to drop in'}`; }
   turns(p = this.picked) { return !!p && (p.kind === 'house' || p.kind === 'lamp' || p.kind === 'ship' || (p.kind === 'base' && this.T.bases[p.i].walls)); }
   // ---- taking hold ----
   find(e, hit) {   // the sign under the pointer, or else what stands where it meets the ground

@@ -1,7 +1,8 @@
 // Houses, built of blocks from a kit. A house is data: where it stands, how it is turned and which blocks it is made of
 // (kind, place, side, and whether each is whole, damaged or gone). Server and browser work out the same solid parts from
 // that list, with sums every engine rounds alike (no sin, cos or hypot). What makes a house from a seed is build.js.
-//
+import { hull } from './hull.js';
+
 // The kit. A house is a grid of cells, M.cell metres square and M.storey high. Every block is modelled round the middle of
 // its cell's floor: x along the wall, y up, z out through the wall (+z). `s` turns it that way: 0 +z, 1 +x, 2 -z, 3 -x.
 // MEASURES: change them here and nowhere else; everything below, the drawing and the tests follow.
@@ -202,9 +203,9 @@ export function change(map, h, list) { alter(h.b, list); work(h); map.houses.aga
 // ---- the houses of a map ----  map.houses: { list, cells, n }, or nothing at all, and then none of this costs anything
 const SQ = 16, NONE = [];
 export function setHouses(map, list) {
-  if (!list?.length) { map.houses = null; return null; }
-  const V = { list: list.map((h) => (h.solids ? h : raise(h))), cells: new Map(), w: Math.ceil(map.size / SQ), half: map.half }, at = (v) => Math.min(V.w - 1, Math.max(0, Math.floor((v + map.half) / SQ)));
-  for (const h of V.list) for (let j = at(h.z - h.r); j <= at(h.z + h.r); j++) for (let i = at(h.x - h.r); i <= at(h.x + h.r); i++) { const q = j * V.w + i; if (V.cells.has(q)) V.cells.get(q).push(h); else V.cells.set(q, [h]); }
+  const hulls = map.meta?.sea ? (map.meta.ships || []).map((q) => hull(q, map.meta.sea.level, TURNS)) : []; if (!list?.length && !hulls.length) { map.houses = null; return null; }   // (hangar ships stand among them: hull.js)
+  const V = { list: (list || []).map((h) => (h.solids ? h : raise(h))), cells: new Map(), w: Math.ceil(map.size / SQ), half: map.half }, at = (v) => Math.min(V.w - 1, Math.max(0, Math.floor((v + map.half) / SQ)));
+  V.all = hulls.length ? [...V.list, ...hulls] : V.list; V.hulls = hulls; for (const h of V.all) for (let j = at(h.z - h.r); j <= at(h.z + h.r); j++) for (let i = at(h.x - h.r); i <= at(h.x + h.r); i++) { const q = j * V.w + i; if (V.cells.has(q)) V.cells.get(q).push(h); else V.cells.set(q, [h]); }
   map.houses = V; return V;
 }
 export function housesAt(map, x, z) { const V = map.houses; return V ? V.cells.get(Math.floor((z + V.half) / SQ) * V.w + Math.floor((x + V.half) / SQ)) || NONE : NONE; }
@@ -254,7 +255,7 @@ export const indoors = (map, x, y, z) => !!map.houses && ceiling(map, x, z, y + 
 // skip(part): leave this one out (what the camera has cut away)
 export function houseHit(map, ax, ay, az, dx, dy, dz, skip = null) {
   if (!map.houses) return null; const l2 = dx * dx + dz * dz; let best = null, of = null;
-  for (const h of map.houses.list) {
+  for (const h of map.houses.all || map.houses.list) {
     const ox = h.x - ax, oz = h.z - az; let m = l2 > 1e-12 ? (ox * dx + oz * dz) / l2 : 0; m = m < 0 ? 0 : m > 1 ? 1 : m; const ex = ox - dx * m, ez = oz - dz * m; if (ex * ex + ez * ez > h.r * h.r) continue;
     const oy = ay - h.y; if (Math.min(oy, oy + dy) > h.top || Math.max(oy, oy + dy) < h.low) continue;
     const [x, z] = toHouse(h, ax, az), vx = dx * h.c - dz * h.s, vz = dx * h.s + dz * h.c;
@@ -266,7 +267,7 @@ export function houseHit(map, ax, ay, az, dx, dy, dz, skip = null) {
       const tx = Math.abs(vx) < 1e-9 ? 9 : (edge(i, sx, h.w) - x) / vx, tz = Math.abs(vz) < 1e-9 ? 9 : (edge(j, sz, h.d) - z) / vz; from = Math.min(tx, tz); if (from > t1 || (best && best.t < from) || from >= 9) break; if (tx < tz) i += sx; else j += sz;
     }
   }
-  if (!best) return null; const { t, nx, ny, nz, part } = best, h = of; return { t, x: ax + dx * t, y: ay + dy * t, z: az + dz * t, nx: nx * h.c + nz * h.s, ny, nz: -nx * h.s + nz * h.c, what: 'solid', house: h, block: part.block };
+  if (!best) return null; const { t, nx, ny, nz, part } = best, h = of; return { t, x: ax + dx * t, y: ay + dy * t, z: az + dz * t, nx: nx * h.c + nz * h.s, ny, nz: -nx * h.s + nz * h.c, what: 'solid', house: h.ship ? null : h, ship: h.ship ? h : null, block: h.ship ? null : part.block };
 }
 // where a line enters a part, or null; the side it came in by is left in NX, NY, NZ
 let NX = 0, NY = 0, NZ = 0;

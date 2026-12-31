@@ -14,6 +14,6 @@ export function fieldLabel(e, client, nameOf) {
 
 // Keep a stable selection as teammates enter and leave combat.
 export function joinable(squad) {
-  if (!squad || squad.wait) return [];
+  if (!squad || squad.wait || squad.first) return [];
   return squad.mates.filter(m => canJoin(m.state)).map(m => ({ mate: m.id }));
 }

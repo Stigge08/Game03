@@ -248,6 +248,8 @@ export class Controls extends InputDevices {
   }
   // either stick, for moving a marker over a map
   sticks() { const g = [...(navigator.getGamepads?.() || [])].find((p) => p?.connected), z = (v) => (Math.abs(v) < 0.18 ? 0 : v); return g ? [z(g.axes[0] || 0) || z(g.axes[2] || 0), z(g.axes[1] || 0) || z(g.axes[3] || 0), z(g.axes[2] || 0), z(g.axes[3] || 0)] : [0, 0, 0, 0]; }
+  // on the map to drop in on: the way stick or cross is pushed (right and down), and the buttons pressed since last time
+  mapPad() { const g = [...(navigator.getGamepads?.() || [])].find((p) => p?.connected), on = (i) => (g?.buttons[i]?.pressed ? 1 : 0), [x, y] = this.sticks(), was = this.mapWas || new Set(), now = new Set([2, 6, 7].filter(on)), hit = new Set([...now].filter((i) => !was.has(i))); this.mapWas = now; return { x: on(15) - on(14) || x, y: on(13) - on(12) || y, hit }; }
   // what to send this tick (yaw and pitch included)
   tick() {
     if (this.pulse > 0 && !--this.pulse) { this.keys.delete('WheelUp'); this.keys.delete('WheelDown'); }

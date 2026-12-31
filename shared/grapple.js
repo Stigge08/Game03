@@ -5,6 +5,7 @@
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { GONE, K, M, army, housesAt, piecesOf, pushOut, quarter, spot, toHouse, toWorld } from './houses.js';
 import { heightAt, waterAt } from './terrain.js';
+import { LINE } from './swim.js';
 
 export const LONG = 15, WALL = 0.92, SILL = 1.012, FACE = 0.15, BELOW = 2.15, ASIDE = 0.35, EAVE = { out: 0.602, down: 0.233, ahead: 0.318 };   // LONG: the rope (the owner’s to settle). WALL: his feet from the middle of the wall's thickness; BELOW: how far under the edge they are when he goes in; ASIDE: how far left of a window's middle; EAVE: where a roof's edge is seen, from the wall's line and the top of the wall
 // The edges of a base's roofs, which have no eaves of their own to ask: out: how far the edge stands out from the wall's line, up: how high it
@@ -32,7 +33,7 @@ export const inClip = (s, roof) => s.grapT / 60 * RATE[roof ? 'roof' : 'window']
 // Every window and edge of a roof of a house, in the world: { n: its block, roof, x, z: its middle on the wall's line, y: the sill or the
 // edge, ox, oz: straight out from the wall, yaw: of whoever faces it, wide: how far to either side of the middle a rope may hang }
 export function openings(h) {
-  if (h.ways?.again === h.again) return h.ways.list; const list = [];
+  if (h.ways?.again === h.again) return h.ways.list; if (h.ship) return (h.ways = { again: h.again, list: decks(h) }).list; const list = [];
   h.b.forEach((b, n) => {
     if (b.st === GONE) return; const end = ENDS[b.k]; if (end) { const [x, y, z] = spot(h, b), [qx, qz] = quarter(b.s, end.mid, M.cell / 2), [ox, oz] = quarter(b.s, 0, 1), [wx, wz] = toWorld(h, x + qx, z + qz), ux = ox * h.c + oz * h.s, uz = -ox * h.s + oz * h.c; list.push({ n, roof: true, x: wx, z: wz, y: h.y + y + end.up(0), ox: ux, oz: uz, yaw: Math.atan2(-ux, -uz), wide: end.wide, out: FLAT.out, rise: 0, tilt: 0, holds: n, up: end.up }); return; }
     const base = b.k === K.band && army(h.m) ? brim(h, b) : null, roof = b.k === K.eaves || !!base; if (!roof && b.k !== K.window) return; const E = base || EAVES;
@@ -41,6 +42,10 @@ export function openings(h) {
   });
   h.ways = { again: h.again, list }; return list;
 }
+// The edge of a hangar ship's deck, all the way round (GAPS: there its railing is open). Its side leans away under it, so whoever hangs there
+// has nothing for his feet (`free`), and he may shoot the hook swimming
+export const GAPS = [...[-70, -58, -46, -34, -22, 22, 34, 46, 70].map((z) => [-(Math.abs(z) > 66 ? 19.7 : 19.95), z, -1, 0, 1.1]), ...[-70, -58, -46, -34, -22, -10, 2, 14, 26, 38, 50, 70].map((z) => [Math.abs(z) > 66 ? 19.7 : 19.95, z, 1, 0, Math.abs(z) > 66 ? 1.1 : 4.5]), [-14.5, -89.95, 0, -1, 1.1], [0, -89.95, 0, -1, 4.5], [14.5, -89.95, 0, -1, 1.1], [-14.55, 82.85, -0.81, 0.586, 1.1], [14.55, 82.85, 0.81, 0.586, 1.1], [0, 89.95, 0, 1, 4.5]];
+const decks = (h) => GAPS.map(([a, b, ox, oz, wide], n) => { const [x, z] = toWorld(h, a, b), ux = ox * h.c + oz * h.s, uz = -ox * h.s + oz * h.c; return { n, roof: true, free: true, x, z, y: h.y + 12, out: FLAT.out, rise: 0, tilt: 0, holds: n, ox: ux, oz: uz, yaw: Math.atan2(-ux, -uz), wide }; });
 // the roof that begins over this beam of a base's building, or null: a floor with nothing on it and none beyond, the hangar's arch, a hut's roof
 function brim(h, b) {
   const at = (q) => q.st !== GONE && q.f === b.f, arch = h.b.findIndex((q) => at(q) && ((q.k === K.vault || q.k === K.vault_end || q.k === K.hut_roof) && q.j === b.j)); if (arch >= 0) return b.s & 1 ? { ...(h.b[arch].k === K.hut_roof ? HUT : ARCH), holds: arch } : null;
@@ -53,7 +58,7 @@ export const topOf = (o, side) => (o.up ? o.y + o.up(side) - o.up(0) : o.y);
 export const beside = (o, side, out) => [o.x + o.ox * out - o.oz * side, o.z + o.oz * out + o.ox * side];
 // does what the hook sits on still stand: the wall under a sill, the slab of a roof
 export function firm(h, o, x, z) {
-  const b = h?.b[o.holds]; if (!b || b.st === GONE) return false; const [a, c] = toHouse(h, x, z), { roof } = o, [ox, oz] = quarter(h.b[o.n].s, 0, 1), d = roof ? (o.out > 0.5 ? 0.35 : 0.25) : EAVE.out - 0.391, u = a - ox * d, v = c - oz * d, y = spot(h, b)[1] + M.window.y0;
+  if (h?.ship) return true; const b = h?.b[o.holds]; if (!b || b.st === GONE) return false; const [a, c] = toHouse(h, x, z), { roof } = o, [ox, oz] = quarter(h.b[o.n].s, 0, 1), d = roof ? (o.out > 0.5 ? 0.35 : 0.25) : EAVE.out - 0.391, u = a - ox * d, v = c - oz * d, y = spot(h, b)[1] + M.window.y0;
   return piecesOf(h, b, b.st, b.m).some((p) => u > p.x0 - 0.05 && u < p.x1 + 0.05 && v > p.z0 - 0.2 && v < p.z1 + 0.2 && (roof || (p.t0 > y - 0.12 && p.b0 < y - 0.05)));
 }
 const clearAt = (map, x, z, y0, y1, r = 0.28) => { const [a, b] = pushOut(map, x, z, y0, y1, r); return Math.abs(a - x) + Math.abs(b - z) < 1e-3; };
@@ -70,27 +75,27 @@ const LEVEL = 0.1, NEAR = 0.075, OVER = 0.17, STEEP = 0.7, HIGH = 0.8;
 // Where his hook would hold if he shot it now: the window or edge his crosshair is on, or next to. ground, meets: groundAt of sim.js and houseHit
 // (asked for, since those files read this one). { h: the house's number, o, side, x, y, z: where the rope goes over, foot: [x, z] }
 export function hookAt(map, s, ground, meets, blocked) {
-  if (!map.houses || !s.grounded || s.prone || s.air || s.ride || s.hp <= 0 || s.aimPitch < LEVEL) return null; let best = null, least = 1;
+  const swims = s.swim === 1; if (!map.houses || !(s.grounded || swims) || s.prone || s.air || s.ride || s.hp <= 0 || s.aimPitch < LEVEL) return null; let best = null, least = 1;
   const ey = s.y + 1.58, fx = Math.sin(s.aimYaw), fz = Math.cos(s.aimYaw), rise = Math.tan(s.aimPitch), cp = Math.cos(s.aimPitch), sp = Math.sin(s.aimPitch), more = Math.max(0, s.aimPitch - HIGH) * STEEP;
   const sx = s.x - fz * s.side, sy = s.y + s.eye, sz = s.z + fx * s.side;   // (the line of the crosshair: `shoulder` in bullets.js)
-  for (const h of map.houses.list) {
-    const far = h.r + LONG - 4; if ((h.x - s.x) * (h.x - s.x) + (h.z - s.z) * (h.z - s.z) > far * far) continue;
+  for (const h of map.houses.all || map.houses.list) {
+    if (swims && !h.ship) continue; const far = h.r + LONG - 4; if ((h.x - s.x) * (h.x - s.x) + (h.z - s.z) * (h.z - s.z) > far * far) continue;
     for (const o of openings(h)) {
       const facing = fx * o.ox + fz * o.oz; if (facing > -0.3) continue; const ax = s.x - o.x, az = s.z - o.z, off = ax * o.ox + az * o.oz; if (off < 0.35 || off > LONG - 4) continue; const left = -ax * o.oz + az * o.ox;
       // where his view meets the wall, the point of the window or the edge nearest to that, and how far apart the two are to his eye
       const bx = sx - o.x, bz = sz - o.z, gap = Math.max(0, bx * o.ox + bz * o.oz - o.out) / -facing, look = -bx * o.oz + bz * o.ox + (-fx * o.oz + fz * o.ox) * gap, hit = sy + rise * gap, side = o.roof ? clamp(look, -o.wide, o.wide) : ASIDE, y = topOf(o, side);
       const [tx, tz] = beside(o, o.roof ? side : clamp(look, -M.window.w / 2, M.window.w / 2), o.out), ty = o.roof ? y : clamp(hit, o.y, o.y + M.window.y1 - M.window.y0), dx = tx - sx, dy = ty - sy, dz = tz - sz, l3 = Math.hypot(dx, dy, dz);
       const v = Math.acos(clamp(((dx * fx + dz * fz) * cp + dy * sp) / l3, -1, 1)) / ((o.roof && Math.atan2(dy, Math.hypot(dx, dz)) < s.aimPitch ? OVER : NEAR) + more) + off * 1e-3; if (v >= least) continue;
-      const { out } = o, [x, z] = beside(o, side, out), [gx, gz] = beside(o, side, WALL), foot = ground(map, gx, gz, s.y + 0.6), up = y - foot; if (Math.abs(foot - s.y) > 1.5 || up < BELOW + 0.3 || up > LONG - 1.6) continue;
+      const { out } = o, [x, z] = beside(o, side, out), [gx, gz] = beside(o, side, WALL), foot = swims ? s.y : ground(map, gx, gz, s.y + 0.6), up = y - foot; if (Math.abs(foot - s.y) > 1.5 || up < BELOW + 0.3 || up > LONG - 1.6) continue;
       const [mx, mz] = o.roof ? [x, z] : [o.x, o.z], vx = mx - s.x, vy = y + (o.roof ? 0 : 0.5) - ey, vz = mz - s.z, l = Math.hypot(vx, vy, vz); if (l > LONG - (o.roof ? 1.5 : 0.35)) continue;
-      if ((waterAt(map, gx, gz) ?? -1e9) > foot + 0.3 || !firm(h, o, x, z) || !fits(map, o, side, ground)) continue;
+      if ((!swims && (waterAt(map, gx, gz) ?? -1e9) > foot + 0.3) || !firm(h, o, x, z) || !fits(map, o, side, ground)) continue;
       // nothing between him and it (right under it he leans out), none on his way to the wall, and the wall free all the way up
       if (off > 2.2) { const t = meets(map, s.x, ey, s.z, vx + o.ox * 0.12, vy + (o.roof ? -0.06 : 0), vz + o.oz * 0.12); if (t && t.t * l < l - 0.4) continue; }
-      let ok = true; const way = Math.hypot(gx - s.x, gz - s.z); for (let d = 0.4; ok && d < way + 0.4; d += 0.4) { const k = Math.min(1, d / Math.max(way, 1e-6)), px = s.x + (gx - s.x) * k, pz = s.z + (gz - s.z) * k; ok = !blocked(map, s, px, pz) && Math.abs(ground(map, px, pz, s.y + 0.6) - s.y) < 1.6; }
+      let ok = true; const way = Math.hypot(gx - s.x, gz - s.z); for (let d = 0.4; ok && d < way + 0.4; d += 0.4) { const k = Math.min(1, d / Math.max(way, 1e-6)), px = s.x + (gx - s.x) * k, pz = s.z + (gz - s.z) * k; ok = !blocked(map, s, px, pz) && (swims || Math.abs(ground(map, px, pz, s.y + 0.6) - s.y) < 1.6); }
       for (let q = foot + 1; ok && q < y - 0.4; q += 1.2) ok = clearAt(map, gx, gz, q, q + 1.2); if (!ok) continue;
       // and a wall for his feet all the way: not up through the air before an open door or gate
-      for (const d of [-0.2, 0.2]) { const [wx, wz] = beside(o, side + d, WALL); for (let q = foot + 0.4; ok && q < y - BELOW + 0.4; q += 0.3) ok = wallBy(map, wx, wz, q, o); } if (!ok) { least = v; best = null; continue; }   // (nor what is beside it: he looks at this one)
-      least = v; best = { h: map.houses.list.indexOf(h), o, side, x, y, z, foot: [gx, gz] };
+      if (!o.free) for (const d of [-0.2, 0.2]) { const [wx, wz] = beside(o, side + d, WALL); for (let q = foot + 0.4; ok && q < y - BELOW + 0.4; q += 0.3) ok = wallBy(map, wx, wz, q, o); } if (!ok) { least = v; best = null; continue; }   // (nor what is beside it: he looks at this one)
+      least = v; best = { h: h.ship ? SHIPS + map.houses.hulls.indexOf(h) : map.houses.list.indexOf(h), o, side, x, y, z, foot: [gx, gz] };
     }
   }
   return best;
@@ -99,7 +104,8 @@ export const ready = (s) => !s.grap && !s.grapC;
 export function begin(s, at) { Object.assign(s, { grap: SHOOTS, grapT: 0, grapH: at.h + 1, grapB: at.o.n, grapI: at.o.n, ex: at.x, ey: at.y, ez: at.z, ox: 0, oz: 0, turn: 0, vx: 0, vz: 0, crouch: false, aim: false, up: 0, ready: 0 }); }
 // lets go: he falls, or stands where he is
 export function drop(s) { const high = s.grap >= HANGS; Object.assign(s, { grap: 0, grapT: 0, grapH: 0, grapB: 0, grapI: 0, grapC: AGAIN, ox: 0, oz: 0, turn: 0 }); if (high) { s.grounded = false; s.vy = 0; if (s.weapon || s.next) return; s.next = 17; } }
-export const houseOf = (map, s) => map.houses?.list[s.grapH - 1], openingOf = (h, n) => openings(h).find((o) => o.n === n);
+const SHIPS = 200;   // (ships are numbered from here, houses are fewer: MOST_HOUSES)
+export const houseOf = (map, s) => (s.grapH > SHIPS ? map.houses?.hulls?.[s.grapH - 1 - SHIPS] : map.houses?.list[s.grapH - 1]), openingOf = (h, n) => openings(h).find((o) => o.n === n);
 // the opening he can go in by from where he hangs: the one he is beside, or the edge over him
 export function entry(map, s, ground) {
   const h = houseOf(map, s), hold = h && openingOf(h, s.grapB); if (!hold) return null; let best = null, least = 1;
@@ -121,7 +127,8 @@ export function swing(map, s, way, still, ground) {
     const long = Math.max(BELOW, s.ox - (still ? 0 : way.up) * CLIMB * dt), at = (a, l) => [px + lx * l * Math.sin(a), s.ey - l * Math.cos(a), pz + lz * l * Math.sin(a)]; let [x, y, z] = at(to, long);
     // (and so does something that stands out from it)
     if (!clearAt(map, x, z, y + 0.3, y + 1.6)) { s.turn = Math.abs(to) > Math.abs(s.oz) ? -s.turn * 0.3 : s.turn; to = s.oz; [x, y, z] = at(to, s.ox); } else s.ox = long;
-    s.vx = (x - s.x) * 60; s.vz = (z - s.z) * 60; s.vy = (y - s.y) * 60; Object.assign(s, { x, y, z, oz: to }); const g = ground(map, x, z, y + 0.5); if (y <= g && way.up <= 0 && s.grapT > 20) { s.y = g; s.grap = WALKS; return false; } if (y < g) s.y = g;
+    s.vx = (x - s.x) * 60; s.vz = (z - s.z) * 60; s.vy = (y - s.y) * 60; Object.assign(s, { x, y, z, oz: to }); const wet = o.free ? waterAt(map, x, z) : null; if (wet !== null && y <= wet - LINE && way.up < 0) return false;   // (down into the water again)
+    const g = ground(map, x, z, y + 0.5); if (y <= g && way.up <= 0 && s.grapT > 20) { s.y = g; s.grap = WALKS; return false; } if (y < g) s.y = g;
     const top = way.up > 0 && s.ox <= BELOW + 1e-3, e = !still && (way.go || top) && entry(map, s, ground); if (e && (way.go || e.o.n === s.grapB)) { s.grap = NEARS; s.grapT = 0; s.grapI = e.o.n; s.turn = 0; if (e.o.roof) s.oz = e.side; else s.oz = 0; } return true;
   }
   const to = openingOf(h, s.grapI); if (!to) return false; const at = start(to, s.oz);

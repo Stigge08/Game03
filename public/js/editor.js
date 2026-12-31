@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeRenderer, World } from './render/world.js';
 import { loadTrees } from './render/trees.js';
 import { loadHouses } from './render/masonry.js';
+import { loadShip } from './render/ship.js';
 import { loadRock } from './render/rock.js';
 import { BaseView } from './render/base.js';
 import { Things } from './editor-things.js';
@@ -28,7 +29,7 @@ const woods = () => { map.trees = plant(map); };   // (they follow the land: tre
 const light = () => world?.air.set({ hour: $('#night').checked ? 22 : 10, kind: 'fair' }); $('#night').onchange = light;
 function show(m, look, ground = null) {
   map = m; bare = ground || m.h.slice(); if (!world) { world = new World(m, { shadow: 4096, reach: 330, grass: false }); world.land.cast.mesh.castShadow = false;   // (stretched over the whole view it would lie in stripes: hills have their baked shade)
-     loadRock(renderer); loadTrees(renderer).then((A) => { woods(); world.addTrees(A); }); } else world.setMap(m); world.thick = 0.00028; light(); lamps ||= new Lamps(world.scene); lamps.street.reach = 1e4; lamps.set(m); flag.position.set(m.meta.spawn.x, heightAt(m, m.meta.spawn.x, m.meta.spawn.z), m.meta.spawn.z); flag.visible = !m.meta.battle; camp ||= new BaseView(world.scene); world.scene.add(flag, ring, things.group); things.stale = false; things.draw(); picked(); ready(); roads();
+     loadShip(renderer).then((m) => { things.model = m; if (map.meta.ships) things.draw(); }); loadRock(renderer); loadTrees(renderer).then((A) => { woods(); world.addTrees(A); }); } else world.setMap(m); world.thick = 0.00028; light(); lamps ||= new Lamps(world.scene); lamps.street.reach = 1e4; lamps.set(m); flag.position.set(m.meta.spawn.x, heightAt(m, m.meta.spawn.x, m.meta.spawn.z), m.meta.spawn.z); flag.visible = !m.meta.battle; camp ||= new BaseView(world.scene); world.scene.add(flag, ring, things.group); things.stale = false; things.draw(); picked(); ready(); roads();
   if (look) { const h = m.half; orbit.target.set(0, 10, 0); camera.position.set(-h * 0.2, h * 0.95, -h * 1.25); }
   const q = m.meta.params; if (q) Object.assign(params, q); fields(); $('#name').value = m.meta.name === 'untitled' ? $('#name').value : m.meta.name;
 }

@@ -14,6 +14,7 @@ import { standing } from '../../shared/transport.js';
 import { outside, planeAt } from '../../shared/plane.js';
 import { waveOf } from '../../shared/battle.js';
 import { shutOf } from '../../shared/fort.js';
+import { decked } from '../../shared/ships.js';
 import { ENV_FIELDS } from '../../shared/commander.js';
 import { alter, change, setHouses, unpackHouses } from '../../shared/houses.js';
 import { readDark, tellDark, readFixtures, tellFixtures } from '../../shared/lights.js';
@@ -98,7 +99,7 @@ export class Client {
     const tick = r.u32(), me = readSelf(r), players = readPlayers(r), cars = readCars(r), down = readDown(r), fire = readFire(r), battle = readBattle(r); this.packs = readPacks(r); this.sentries = readSentries(r); this.charges = readCharges(r); const guns = readGuns(r), dark = readDark(r), damage = readFixtures(r); this.depotHealth = readDepotHealth(r); if (this.map) { const was = !this.lit; this.lit = true; for (const h of tellDark(this.map, dark)) if (!was) this.onSwitch?.(h); tellFixtures(this.map, damage, was ? null : this.onLamp); tellGuns(this.map, guns); this.map.sentries = this.sentries; this.map.charges = this.charges; } this.mends = me.mends; this.last = { tick, players, cars, down, battle }; this.battle = battle; this.team = this.s.team = players.get(this.id)?.team || 0; this.net.pushSnapshot(this.last);
     if (!this.map) return;
     this.map.wave = battle?.push ? waveOf(battle, battle.push.began) : null;   // (how the planes fly)
-    this.map.shut = shutOf(this.map, battle);
+    if (battle) decked(this.map, battle.flags); this.map.shut = shutOf(this.map, battle);
     const riders = new Set();
     for (const car of cars) car.seats.forEach((id, seat) => { if (car.botSeats & (1 << seat)) riders.add(id); });
     this.map.isBot = (id) => riders.has(id);

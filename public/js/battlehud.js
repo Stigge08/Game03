@@ -11,7 +11,7 @@ import { SIDES, WHY, ZONE, flagName, inPlay, inZone, other, sectorsIn } from '/s
 const el = (cls, text) => { const d = document.createElement('div'); d.className = cls; if (text !== undefined) d.textContent = text; return d; }, V = new THREE.Vector3(), MARKS = 24;
 export const whose = (team, owner) => (!owner ? '' : owner === team ? 'us' : 'them');
 // how far an attack got, in words, and the letters of the sector that is fought for
-const far = (r, b) => (!r ? 'nothing' : farOf(r.reach, sectorsIn(b))), letters = (b) => b.flags.map((f, i) => (inPlay(b, f) ? (f.hq ? 'the base (HQ)' : flagName(b, i)) : '')).filter(Boolean).join(' and ');
+const far = (r, b) => (!r ? 'nothing' : farOf(r.reach, sectorsIn(b))), letters = (b) => b.flags.map((f, i) => (inPlay(b, f) ? (f.hq ? (f.deck ? 'the ship (HQ)' : 'the base (HQ)') : flagName(b, i)) : '')).filter(Boolean).join(' and ');
 export class BattleHud {
   constructor(root, board) {
     this.root = root; this.board = board; this.was = {}; this.top = el('battle'); this.us = el('side us'); this.them = el('side them'); for (const e of [this.us, this.them]) e.append(el('', ''), document.createElement('small')); this.row = el('flags'); this.stage = el('stage'); this.stage.hidden = true; this.top.append(this.us, this.row, this.them, this.stage); this.zone = el('zone'); this.zone.append(el('', ''), el('bar')); this.zone.lastChild.append(document.createElement('i')); this.news = el('news'); this.world = el('marks'); this.gains = el('gains'); this.gains.setAttribute('role', 'status'); root.append(this.world, this.top, this.zone, this.news, this.gains); this.pause = new Break(root); this.pins = []; this.boxes = [];
@@ -40,7 +40,7 @@ export class BattleHud {
       this.once(`name${i}`, flagName(b, i), (v) => { this.boxes[i].textContent = this.pins[i].firstChild.textContent = v; this.boxes[i].style.order = f.hq ? -1 : 0; });   // (the base comes first)
       const on = inPlay(b, f), before = f.hq ? null : b.flags[i - 1] || b.flags.find((q) => q.hq);
       const own = whose(team, f.owner), full = Math.abs(f.hold), look = `flag ${on ? '' : 'shut '}${b.push && before && f.sector !== before.sector ? 'next ' : ''}${own}${full < 100 && (f.owner || full) ? ' move' : ''}${squad?.flag === i ? ' goal' : squad?.ideas >> i & 1 ? ' idea' : ''}`; if (!s.air && inZone(f, s) && s.hp > 0 && on && !b.push?.turn) mine = i; const d = Math.hypot(f.x - s.x, f.z - s.z); this.once(`f${i}`, look, (c) => { this.boxes[i].className = c; this.pins[i].firstChild.className = c; });
-      if (!on) this.pins[i].hidden = true; else if (this.place(this.pins[i], f.x, ground(f.x, f.z) + 7.4, f.z, camera)) {
+      if (!on) this.pins[i].hidden = true; else if (this.place(this.pins[i], f.x, (f.deck ?? ground(f.x, f.z)) + 7.4, f.z, camera)) {
         // V still holds this flag's projection. Leave the crosshair clear.
         if (this.widthScale === 0.5) {
           const close = Math.abs(V.x) * innerWidth / 4 < 39 && Math.abs(V.y) * innerHeight / 2 < 48;
@@ -62,7 +62,7 @@ export class BattleHud {
     this.once('stage', `${attack ? 'Attack' : 'Defend'} · Sector ${P.sector} of ${sectorsIn(b)} · Round ${P.round} of 2 · ${goal}${P.round === 2 && first ? ` · To beat: ${far(first, b)}` : ''}`, (t) => { this.stage.textContent = t; });
     if (b.winner) return;
     if (key !== was) {
-      this.pushed = key; const [round, sector] = (was || '0,0').split(',').map(Number), on = round === P.round && was.endsWith(`,${team}`) && P.sector > sector, what = b.flags.some((f) => f.hq && f.sector === sector) ? 'The base' : `Sector ${sector}`;
+      this.pushed = key; const [round, sector] = (was || '0,0').split(',').map(Number), on = round === P.round && was.endsWith(`,${team}`) && P.sector > sector, taken = b.flags.find((f) => f.hq && f.sector === sector), what = taken ? (taken.deck ? 'The ship' : 'The base') : `Sector ${sector}`;
       if (on) this.tell(attack ? `${what} is ours. Next: take ${list}` : `We lost ${what.replace(/^[TS]/, (l) => l.toLowerCase())}. Fall back and hold ${list}`, attack ? 'us' : 'them'); else this.tell(attack ? `Attack: take ${list}` : `Defend: hold ${list}`, 'us');
     }
     this.once('late', P.late, (v) => { if (v) this.tell(attack ? 'No tickets left: take it now' : 'They are out of tickets: hold on', attack ? 'them' : 'us'); });

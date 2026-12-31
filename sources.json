@@ -8,7 +8,7 @@
   "assets": {
     "repo": "https://github.com/Stigge08/Game-Asset-Workbench",
     "branch": "main",
-    "commit": "b4c1eda91b260798a313e67a4cf902b5f38c3aef",
+    "commit": "245b1a8d77667dd754a63c6ed5e0a88b56f988c8",
     "packages": {
       "art/characters/rugged_operator/export": "assets/characters/rugged_operator",
       "art/characters/iron_medic/export": "assets/characters/iron_medic",
@@ -68,7 +68,8 @@
       "art/sounds/radio/export": "assets/sounds/radio",
       "art/equipment/rappel_rope_generic/export": "assets/equipment/rappel_rope_generic",
       "art/equipment/parachute_generic/export": "assets/equipment/parachute_generic",
-      "art/equipment/grapple_generic/export": "assets/equipment/grapple_generic"
+      "art/equipment/grapple_generic/export": "assets/equipment/grapple_generic",
+      "art/ships/hangar_ship_generic/export": "assets/ships/hangar_ship_generic"
     }
   }
 }

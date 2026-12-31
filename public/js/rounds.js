@@ -38,8 +38,8 @@ export class Break {
     const P = b?.push, on = !!P?.turn && !b.winner; if (this.root.hidden === on) this.root.hidden = !on; if (!on) { this.key = ''; return false; }
     const [r] = roundsOf(b); if (!r) return true; const key = [team, P.round, P.side].join();
     if (key !== this.key) {
-      const attack = P.side !== team, hq = b.flags.some((f) => f.hq); this.key = key; this.left = el('left');
-      const how = attack ? (hq ? 'You come by plane. Take the base first' : 'You start at your base') : hq ? 'You start in the base. Hold it as long as you can' : 'You start at the first sector';
+      const attack = P.side !== team, hq = b.flags.find((f) => f.hq), base = hq?.deck ? 'ship' : 'base'; this.key = key; this.left = el('left');
+      const how = attack ? (hq ? `You come by plane. Take the ${base} first` : 'You start at your base') : hq ? `You start ${hq.deck ? 'on' : 'in'} the ${base}. Hold it as long as you can` : 'You start at the first sector';
       this.root.replaceChildren(el('head', 'Round 1 over'), roundRow(r, b, team, true), el('job', attack ? 'Now you attack' : 'Now you defend'), el('goal', toBeat(r, sectorsIn(b), attack)), el('how', how), this.left);
     }
     const text = `Round 2 starts in ${P.turn} s`; if (this.left.textContent !== text) this.left.textContent = text; return true;

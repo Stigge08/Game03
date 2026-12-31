@@ -1,6 +1,6 @@
 // Which modes a map is ready for, and what is missing. The editor shows it and adds what is missing (editor.js, mend), the
 // server draws only maps that are ready (matches.js), and the menu offers no others. A new mode is a line in NEEDS.
-import { MODES, ZONE, letter, sectorsOf } from './battle.js';
+import { MODES, ZONE, inOrder, letter } from './battle.js';
 import { heightAt, waterAt } from './terrain.js';
 import { beyond, fortAt, fortsOf } from './fort.js';
 import { shipFits } from './ships.js';
@@ -16,12 +16,12 @@ const NEED = {
     });
   },
   flags(map) {
-    const flags = map.meta.battle?.flags || [], out = [], add = (text) => out.push({ fix: 'flags', text }), good = flags.filter((f, i) => { const why = badFlag(map, flags, i); if (why) add(`Flag ${letter(i)} ${why}`); return !why; });
+    const flags = map.meta.battle?.flags || [], out = [], add = (text) => out.push({ fix: 'flags', text }), good = flags.filter((f, i) => { const why = badFlag(map, flags, i); if (why) add(`Flag ${letter(inOrder(flags, ...map.meta.battle.bases).indexOf(f))} ${why}`); return !why; });
     if (flags.length < FLAGS) add(`${flags.length ? `Only ${flags.length} flag${flags.length > 1 ? 's' : ''}` : 'No flags'}: at least ${FLAGS} are needed`); else if (good.length < FLAGS && !out.length) add('Too few flags'); return out;
   },
-  // the sectors lie one behind the other on the way from the attackers' base to the defenders'
+  // the flags, in three lots, lie one behind the other on the way from the attackers' base to the defenders'
   line(map) {
-    const { bases, flags } = map.meta.battle || {}; if (!flags || flags.length < FLAGS) return []; const [a, b] = bases, l = far(a, b) || 1, of = sectorsOf(flags, a, b), at = [1, 2, 3].map((n) => { const q = flags.filter((_, i) => of[i] === n); return q.reduce((v, f) => v + ((f.x - a.x) * (b.x - a.x) + (f.z - a.z) * (b.z - a.z)) / l, 0) / q.length; });
+    const { bases, flags } = map.meta.battle || {}; if (!flags || flags.length < FLAGS) return []; const [a, b] = bases, l = far(a, b) || 1, all = inOrder(flags, a, b), one = Math.floor(all.length / 3), two = one + Math.ceil((all.length - one) / 2), at = [all.slice(0, one), all.slice(one, two), all.slice(two)].map((q) => { return q.reduce((v, f) => v + ((f.x - a.x) * (b.x - a.x) + (f.z - a.z) * (b.z - a.z)) / l, 0) / q.length; });
     return at[1] - at[0] < STAGES || at[2] - at[1] < STAGES ? [{ fix: 'line', text: 'The flags must lie one after the other on the way between the bases' }] : [];
   },
 };

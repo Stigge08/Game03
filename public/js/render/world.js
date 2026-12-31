@@ -232,7 +232,7 @@ function patches(geometry, size, material) {
 // map's heights: far cheaper than drawing the scene twice. Where a river runs down a cliff it breaks up and turns white.
 const WATER_VS = `attribute float depth; attribute vec2 flow; attribute float fall; varying float vD; varying float vFall; varying vec2 vF; varying vec3 vW;
 void main(){ vD = depth; vF = flow; vFall = fall; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const WATER_FS = `uniform float time, thick; uniform vec3 sun; uniform highp sampler2D coarse; uniform vec2 span; varying float vD; varying float vFall; varying vec2 vF; varying vec3 vW;${NOISE}${NATURE}${HAZE}${SHADED}${SKY}${RING_GLSL}${RAINED}
+const WATER_FS = `uniform float time, thick, sunk; uniform vec3 sun; uniform highp sampler2D coarse; uniform vec2 span; varying float vD; varying float vFall; varying vec2 vF; varying vec3 vW;${NOISE}${NATURE}${HAZE}${SHADED}${SKY}${RING_GLSL}${RAINED}
 vec2 grad(vec2 p){ float e = .12, a = fb(p); return vec2(fb(p + vec2(e, 0.)) - a, fb(p + vec2(0., e)) - a) / e; }
 vec4 landAt(vec2 p){ vec4 L = textureLod(coarse, (p + span.x) * span.y, 0.); L.x += 13. * smoothstep(.15, .6, woodsAt(p)); return L; }   // (a wood counts as higher ground, and is dark green below)
 // what a ray from the water meets: the land's colour, and how surely (0: only sky)
@@ -247,6 +247,16 @@ vec4 mirrored(vec3 o, vec3 d){
   c = mix(c, vec3(.03, .052, .026), smoothstep(.1, .4, woodsAt(p.xz))); c = mix(c, vec3(.84, .87, .92), smoothstep(.2, .6, lying) * (1. - smoothstep(.2, .42, slope))); vec2 l = lightAt(p.xz); c *= lampCol * max(dot(n, sun), 0.) * l.x + (skyCol + flash * .5) * l.y; return vec4(haze(c, p - o, thick), a);
 }
 void main(){
+  // seen from below: the sky through a round window overhead, broken by the ripples, and beyond it the dark water mirrored
+  if (!gl_FrontFacing) {
+    if (sunk < .5) discard;   // (the back of a waterfall, from outside)
+    vec3 L = normalize(vW - cameraPosition); vec2 b = grad(vW.xz * .8 + time * vec2(.22, .13)) * .16 + grad(vW.xz * 2.3 - time * vec2(.3, .2)) * .07 + ringAt(vW.xz, time) * .8; vec3 n = normalize(vec3(-b.x, 1., -b.y)); float c = dot(L, n), open = smoothstep(.6, .74, c);
+    vec3 r = normalize(vec3(L.x * 1.33 + n.x * .4, max(.08, sqrt(max(0., 1. - 1.77 * (1. - c * c)))), L.z * 1.33 + n.z * .4)), deep = vec3(.018, .062, .06) * bright * (.35 + .65 * lightAt(vW.xz).x), up = mix(deep * 1.7, skyAt(r) * vec3(.62, .86, .82), open); up += lampCol * pow(max(dot(r, sun), 0.), 90.) * open * .8;
+    gl_FragColor = vec4(haze(up, vW - cameraPosition, thick), 1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    return;
+  }
   vec3 V = cameraPosition - vW; float dist = length(V); V /= dist; float sp = length(vF); vec2 dir = sp > .01 ? vF / sp : vec2(0.); float white = smoothstep(.12, .55, vFall);
   // ripples: carried along with the flow, in two layers that take turns so the pattern never stretches
   vec2 drift = sp > .01 ? vF * (1.6 + white * 2.5) : vec2(.22, .13); float t0 = fract(time * .35), t1 = fract(time * .35 + .5), k = abs(t0 * 2. - 1.);
@@ -268,7 +278,7 @@ void main(){
   #include <colorspace_fragment>
 }`;
 export class Water {
-  constructor(map, land) { this.land = land; this.mat = new THREE.ShaderMaterial({ vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: false, uniforms: { ...SHADE, ...DOME, coarse: land.coarse, span: land.span, rings: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, -99, 0)) }, ringing: { value: 0 }, time: { value: 0 }, sun: SHADE.lamp, thick: { value: 0.001 } } }); this.mesh = new THREE.Group(); this.setMap(map); }
+  constructor(map, land) { this.land = land; this.mat = new THREE.ShaderMaterial({ vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, uniforms: { ...SHADE, ...DOME, sunk: { value: 0 }, coarse: land.coarse, span: land.span, rings: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, -99, 0)) }, ringing: { value: 0 }, time: { value: 0 }, sun: SHADE.lamp, thick: { value: 0.001 } } }); this.mesh = new THREE.Group(); this.setMap(map); }
   setMap(map) {
     this.land.textures(); this.falls = []; const { n, h, w, half } = map, id = new Int32Array(n * n).fill(-1), P = [], D = [], F = [], S = [], I = [];
     const lv = (i, j) => (i < 0 || j < 0 || i >= n || j >= n ? DRY : w[j * n + i]);
@@ -399,7 +409,7 @@ export class World {
     const { map } = this, w = this.air.update(clock, time); if (this.air.jump) { this.air.jump = false; this.jumped = true; } this.land.shadows.update(w.hour, SHADE.lamp.value.y, this.land.compact ? 1 : 2); this.shroud(camera.position, true);
     const off = Q.off; if (!off.water) this.spray.update(time, bodies, camera.position, this.second?.position);
     this.now = time; this.stood = bodies; if (!off.grass) this.grass?.update(camera, time, bodies);
-    if (!off.weather) this.rain.update(time, this.map.half); this.land.tread(camera, focus, bodies); this.sparks.begin(); this.flashlights(bodies, camera.position, focus, camera); if (this.front) { if (!off.weather) this.front.update(clock, camera.position, w, this.scene.fog.density); if (!off.life) this.life.update(time, 0, camera.position, bodies, w); } this.sparks.mark(); this.glow(camera.position); this.lamplight?.street.project(this.map, this.lamplight.streets, camera.position, bodies); this.sparks.end(this.scene.fog.density);
+    if (!off.weather) this.rain.update(time, this.map.half); this.land.tread(camera, focus, bodies); this.sparks.begin(); this.flashlights(bodies, camera.position, focus, camera); if (this.front && !this.sunk) { if (!off.weather) this.front.update(clock, camera.position, w, this.scene.fog.density); if (!off.life) this.life.update(time, 0, camera.position, bodies, w); } this.sparks.mark(); this.glow(camera.position); this.lamplight?.street.project(this.map, this.lamplight.streets, camera.position, bodies); this.sparks.end(this.scene.fog.density);
     this.land.update(camera.position); this.water.mat.uniforms.time.value = time;
     this.sun.color.setRGB(...this.air.lampPower); this.open.color.setRGB(...this.air.amb); this.open.groundColor.setRGB(...this.air.land);
     const s = this.reach * 2 / this.sun.shadow.mapSize.x * 4, x = Math.round(focus.x / s) * s, z = Math.round(focus.z / s) * s, y = Math.round(focus.y / s) * s;   // (moved in whole steps: still shadows don't crawl)
@@ -420,9 +430,11 @@ export class World {
   // off. Only numbers the shaders read anyway, so it costs nothing, and puffs left out close to the eye are not missed.
   shroud(eye, anew) {
     const S = SHADE, N = this.clean ||= { air: new THREE.Vector3(), glow: new THREE.Vector3() }; if (anew) { N.air.copy(S.airCol.value); N.glow.copy(S.glowCol.value); N.thick = this.thick * this.air.haze; N.murk = Math.max(0, N.thick * 120 - 0.09) * 0.8; }
-    const k = Q.off.films ? 0 : this.fight?.within(eye) || 0, L = S.bright.value, d = N.thick + 0.14 * k * k * Math.exp(Math.max(-20, eye.y) / 120);
+    const k = Q.off.films ? 0 : this.fight?.within(eye) || 0, L = S.bright.value; let d = N.thick + 0.14 * k * k * Math.exp(Math.max(-20, eye.y) / 120);
     S.airCol.value.copy(N.air); S.glowCol.value.copy(N.glow); if (k) { S.airCol.value.lerp(GREY.copy(L).multiplyScalar(0.56), Math.min(1, k * 3)); S.glowCol.value.lerp(GREY.multiplyScalar(1.12), Math.min(1, k * 3)); }
-    S.murk.value = N.murk + 3 * k * k; this.scene.fog.density = this.water.mat.uniforms.thick.value = this.far.thick.value = this.sparks.uniforms.thick.value = d;
+    S.murk.value = N.murk + 3 * k * k; const w = Q.off.water ? null : waterAt(this.map, eye.x, eye.z), sunk = w !== null && w > eye.y;   // (his eye is under water: green and dim, the darker the deeper, and nothing shows far off)
+    if (sunk) { const m = Math.exp(-(w - eye.y) * 0.13), day = 0.3 + 0.7 * m; S.airCol.value.set(0.026 * L.x, 0.092 * L.y, 0.086 * L.z).multiplyScalar(day); S.glowCol.value.set(0.05 * L.x, 0.15 * L.y, 0.13 * L.z).multiplyScalar(day); S.murk.value = 6; d = 0.13 * Math.exp(Math.max(-20, eye.y) / 120); } this.rain.hide((this.sunk = sunk)); this.water.mat.uniforms.sunk.value = sunk ? 1 : 0; if (this.front && !Q.off.weather) this.front.group.visible = !sunk;
+    this.scene.fog.density = this.water.mat.uniforms.thick.value = this.far.thick.value = this.sparks.uniforms.thick.value = d;
   }
   // a foot came down (soldier.js)
   step(x, z, dir, side, speed, s) { if (this.map.houses && s) { const h = heightAt(this.map, x, z), f = floorAt(this.map, x, z, s.y + 0.3, h); if (f > h) return this.onStep?.(x, z, speed, 'rock', s, f); } const t = this.land.tracks; if (!t) return; if (Q.prints && !Q.off.prints && !Q.off.land) t.add(x, z, dir, 0, 1); const on = this.under(x, z); this.life.kick(x, heightAt(this.map, x, z), z, speed, on); this.onStep?.(x, z, speed, on, s); }

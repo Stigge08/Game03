@@ -1,5 +1,6 @@
 // The controls: keyboard and mouse, gamepad and touch, all turned into the same actions and one input a tick for
 // shared/sim.js. The lists here are also what the help and the menu show, so they can't say something else.
+import { RISES } from '../../shared/swim.js';
 import { dangles, seated } from '../../shared/transport.js';
 import { SAY } from '../../shared/squad.js';
 import { InputDevices } from '../../fieldkit/input/devices.js';
@@ -97,10 +98,11 @@ export class Orders {
   // duck (Ctrl): crouched while it is held, and neither sprinting nor jumping; let go he stands up, unless C asked for the
   // crouch. From lying it brings him up, to stand when it is let go. It never lies him down: C and Z still do, held or not
   input(h) {
+    if (this.s.swim) { if (!this.wet) { this.wet = true; this.crouch = false; } this.prone = false; this.lowFor = 0; if (this.stands) { this.stands = this.crouch = false; } if (this.s.swim === RISES) this.crouch = false; } else if (this.wet) { this.wet = false; this.crouch = this.prone = false; }   // (in the water that key is for diving, and again for coming up)
     const duck = !!h.duck && !this.s.ride; if (duck && !this.duck && this.prone) this.crouch = this.prone = false; this.duck = duck; if (duck) { if (h.jump) this.spent = true; h = { ...h, sprint: false, jump: false }; }
     if (this.lowFor > 0) { if (!h.low) { if (this.stands) this.crouch = false; this.lowFor = 0; } else if (++this.lowFor > HOLD) { this.prone = false; this.lie(); } }
     if (h.use && h.near) this.rise(); if (this.prone && !this.s.prone && !this.s.act && ++this.asked > 40) this.prone = false;   // (no room to lie: he stays in the crouch)
-    if (h.sprint && h.mz > 0.3) this.crouch = this.prone = false;   // sprinting and jumping stand you up
+    if (h.sprint && h.mz > 0.3 && !this.s.swim) this.crouch = this.prone = false;   // sprinting and jumping stand you up
     if (h.jump && !this.jumped && this.crouch) { this.crouch = this.prone = false; this.spent = true; } this.jumped = h.jump; if (!h.jump && !duck) this.spent = false;
     if (dangles(this.s)) { this.crouch = this.prone = false; if (this.rode && !this.hung) this.want = this.held <= 2 ? this.held || null : null; this.rode = this.hung = true; } else if (this.s.ride) { this.rode = true; this.hung = false; this.want = null; this.crouch = this.prone = false; } else if (this.rode) { this.rode = false; this.want = this.held || null; }   // (out again: what he held before)
     const has = seated(this.s) ? 0 : this.s.weapon; if (has && has !== this.held) { if (this.held) this.prev = this.held; this.held = has; if (has <= 3) this.arms = [has, this.arms.find((k) => k !== has)]; }

@@ -1,4 +1,5 @@
 import { HookHint } from './hook-hint.js';
+import { Breath } from './swim-view.js';
 import { heightAt } from '/shared/terrain.js';
 import { SquadHud } from './squadhud.js';
 import { FIELD_MESSAGES } from '/shared/squad.js';
@@ -41,6 +42,7 @@ export class LocalCombat {
     this.root.innerHTML = '<div class="binocular"></div><div class="equipment"></div><div class="prompt"></div>';
     [this.glass, this.equipment, this.prompt] = this.root.children;
     section.append(this.root);
+    this.breath = new Breath(this.root);
     this.fight = new FightHud(this.root, this.root);
     this.markers = new BattleHud(this.root);
     this.nameOf = id => client.last?.players.get(id)?.name || 'Someone';
@@ -123,6 +125,7 @@ export class LocalCombat {
       for (const o of people) o.down = isDown(o);
       this.markers.update(c.battle, c.team, s, people, camera, this.ground, dt, c.squad, sighted || binocular);
     } else this.markers.world.hidden = true;
+    this.breath.update(c.map, c.alive ? s : {}, dt, true, (k, n) => input.cap(k, n));
     const use = input.cap('use');
     fight.owner = c.id;
     fight.update(s, { grenades, gun, night, sighted: sighted && !watching,

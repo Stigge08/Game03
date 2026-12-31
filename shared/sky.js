@@ -5,7 +5,8 @@ import { ID } from './clips.js';
 import { heightAt, waterAt } from './terrain.js';
 import { topAt as floorAt } from './houses.js';
 import { CABIN, SHOVE, outside, planeAt, standAt } from './plane.js';
-import { BTN, CMD, MOVE, collide, groundAt, landing, newSoldier, settle } from './sim.js';
+import { BTN, CMD, MOVE, collide, groundAt, intoWater, landing, newSoldier, settle } from './sim.js';
+import { STARTS } from './swim.js';
 
 export const AIR = { RIDE: 1, FALL: 2, CHUTE: 3 };
 const DT = 1 / 60, G = 9.81, OPENS = 60, CHEST = 1.05;   // OPENS: the parachute opens by itself so many metres up. It needs up to 47 of them, after a full dive
@@ -43,9 +44,9 @@ function glide(map, s, input, I, dead) {
 }
 function down(map, s, dead) {   // moves him, and ends it when there is something to stand on
   const sank = s.vy, H = map.half - MOVE.margin; let x = clamp(s.x + s.vx * DT, -H, H), z = clamp(s.z + s.vz * DT, -H, H); const was = s.y; s.y += s.vy * DT; if (s.y - heightAt(map, x, z) < 14) [x, z] = collide(map, s, x, z, MOVE.tall); s.x = clamp(x, -H, H); s.z = clamp(z, -H, H);
-  const g = groundAt(map, s.x, s.z, Math.max(s.y + 0.3, was)), w = waterAt(map, s.x, s.z), deep = w !== null && w - g > MOVE.wade - 0.15;
-  if (deep && s.y < w - CHEST) {   // in deep water the parachute drags him to the nearest shore, since nobody can swim yet
-    s.y = Math.max(g, w - CHEST); s.vy = 0; if (!s.ex && !s.ez) { const l = landing(map, s.x, s.z); s.ex = l.x; s.ez = l.z; } const dx = s.ex - s.x, dz = s.ez - s.z, d = Math.hypot(dx, dz) || 1, v = Math.min(6, d * 2); s.vx += (dx / d * v - s.vx) * 0.06; s.vz += (dz / d * v - s.vz) * 0.06; s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(Math.atan2(dx, dz) - s.yaw), -0.03, 0.03)); if (!dead) return; s.vx = s.vz = 0;
+  const g = groundAt(map, s.x, s.z, Math.max(s.y + 0.3, was)), w = waterAt(map, s.x, s.z), deep = w !== null && w - g > STARTS;
+  if (deep && s.y < w - CHEST) {   // into deep water: he swims (and hits it less hard than the ground)
+    if (s.ey && !dead) s.fell = -sank * 0.55; Object.assign(s, { air: 0, up: 0, ox: 0, oz: 0, vx: s.vx * 0.4, vz: s.vz * 0.4 }); return intoWater(s);
   } else if (s.y > g) return;
   if (s.ey && !dead) s.fell = -sank;   // (without a parachute: the server says what that does to him, combat.js)
   Object.assign(s, { air: 0, grounded: true, y: Math.max(g, s.y - 0.4 > g ? s.y : g), vx: dead ? 0 : s.vx * 0.5, vz: dead ? 0 : s.vz * 0.5, vy: 0, up: 0, ox: 0, oz: 0, ex: 0, ey: 0, ez: 0 }); if (!dead) { s.act = ID.land; s.actT = 0; }

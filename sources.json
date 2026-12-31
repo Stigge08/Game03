@@ -8,7 +8,7 @@
   "assets": {
     "repo": "https://github.com/Stigge08/Game-Asset-Workbench",
     "branch": "main",
-    "commit": "9d4cb906a13aa87198acf54bd925396747fce1fd",
+    "commit": "580be7a69c6f50910d9f00f17d82118a54aba6fa",
     "packages": {
       "art/characters/rugged_operator/export": "assets/characters/rugged_operator",
       "art/characters/iron_medic/export": "assets/characters/iron_medic",

@@ -80,6 +80,7 @@ export class Spray {
       if (depth > 0.03 && moved < 3) {
         const v = dt > 0 ? moved / dt : 0; q.gone += moved; q.idle += dt;
         if (q.depth <= 0.03 && vy < -1.5) { this.splash(b.x, w, b.z, Math.min(1.2, -vy * 0.22), 0, 0); q.gone = 0; }
+        else if (b.swim && depth > 1.7) q.gone = 0;   // (under water)
         else if (q.gone > 0.42 + v * 0.13) { const s = 0.13 * q.foot, l = moved || 1; q.foot = -q.foot; q.gone = 0; q.idle = 0; this.splash(b.x + mz / l * s + mx / l * 0.2, w, b.z - mx / l * s + mz / l * 0.2, Math.min(0.75, 0.08 + v * 0.11) * Math.min(1, 0.4 + depth), mx / (dt || 1), mz / (dt || 1)); }
         else if (q.idle > 1.6) { q.idle = 0; this.ring(b.x, b.z, 0.1); }
       }

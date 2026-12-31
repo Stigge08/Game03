@@ -31,8 +31,8 @@ test('a jumper steers, dives faster, and brakes', () => {
   const m = flat(), run = (input) => { const s = aboard(m, 0); s.air = AIR.FALL; Object.assign(s, { x: 0, z: 0, y: 440, vx: 0, vz: 0, up: 0 }); for (let i = 0; i < 300; i++) step(m, s, none(input)); return s; };
   assert.ok(run({ mz: 1, pitch: -1.2 }).y < run({}).y - 6); assert.ok(run({ mz: 1, yaw: 0 }).z > 40); assert.ok(run({ mx: 1, yaw: 0 }).x < -25, 'right is -x');
 });
-test('deep water: dragged ashore', () => {
-  const m = flat(); for (let j = 0; j < m.n; j++) for (let i = 0; i < m.n; i++) { const x = i * 2 - m.half, z = j * 2 - m.half; if (Math.hypot(x, z) < 40) { m.h[j * m.n + i] = -6; m.w[j * m.n + i] = -0.3; } } const s = aboard(m, 0); s.air = AIR.CHUTE; Object.assign(s, { x: 5, z: 0, y: 12, vx: 0, vz: 0, up: 200, ox: 0, oz: 0 }); until(m, s, 0, () => !s.air); assert.ok(!s.air && Math.hypot(s.x, s.z) > 34, `${s.x} ${s.z}`);
+test('deep water: he lands in it and swims', () => {
+  const m = flat(); for (let j = 0; j < m.n; j++) for (let i = 0; i < m.n; i++) { const x = i * 2 - m.half, z = j * 2 - m.half; if (Math.hypot(x, z) < 40) { m.h[j * m.n + i] = -6; m.w[j * m.n + i] = -0.3; } } const s = aboard(m, 0); s.air = AIR.CHUTE; Object.assign(s, { x: 5, z: 0, y: 12, vx: 0, vz: 0, up: 200, ox: 0, oz: 0 }); until(m, s, 0, () => !s.air); assert.ok(!s.air && s.swim === 1 && Math.hypot(s.x, s.z) < 34, `${s.swim} ${s.x} ${s.z}`);
 });
 test('binoculars: a spot is marked with a flare, and the shells come', () => {
   const m = flat(), g = new Game({ hash: 'x', map: m }, { cars: false, battle: 2, luck: dice() }), b = g.battle; b.fill = () => {}; const add = (team, x, z) => { const p = g.add(`p${team}`, null); p.team = p.s.team = team; p.kit = 3; g.spawn(p, null); Object.assign(p.s, { x, z, y: heightAt(m, x, z) }); p.safeTill = 0; p.bot = null; return p; }, a = add(1, 0, 0), c = add(2, 0, 90), s = a.s;

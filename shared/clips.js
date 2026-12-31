@@ -162,5 +162,7 @@ export const ROPED = 'rappel_hook rappel_slide rappel_land rappel_stop rappel_ha
 export const JUMPED = 'skydive_idle skydive_dive parachute_open parachute_idle parachute_turn_l parachute_turn_r parachute_flare parachute_land rappel_let_go'.split(' ');
 // On the grappling hook (grapple.js): also the picture's alone
 export const HOOKED = 'draw_grapple grapple_start grapple_climb grapple_hang grapple_side_l grapple_side_r grapple_aim_r grapple_aim_up grapple_aim_l grapple_aim_down grapple_pistol_draw grapple_pistol_stow grapple_pistol_reload grapple_window grapple_roof'.split(' ');
+// and swimming (shared/swim.js, render/swimmer.js)
+export const SWUM = 'swim_enter swim_idle swim_slow swim_fast swim_shot swim_exit swim_climb dive_down dive_idle dive_swim dive_up'.split(' ');
 // In the workbench's file already, but not used yet: each gets its line in CLIPS with the job that needs it
-export const LATER = 'swim_enter swim_idle swim_slow swim_fast swim_shot swim_exit swim_climb dive_down dive_idle dive_swim dive_up stow_grapple rappel_shot'.split(' ');
+export const LATER = 'stow_grapple rappel_shot'.split(' ');

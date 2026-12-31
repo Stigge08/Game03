@@ -49,6 +49,7 @@ function drops(n, vs, fs, uniforms) {
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.frustumCulled = false; m.renderOrder = 4; m.visible = false; return m;
 }
 export class Rain {
+  hide(on) { if (on) this.fall.visible = this.hits.visible = false; }   // (his eye is under water)
   constructor(land) { this.shelter = new Shelter(); this.uniforms = { ...SHADE, ...this.shelter.uniforms, time: { value: 0 }, land: land.exact, reach: { value: 0 } }; this.fall = drops(DROPS, DROP_VS, DROP_FS, this.uniforms); this.hits = drops(HITS, HIT_VS, HIT_FS, this.uniforms); this.group = new THREE.Group(); this.flakes = drops(FLAKES, FLAKE_VS, FLAKE_FS, this.uniforms); this.group.add(this.fall, this.hits, this.flakes); }
   update(time, half) { const r = SHADE.rain.value; this.uniforms.time.value = time % 3600; this.uniforms.reach.value = half; this.fall.visible = this.hits.visible = r > 0.01; this.fall.geometry.instanceCount = Math.ceil(DROPS * r * Q.weather); this.hits.geometry.instanceCount = Math.ceil(HITS * r * Q.weather); const f = SHADE.flakes.value; this.flakes.visible = f > 0.01; this.flakes.geometry.instanceCount = Math.ceil(FLAKES * f * Q.weather); }   // (seed.w grows with the number: only those that fall are sent)
 }

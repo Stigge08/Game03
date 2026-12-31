@@ -178,6 +178,7 @@ A transport plane crosses the map all the time, a new line each pass. Press **Ju
 - When the lamp turns green, press **Space** (A on a gamepad) to run out over the ramp. You have about 17 seconds. Whoever stays gets a boot from the jumpmaster.
 - Falling: move to drift; look down and go forward to dive. **Space** opens the parachute. It opens by itself at 60 m.
 - Under the parachute, left and right turn, forward is faster, back is slower. You can be shot, and can't take flags, until you land.
+- Where you can't stand you swim, with your gun on your back. **C** dives and brings you up again, and so does **Space**; under water you go where you look, and no bullet reaches you. You have air for 20 s, shown under the crosshair; after that it hurts. Swim against a low edge and you climb out. Shot in the water nobody can help you up.
 
 ## Calling in fire
 

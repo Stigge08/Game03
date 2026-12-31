@@ -13,7 +13,7 @@ The goal: teams with bots filling empty places, fighting over big believable map
 | 7 | **Villages and roads** in the editor, from workbench assets | A village can be placed and fought over | |
 | 8 | **Battle.** Teams, squads, capture points, bots | A full match with bots is fun alone | Built: two sides of 16, five flags, tickets, bots, score, jumping from a plane, fire called in with flares; waiting for your verdict |
 | 9 | **Vehicles.** Ground, then air; bots use them | | Started: a patrol car with five seats. Next a tank: it needs its own numbers beside `CAR`, and its weight alone brings down most of the big trees (`toBreak` in `shared/trees.js`) |
-| 10 | **More movement.** Climbing, sliding, prone, swimming | | |
+| 10 | **More movement.** Climbing, sliding, prone, swimming | | Built: the grappling hook, prone, swimming. Sliding is left |
 
 Every step ends with a ten-minute run of `/bench.html` (32 soldiers) on the M1 Air. Draw calls stay under 1000 a frame with 32 soldiers: about 820 on average since the weapons' pieces are joined when they load (they were about 2,350 of 2,858).
 
@@ -181,7 +181,7 @@ The Testing tab opens on Quick access. The shooting range supports single or gro
 - Soldiers and weapons beyond 24 m use shapes the game simplifies itself when it loads. Versions made by hand in the workbench would look better for the same cost.
 - Soldiers cast shadows only within about 42 m.
 - Aiming, someone going aslant walks ahead (or back) with the body turned up to 45°, rather than a mix of two clips. Crouched there are only steps ahead: backwards is that clip reversed, and sideways he turns.
-- Deep water stops you, because there is no swimming.
+- Swimming (2026-12-31): no air bubbles or drifting specks under water, and no plants or fish there. He walks out on a shore straight from the stroke (the clip `swim_exit` isn't used yet). The gun simply hangs on his back. Valley has gentle shores, so climbing out over an edge is hardly seen there before the Ocean map. Clothes don't look wet.
 - Water mirrors the land and sky, but not soldiers, grass or buildings. Clothes don't get wet or snowy.
 - Weather is for the eye and ear only: snow, mud and wind don't slow anyone or move a bullet. Prints are kept by each player's own computer, so someone who joins later doesn't see the old ones.
 - The panel on T controls local previews and the distant war. Game Commander sets shared weather, time of day, player capacity, and whether bots fill empty slots.

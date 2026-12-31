@@ -5,7 +5,8 @@ import { END, HOOK, HOOKS, SWUNG, dangles, hooks, under as ropeGap } from '/shar
 import { REPAIRS } from '/shared/repair.js';
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { CLIPS, ID, clipOf, AIM, CARRY, DRAW, STOW, LOW_DRAW, LOW_STOW, counts, sticks, shells, throws, DOWNED, HOOKED, JUMPED, ROPED, SEEN, THIGH_DRAW, fromThigh, thighClip, smokes, tosses } from '/shared/clips.js';
+import { lean, swims } from './swimmer.js';
+import { CLIPS, ID, clipOf, AIM, CARRY, DRAW, STOW, LOW_DRAW, LOW_STOW, counts, sticks, shells, throws, DOWNED, HOOKED, JUMPED, ROPED, SEEN, SWUM, THIGH_DRAW, fromThigh, thighClip, smokes, tosses } from '/shared/clips.js';
 import { DOORSTEP, HOP, SEATS, hopDoor, hopPath } from '/shared/car.js';
 import { mirrored } from './mirror.js';
 import * as grapple from '/shared/grapple.js';
@@ -43,7 +44,7 @@ const CHARS = '/assets/characters/', MOVES = '/assets/animations/male_operator/'
 // the parts of a weapon that move on their own. All but the magazine go as the clip's manifest says (`tracks`, SoldierView.work)
 const MOVING = { launcher_generic: ['breech', 'rocket'], grenadier_generic: ['pump', 'bolt', 'lifter', 'round'] }, MAGAZINE = ['magazine'];
 // clips of the picture's own come after those of the table: getting in, seen in a mirror, and those that stand in for another (SEEN)
-const MIRROR = CLIPS.length + 1, OWN = Object.fromEntries([...Object.keys(SEEN), ...Object.keys(DOWNED), ...ROPED, ...HOOKED, ...JUMPED].map((n, i) => [n, MIRROR + 1 + i]));
+const MIRROR = CLIPS.length + 1, OWN = Object.fromEntries([...Object.keys(SEEN), ...Object.keys(DOWNED), ...ROPED, ...HOOKED, ...JUMPED, ...SWUM].map((n, i) => [n, MIRROR + 1 + i]));
 // the clips a rocket launcher on the shoulder has of its own, lying down; and what is played over the arms as a launcher fires
 const HEAVY = { [ID.prone_idle]: ID.prone_idle_heavy, [ID.aim_prone_medium]: ID.aim_prone_heavy, [ID.prone_crawl]: ID.prone_crawl_heavy, [ID.crouch_to_prone]: ID.crouch_to_prone_heavy, [ID.prone_to_crouch]: ID.prone_to_crouch_heavy };
 // and the pistol's; its shot has none here, since the kick is made in code
@@ -71,7 +72,7 @@ export async function loadSoldierAssets(renderer, compact = false) {
   // Those of the second file come in the background, and until then he stands as in idle: nothing waits for them, and no hook is shot before they are there (`later`)
   const late = new Set(moves.clips.filter((c) => c.file === 'animationsLater').map((c) => c.name)), loops = new Set(moves.clips.filter((c) => c.loop).map((c) => c.name)), clipBy = (n, from = anims) => { const a = from.animations.find((q) => q.name === n) || (late.has(n) && from === anims && anims.animations.find((q) => q.name === 'idle')); if (!a) throw new Error(`no clip ${n}`); return a; }, halves = (a) => ({ low: part(a, 'low'), up: part(a, 'up'), grip: part(a, 'grip') });
   const clips = CLIPS.map((c) => { if (c.made && !c.as) return null; const a = clipBy(c.as || c.name); return c.add ? { add: THREE.AnimationUtils.makeClipAdditive(a.clone(), 0, undefined, 30) } : { low: part(a, 'low'), up: part(a, 'up'), grip: part(a, 'grip') }; });
-  clips[MIRROR - 1] = halves(clipBy('vehicle_enter_driver')); for (const n in OWN) { const a = clipBy(n); clips[OWN[n] - 1] = DOWNED[n]?.add ? { add: THREE.AnimationUtils.makeClipAdditive(a.clone(), 0, undefined, 30) } : { low: part(a, 'low'), up: part(a, 'up'), grip: part(a, 'grip'), loop: !!DOWNED[n]?.loop || (HOOKED.includes(n) && loops.has(n)) }; }
+  clips[MIRROR - 1] = halves(clipBy('vehicle_enter_driver')); for (const n in OWN) { const a = clipBy(n); clips[OWN[n] - 1] = DOWNED[n]?.add ? { add: THREE.AnimationUtils.makeClipAdditive(a.clone(), 0, undefined, 30) } : { low: part(a, 'low'), up: part(a, 'up'), grip: part(a, 'grip'), loop: !!DOWNED[n]?.loop || ((HOOKED.includes(n) || SWUM.includes(n)) && loops.has(n)) }; }
   const gear = new Map([[hook.launcher[0], hook.launcher], [hook.folded[0], hook.folded]]);   // a weapon's mesh: its levels
   for (const w of weapons) w.scene.traverse((q) => { if (q.isMesh) { q.castShadow = true; gear.set(q.geometry, SMALL.has(w.name) ? smallLevels(q.geometry) : weaponLevels(q.geometry)); } });
   for (const s of new Set([...people.flatMap((p) => [p.lod0, p.lod1]), ...weapons.map((w) => w.scene)])) s.traverse((o) => { if (o.isMesh) lit(o.material, { rim: true }); });
@@ -93,7 +94,7 @@ export async function loadSoldierAssets(renderer, compact = false) {
   const passed = Object.fromEntries(moves.clips.filter((c) => c.held).map((c) => [c.name, { p: new THREE.Vector3(...c.held.position), q: new THREE.Quaternion(...c.held.quaternion) }]));   // how a thing from his thigh lies in the left hand
   const all = { m, goods, passed, doors, hips, roped, jumped, chutes, hook, later: false, tools, tracks, launchers, physics: null, lod0, bodies, rig, gear, clips, weapons: [null, ...held.slice(0, 4)], arms: ARMS.map((n) => held[WEAPONS.indexOf(n)]) };
   all.ready = rest.then((more) => {
-    CLIPS.forEach((c, i) => { if (late.has(c.as || c.name) && clips[i]) clips[i] = halves(clipBy(c.as || c.name, more)); }); for (const n in OWN) if (late.has(n)) clips[OWN[n] - 1] = { ...halves(clipBy(n, more)), loop: !!DOWNED[n]?.loop || HOOKED.includes(n) && loops.has(n) };
+    CLIPS.forEach((c, i) => { if (late.has(c.as || c.name) && clips[i]) clips[i] = halves(clipBy(c.as || c.name, more)); }); for (const n in OWN) if (late.has(n)) clips[OWN[n] - 1] = { ...halves(clipBy(n, more)), loop: !!DOWNED[n]?.loop || (HOOKED.includes(n) || SWUM.includes(n)) && loops.has(n) };
     clips[MIRROR - 1] = halves(mirrored(lod0, clipBy('vehicle_enter_driver', more), 1.5, HOP.end / 60)); for (const all of [roped, jumped]) for (const n in all) all[n].dur = clips[OWN[n] - 1].low.duration; for (const id in hips) if (late.has(CLIPS[id - 1]?.as || CLIPS[id - 1]?.name || Object.keys(OWN).find((n) => OWN[n] === +id))) { const q = clips[id - 1].low.tracks.find((t) => t.name === 'pelvis.quaternion'); if (q) hips[id].fromArray(q.values, 0); } all.later = true;
   }).catch((e) => console.error('The later animations did not load', e));
   return all;
@@ -431,9 +432,11 @@ export class SoldierView {
     } else { const h = X.houseOf(this.A.physics?.map || this.map, s), o = h && X.openings(h).find((q) => q.n === s.grapI), roof = !!o?.roof; H.id = roof ? 'grapple_roof' : 'grapple_window'; H.t = P === X.NEARS ? 0 : X.inClip(s, roof); H.fade = 0.3; }
     this.hungY = s.y; this.holster(hand); const fired = P > X.SHOOTS || s.grapT >= X.T.fires; this.launcher.hook.visible = !fired;
   }
+  clipLength(n) { return this.A.clips[OWN[n] - 1].low.duration; }
   // s: a soldier's state (its own or a snapshot's); off: the visual correction; map: the ground
   update(s, dt, map, eye, off = null) {
     this.map = map; if (s.grap && !isDown(s) && !s.dead) this.onHook(s, dt); else if (this.H) { this.H = null; this.hungY = undefined; this.eased = 0.25; this.holster(); this.launcher.hook.visible = true; }
+    if (s.swim && !s.grap && !s.ride) swims(this, s, dt); else if (this.S) { this.S = null; this.eased = 0.4; }
     this.still = false; const left = this.sat === 'wheel' || this.sat === 'hop'; this.leap = null; if (this.sat !== undefined) this.rise_();
     const c = clipOf(s.act), t = secondsIn(s), prev = clipOf(this.act), started = s.act !== this.act, B = this.bones;
     if (started && c && !c.loop && s.act && this.low.id === s.act) this.low.id = this.up.id = this.hands.id = 0;   // the same one-shot again
@@ -458,6 +461,7 @@ export class SoldierView {
     const L = this.lie; if (L.k > 0) { if (isDown(s) && s.act !== ID.downed) { const q = Math.exp(-dt * 2.4); L.x *= q; L.y *= q; L.z *= q; L.yaw *= q; }   // (as he gets up on his elbow he comes to where the server has him: helping hands go there)
       if (!isDown(s)) L.k = Math.max(0, L.k - dt / 0.5); const w = L.k * L.k * (3 - 2 * L.k); this.group.position.x += L.x * w; this.group.position.y += L.y * w; this.group.position.z += L.z * w; this.group.rotation.y += L.yaw * w; }   // (where a limp body came to lie)
     if (s.grap === grapple.HANGS && this.H) { v4.set(s.ex, 0, s.ez).sub(v5.set(s.x, 0, s.z)); const f = v4.x * Math.sin(s.yaw) + v4.z * Math.cos(s.yaw); v4.x -= f * Math.sin(s.yaw); v4.z -= f * Math.cos(s.yaw); v4.y = Math.max(0.5, s.ey - s.y); this.group.quaternion.premultiply(q2.setFromUnitVectors(UP, v4.normalize())); }   // (he hangs along the rope)
+    if (this.S) lean(this.group, this.S);
     const away = this.group.position.distanceTo(eye) / this.zoom * Q.soldiers; this.setLod(this.level(away));
 
     // ---- which clips ----
@@ -496,6 +500,7 @@ export class SoldierView {
     else if (tool && !full && !s.prone && low !== ID.fall) { up = this.mends(s, tool, dt); uo = { fade: 0.22 }; }
     else if (!full && !s.prone && AIM[s.weapon] && low !== ID.fall) { up = (s.aim ? AIM : CARRY)[s.weapon === 3 && !slung ? 1 : s.weapon]; uo = {}; if (this.shot) { up = this.shot.id; uo = { time: this.shot.t, fade: 0.08 }; } }
     const X = this.H; if (X && !full) { if (X.id) { low = up = OWN[X.id]; lo = { time: X.t, fade: X.fade }; uo = { ...lo }; } else if (X.up) { up = X.up; uo = X.ut === null ? {} : { time: X.ut }; } }   // (on the grappling hook)
+    if (this.S && !full) { low = up = OWN[this.S.id]; lo = { time: this.S.t, fade: this.S.fade }; uo = { ...lo }; }
     if (cut !== null || this.limp || anew) lo.fade = uo.fade = cut ?? 0;   // (from limp, the ragdoll does the easing)
     if (started && !c?.hold && (this.act === ID.downed_wave || this.act === ID.downed_recover) && !isDown(s) && s.act !== ID.downed_get_up && !this.limp) this.gets = 0.45; if (started && this.act === ID.downed_get_up) this.gets = 0.4; if (this.gets > 0) { this.gets -= dt; lo.fade = uo.fade = 0.4; }   // (on his feet from the ground: not in a jump, whatever he does next)
     this.low.play(low, lo); this.up.play(up, uo); this.grasp(up, uo, dt); if (gun) this.spread(s); else if (X?.mix) { const [, u, l, d] = X.mix, list = [[OWN.grapple_aim_up, u], [OWN.grapple_aim_l, l], [OWN.grapple_aim_down, d]]; for (const y of [this.low, this.up]) if (y.on.has(OWN.grapple_aim_r)) y.share(OWN.grapple_aim_r, Math.max(0, 1 - u - l - d), list); } else if (this.low.split && this.low.split.id === OWN.grapple_aim_r && !this.low.on.has(OWN.grapple_aim_r)) { this.low.alone(); this.up.alone(); } if (J?.with) for (const l of [this.low, this.up, this.hands]) if (l.on.has(low)) l.share(low, 1 - J.with.reduce((a, q) => a + q[1], 0), J.with.map(([n, w]) => [OWN[n], w])); this.low.blend(dt); this.up.blend(dt);
@@ -506,7 +511,7 @@ export class SoldierView {
 
     for (const p of this.spine) if (p.set) { p.b.quaternion.copy(p.q); p.set = false; }   // (the mixer writes only what changed: take last frame's twist out first)
     if (this.armed) { for (let i = this.armed.length - 1; i >= 0; i--) this.armed[i].b.quaternion.copy(this.armed[i].q); this.armed = null; } this.unbend(); if (this.legs) for (const { b, q } of this.legs) b.quaternion.copy(q); this.legs = null; this.limp?.restore(); this.mixer.update(dt); if (this.limp) { this.aimW = 0; if (!this.limp.apply(s, dt, map, s.act === ID.downed)) this.limp = null; }
-    this.upright((LEVEL.has(up) || (this.tie?.gun && up !== low)) && !full && !s.prone && !this.limp ? up : 0, dt); this.steer(s, tool, dt); this.carry(s, t, dt); if (!this.H?.id) this.point(s.grap ? { ...s, aim: s.grapT > grapple.T.drawn && s.grap === grapple.SHOOTS, weapon: 2 } : s, dt); this.toSpot(s, t, map); this.inHand(s, tool, t); this.recon(s, dt, tool); this.arms(s); this.lastStand(s, dt); this.carried.step(dt, this.group); this.climb(on && v >= BRISK && !full ? on : null, dt); if (this.harness) this.pack(s, away); if (this.touch) this.under(s, this.touch.hung ? { flare: 1 } : null); if (!this.limp && !s.air && !s.prone && this.lod < 3 && this.A.step) this.feet(s, dt, map); this.drawn.follow();
+    this.upright((LEVEL.has(up) || (this.tie?.gun && up !== low)) && !full && !s.prone && !this.limp ? up : 0, dt); this.steer(s, tool, dt); this.carry(s, t, dt); if (!this.H?.id && !this.S) this.point(s.grap ? { ...s, aim: s.grapT > grapple.T.drawn && s.grap === grapple.SHOOTS, weapon: 2 } : s, dt); this.toSpot(s, t, map); this.inHand(s, tool, t); this.recon(s, dt, tool); this.arms(s); this.lastStand(s, dt); this.carried.step(dt, this.group); this.climb(on && v >= BRISK && !full ? on : null, dt); if (this.harness) this.pack(s, away); if (this.touch) this.under(s, this.touch.hung ? { flare: 1 } : null); if (!this.limp && !s.air && !s.prone && !this.S && this.lod < 3 && this.A.step) this.feet(s, dt, map); this.drawn.follow();
     const F = this.posed; F.x = s.x; F.y = s.y; F.z = s.z; F.held = !!(c?.travel || this.touch || this.limp || L.k > 0 || mode);
   }
   // ---- poses made here (poses.js), over whatever clip plays ----

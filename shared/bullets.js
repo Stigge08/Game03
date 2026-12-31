@@ -1,5 +1,6 @@
 // Where bullets start, how they fly and what they meet: the land, water, trunks, cars, houses, the course's fixtures and soldiers. The server
 // decides hits with this; the browser draws the same flight without waiting for it.
+import { CLIMBS, below } from './swim.js';
 import { sentryHit } from './sentry.js';
 import { clamp } from '../fieldkit/core/math.js';
 import { SOLID, topAt } from './course.js';
@@ -94,13 +95,16 @@ const BODY = {
 };
 // Lying with the rifle (measured likewise, forward of the hips; the ground's slope is put under it below)
 BODY.prone = [['head', 0.72, 0.5, -0.29, 0.6, 0.45, -0.28, 0.13], ['body', 0.45, 0.33, -0.2, 0, 0.2, 0, 0.2], ['legs', -0.08, 0.18, 0.06, -0.76, 0.12, 0.5, 0.12], ['legs', -0.08, 0.18, -0.06, -0.93, 0.12, 0, 0.12]];
+// In the water: afloat, only what is over the surface can be hit (the water stops the rest); under it he lies flat, a metre over where his feet would be
+BODY.floats = [['head', 0.3, 1.52, 0, 0.24, 1.44, 0, 0.13], ['body', 0.12, 1.22, 0, -0.3, 1, 0, 0.23], ['legs', -0.4, 0.95, 0, -1, 0.7, 0, 0.2]];
+BODY.under = [['head', 0.75, 1.05, 0, 0.66, 1.03, 0, 0.13], ['body', 0.45, 1, 0, 0, 1, 0, 0.23], ['legs', -0.1, 1, 0, -0.9, 0.95, 0, 0.19]];
 const lies = (s) => !!s.prone && !(s.act === ID.crouch_to_prone && s.actT < 50) && !(s.act === ID.prone_to_crouch && s.actT > 25);
 const LEVEL = [0, 0], FALLEN = Math.round(CLIPS[ID.downed - 1].marks.downed_ground * 45);   // (lying from about here on, in ticks)
 // down on one knee to help someone up: on the way down, there, and on the way up again
 const KNEELS = { [ID.revive_other_enter]: [0.35, 1e9], [ID.revive_other_loop]: [-1, 1e9], [ID.revive_other_exit]: [-1, 0.5] };   // (seconds of the clip)
 export const kneels = (s) => { const k = KNEELS[s.act]; return !!k && s.actT > k[0] * 60 && s.actT < k[1] * 60; };
 const RISES = (t) => (t < 0.45 ? 'prop' : t < 0.95 ? 'rise' : t < 1.65 ? 'kneel' : 'stand');   // (getting up)
-const stance = (s) => (s.hang > 0 || s.grap > 3 ? 'stand' : s.ride && !outside(s) ? 'ride' : s.act === ID.downed ? (s.actT > FALLEN ? 'down' : 'stand') : s.act === ID.downed_recover || s.act === ID.downed_wave ? (s.weapon === 2 ? 'sidearm' : 'prop') : s.act === ID.downed_get_up ? RISES(secondsIn(s)) : lies(s) ? 'prone' : kneels(s) ? 'kneel' : s.crouch ? 'crouch' : Math.hypot(s.vx, s.vz) > 2.5 ? 'run' : Math.hypot(s.vx, s.vz) > 0.4 ? 'walk' : 'stand');
+const stance = (s) => (s.swim === CLIMBS ? 'stand' : s.swim ? (below(s) ? 'under' : 'floats') : s.hang > 0 || s.grap > 3 ? 'stand' : s.ride && !outside(s) ? 'ride' : s.act === ID.downed ? (s.actT > FALLEN ? 'down' : 'stand') : s.act === ID.downed_recover || s.act === ID.downed_wave ? (s.weapon === 2 ? 'sidearm' : 'prop') : s.act === ID.downed_get_up ? RISES(secondsIn(s)) : lies(s) ? 'prone' : kneels(s) ? 'kneel' : s.crouch ? 'crouch' : Math.hypot(s.vx, s.vz) > 2.5 ? 'run' : Math.hypot(s.vx, s.vz) > 0.4 ? 'walk' : 'stand');
 // Where the way from a to b enters soldier s: { t, part, arm (-1 right, 1 left, 0) } or null
 export function strike(s, ax, ay, az, bx, by, bz, map = null) {
   const dx = bx - ax, dy = by - ay, dz = bz - az, l2 = dx * dx + dy * dy + dz * dz || 1e-9, m = clamp(((s.x - ax) * dx + (s.y + 0.9 - ay) * dy + (s.z - az) * dz) / l2, 0, 1);

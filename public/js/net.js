@@ -21,16 +21,13 @@ import { LEFT, VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePl
 import { readSentries } from '../../shared/sentry.js';
 import { readGuns, tellGuns } from '../../shared/emplacement.js';
 import { readCharges } from '../../shared/charges.js';
+import { secret } from './secret.js';
+export { secret };
 
-// By this the server knows a player again who comes back to the same battle, and gives him his side and score. Made once and kept in this
-// browser. It goes to the server alone, and is never shown or written down anywhere
-export function secret(store = globalThis.localStorage, key = 'game03.player') {
-  try { let k = store.getItem(key); if (!/^[0-9a-f]{32}$/.test(k || '')) { k = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''); store.setItem(key, k); } return k; } catch { return ''; }
-}
 class Net extends Connection {
   constructor(h, o) { super(h, { types: { welcome: S.WELCOME, snapshot: S.SNAPSHOT, delta: S.DELTA, pong: S.PONG }, tickMs: 1000 / TICK_RATE, snapshotEvery: SNAPSHOT_EVERY, tokenKey: 'game03.token', ...o }); }
-  hello() { return new Writer(64).u8(C.HELLO).u8(VERSION).str(this.token).str(this.name).u8(this.level ?? 1).u8(this.mode ?? 0).str(this.key || '').bytes(); }
-  readWelcome(r) { return { id: r.u8(), tick: r.u32(), token: r.str() }; }
+  hello() { return new Writer(64).u8(C.HELLO).u8(VERSION).str(this.token).str(this.name).u8(this.level ?? 1).u8(this.mode ?? 0).str(this.key || '').str(this.match || '').bytes(); }
+  readWelcome(r) { return { id: r.u8(), tick: r.u32(), token: r.str(), match: r.str(), matchName: r.str() }; }
   ackMessage(t) { return new Writer(5).u8(C.ACK).u32(t).bytes(); }
   pingMessage() { return new Writer(9).u8(C.PING).f64(performance.now()).bytes(); }
   message(type, r) { if (type === S.SIDE) this.h.side(r.u8(), r.u8(), r.u8()); else if (type === S.STATS) this.h.stats(readStats(r)); else if (type === S.MAP) this.h.map(r.str(), r.str()); else if (type === S.COMMANDER) this.h.commander(r); else if (type === S.HOUSES) this.h.houses(unpackHouses(r.u.subarray(r.o))); else if (type === S.BREAK) { const o = { house: r.u8(), why: r.u8(), x: r.pos(), y: r.pos(), z: r.pos(), list: [] }; for (let n = r.u8(); n > 0; n--) { const b = r.u8(), st = r.u8(); o.list.push([b, st & 3, st & 128 ? r.u32() : 0]); } this.h.broke(o); } else if (type === S.EVENTS) { r.u32(); for (let n = r.u16(); n > 0; n--) this.h.event(readEvent(r)); } else if (type === S.KICK) { this.h.kicked?.(r.str()); this.fail(); } }
@@ -50,7 +47,7 @@ export class Client {
     this.net = new Net({
       side: (why, a, b) => this.sided(why, a, b),
       stats: (data) => { this.statistics = data; },
-      welcome: (w) => { this.id = this.s.id = w.id; this.seq = 0; this.alive = false; this.pending.clear(); },
+      welcome: (w) => { this.id = this.s.id = w.id; this.net.match = w.match; this.match = w.matchName; this.seq = 0; this.alive = false; this.pending.clear(); },
       commander: (r) => {
         const state = { leader: r.u8(), weather: r.u8(), minute: r.u16(), level: r.u8(),
           bots: !!r.u8(), capacity: r.u8(), occupied: r.u8(), battle: !!r.u8(), day: r.u8(), lag: r.f64() };
@@ -69,8 +66,9 @@ export class Client {
       snapshot: (r) => this.snapshot(r), event: (e) => onEvent?.(e), kicked: onKick, status: onStatus, disconnected: () => { this.alive = false; this.pending.clear(); },
     }, guest ? { tokenKey: 'game03.guest.token' } : url ? { url } : testing ? { path: '/ws/testing', tokenKey: 'game03.testing.token' } : {});
   }
+  // match: the id of the match to join ('': the server chooses); after the welcome this.match is its name
   // level: how good the enemy's bots are to be, if this starts a match (shared/squad.js)
-  connect(name, level = 1, mode = 0) { this.net.level = level; this.net.mode = mode; this.net.key = this.guest ? secret(undefined, 'game03.guest.player') : secret(); this.net.connect(name); }
+  connect(name, level = 1, mode = 0, match = '') { this.net.match = match; this.net.level = level; this.net.mode = mode; this.net.key = this.guest ? secret(undefined, 'game03.guest.player') : secret(); this.net.connect(name); }
   close() { this.net.close(); }
   // for good: his place is free at once, instead of kept a while for him to come back. then(): the server knows, or it takes too long
   leave(then) { const { ws } = this.net; let gone = false; const go = () => { if (!gone) { gone = true; then(); } }; if (!ws || ws.readyState !== 1) return go(); ws.onclose = go; setTimeout(go, 600); ws.close(LEFT, 'left'); }

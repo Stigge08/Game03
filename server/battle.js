@@ -66,9 +66,9 @@ export class Battle {
   }
   // just landed on his feet: he looks at the mate he asked for, or where there is something to do. The view is turned in the browser, by the same rule (main.js)
   face(p, mate) { const at = toFace(this, p.team, p.s, mate && this.squads.mates(p, mate) && !mate.s.ride ? mate.s : null); if (at) p.s.yaw = p.s.aimYaw = Math.fround(wrapAngle(facing(p.s, at))); }
-  // Somebody has chosen where to drop in. The first person of a match of Breakthrough: the round begins anew, so that he is there
+  // Somebody has chosen where to drop in. A match that was just opened starts from scratch for him; one that goes on (game.keeps) goes on. Otherwise the first person of a match of Breakthrough: the round begins anew, so that he is there
   // when the plane comes, and doesn't find the fight half over
-  arrived(p) { if (p.bot || this.met || this.rest || !this.push) return; this.met = true; if (this.push.round === 1 && this.push.sector === 1 && !this.winner) this.begin(); }
+  arrived(p) { if (this.game.keeps) { if (p.bot || !this.game.begins) return; this.game.begins = false; return this.begin(); } if (p.bot || this.met || this.rest || !this.push) return; this.met = true; if (this.push.round === 1 && this.push.sector === 1 && !this.winner) this.begin(); }
   // told by combat.js: someone went down for good; someone was brought down
   died(p) { const by = p.felledBy; p.felledBy = null; if (by && this.game.players.get(by.id) === by) this.tell(by, WHY.KILLED, p.id); if (idle(this) || this.rest) return; p.lifeWork = null; if (p.st) p.st.life = 0; count(p, 'deaths'); p.falls = Math.min(255, p.falls + 1); if (!this.push || this.push.side === p.team) this.tickets[p.team] = Math.max(0, this.tickets[p.team] - 1); }
   felled(p, by, final, source) { p.felledBy = null; if (by && by !== p && !friends(by, p) && !idle(this)) { down(this, p, by, source); by.kills = Math.min(255, by.kills + 1); this.gain(by, POINTS.down, final ? WHY.KILLED : WHY.DOWN, p.id, source?.kit); if (!final) p.felledBy = by; } }
@@ -113,6 +113,8 @@ export class Battle {
       p.alive = false;
       p.review = false;
     }
+    const next = this.game.next?.(); if (next) this.mode = next.mode;
+    if (next?.current) return this.game.setMap(next.current);
     this.swap(false); }
   // to the other end of the map. going: the same match goes on (the second round), with everyone's score
   swap(going = true) {

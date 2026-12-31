@@ -9,15 +9,15 @@ import { KINDS, flood, raiseSea, shores } from './sea.js';
 
 export const CELL = 2, Q = 50, DRY = -32768;   // metres between points; heights are stored in 1/50 m; no water here
 export const SIZES = [512, 1024];              // the wire's positions reach 512 m from the middle
-export const DEFAULTS = { size: 1024, seedLand: 1, seedMountains: 1, seedWater: 1, hills: 0.45, mountains: 0.6, peak: 170, lakes: 3, rivers: 2, kind: 'inland', seedSea: 1, sea: 0.6, islands: 5, beach: 0.5 };   // (kind: sea.js; what follows it counts only with a sea)
-const RANGE = { hills: [0, 1], mountains: [0, 1], peak: [40, 300], lakes: [0, 6], rivers: [0, 3], sea: [0.2, 0.85], islands: [2, 9], beach: [0, 1] };
+export const DEFAULTS = { size: 1024, seedLand: 1, seedMountains: 1, seedWater: 1, hills: 0.45, mountains: 0.6, peak: 170, lakes: 3, rivers: 2, kind: 'inland', seedSea: 1, sea: 0.6, islands: 5, beach: 0.5, seedPlace: 1, base1: 0, base2: 0, flags: 5, villages: 2, seedWoods: 1, woods: 0.5 };   // (kind: sea.js; what follows it, to beach, counts only with a sea; from seedPlace on: lay.js)
+const RANGE = { hills: [0, 1], mountains: [0, 1], peak: [40, 300], lakes: [0, 6], rivers: [0, 3], sea: [0.2, 0.85], islands: [2, 9], beach: [0, 1], base1: [0, 2], base2: [0, 2], flags: [3, 7], villages: [0, 4], woods: [0, 1] };
 
 export function cleanParams(p = {}) {
   const o = { ...DEFAULTS };
   if (SIZES.includes(p.size)) o.size = p.size;
-  for (const k of ['seedLand', 'seedMountains', 'seedWater', 'seedSea']) if (Number.isInteger(p[k])) o[k] = p[k] >>> 0;
+  for (const k of ['seedLand', 'seedMountains', 'seedWater', 'seedSea', 'seedPlace', 'seedWoods']) if (Number.isInteger(p[k])) o[k] = p[k] >>> 0;
   for (const [k, [lo, hi]] of Object.entries(RANGE)) if (Number.isFinite(p[k])) o[k] = clamp(p[k], lo, hi);
-  if (KINDS.includes(p.kind)) o.kind = p.kind; o.islands = Math.round(o.islands); o.lakes = Math.round(o.lakes); o.rivers = Math.round(o.rivers);
+  if (KINDS.includes(p.kind)) o.kind = p.kind; o.islands = Math.round(o.islands); o.lakes = Math.round(o.lakes); o.rivers = Math.round(o.rivers); o.flags = Math.round(o.flags); o.base1 = Math.round(o.base1); o.base2 = Math.round(o.base2); o.villages = Math.round(o.villages);
   return o;
 }
 
@@ -246,7 +246,7 @@ function hem(m) {
   }
   m.w.set(level);
 }
-function cheapest(gn, start, isGoal, blocked, cost) {   // Dijkstra with a binary heap
+export function cheapest(gn, start, isGoal, blocked, cost) {   // Dijkstra with a binary heap
   const dist = new Float64Array(gn * gn).fill(Infinity), prev = new Int32Array(gn * gn).fill(-1), done = new Uint8Array(gn * gn), heap = [[0, start]];
   const push = (e) => { let i = heap.push(e) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= e[0]) break; heap[i] = heap[p]; i = p; } heap[i] = e; };
   const pop = () => { const top = heap[0], e = heap.pop(); if (heap.length) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= e[0]) break; heap[i] = heap[c]; i = c; } heap[i] = e; } return top; };
@@ -301,6 +301,10 @@ export function decodeMap(buf) {   // throws on anything that isn't a sound map 
   if (head.battle) { const { bases, flags } = head.battle; if (bases?.length !== 2 || !(flags?.length >= 1 && flags.length <= 8)) throw new Error('bad battle in map'); m.meta.battle = { bases: bases.map((p) => point(p)), flags: flags.map((p) => point(p)) }; }
   if (head.roads) m.meta.roads = rows(head.roads, (o) => o.length >= 5 && o.length & 1 && o[0] > 0); if (head.clear) m.meta.clear = rows(head.clear, (o) => o.length === 3); if (head.thin) m.meta.thin = rows(head.thin, (o) => o.length === 4 && o[2] > 0);
   if (head.forts) { m.meta.forts = rows(head.forts, (o) => o.length === 3 && Number.isInteger(o[2]) && o[2] >= 0 && o[2] < 16); for (const [x, z] of m.meta.forts) point({ x, z }); }   // military bases (fort.js)
+  if (head.woods) { const [seed, share] = head.woods; if (!Number.isInteger(seed) || seed < 0 || seed > 100000 || !(share >= 0 && share <= 1)) throw new Error('bad woods in map'); m.meta.woods = [seed, share]; } if (head.laid) m.meta.laid = true;   // (laid: its roads were found by lay.js, and are found anew when something moves)
+  if (head.lamps) { m.meta.lamps = rows(head.lamps, (o) => o.length === 3 && Number.isInteger(o[2]) && o[2] >= 0 && o[2] < 16); if (m.meta.lamps.length > 60) throw new Error('too many streetlights in map'); }   // streetlights put there by hand (street.js)
   if (head.sea) { const { level, open } = head.sea; if (!Number.isFinite(level) || Math.abs(level) > 600 || !Number.isInteger(open) || open < 1 || open > 15) throw new Error('bad sea in map'); m.meta.sea = { level, open }; }
+  // hangar ships that are a side's base: [x, z, turn, side]. (Without a side they are from the editor's first days, when they belonged to nobody: left out)
+  if (head.ships) { const l = rows(head.ships, (o) => (o.length === 3 || (o.length === 4 && (o[3] === 1 || o[3] === 2))) && Number.isInteger(o[2]) && o[2] >= 0 && o[2] < 16).filter((o) => o.length === 4); for (const [x, z] of l) point({ x, z }); if (l.length > 2 || (l.length === 2 && l[0][3] === l[1][3])) throw new Error('bad ships in map'); if (l.length) m.meta.ships = l; }
   m.trees = plant(m); if (head.houses) setHouses(m, unpackHouses(Uint8Array.from(atob(String(head.houses)), (c) => c.charCodeAt(0)))); return m;
 }

@@ -23,10 +23,10 @@ function open(map, x, z) {
   return !!c && x > c.x - 24 && x < c.x + 24 && z > c.z - 16 && z < c.z + 34;
 }
 export function plant(map) {
-  const n = Math.floor(map.size / STEP), T = { n: 0, x: [], y: [], z: [], scale: [], turn: [], kind: [], r: [], down: new Map() };
+  const n = Math.floor(map.size / STEP), [seed, share] = map.meta.woods || [0, 0.5], W = SEED + seed * 16, from = 0.5 + (0.5 - share) * 0.16, T = { n: 0, x: [], y: [], z: [], scale: [], turn: [], kind: [], r: [], down: new Map() };
   for (let j = 2; j < n - 2; j++) for (let i = 2; i < n - 2; i++) {
-    const X = i * STEP - map.half, Z = j * STEP - map.half, big = valueNoise(X / 170 + 40, Z / 170 + 40, SEED) * 0.6 + valueNoise(X / 61 + 40, Z / 61 + 40, SEED + 1) * 0.28 + valueNoise(X / 23 + 40, Z / 23 + 40, SEED + 2) * 0.12, wood = smooth(0.5, 0.62, big), luck = hash2(i, j, SEED + 3);
-    if (luck > wood * 0.9 + 0.006) continue;
+    const X = i * STEP - map.half, Z = j * STEP - map.half, big = valueNoise(X / 170 + 40, Z / 170 + 40, W) * 0.6 + valueNoise(X / 61 + 40, Z / 61 + 40, W + 1) * 0.28 + valueNoise(X / 23 + 40, Z / 23 + 40, W + 2) * 0.12, wood = share ? smooth(from, from + 0.12, big) : 0, luck = hash2(i, j, SEED + 3);
+    if (luck > wood * 0.9 + 0.006 || !share) continue;
     const x = Math.round((X + (0.5 + (hash2(i, j, SEED + 4) - 0.5) * 0.76) * STEP) * 32) / 32, z = Math.round((Z + (0.5 + (hash2(i, j, SEED + 5) - 0.5) * 0.76) * STEP) * 32) / 32, y = heightAt(map, x, z);
     const high = smooth(56, 90, y + (big - 0.5) * 60), gx = (heightAt(map, x + 1.5, z) - heightAt(map, x - 1.5, z)) / 3, gz = (heightAt(map, x, z + 1.5) - heightAt(map, x, z - 1.5)) / 3, steep = gx * gx + gz * gz;
     if (hash2(i, j, SEED + 6) < Math.max(high * 1.08, smooth(0.35, 0.95, steep)) || open(map, x, z) || (map.meta.sea && y < map.meta.sea.level + SAND) || (map.meta.thin && hash2(i, j, SEED + 10) > stays(map, x, z))) continue;   // (thinner towards the tree line and on steep ground)

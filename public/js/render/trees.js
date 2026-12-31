@@ -76,6 +76,14 @@ export function shadowOf(leaves, map, uniforms) {
 }
 
 let one = null;
+// Beside the woods, in the same picture (the land has no room for another): how far each metre is from the edge of the nearest
+// road, 6 m either way. A distance lies evenly between two points, so a road drawn from it has a smooth edge at any slant
+function ways(map, W, n, C) {
+  const H = map.half, R = 6; for (const r of map.meta.roads || []) for (let s = 1; s + 3 < r.length; s += 2) {
+    const [ax, az, bx, bz] = r.slice(s, s + 4), dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz, m = r[0] + R, at = (v) => Math.min(n - 1, Math.max(0, Math.round((v + H) / C)));
+    for (let j = at(Math.min(az, bz) - m); j <= at(Math.max(az, bz) + m); j++) for (let i = at(Math.min(ax, bx) - m); i <= at(Math.max(ax, bx) + m); i++) { const x = i * C - H - ax, z = j * C - H - az, t = l ? Math.min(1, Math.max(0, (x * dx + z * dz) / l)) : 0, off = Math.hypot(x - dx * t, z - dz * t) - r[0], v = 255 * (0.5 - off / (2 * R)), q = (j * n + i) * 2 + 1; if (v > W[q]) W[q] = Math.min(255, v); }
+  }
+}
 export const loadTrees = (renderer) => (one ??= readTrees(renderer));
 async function readTrees(renderer) {
   const m = await json(DIR + 'manifest.json'), g = await models(renderer).loadAsync(DIR + m.files.model), parts = (name) => { const o = []; g.scene.getObjectByName(name).traverse((q) => { if (q.isMesh) o.push(q); }); return o; };
@@ -104,8 +112,8 @@ export class Trees {
     // squares of trees, to find the near ones
     this.S = 16; this.w = Math.ceil(map.size / this.S); this.near = new Map(); for (let k = 0; k < T.n; k++) { const q = Math.floor((T.z[k] + H) / this.S) * this.w + Math.floor((T.x[k] + H) / this.S); if (!this.near.has(q)) this.near.set(q, []); this.near.get(q).push(k); }
     // what stands over the ground: 1 under the middle of a wood
-    const n = map.n, W = new Uint8Array(n * n), C = 2; for (let k = 0; k < T.n; k++) { const R = KINDS[T.kind[k]].crown * T.scale[k] * 1.35, x = (T.x[k] + H) / C, z = (T.z[k] + H) / C, r = R / C; for (let j = Math.max(0, Math.ceil(z - r)); j <= Math.min(n - 1, z + r); j++) for (let i = Math.max(0, Math.ceil(x - r)); i <= Math.min(n - 1, x + r); i++) { const d = Math.hypot(i - x, j - z) / r; if (d < 1) W[j * n + i] = Math.min(255, W[j * n + i] + 235 * (1 - d * d)); } }
-    if (SHADE.woods.value !== this.none) SHADE.woods.value?.dispose(); const t = new THREE.DataTexture(W, n, n, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; wraps(t, map); t.unpackAlignment = 1; t.needsUpdate = true; SHADE.woods.value = t; SHADE.woodsSpan.value.set(H + 1, 1 / (n * C));
+    const C = 1, n = map.size / C + 1, W = new Uint8Array(n * n * 2); ways(map, W, n, C); for (let k = 0; k < T.n; k++) { const R = KINDS[T.kind[k]].crown * T.scale[k] * 1.35, x = (T.x[k] + H) / C, z = (T.z[k] + H) / C, r = R / C; for (let j = Math.max(0, Math.ceil(z - r)); j <= Math.min(n - 1, z + r); j++) for (let i = Math.max(0, Math.ceil(x - r)); i <= Math.min(n - 1, x + r); i++) { const d = Math.hypot(i - x, j - z) / r; if (d < 1) { const q = (j * n + i) * 2; W[q] = Math.min(255, W[q] + 235 * (1 - d * d)); } } }
+    if (SHADE.woods.value !== this.none) SHADE.woods.value?.dispose(); const t = new THREE.DataTexture(W, n, n, THREE.RGFormat); t.minFilter = t.magFilter = THREE.LinearFilter; wraps(t, map); t.unpackAlignment = 1; t.needsUpdate = true; SHADE.woods.value = t; SHADE.woodsSpan.value.set(H + C / 2, 1 / (n * C));
   }
   // down: the trees that lie (tree -> which way). on: { crack(x, y, z, r), thud(x, y, z, r, points) }: what is heard and thrown up
   timber(down, dt, on) {

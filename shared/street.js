@@ -2,7 +2,7 @@
 // including after a late join. Snapshots carry head damage and fallen post directions.
 import { heightAt, waterAt } from './terrain.js';
 import { offRoad } from './trees.js';
-import { M, PROPS, K, cellAt, TURNS, toHouse } from './houses.js';
+import { M, army, PROPS, K, cellAt, TURNS, toHouse } from './houses.js';
 import { fortsOf, fromFort } from './fort.js';
 import { hash } from './weather.js';
 
@@ -18,10 +18,13 @@ export function streetPower(f, x, z) {
   return r >= 1 ? 0 : (1-r)**2 / (1+2.6*r);
 }
 
-export function streetLayout(map) {
+// only: a lamp [x, z, t] somebody wants to put down: gives it alone, or nothing where it can't stand
+export function streetLayout(map, only = null) {
   const meta = map.meta || {}, roads = meta.roads || [], lamps = [], houses = map.houses?.list || [];
   const plaza = roads.find(r => r[1] === r[3] && r[2] === r[4]);
-  const cx = plaza?.[1] ?? roads[0]?.[1] ?? 0, cz = plaza?.[2] ?? roads[0]?.[2] ?? 0;
+  const cx = plaza?.[1] ?? (meta.laid ? meta.spawn.x : roads[0]?.[1]) ?? 0, cz = plaza?.[2] ?? (meta.laid ? meta.spawn.z : roads[0]?.[2]) ?? 0;
+  // on a map laid out by lay.js lamps stand close wherever there are houses, and far apart in the country
+  const homes = meta.laid ? houses.filter(h => !army(h.m)) : null, lived = (x,z) => homes.some(h => (h.x-x)**2+(h.z-z)**2 < 34**2);
   function place(px,pz,dx,dz,spacing) {
     if (Math.max(Math.abs(px),Math.abs(pz)) > map.half-3 || offRoad(roads,px,pz) < .55) return false;
     if (lamps.some(f => (f.px-px)**2+(f.pz-pz)**2 < spacing**2)) return false;
@@ -45,6 +48,9 @@ export function streetLayout(map) {
   function surround(x,z,r,count) {
     for (const [c,s] of TURNS) if (place(x+c*r,z+s*r,-c,-s,1.22*r) && !--count) break;
   }
+  const own = ([x,z,t]) => place(x,z,TURNS[t][1],TURNS[t][0],3);
+  if (only) { own(only); return lamps; }
+  for (const l of meta.lamps || []) own(l);   // (put there by hand)
   if (plaza) surround(cx,cz,plaza[0]+1.2,4);
   for (const p of meta.battle?.flags || []) surround(p.x,p.z,7,2);
   const forts = fortsOf(map);
@@ -62,12 +68,12 @@ export function streetLayout(map) {
       if (!length) continue;
       const tx=vx/length, tz=vz/length;
       while (next < length) {
-        const x=a+tx*next, z=b+tz*next, urban=(x-cx)**2+(z-cz)**2 < 65**2;
+        const x=a+tx*next, z=b+tz*next, urban=homes ? lived(x,z) : (x-cx)**2+(z-cz)**2 < 65**2;
         for (const sign of [side,-side]) {
           const dx=tz*sign, dz=-tx*sign;
           if (place(x-dx*(r[0]+1.25),z-dz*(r[0]+1.25),dx,dz,urban ? 10 : 14)) { side=-sign; break; }
         }
-        next += urban ? 18 : 25;
+        next += urban ? 18 : homes ? 42 : 25;
       }
       next -= length;
     }

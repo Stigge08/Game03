@@ -79,12 +79,12 @@ export class StreetView {
       if (advanceFall(g,dt)) sound?.thud(f.px+g.x*POLE,f.ground,f.pz+g.z*POLE,.18);
     }
   }
-  update(lamps,eye) {
+  update(lamps,eye,reach = this.reach || 260) {
     const {close,far,panels} = this;
     close.count = far.count = panels.count = 0;
     for (const f of lamps) {
       const d = (f.x-eye.x)**2+(f.z-eye.z)**2;
-      if (d > 260**2) continue;
+      if (d > reach**2) continue;
       const batch = d < 56**2 ? close : far;
       rot.setFromAxisAngle(axis,Math.atan2(f.dx,f.dz));
       if (f.fall) rot.premultiply(tilt.setFromAxisAngle(f.fall.axis,f.fall.a));

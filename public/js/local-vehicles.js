@@ -7,6 +7,7 @@ import { HeightMeter } from './height.js';
 import { seatsOf } from '/shared/car.js';
 import { HELI, clear } from '/shared/heli.js';
 import { HATCH, KIND as TANK } from '/shared/tank.js';
+import { KIND as BOAT } from '/shared/boat.js';
 import { KIND as LIFT, LIFTER, CHUTE, ROPE, SAFE, under as ropeGap } from '/shared/transport.js';
 
 export class LocalVehicles {
@@ -44,11 +45,11 @@ export class LocalVehicles {
     this.heli.update(s, car.kind === 1 ? car : null, map, to, high, input.cap('use'), dt);
     this.height.update(high, car.vy || 0, dt, { top: car.kind === LIFT ? LIFTER.high : HELI.high, jump: CHUTE, light: SAFE, ropes: car.kind === LIFT ? ROPE : 0 });
     this.lift.update(s, car.kind === LIFT ? car : null, high, { use: input.cap('use'), jump: input.cap('jump'), ramp: input.cap('gadget'), doors: input.cap('doors') });
-    this.tank.update(s, car.kind === TANK || (!car.kind && s.weapon === HATCH && !s.act) ? car : null, { map, to, bases: c.battle?.bases, team: c.team,
+    this.tank.update(s, car.kind === TANK || car.kind === BOAT || (!car.kind && s.weapon === HATCH && !s.act) ? car : null, { map, to, bases: c.battle?.bases, team: c.team,
       sighted: state.hidden, range: state.range, dt, key: input.cap('grenade'), loaded: () => {} });
     const seats = seatsOf(car), name = seats[s.seat]?.name || 'Passenger';
     const text = name + '   ·   ' + Math.round(car.hp) + '% hull   ·   ' + (car.tyres ? 'Bad tyre   ·   ' : '') +
-      (car.fills ? 'Refuelling' : Math.round(car.fuel ?? 100) + '% fuel') + '   ·   ' + Math.round(Math.abs(view.speed || 0) * 3.6) + ' km/h';
+      (car.fuel === undefined ? '' : (car.fills ? 'Refuelling' : Math.round(car.fuel) + '% fuel') + '   ·   ') + Math.round(Math.abs(view.speed || 0) * 3.6) + ' km/h';
     if (this.seat.textContent !== text) this.seat.textContent = text;
     const change = seats.some((_, i) => i !== s.seat && (!car.seats[i] || map.isBot?.(car.seats[i])));
     const exit = air && high > 1.2 ? high >= CHUTE ? 'Jump out' : 'Too low to jump' : 'Exit';

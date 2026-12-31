@@ -78,6 +78,7 @@ const HEADLIGHTS = [
   [[0,.86,2.55]],
   [[1.215,1.36,3.07],[-1.215,1.36,3.07]],
   [[.4,.5,5.3],[-.4,.5,5.3]],
+  [[1.34,2.66,-1.87],[-1.34,2.66,-1.87]],   // (the attack boat's searchlights)
 ];
 export function shootHeadlights(c, ax, ay, az, bx, by, bz, end) {
   const box = c.box, lights = HEADLIGHTS[c.kind || 0];

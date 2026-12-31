@@ -1,6 +1,6 @@
 # Game03
 
-A browser multiplayer combined-arms game. So far: battles over five flags with bots in every empty place, weapons, explosions, fire, skydiving, artillery to call in, a car, a battle tank, an attack helicopter, a transport helicopter, weather, and a map editor.
+A browser multiplayer combined-arms game. So far: battles over five flags with bots in every empty place, weapons, explosions, fire, skydiving, artillery to call in, a car, a battle tank, an attack boat, an attack helicopter, a transport helicopter, weather, and a map editor.
 
 ## Run it
 
@@ -76,6 +76,8 @@ In a transport helicopter (each side has one by its base):
 - The lamps by the ramp and the side doors are green from 95 m up: walk off and the parachute opens. At red you stop at the edge of the ramp; Space jumps all the same, and is safe from 80 m, but lower there is no parachute, and from 12 m or more nobody survives. A side door holds nobody back: at red you fall.
 - Ropes: with the side doors open and up to 20 m over the ground their lamps are green. Walk or jump out there, or press E at the door, and you hook on to the bar and slide all the way down. Four go at once, two on each side. If the pilot climbs and the rope no longer reaches the ground, you stop at its end: there you can aim, fire and reload, wait until it comes lower, or let go with Space (A on a gamepad), with a parachute from 80 m. Bots go down as well when the pilot hovers for a moment.
 - Grappling hook: everyone carries one on the right thigh. Look up at a window or the edge of a roof, and a thin line shows that it would hold there. E shoots it (hold X on a gamepad; a tap still reloads). On the rope, forward and back go up and down, left and right run along the wall, E or climbing on takes you in by the window or over the edge, and crouch lets go. Aim or fire while you hang and you draw the pistol. A hard hit makes you fall, and so does losing what the hook holds on. Two seconds between two. Bots use it too.
+
+**Attack boat.** On maps with a sea each side whose base is near the shore has one. The driver steers with the movement keys (it turns on the spot too), Space stops it, G throws smoke. The gunner has the twin cannon in the turret: aim for the sight; it grows hot rather than reloading. Until somebody sits there the driver fires it. The third stands at the machine gun on the roof. Swim up to it and press E to climb aboard. It is quick and armed, but four rockets or two tank shells end it, and it goes down some seconds after.
 
 In a tank (each side has one by its base; a lost one comes back after a minute and a half):
 

@@ -28,7 +28,7 @@ export class Emplacements {
   crew(c) { for (const id of c.seats) { const p = id && this.game.players.get(id); if (p) return p; } return null; }
   // is c something gun g fires at by itself, and can it reach it? How far off, or 0
   foe(g, c) {
-    const K = KINDS[g.kind], { map } = this.game.current; if (c.hp <= 0 || c.doom) return 0; if (g.kind === ARMOUR ? c.kind && c.kind !== 2 : !(c.kind === 1 || c.kind === 3) || c.down) return 0;
+    const K = KINDS[g.kind], { map } = this.game.current; if (c.hp <= 0 || c.doom) return 0; if (g.kind === ARMOUR ? c.kind % 2 : !(c.kind === 1 || c.kind === 3) || c.down) return 0;
     const d = Math.hypot(c.x - g.x, c.z - g.z); if (d > g.reach || d < 4) return 0; const p = this.crew(c); if (!p || friends(p, g) || !g.team) return 0; if (K.high && c.y - heightAt(map, c.x, c.z) > K.high) return 0;
     const yaw = Math.atan2(c.x - g.x, c.z - g.z), pitch = Math.atan2(c.y + 0.5 - g.y, d), [a, b] = limit(g, yaw, pitch); if (Math.abs(wrapAngle(a - yaw)) > 0.01 || Math.abs(b - pitch) > 0.01) return 0;
     if (veiled(map.smokes, this.game.tick, g.x, g.y, g.z, c.x, c.y + 0.5, c.z)) return 0;

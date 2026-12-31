@@ -380,7 +380,8 @@ export class World {
     let best = null, d = 130; for (const v of views) if (v.c?.seats[0] && v.c.brokenLights !== 3 && SHADE.night.value > 0.15) { const l = v.group.position.distanceTo(eye); if (l < d) { d = l; best = v; } } const B = SHADE.beamAt.value; if (!best) { B.w = 0; return; } const broken = best.c.brokenLights;
     best.lamps[broken === 1 ? 1 : 0].getWorldPosition(B1);
     if (!broken) { best.lamps[1].getWorldPosition(B2); B1.add(B2).multiplyScalar(0.5); }
-    SHADE.beamDir.value.set(0, best.kind & 1 ? -0.45 : -0.035, 1).applyQuaternion(best.group.quaternion).normalize(); B.set(B1.x, B1.y, B1.z, (broken ? 1.2 : 2.4) * SHADE.night.value);
+    SHADE.beamDir.value.set(0, best.kind & 1 ? -0.45 : -0.035, 1).applyQuaternion(best.group.quaternion).normalize(); if (best.kind === 4) B1.addScaledVector(SHADE.beamDir.value, 9.5);   // (a boat's hang over its cabin: from there on, or they would light its own deck)
+    B.set(B1.x, B1.y, B1.z, (broken ? 1.2 : 2.4) * (best.kind === 4 ? 2.5 : 1) * SHADE.night.value);   // (searchlights reach across the water)
   }
   // Keep the two closest-detail beams sharp. All other nearby lights share
   // a volume, with lens glare visible out to 100 m.

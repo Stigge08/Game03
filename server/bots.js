@@ -5,7 +5,7 @@
 import { BTN, CMD, REACH, TICK_RATE, armed, fights, sits, step, toFallen } from '../shared/sim.js';
 
 import { GRAVITY, meet, shoulder } from '../shared/bullets.js';
-import { AIR, above } from '../shared/sky.js';
+import { aboardOf, AIR, above } from '../shared/sky.js';
 import { planeAt } from '../shared/plane.js';
 import { CALLS, RECON } from '../shared/strike.js';
 import { CAR, flies, heading, speedOf } from '../shared/car.js';
@@ -126,12 +126,14 @@ export class Bots {
   // where he drops in again: with those who are out on an order; with his leader if that is a person, by the plane or at the squad's flag
   back(p, now) { const sent = this.battle.squads.party(p); if (sent) return sent.first && this.battle.squads.state(sent.first) === MATE.READY ? { mate: sent.first.id } : this.battle.flags[sent.flag]; const lead = this.battle.squads.guide(p); if (lead?.alive && !lead.s.dead) return this.battle.squads.state(lead) === MATE.READY ? { mate: lead.id } : { x: lead.s.x, z: lead.s.z }; const post = !lead && this.motor.crews.waits(p, now); if (post) return post; return !lead && this.flies(now) ? { plane: true } : this.battle.flags[this.goal(p)]; }
   // ---- by plane: some of those who come back, when it is about to cross the map ----
-  flies(now) { const P = planeAt(now, this.game.current.map.half); return (P.wait < 9 && P.left > 6) && this.luck() < 0.3; }
+  flies(now) { const P = planeAt(now, this.game.current.map.half); return !this.battle.push && (P.wait < 9 && P.left > 6) && this.luck() < 0.3; }
+  // the first wave of Breakthrough: not down among those who hold flag f, but short of it on their own side, spread out; in a base all round its flag
+  short(f) { const { push, bases, nav } = this.battle, home = bases[push.side - 1], to = f.hq ? this.luck() * Math.PI * 2 : Math.atan2(home.x - f.x, home.z - f.z); for (let k = 0; k < 8; k++) { const a = to + (this.luck() - 0.5) * 2.4, r = (f.hq ? 22 : 45) + this.luck() * 35, x = f.x + Math.sin(a) * r, z = f.z + Math.cos(a) * r; if (nav.open(x, z)) return { x, z }; } return f; }
   // out over a flag that isn't theirs, then steers for it: far off he goes straight there, too high he circles
   fly(p, now) {
-    const s = p.s, b = p.bot, map = this.game.current.map, i = { seq: 0, mx: 0, mz: 0, yaw: b.yaw, pitch: 0, buttons: 0, cmd: 0, at: now }; if (s.dead) return i; const { flags } = this.battle; if (b.aimsFor === undefined) { const on = flags.map((f, k) => k).filter((k) => inPlay(this.battle, flags[k])), l = on.filter((k) => flags[k].owner !== p.team), all = l.length ? l : on; b.aimsFor = all[Math.floor(this.luck() * all.length)]; }
-    const f = flags[b.aimsFor], x = f.x - s.x, z = f.z - s.z, d = Math.hypot(x, z), to = Math.atan2(x, z);
-    if (s.air === AIR.RIDE) { const P = planeAt(now, map.half), v = Math.hypot(P.vx, P.vz), ahead = (x * P.vx + z * P.vz) / v; i.yaw = b.yaw = wrapAngle(P.yaw + Math.PI); if (P.green && (ahead < 95 + b.off % 60 || P.left < 1 + b.off % 2)) i.cmd = CMD.USE; return i; }
+    const s = p.s, b = p.bot, map = this.game.current.map, i = { seq: 0, mx: 0, mz: 0, yaw: b.yaw, pitch: 0, buttons: 0, cmd: 0, at: now }; if (s.dead) return i; const { flags } = this.battle; if (b.aimsFor === undefined) { const on = flags.map((f, k) => k).filter((k) => inPlay(this.battle, flags[k])), l = on.filter((k) => flags[k].owner !== p.team), all = l.length ? l : on; b.aimsFor = all[Math.floor(this.luck() * all.length)]; b.lands = this.battle.push ? this.short(flags[b.aimsFor]) : null; }
+    const f = b.lands ?? flags[b.aimsFor], x = f.x - s.x, z = f.z - s.z, d = Math.hypot(x, z), to = Math.atan2(x, z);
+    if (s.air === AIR.RIDE) { const P = planeAt(now, map.half, map.wave, aboardOf(s)), v = Math.hypot(P.vx, P.vz), ahead = (x * P.vx + z * P.vz) / v; i.yaw = b.yaw = wrapAngle(P.yaw + Math.PI); if (P.green && (ahead < 95 + b.off % 60 || P.left < 1 + b.off % 2)) i.cmd = CMD.USE; return i; }
     b.yaw = to; i.yaw = to; if (s.air === AIR.FALL) { i.mz = d > 20 ? 1 : 0; i.pitch = -0.2 - (b.off % 5) * 0.06; return i; }
     const h = above(map, s), off = wrapAngle(to - s.yaw); if (d > h * 1.1) { i.mz = d > h * 1.7 ? 1 : 0.3; i.mx = clamp(-off * 1.4, -1, 1); } else if (d < h * 0.75 && h > 25) i.mx = b.off % 2 < 1 ? 1 : -1; else { i.mz = -0.6; i.mx = clamp(-off * 1.4, -1, 1); } return i;
   }

@@ -7,7 +7,7 @@ import { count, damage, assists } from './statistics.js';
 import { GRACE, LOSES, friends, trespass } from '../shared/battle.js';
 import { BOOM } from '../shared/blast.js';
 import { clamp } from '../fieldkit/core/math.js';
-import { BOX, CAR, shove, asTold, drive, flies, heading, leave, newCar, parked, ride, stand, toWorld, upright } from '../shared/car.js';
+import { BOX, CAR, shove, asTold, drive, flies, heading, leave, newCar, parked, ride, shut, stand, toWorld, upright } from '../shared/car.js';
 import { KIND as LIFT, ropeOf } from '../shared/transport.js';
 import { aloft, clear, newHeli, slump } from '../shared/heli.js';
 import { BODY, KIND as TANK_KIND, crushes, newTank } from '../shared/tank.js';
@@ -123,7 +123,8 @@ export class Garage {
   barred(c) { const team = c.hp > 0 && this.bases ? c.seats.map((id) => this.game.players.get(id)?.team || 0).find(Boolean) || 0 : 0; if (!trespass(this.bases, team, c, this.game.current.map.guns)) { c.barred = Math.max(0, (c.barred || 0) - 2); return; } if (++c.barred > GRACE * TICK_RATE && this.game.tick % 10 === 0) this.hurt(c, LOSES / 6); }
   // hp: 100 whole; under BURNS it is on fire and burns out; at 0 it blows up, and later another stands where it began
   hurt(c, n, by = null, end = false, kit = by?.s?.kit) {
-    if (c.hp <= 0 || (c.doom && !end)) return; if (c.kind === LIFT && !end) n *= 0.65; if (by && !c.doom) {
+    if (c.hp <= 0 || (c.doom && !end) || (!end && shut(this.game.current.map, c))) return;   // (what waits for them in a base that is fought for stays whole)
+    if (c.kind === LIFT && !end) n *= 0.65; if (by && !c.doom) {
       c.shotAt = this.game.tick;
       c.credit = { by, kit, enemy: c.seats.some((id) => {
         const team = this.game.players.get(id)?.team;

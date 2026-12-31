@@ -82,7 +82,7 @@ export class Game {
       return;
     }
     if (!this.battle?.winner && !p.bot && !p.target) p.played = true;
-    p.dropAt = this.tick; p.s.kit = p.kit; this.combat.fresh(p); if (place?.plane) { const c = p.s.ride && this.current.map.cars?.[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; board(this.current.map, p.s, this.tick); p.alive = true; return; } const asked = place?.mate && this.players.get(place.mate); if (this.battle) place = this.battle.where(p, place); else if (place?.mate) place = null; if (place) { spawnSoldier(p.s, this.current.map, [0, 0], place.seat || place.indoors ? place : landing(this.current.map, place.x, place.z)); if (place.seat) sit(this.current.map, p.s, place.seat); else this.battle?.face(p, asked); p.alive = true; return; }   // (straight into a mate's car: squads.js)
+    p.dropAt = this.tick; p.s.kit = p.kit; this.combat.fresh(p); const push = this.battle?.push; if (push && (place?.plane ? p.team !== push.side : !place && push.flies(p))) place = place ? null : { plane: true }; const asked = place?.mate && this.players.get(place.mate); if (this.battle && !place?.plane) place = this.battle.where(p, place); if (place?.plane) { const c = p.s.ride && this.current.map.cars?.[p.s.ride - 1]; if (c && c.seats[p.s.seat] === p.id) c.seats[p.s.seat] = 0; board(this.current.map, p.s, this.tick); p.alive = true; return; } if (!this.battle && place?.mate) place = null; if (place) { spawnSoldier(p.s, this.current.map, [0, 0], place.seat || place.indoors ? place : landing(this.current.map, place.x, place.z)); if (place.seat) sit(this.current.map, p.s, place.seat); else this.battle?.face(p, asked); p.alive = true; return; }   // (straight into a mate's car: squads.js)
     const a = p.id * 2.4, r = p.id === 1 ? 0 : 1.2 + (p.id % 5) * 0.35; spawnSoldier(p.s, this.current.map, [Math.sin(a) * r, Math.cos(a) * r * 0.6]); p.alive = true;
   }
   add(name, conn) {
@@ -112,7 +112,7 @@ export class Game {
     } else if (type === C.ACK) p.session.ack(r.u32());
     else if (type === C.PING) p.conn.send(new Writer(17).u8(S.PONG).f64(r.f64()).f64(this.tick).bytes());
     else if (type === C.REVIEW && this.battle?.winner) p.review = true;
-    else if (type === C.READY && r.str() === this.current.hash && !p.alive) { p.kit = kitFrom(r.u8()); this.spawn(p, readPlace(r)); }
+    else if (type === C.READY && r.str() === this.current.hash && !p.alive) { p.kit = kitFrom(r.u8()); this.spawn(p, readPlace(r)); this.battle?.arrived(p); }
     else if (type === C.ORDER) this.battle?.squads.say(p, r.u8(), r.u8());
     else if (type === C.COMMAND) this.commander.message(p, r);
     else if (type === C.SQUAD) this.battle?.squads.change(p, r.u8());

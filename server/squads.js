@@ -1,3 +1,4 @@
+import { inside } from '../shared/fort.js';
 import { track } from './service.js';
 // Who is in which squad (shared/squad.js), who leads it and which flag it goes for. People come together: they fill one squad after another
 // on the same side, in the places of its bots; only they themselves can change that (change). The one who has been in it longest leads.
@@ -245,7 +246,7 @@ export class Squads {
   // how q is doing (MATE), for those who would drop in on him
   state(q) {
     const s = q.s, now = this.game.tick; if (!q.alive || s.dead) return MATE.DEAD; if (s.hp === 0) return MATE.DOWN; if (s.air) return MATE.AIR; if (s.ride) { const c = this.game.current.map.cars[s.ride - 1]; if (!c || c.hp < BURNS || !upright(c)) return MATE.WRECK; if (Math.min(now - q.hurtAt, now - (c.shotAt ?? -1e9)) < QUIET) return MATE.FIRE; return this.seat(c) < 0 ? MATE.RIDING : MATE.SEAT; } if (now - q.hurtAt < QUIET || now - (q.shotAt ?? -1e9) < QUIET) return MATE.FIRE;
-    for (const e of this.game.players.values()) if (e.alive && !e.s.dead && e.s.hp > 0 && e.team && e.team !== q.team && e.s.air !== AIR.RIDE && Math.hypot(e.s.x - s.x, e.s.z - s.z) < CLEAR) return MATE.NEAR; return MATE.READY;
+    for (const e of this.game.players.values()) if (e.alive && !e.s.dead && e.s.hp > 0 && e.team && e.team !== q.team && e.s.air !== AIR.RIDE && Math.hypot(e.s.x - s.x, e.s.z - s.z) < CLEAR) return MATE.NEAR; const { shut } = this.game.current.map; return shut && q.team !== this.battle.push?.side && inside(shut, s.x, s.z, 2) ? MATE.HELD : MATE.READY;
   }
   // the seat someone who drops in gets: the wheel only when no other is free
   seat(c, human = true) {

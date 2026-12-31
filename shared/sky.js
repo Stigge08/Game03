@@ -4,17 +4,18 @@ import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { ID } from './clips.js';
 import { heightAt, waterAt } from './terrain.js';
 import { topAt as floorAt } from './houses.js';
-import { CABIN, SHOVE, outside, planeAt, standAt } from './plane.js';
+import { CABIN, SHOVE, outside, planeAt, soonest, standAt } from './plane.js';
 import { BTN, CMD, MOVE, collide, groundAt, intoWater, landing, newSoldier, settle } from './sim.js';
 import { STARTS } from './swim.js';
 
 export const AIR = { RIDE: 1, FALL: 2, CHUTE: 3 };
 const DT = 1 / 60, G = 9.81, OPENS = 60, CHEST = 1.05;   // OPENS: the parachute opens by itself so many metres up. It needs up to 47 of them, after a full dive
-// In the plane: ox, oz are where he stands in it, ey is 1 once he runs for the ramp, leg is the pass on which he has to be out.
+// In the plane: ox, oz are where he stands in it, ey is 1 once he runs for the ramp, leg is the pass on which he has to be out (7 bits), and which plane it is (aboardOf).
 // Falling: ey is 1 if he left something too low for a parachute, up counts the ticks. Under the parachute: up counts them again, ox is how hard he turns; ex, ez is the shore he is dragged to.
+export const aboardOf = (s) => s.leg >> 7;
 export function board(map, s, tick) {
-  const P = planeAt(tick, map.half), [x, z] = standAt(s.id || 0), { id, team, kit, hitN, shots, wait } = s;
-  Object.assign(s, newSoldier(kit), { id, team, hitN, shots, wait, air: AIR.RIDE, ox: x, oz: z, leg: (P.left > 4 ? P.k : P.k + 1) & 255, yaw: wrapAngle(P.yaw + Math.PI) }); const o = outside(P, x, z); s.x = o.x; s.y = o.y; s.z = o.z; settle(s);
+  const { n, P } = soonest(tick, map.half, map.wave), [x, z] = standAt(s.id || 0), { id, team, kit, hitN, shots, wait } = s;
+  Object.assign(s, newSoldier(kit), { id, team, hitN, shots, wait, air: AIR.RIDE, ox: x, oz: z, leg: ((P.left > 4 ? P.k : P.k + 1) & 127) | n << 7, yaw: wrapAngle(P.yaw + Math.PI) }); const o = outside(P, x, z); s.x = o.x; s.y = o.y; s.z = o.z; settle(s);
 }
 // how high over what is below: the land, a roof or the water
 export function above(map, s) { const w = waterAt(map, s.x, s.z), h = floorAt(map, s.x, s.z, s.y + 0.4, heightAt(map, s.x, s.z)); return s.y - Math.max(h, w ?? -1e9); }
@@ -24,7 +25,7 @@ export function sky(map, s, input) {
   if (s.air === AIR.RIDE) ride(map, s, input, I); else { if (s.air === AIR.FALL) fall(map, s, input, I, dead); else glide(map, s, input, I, dead); down(map, s, dead); } settle(s);
 }
 function ride(map, s, input, I) {
-  const at = input.at ?? 0, P = planeAt(at, map.half), Q = planeAt(at - 1, map.half), late = (P.k - s.leg) & 255, out = (late === 0 && P.left <= 0) || (late > 0 && late < 100); s.grounded = true; s.yaw = wrapAngle(s.yaw + wrapAngle(P.yaw - Q.yaw));
+  const at = input.at ?? 0, n = aboardOf(s), P = planeAt(at, map.half, map.wave, n), Q = planeAt(at - 1, map.half, map.wave, n), late = (P.k - s.leg) & 127, out = (late === 0 && P.left <= 0) || (late > 0 && late < 50); s.grounded = true; s.yaw = wrapAngle(s.yaw + wrapAngle(P.yaw - Q.yaw));
   if (P.green && (I.jump || (late === 0 && P.left < SHOVE))) s.ey = 1; const sn = Math.sin(input.yaw - P.yaw), cs = Math.cos(input.yaw - P.yaw), l = Math.max(1, Math.hypot(I.mx, I.mz)), v = s.ey ? 5.2 : 1.9; let x = (sn * I.mz - cs * I.mx) / l * v, z = (cs * I.mz + sn * I.mx) / l * v; if (s.ey) { x = clamp(-s.ox * 3, -1.5, 1.5); z = -v; }
   // (vx, vz: how he walks in it, turned as the world is)
   const S = Math.sin(P.yaw), C = Math.cos(P.yaw), lx = (s.vx * C - s.vz * S) * 0.83 + x * 0.17, lz = (s.vx * S + s.vz * C) * 0.83 + z * 0.17, nx = clamp(s.ox + lx * DT, -CABIN.wide, CABIN.wide), nz = Math.min(CABIN.front, s.oz + lz * DT);

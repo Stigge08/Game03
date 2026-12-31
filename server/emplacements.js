@@ -2,7 +2,7 @@
 // destroys it. A gun that is gone stays gone until the next battle.
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { ARMOUR, KINDS, NOBODY, gunBullet, gunsOf, limit, muzzleOf } from '../shared/emplacement.js';
-import { fortAt } from '../shared/fort.js';
+import { holderOf } from '../shared/fort.js';
 import { POINTS, WHY, friends } from '../shared/battle.js';
 import { BLASTS, BOOM, fades } from '../shared/blast.js';
 import { GRAVITY, meet } from '../shared/bullets.js';
@@ -16,8 +16,12 @@ export class Emplacements {
   constructor(game) { this.game = game; this.list = []; this.open(); }
   // whole again, for a new map or a new battle; each belongs to the side whose base it stands in
   open() {
-    const { map } = this.game.current, bases = this.game.battle?.bases; this.list = map.meta?.forts?.length ? gunsOf(map) : []; map.guns = this.list.length ? this.list : null;
-    this.list.forEach((g, i) => { const [x, z] = map.meta.forts[g.base]; g.team = bases ? bases.findIndex((b) => fortAt({ meta: { forts: [[x, z, 0]] } }, b)) + 1 : 0; g.id = i; g.foe = null; g.on = g.cool = g.fired = 0; g.by = this.nobody(g); });
+    const { map } = this.game.current; this.list = map.meta?.forts?.length ? gunsOf(map) : []; map.guns = this.list.length ? this.list : null;
+    this.list.forEach((g, i) => { g.id = i; g.foe = null; g.on = g.cool = g.fired = 0; g.by = this.nobody(g); }); this.sides();
+  }
+  // Whose each is: his whose base it stands in, but the attackers' base is the defenders' until it is taken (Breakthrough). Called again then
+  sides() {
+    const { map } = this.game.current, B = this.game.battle; for (const g of this.list) { const was = g.team, [x, z] = map.meta.forts[g.base], at = { x, z }; g.team = holderOf(map, B, at); g.by.team = g.team; g.foe = null; if (was !== g.team) for (const p of this.game.players.values()) if (p.s.man === g.id + 1 && p.team !== g.team) p.s.man = 0; }
   }
   // whoever is asked who fired it gets this: a soldier nobody sees, who counts for nothing
   nobody(g) { return { id: NOBODY, bot: true, team: g.team, alive: false, name: KINDS[g.kind].name, kills: 0, falls: 0, score: 0, s: { id: 0, x: g.x, y: g.y0, z: g.z } }; }

@@ -10,7 +10,7 @@ import { gadgetOf } from './classes.js';
 import { readSquad, writeSquad } from './squad.js';
 import { exactOf, fromTold, travels } from './car.js';
 
-export const VERSION = 84, SNAPSHOT_EVERY = 3;
+export const VERSION = 85, SNAPSHOT_EVERY = 3;
 export const LEFT = 4010;   // the code a player who leaves for good closes the connection with
 export const C = { HELLO: 1, INPUT: 2, ACK: 3, PING: 4, READY: 5, DROP: 6, ORDER: 7, SQUAD: 8, COMMAND: 9, REVIEW: 10, SIDE: 11 };
 export const S = { WELCOME: 10, SNAPSHOT: 11, DELTA: 12, EVENTS: 13, PONG: 14, KICK: 15, MAP: 16, HOUSES: 17, BREAK: 18, COMMANDER: 19, STATS: 20, SIDE: 21 };   // HOUSES: the whole list (houses.js), after MAP and whenever it changes; BREAK: blocks of one of them are damaged, gone or whole again (server/ruins.js)
@@ -81,7 +81,7 @@ export function readCars(r) {
 }
 // everyone, for drawing
 export function writePlayer(w, p) {
-  const s = p.s, on = s.air === 1 || s.hold; w.u8(p.id).u8(flags(s) | (p.alive ? 8 : 0) | (p.team || 0) << 5).pos(on ? s.ox : s.x).pos(on ? s.hang || 0 : s.y).pos(on ? s.oz : s.z).i8(s.vx * 16).i8(s.vz * 16).u16(ang(s.yaw)).u16(ang(s.aimYaw)).i8(s.aimPitch * 80)
+  const s = p.s, on = s.air === 1 || s.hold; w.u8(p.id).u8(flags(s) | (p.alive ? 8 : 0) | (p.team || 0) << 5).pos(on ? s.ox : s.x).pos(on ? (s.air === 1 ? s.leg >> 7 : s.hang || 0) : s.y).pos(on ? s.oz : s.z).i8(s.vx * 16).i8(s.vz * 16).u16(ang(s.yaw)).u16(ang(s.aimYaw)).i8(s.aimPitch * 80)
     .u8(weaponByte(s)); writeAction(w, s); w.u16(s.actT).u8(s.hit).u8(s.hitN).u8(s.shots & 255).u8(s.ride | (s.grap && !s.ride ? 15 : s.swim && !s.ride ? 14 : s.seat + (s.hold ? 2 : 0)) << 4).u8(onThigh(s) | s.nades << 2 | s.smokes << 5).u8(p.kills || 0).u8(p.falls || 0).u16(p.score || 0).u8(s.air | (s.flare || glassUp(s) ? 4 : 0) | s.kit << 3 | (s.helmet ? 64 : 0) | (p.spotted ? 128 : 0)); if (s.grap && !s.ride) w.u8(s.grap).u16(s.grapT).u8(s.grapH).u8(s.grapB).u8(s.grapI).pos(s.ex).pos(s.ey).pos(s.ez); else if (s.swim && !s.ride) w.u8(s.swim).u16(s.swimT); w.str(p.name);   // (4: with the binoculars, firing a flare; with the rifle, looking through its glass: glint.js. in the plane, and in a transport helicopter's hold, whose places are told as two higher: where in it. spotted: the other side knows where he is, server/spotting.js)
 }
 export function readPlayers(r) {

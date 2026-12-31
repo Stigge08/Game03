@@ -1,6 +1,6 @@
 import { joinable } from './teamwork.js';
 import { CLASSES } from '/shared/classes.js';
-import { drops, letter, SIDES } from '/shared/battle.js';
+import { drops, flagName, homeless, SIDES } from '/shared/battle.js';
 import { peopleOn, refusal } from './sides.js';
 import { kitIcon } from './kits.js';
 
@@ -45,8 +45,9 @@ export class LocalDeploy {
     if (!c.map || !c.last || (c.battle && !c.team)) return true;
     const b = c.battle;
     const places = b ? drops(b, c.team) : [null];
+    if (homeless(b, c.team)) places.push({ plane: true });   // (their base isn't theirs yet)
     if (b) places.push(...joinable(c.squad));
-    const ids = places.map(p => p?.mate != null ? 'mate-' + p.mate : p && !p.base ? b.flags.indexOf(p) : -1);
+    const ids = places.map(p => p?.mate != null ? 'mate-' + p.mate : p && !p.base && !p.plane ? b.flags.indexOf(p) : -1);
     const lost = !ids.includes(this.flag);
     if (lost) { this.flag = -1; this.retry = 0; }
     const move = Number(edge[1]) - Number(edge[0]), shift = Number(edge[3]) - Number(edge[2]);
@@ -64,7 +65,7 @@ export class LocalDeploy {
     panel.hidden = !c.waits && !c.s.dead;
     const caption = keyboard ? input.cap('jump') : gamepad ? input.cap('jump') : '';
     const location = place?.mate != null ? 'Squad · ' + (c.last.players.get(place.mate)?.name || 'Soldier') :
-      this.flag === -1 ? 'Home base' : 'Objective ' + letter(this.flag);
+      this.flag === -1 ? (place?.plane ? 'The plane' : 'Home base') : 'Objective ' + flagName(b, this.flag);
     const signature = [location, c.team, c.kit, this.flag, ids.join(','), caption, !!this.retry, c.net.name, why, other].join('|');
     if (this.signature !== signature) {
       this.signature = signature;

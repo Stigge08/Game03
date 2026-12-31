@@ -9,23 +9,24 @@ import { ANSWERS } from './controls.js';
 import { kitIcon } from './kits.js';
 
 const el = (cls, text) => { const d = document.createElement('div'); d.className = cls; if (text !== undefined) d.textContent = text; return d; };
-const DOING = { [MATE.DEAD]: 'Dead', [MATE.DOWN]: 'Down', [MATE.AIR]: 'In the air', [MATE.RIDING]: 'In a car', [MATE.FIRE]: 'Under fire', [MATE.NEAR]: 'Enemy near', [MATE.SEAT]: 'In a car', [MATE.WRECK]: 'In a wreck' };
+const DOING = { [MATE.DEAD]: 'Dead', [MATE.DOWN]: 'Down', [MATE.AIR]: 'In the air', [MATE.RIDING]: 'In a car', [MATE.FIRE]: 'Under fire', [MATE.NEAR]: 'Enemy near', [MATE.SEAT]: 'In a car', [MATE.WRECK]: 'In a wreck', [MATE.HELD]: '' };
 export class SquadHud {
   // say(text): a line in the middle of the screen
+  flagOf = letter;   // what a flag is called: set by whoever knows the battle (flagName in battle.js)
   constructor(root, say) { this.box = el('squad'); this.box.hidden = true; this.head = el('head', ''); this.list = el('list'); this.box.append(this.head, this.list); this.lines = el('said'); this.lines.setAttribute('role', 'status'); this.box.append(this.lines); this.reply = el('reply'); this.reply.hidden = true; this.reply.append(...ANSWERS.map((k) => el('', `${SAYS[k].mark} ${SAYS[k].text}`)), el('how', 'Turn to choose, let go to say it')); root.append(this.box, this.reply); this.signs = new Map(); this.picked = -1; this.say = say; this.rows = []; this.was = null; }
   row(i) { while (this.rows.length <= i) { const r = { e: el('mate'), star: el('star', ''), name: el('name', ''), doing: el('doing', ''), bar: el('bar'), key: '' }; r.bar.append(document.createElement('i')); r.e.append(r.star, r.name, r.doing, r.bar); this.list.append(r.e); this.rows.push(r); } return this.rows[i]; }
   // which answer is picked while the key is held; -1: none is asked for
   answers(k) { if (k === this.picked) return; this.picked = k; this.reply.hidden = k < 0; ANSWERS.forEach((_, i) => this.reply.children[i].classList.toggle('on', i === k)); }
   // something was said in the squad (EV.SAID). who: a name; own: we said it ourselves
   heard({ kind, by, n }, who, own) {
-    if (kind === SAY.WAIT) { this.say(`You can suggest a flag again in ${n} s`, 2.5); return; } const what = SAYS[kind]; if (!what) return; const text = what.text.replace('{flag}', n === 255 ? '' : letter(n));
-    if (what.loud) this.say(own ? `Your squad: ${text.toLowerCase().replace(/ \w$/, (l) => l.toUpperCase())}` : `${who}: ${text}`, 3); if (what.mark.length === 1) this.signs.set(by, { sign: what.mark, till: performance.now() + what.lasts * 1000 });
+    if (kind === SAY.WAIT) { this.say(`You can suggest a flag again in ${n} s`, 2.5); return; } const what = SAYS[kind]; if (!what) return; const text = what.text.replace('{flag}', n === 255 ? '' : this.flagOf(n));
+    if (what.loud) this.say(own ? `Your squad: ${text.toLowerCase().replace(/ (\w|hq)$/, (l) => l.toUpperCase())}` : `${who}: ${text}`, 3); if (what.mark.length === 1) this.signs.set(by, { sign: what.mark, till: performance.now() + what.lasts * 1000 });
     const e = el(own ? 'own' : ''); e.append(Object.assign(document.createElement('b'), { textContent: own ? 'You' : who }), ` ${text}`); this.lines.append(e); while (this.lines.children.length > 3) this.lines.firstChild.remove(); setTimeout(() => e.remove(), 6000);
   }
   // q: the squad as told, or null; me: our id; nameOf(id); key: what picks a flag, in the words of the device in use
   update(q, me, nameOf, key, kitOf, team) {
     if (this.box.hidden !== !q) this.box.hidden = !q; if (!q) { this.was = null; return; }
-    const lead = q.lead === me, title = `${squadName(team, q.no - 1)}${lead ? ' · you lead' : ''}${q.flag >= 0 ? ` · ${q.picked ? (q.defend ? 'defend' : 'attack') : 'to'} ${letter(q.flag)}` : ''}`; if (this.head.textContent !== title) this.head.textContent = title;
+    const lead = q.lead === me, title = `${squadName(team, q.no - 1)}${lead ? ' · you lead' : ''}${q.flag >= 0 ? ` · ${q.picked ? (q.defend ? 'defend' : 'attack') : 'to'} ${this.flagOf(q.flag)}` : ''}`; if (this.head.textContent !== title) this.head.textContent = title;
     for (const [id, o] of this.signs) if (performance.now() > o.till) this.signs.delete(id); q.mates.forEach((m, i) => { const sign = this.signs.get(m.id)?.sign || '', r = this.row(i), k = `${sign} ${m.id} ${m.hp} ${m.state} ${m.id === q.lead} ${nameOf(m.id)} ${kitOf(m.id)}`; if (r.key === k) return; r.key = k; r.e.className = `mate${m.state === MATE.DOWN ? ' down' : m.state === MATE.DEAD ? ' dead' : ''}`; r.star.textContent = m.id === q.lead ? '★' : ''; r.name.replaceChildren(kitIcon(kitOf(m.id)), nameOf(m.id)); r.doing.textContent = sign ? `${sign} ${DOING[m.state] || ''}` : DOING[m.state] || ''; r.bar.firstChild.style.width = `${m.hp}%`; r.bar.classList.toggle('low', m.hp < 35); });
     this.rows.forEach((r, i) => { const off = i >= q.mates.length; if (r.e.hidden !== off) { r.e.hidden = off; r.key = ''; } });
     const was = this.was; if (!was || was.no !== q.no || was.lead !== q.lead) this.say(lead ? `You lead ${squadName(team, q.no - 1)}. ${key[0].toUpperCase()}${key.slice(1)} sends it to the flag you look at` : q.lead ? `You are in ${squadName(team, q.no - 1)}. ${nameOf(q.lead)} leads. ${key[0].toUpperCase()}${key.slice(1)} suggests the flag you look at` : `You are in ${squadName(team, q.no - 1)}`, 5);

@@ -17,7 +17,8 @@ import { BTN, REACH, TICK_RATE, isDown, armed, sits, toFallen } from '/shared/si
 import { reloads } from '/shared/clips.js';
 import { MAG, SPARE, gunOf, spreadOf } from '/shared/weapons.js';
 import { NOBODY, gunBy } from '/shared/emplacement.js';
-import { seatFor } from '/shared/car.js';
+import { byShut, seatFor } from '/shared/car.js';
+import { flagName } from '/shared/battle.js';
 import { atHand, seated } from '/shared/transport.js';
 import { clear } from '/shared/heli.js';
 import { switchAt } from '/shared/lights.js';
@@ -51,7 +52,7 @@ export class LocalCombat {
     this.notice.className = 'local-call';
     this.notice.hidden = true;
     this.root.append(this.notice);
-    this.squad = new SquadHud(this.root, (text, seconds) => this.say(text, seconds));
+    this.squad = new SquadHud(this.root, (text, seconds) => this.say(text, seconds)); this.squad.flagOf = (i) => flagName(this.client.battle, i);
     const stack = document.createElement('div');
     stack.className = 'local-status';
     stack.append(this.squad.box, this.equipment);
@@ -142,7 +143,7 @@ export class LocalCombat {
     const help = s.hp > 0 && !s.ride && people.some(o => o.team === c.team && !o.dead && isDown(o) && toFallen(o, s.x, s.z) < REACH);
     let action = s.dead ? '' : !s.hp ? 'Hold to give up' : isDown(s) ? 'Get up' : help ? 'Revive · ' + helpTime(s) + 's' :
       s.air ? '' : s.hang > 0 ? '' : s.hold && atHand(c.map.cars[s.ride - 1], s, clear(c.map, c.map.cars[s.ride - 1])) === 'rope' ? 'Down the rope' : s.ride ? 'Get out' : s.man ? 'Leave gun' : gunBy(c.map, s) ? 'Use gun' :
-      seatFor(c.map, s) ? 'Get in' : s.grounded && switchAt(c.map, s) ? 'Switch light' : '';
+      seatFor(c.map, s) ? 'Get in' : s.grounded && switchAt(c.map, s) ? 'Switch light' : byShut(c.map, s) ? 'Locked until the base is taken' : '';
     const grips = this.hooks.see(c.map, s, this.clips?.(), !!action);
     if (grips) action = grips.text;
     input.hook = !!grips?.shoots;

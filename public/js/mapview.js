@@ -2,7 +2,7 @@
 import { DRY } from '/shared/terrain.js';
 import { landing } from '/shared/sim.js';
 import { M, toWorld } from '/shared/houses.js';
-import { drops, letter, nearest } from '/shared/battle.js';
+import { drops, flagName, homeless, nearest } from '/shared/battle.js';
 import { MATE, canJoin } from '/shared/squad.js';
 
 const mixed = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), step = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -23,7 +23,7 @@ export function paint(canvas, { n, h, w, trees, size, half, houses, meta: { road
 export class MapView {
   // onPick({ x, z }, moved): a place was chosen; moved: it wasn't one to stand on, so this is the nearest that is
   constructor(parent, onPick) {
-    this.onPick = onPick; this.map = null; this.dots = []; const b = (this.box = document.createElement('div')); b.className = 'map'; b.tabIndex = 0; b.setAttribute('role', 'application'); b.setAttribute('aria-label', 'Map. Click where to land, or move the marker with the arrow keys and press Enter.'); this.canvas = document.createElement('canvas'); b.append(this.canvas); parent.append(b); this.spawn = this.dot('spawn'); this.mark = this.dot('pick'); this.selected = this.dot('selected'); this.me = this.dot('me'); this.wing = this.dot('plane'); this.wing.innerHTML = '<svg viewBox="-12 -12 24 24"><path d="M0-11 1.6-7 1.6-3 11 1 11 3.4 1.6 1.6 1.2 7 4 9.4 4 11 0 10-4 11-4 9.4-1.2 7-1.600 1.600-11 3.400-11 1-1.600-3-1.600-7Z"/></svg>';
+    this.onPick = onPick; this.map = null; this.dots = []; const b = (this.box = document.createElement('div')); b.className = 'map'; b.tabIndex = 0; b.setAttribute('role', 'application'); b.setAttribute('aria-label', 'Map. Click where to land, or move the marker with the arrow keys and press Enter.'); this.canvas = document.createElement('canvas'); b.append(this.canvas); parent.append(b); this.spawn = this.dot('spawn'); this.mark = this.dot('pick'); this.selected = this.dot('selected'); this.me = this.dot('me'); this.wing = this.dot('plane'); this.wing.innerHTML = '<svg viewBox="-12 -12 24 24"><path d="M0-11 1.6-7 1.6-3 11 1 11 3.4 1.6 1.6 1.2 7 4 9.4 4 11 0 10-4 11-4 9.4-1.2 7-1.600 1.600-11 3.400-11 1-1.600-3-1.600-7Z"/></svg>'; this.wing2 = this.dot('plane'); this.wing2.innerHTML = this.wing.innerHTML;
     this.events = [];
     this.activityVisible = false;
     this.zoom = 1;
@@ -150,13 +150,13 @@ export class MapView {
     this.from = { x: from.x, z: from.z }; if (map !== this.map) { this.events.length = 0; this.map = map; paint(this.canvas, map); this.put(this.spawn, map.meta.spawn); } this.reset(); }
   // the battle: its flags and our base are the places to choose from. team 0: nothing to choose yet
   battle(b, team) {
-    this.activity(); this.b = b; this.team = team; this.pins ??= []; const list = b ? [...b.flags.map((f, i) => ({ f, text: letter(i), cls: !f.owner ? '' : f.owner === team ? 'us' : 'them' })), ...(team ? [{ f: b.bases[team - 1], text: '▲', cls: 'us base' }] : [])] : []; this.spawn.hidden = !!b; const free = b && team ? drops(b, team) : [];
+    this.activity(); this.b = b; this.team = team; this.pins ??= []; const list = b ? [...b.flags.map((f, i) => ({ f, text: flagName(b, i), cls: !f.owner ? '' : f.owner === team ? 'us' : 'them' })).filter((q) => !q.f.hq || homeless(b, team) || b.push.side !== team), ...(team && !homeless(b, team) ? [{ f: b.bases[team - 1], text: '▲', cls: 'us base' }] : [])] : []; this.spawn.hidden = !!b; const free = b && team ? drops(b, team) : [];
     while (this.pins.length < list.length) this.pins.push(this.dot('place')); this.pins.forEach((d, i) => { const q = list[i]; this.put(d, q?.f || null); if (!q) return; const blocked = !q.cls.includes('base') && !free.includes(q.f);
       const c = `place ${q.cls}${blocked?' blocked':''}${q.f.hold && Math.abs(q.f.hold)<100?' contested':''}`; if (d.className !== c) d.className = c; if (d.textContent !== q.text) d.textContent = q.text; });
   }
   // sure: only what one can drop in on now (by gamepad the marker can't tell a mate from the base under them)
   pick(x, z, sure = false) { if (this.b) { if (!this.team) return; const available = [...drops(this.b, this.team), ...(this.targets || []).filter((q) => q.open || !sure)];
-    const p = nearest(available, { x, z });
+    const p = nearest(available, { x, z }); if (!p) return;
     const blocked = this.b.flags.find(f => !available.includes(f) && Math.hypot(f.x-x,f.z-z)<this.span*0.025);
     if (blocked && Math.hypot(p.x-x,p.z-z)>this.span*0.025) {
       this.put(this.mark,blocked);
@@ -169,7 +169,7 @@ export class MapView {
     if (Math.abs(this.cursor.x-this.cx)>this.span*0.43 || Math.abs(this.cursor.z-this.cz)>this.span*0.43) this.center(this.cursor.x,this.cursor.z);
   }
   // the transport plane, on its way over
-  plane(P) { if (!this.map) return; const H = this.map.half * 1.02; this.put(this.wing, Math.abs(P.x) < H && Math.abs(P.z) < H ? P : null); this.wing.firstChild.style.transform = `rotate(${-P.yaw}rad)`; }
+  plane(list) { if (!this.map) return; const H = this.map.half * 1.02; [this.wing, this.wing2].forEach((w, i) => { const P = list[i]; this.put(w, P && Math.abs(P.x) < H && Math.abs(P.z) < H ? P : null); if (P) w.firstChild.style.transform = `rotate(${-P.yaw}rad)`; }); }
   take() { const c = this.cursor || this.from; if (c) this.pick(c.x, c.z, true); }
   // squad: ours, as told: mates are green with their names, and can be chosen; whoever one can't drop in on is drawn hollow (canJoin)
   people(me, others, team = 0, squad = null) {

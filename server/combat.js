@@ -15,6 +15,7 @@ import { GUNS, damageAt } from '../shared/weapons.js';
 import { POT } from '../shared/smoke.js';
 import { BLASTS, BOOM, FUSE, caught, fades, toss } from '../shared/blast.js';
 import { weak } from '../shared/tank.js';
+import { KIND as BOAT, SOFT, worth } from '../shared/boat.js';
 import { alongOf, shove, toWorld } from '../shared/car.js';
 import { friends, idle } from '../shared/battle.js';
 import { heightAt } from '../shared/terrain.js';
@@ -67,10 +68,10 @@ export class Combat {
       if (kind !== undefined && (hit || met)) { const t = hit ? Math.max(0, hit.t - 0.02) : 1, v = Math.hypot(b.vx, b.vy, b.vz) || 1, off = hit ? 0 : 0.15; ends.push([kind, ax + (bx - ax) * t - b.vx / v * off, ay + (by - ay) * t - b.vy / v * off, az + (bz - az) * t - b.vz / v * off, b.by, !hit && met.what === 'metal', { kit: b.kit, service: b.service }]); return false; }
       if (!hit && met?.house && !this.harmless) { game.ruins.bullet(met.house, met.block, met.x, met.y, met.z, b.by); game.barrels?.bullet(met.house, met.block, met.x, met.z, b.by); }
       if (!hit && met?.sentry && !this.harmless && !b.from && game.sentries.struck(met.sentry, b) && !b.by.bot) writeHit(b.by.events.push(), 0, 0);
-      if (!hit && met?.of && !this.harmless && !this.ours(b.by, met.of)) { const g = GUNS[b.gun], tank = met.of.kind === 2, n = tank ? (g.metal || 0) * 0.05 : g.metal ?? (met.of.kind ? g.damage[0] * 0.018 : 0); if (tank && met.radar) met.of.radar = Math.max(0, met.of.radar - g.damage[0]);   // (bullets do nothing to a tank but shoot off its radar)
+      if (!hit && met?.of && !this.harmless && !this.ours(b.by, met.of)) { const g = GUNS[b.gun], tank = met.of.kind === 2, boat = met.of.kind === BOAT, n = tank ? (g.metal || 0) * 0.05 : boat ? (g.metal || 0) * SOFT : g.metal ?? (met.of.kind ? g.damage[0] * 0.018 : 0); if ((tank || boat) && met.radar) met.of.radar = Math.max(0, met.of.radar - g.damage[0]);   // (bullets do nothing to a tank but shoot off its radar)
         if (met.wheel !== undefined && hitTyre(met.of, met.wheel, g.damage[0]) && !b.by.bot && !n) writeHit(b.by.events.push(), 0, 0);
-        if (tank && n < 0.2 && !b.by.bot && now - (b.by.glanced ?? -99) > 8) { b.by.glanced = now; writeGlance(b.by.events.push(), met.x, met.y, met.z); }
-        if (n) { if (met.of.kind && !tank && met.of.hp > 0) rattle(met.of, met.x, met.z, n); game.garage.hurt(met.of, n, b.by, false, b.kit); if (!b.by.bot && !tank && met.of.hp > 0) writeHit(b.by.events.push(), 0, 0); } }
+        if ((tank || boat) && n < 0.2 && !b.by.bot && now - (b.by.glanced ?? -99) > 8) { b.by.glanced = now; writeGlance(b.by.events.push(), met.x, met.y, met.z); }
+        if (n) { if (met.of.kind && !tank && !boat && met.of.hp > 0) rattle(met.of, met.x, met.z, n); game.garage.hurt(met.of, n, b.by, false, b.kit); if (!b.by.bot && !tank && met.of.hp > 0) writeHit(b.by.events.push(), 0, 0); } }
       if (hit) this.wound(who, b.by, GUNS[b.gun], from + (b.gone - from) * hit.t, hit, b); return !hit && !met && !lost(map, b);
     }); cars.forEach((c, i) => { c.box = boxes[i]; }); for (const e of ends) game.part('a blast', () => this.blast(...e));   // (only once they are out of the lists: a blast that fails must not go off again every tick)
     for (const p of game.players.values()) if (p.alive) this.live(p, now);
@@ -114,13 +115,13 @@ export class Combat {
         B.lift && !s.ride && !s.air && Math.hypot(dx, s.y + .9 - y, dz) <= B.lift ? { ...source, grenadeLift:true } : source);
     }
     if (this.harmless) return; if (B.heat && y - heightAt(map, x, z) < 2.5) game.fire.kindle(x, z, B.heat, by, B.lights);
-    for (const c of map.cars || []) { const tank = c.kind === 2, l = alongOf(c).map((q) => toWorld(c, q)).reduce((m, q) => Math.min(m, Math.hypot(q[0] - x, q[1] - y, q[2] - z)), 99), k = fades(B, Math.max(0, l - 0.7)); if (!k) continue; blastTyres(c, kind, x, y, z); shove(map, c, x, y, z, B.push * 0.12 * k); if (tank && Math.abs(y - c.y - 1.8) < 1.8 && k > 0.4 && B.tank > 8 && Math.hypot(x - c.x, z - c.z) > 1) c.radar = Math.max(0, c.radar - (y > c.y + 1 ? 60 : 20)); game.garage.hurt(c, tank ? B.tank * k * weak(c, x, y, z) : B.car * k * (straight ? 1 : 0.7), by, straight && kind === BOOM.shell, source?.kit); }
+    for (const c of map.cars || []) { const tank = c.kind === 2, boat = c.kind === BOAT, l = alongOf(c).map((q) => toWorld(c, q)).reduce((m, q) => Math.min(m, Math.hypot(q[0] - x, q[1] - y, q[2] - z)), 99), k = fades(B, Math.max(0, l - 0.7)); if (!k) continue; blastTyres(c, kind, x, y, z); shove(map, c, x, y, z, B.push * 0.12 * k); if (tank && Math.abs(y - c.y - 1.8) < 1.8 && k > 0.4 && B.tank > 8 && Math.hypot(x - c.x, z - c.z) > 1) c.radar = Math.max(0, c.radar - (y > c.y + 1 ? 60 : 20)); if (boat && k > 0.5 && y > c.y + 2.2) c.radar = Math.max(0, c.radar - 60); game.garage.hurt(c, boat ? worth(B) * k : tank ? B.tank * k * weak(c, x, y, z) : B.car * k * (straight ? 1 : 0.7), by, straight && kind === BOOM.shell, source?.kit); }
     blastLights(map, B, x, y, z); blastPosts(map, B, x, y, z);
     game.ruins.blast(kind, x, y, z, by); game.sentries.blast(kind, x, y, z, by); game.guns.blast(kind, x, y, z, by); game.depots?.blast(kind, x, y, z, by); game.barrels?.blast(kind, x, y, z, by); game.charges.blast(kind, x, y, z);
     if (map.trees) for (const i of near(map, x, z, B.reach)) { const T = map.trees, dx = T.x[i] - x, dz = T.z[i] - z, d = Math.hypot(dx, dz) || 1, k = 1 - d / B.reach; if (k > 0 && y - T.y[i] < 5) fell(map, i, (B.fells ?? B.push) * k * k, dx / d, dz / d); }
   }
   // how much of a blast reaches someone in a vehicle, by where he sits: in a tank only the one in the hatch
-  shelter(s) { if (s.hold) return s.hang > 0 ? 1 : 0.5; return this.game.current.map.cars[s.ride - 1]?.kind === 2 ? (s.seat === 2 ? 0.45 : 0) : s.seat === 4 ? 0.55 : 0.25; }
+  shelter(s) { if (s.hold) return s.hang > 0 ? 1 : 0.5; return this.game.current.map.cars[s.ride - 1]?.kind % 2 === 0 && this.game.current.map.cars[s.ride - 1].kind ? (s.seat === 2 ? 0.45 : 0) : s.seat === 4 ? 0.55 : 0.25; }
   die(p, way = null) { perish(this.game.current.map, p.s, way); p.blood = p.helped = p.help = 0; p.deadAt = this.game.tick; this.game.battle?.died(p); }
   live(p, now) {
     const s = p.s; if (s.dead) return; const use = !!(s.buttons & BTN.USE);

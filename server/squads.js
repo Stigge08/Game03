@@ -20,7 +20,7 @@ import { CALM } from './combat.js';
 // The places tried beside a mate, best first: [metres behind him, how far round from straight behind (radians, + on his left)].
 // Just left of straight behind him he stands clear of the newcomer's own back; wider, and at last all round, where that is taken
 const PLACES = []; for (const wide of [0.18, 0, -0.18, 0.4, -0.4, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2, 2.8, -2.8]) for (const r of [4.5, 5, 4, 6, 3.4, 7.5, 9.5]) PLACES.push([r, wide]); PLACES.sort((a, b) => cost(a) - cost(b)); function cost([r, w]) { return Math.abs(r - 4.5) * 0.12 + Math.abs(w - 0.18); }
-const WIDE = [2, 4, 2.7, 6], CALLS = [80, 160, 100, 160];   // by kind of vehicle: how near the middle of it he must aim, and from how far he may ask for a ride, m
+const WIDE = [2, 4, 2.7, 6, 5], CALLS = [80, 160, 100, 160, 120];   // by kind of vehicle: how near the middle of it he must aim, and from how far he may ask for a ride, m
 const MOST = 8, QUIET = 5 * TICK_RATE, CLEAR = 35, WAY = 130, ALONG = 45, SLICE = 2500;   // squads on a side; ticks since he was hurt or shot at; metres to the nearest enemy; metres round the leader within which the others find their way to him; how near him they must be to go with him when he goes where he sent them; squares of the way home worked out in one tick
 // from his eyes, and from the shoulder the view goes over, turned to him as he will be (facing in shared/battle.js)
 function sees(map, x, h, z, s, y) { const l = Math.hypot(s.x - x, s.z - z), rx = -(s.z - z) / l * 0.42, rz = (s.x - x) / l * 0.42; return !meet(map, x, h + 1.58, z, s.x, y, s.z) && !meet(map, x + rx, h + 1.58, z + rz, s.x, y, s.z); }
@@ -252,7 +252,7 @@ export class Squads {
   seat(c, human = true) {
     if (c.doom) return -1;
     const order = c.kind === 3 ? c.seats.map((_,k)=>k).slice(CREW)
-      : c.kind === 2 ? [1,2,0] : c.kind ? [1,0] : [1,4,2,3,0];
+      : c.kind === 2 || c.kind === 4 ? [1,2,0] : c.kind ? [1,0] : [1,4,2,3,0];
     const free = order.find(k=>!c.seats[k]);
     if (free !== undefined) return free;
     if (!human) return -1;

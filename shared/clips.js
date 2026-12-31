@@ -165,4 +165,4 @@ export const HOOKED = 'draw_grapple grapple_start grapple_climb grapple_hang gra
 // and swimming (shared/swim.js, render/swimmer.js)
 export const SWUM = 'swim_enter swim_idle swim_slow swim_fast swim_shot swim_exit swim_climb dive_down dive_idle dive_swim dive_up'.split(' ');
 // In the workbench's file already, but not used yet: each gets its line in CLIPS with the job that needs it
-export const LATER = 'stow_grapple rappel_shot'.split(' ');
+export const LATER = 'stow_grapple rappel_shot stow_prone_medium draw_prone_medium ready_prone_charge stick_prone_charge_wall stick_prone_charge_ground ready_prone_repair aim_prone_repair use_prone_repair ready_prone_detonator press_prone_detonator raise_prone_binoculars look_prone_binoculars lower_prone_binoculars draw_prone_breach stow_prone_breach draw_prone_bomb stow_prone_bomb draw_prone_repair stow_prone_repair'.split(' ');

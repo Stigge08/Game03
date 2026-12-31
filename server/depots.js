@@ -28,7 +28,8 @@ export class Depots {
   update() {
     const { game } = this, { map } = game.current, all = depotsOf(map); if (!all.length) return; const side = sideOf(map);
     for (const c of map.cars || []) {
-      if (c.fuel === undefined) c.fuel = this.first(map, c); const team = c.seats.map((id) => game.players.get(id)?.team || 0).find(Boolean) || 0, d = c.fuel < (c.fills ? 100 : TOPS) && depotAt(map, c, team, side), full = d ? stock(d) : 0; c.fills = full > 0;
+      if (c.kind > 3) continue; if (c.fuel === undefined) c.fuel = this.first(map, c);   // (a boat never gets to a depot, so it needs none)
+      const team = c.seats.map((id) => game.players.get(id)?.team || 0).find(Boolean) || 0, d = c.fuel < (c.fills ? 100 : TOPS) && depotAt(map, c, team, side), full = d ? stock(d) : 0; c.fills = full > 0;
       if (full) c.fuel = Math.min(100, c.fuel + 100 / (FILLS * TICK_RATE) * Math.max(0.5, full)); else c.fuel = Math.max(0, c.fuel - this.effort(c) * 100 / (LASTS[c.kind || 0] * TICK_RATE));
     }
     // one of its tanks gone: the rest go with it

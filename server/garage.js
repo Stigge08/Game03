@@ -33,10 +33,11 @@ export class Garage {
   settle(spots, bases) {
     const { map } = this.game.current; this.bases = bases.map((b, i) => ({ x: b.x, z: b.z, team: i + 1, spots: spots[i], since: null })); let n = 0;
     for (const c of map.cars) { if (c.kind) continue; const b = this.bases[n % 2], p = b.spots[n >> 1]; n++; if (p) this.put(c, p); }
-    const forts = this.bases.map((b) => fortAt(map, b)); if (forts.every(Boolean)) { for (const kind of [0, LIFT]) for (const f of forts) { const p = yard(f).pads[kind ? 1 : 0]; this.add(newHeli(map, p.x, p.z, p.yaw, ...(kind ? [kind] : []))); } for (const f of forts) { const p = yard(f).tank; this.add(newTank(map, p.x, p.z, p.yaw)); } return; }   // (a military base has places for them)
-    const pads = this.bases.map((b) => this.pad(b)); if (pads.every(Boolean)) for (const p of pads) this.add(newHeli(map, p.x, p.z, p.yaw));   // (both sides or neither)
-    const lifts = this.bases.map((b, i) => this.pad(b, [pads[i]], 26, 15)); if (lifts.every(Boolean)) for (const p of lifts) this.add(newHeli(map, p.x, p.z, p.yaw, LIFT));
-    const stands = this.bases.map((b, i) => this.pad(b, [pads[i], lifts[i]])); if (stands.every(Boolean)) for (const p of stands) this.add(newTank(map, p.x, p.z, p.yaw));
+    // a military base has places for them; elsewhere they are looked for
+    const yards = this.bases.map((b) => { const f = fortAt(map, b); return f && yard(f); });
+    const pads = this.bases.map((b, i) => yards[i]?.pads[0] || this.pad(b)); if (pads.every(Boolean)) for (const p of pads) this.add(newHeli(map, p.x, p.z, p.yaw));   // (both sides or neither)
+    const lifts = this.bases.map((b, i) => yards[i]?.pads[1] || this.pad(b, [pads[i]], 26, 15)); if (lifts.every(Boolean)) for (const p of lifts) this.add(newHeli(map, p.x, p.z, p.yaw, LIFT));
+    const stands = this.bases.map((b, i) => yards[i]?.tank || this.pad(b, [pads[i], lifts[i]])); if (stands.every(Boolean)) for (const p of stands) this.add(newTank(map, p.x, p.z, p.yaw));
   }
   add(c) { c.idle = c.alone = 0; this.game.current.map.cars.push(c); return c; }
   // a place for a helicopter or a tank: level, open all round and clear of the cars, as near the base as there is one; its nose to the middle of the map

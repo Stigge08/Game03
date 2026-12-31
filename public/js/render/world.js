@@ -8,7 +8,6 @@ import { topAt as floorAt } from '/shared/houses.js';
 import { Houses, clearing } from './houses.js';
 import { beyond, fortsOf } from '/shared/fort.js';
 import { Ruins } from './ruins.js';
-import { offRoad } from '/shared/trees.js';
 import { Grass, NATURE } from './grass.js';
 import { Q } from './quality.js';
 import { Wildfires } from './wildfire.js';
@@ -62,7 +61,7 @@ function landMaterial(cover, soft = null) {   // cover: 1 where grass stands on 
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vWet; varying vec3 vW; varying vec3 vN; uniform sampler2D atFeet; uniform float cover, nearer; uniform vec4 pad; float pool; vec2 trod, sinks; ${soft ? 'varying float vDeep;' : ''}float crag, coals, stony; vec3 bend, form; ${NOISE}${STONE}${NATURE}${SKY}${RAINED}${PRESSED}${SOFT}${CRAGS}`)
       .replace('#include <color_fragment>', `
       vec3 N0 = normalize(vN); float slope = 1. - N0.y, big = fb(vW.xz * .021), mid = fb(vW.xz * .19), fine = fb(vW.xz * 1.7), grit = vn(vW.xz * 9.), craggy = smoothstep(.13, .3, slope); crag = craggy > 0. ? mix(.5, cragAt(vW, N0, length(vViewPosition)), craggy) : .5; float by = length(vViewPosition), grain = 1., straw = 0.; if (by < 26. && lying < .8) { vec2 L = texture(atFeet, vW.xz * .25).rg; straw = L.g; grain = 1. + (L.r * 2. - 1.) * (1. - smoothstep(9., 26., by)); }   // (grains and small stones, near by)
-      vec3 grass = meadow(big, mid) * (.72 + .38 * fine + .2 * grit); float under = cover * grows(vW.y, slope, vWet, big, mid) * smoothstep(.1, .9, length(max(max(pad.xy - vW.xz, vW.xz - pad.zw), 0.))) * (1. - smoothstep(8., 52., distance(cameraPosition.xz, vW.xz) * nearer)); grass *= mix(1., .42, under);
+      float off = roadAt(vW.xz); vec3 grass = meadow(big, mid) * (.72 + .38 * fine + .2 * grit); float under = cover * grows(vW.y, slope, vWet, big, mid) * smoothstep(.1, .9, length(max(max(pad.xy - vW.xz, vW.xz - pad.zw), 0.))) * smoothstep(-.35, 1.3, off + (mid - .5) * 1.1) * (1. - smoothstep(8., 52., distance(cameraPosition.xz, vW.xz) * nearer)); grass *= mix(1., .42, under);
       float crowns = woodsAt(vW.xz), litter = smoothstep(.12, .75, crowns + (mid - .5) * .5 + (fine - .5) * .3); under *= 1. - .8 * smoothstep(.1, .6, crowns); if (litter > 0.) grass = mix(grass, mix(vec3(.052, .036, .02), vec3(.115, .078, .042), fine * .6 + grit * .4) * grain, litter * .85);   // (needles under the spruces)
       float close = under * (1. - smoothstep(5., 22., length(vViewPosition)));
       if (close > .01 && lying < .8) {
@@ -75,7 +74,12 @@ function landMaterial(cover, soft = null) {   // cover: 1 where grass stands on 
       float alt = vW.y + (big - .5) * 46. + (mid - .5) * 14.;
       vec3 col = mix(grass, scree, smoothstep(62., 98., alt)); col = mix(col, scree, smoothstep(.13, .24, slope + (mid - .5) * .12 - (.5 - crag) * .22)); stony = smoothstep(.22, .36, slope + (form.b - .5) * .16 + (crag - .5) * .3); col = mix(col, rock, stony);
       col = mix(col, snow, smoothstep(98., 130., alt + (.5 - crag) * 46.) * (1. - smoothstep(.3, .52, slope + (mid - .5) * .12 + (crag - .5) * .55)));
-      float steep = smoothstep(.12, .3, slope + (fine - .5) * .1), shore = mix(vWet + (mid - .5) * .9, 4., steep); col = mix(sand, col, smoothstep(.35, 1.1, shore)); float damp = (1. - smoothstep(.12, .5, vWet + (fine - .5) * .2)) * (1. - steep); col *= mix(1., .45, damp);
+      float steep = smoothstep(.12, .3, slope + (fine - .5) * .1), shore = mix(vWet + (mid - .5) * .9, 4., steep); col = mix(sand, col, smoothstep(.35, 1.1, shore));
+      // a road: packed gravel, two tracks worn by wheels, some grass left between them and a worn verge
+      if (off < 3.) { float rim = off + (mid - .5) * .9 + (fine - .5) * .7, way = 1. - smoothstep(-.45, .4, rim), track = smoothstep(.75, .15, abs(off + 1.55 + (mid - .5) * .3)), middle = smoothstep(-2.1, -2.6, off) * smoothstep(-3.6, -3.1, off) * smoothstep(.4, .62, fine * .6 + mid * .4);
+        vec3 gravel = vec3(.285, .25, .195) * (.7 + .34 * fine + .2 * grit) * grain * (.9 + .25 * big); gravel = mix(gravel, vec3(.2, .172, .13) * (.8 + .25 * fine) * mix(1., grain, .5), track * .75); gravel = mix(gravel, grass, middle * .6);
+        col = mix(col, mix(col, gravel, .3), (1. - smoothstep(.2, 1.7, rim)) * (1. - way)); col = mix(col, gravel, way * (1. - smoothstep(.3, .5, slope))); }
+      float damp = (1. - smoothstep(.12, .5, vWet + (fine - .5) * .2)) * (1. - steep); col *= mix(1., .45, damp);
       // snow on the ground, and what feet have done to it and to mud
       float white = snowAt(vW.xz, vW.y, slope, vWet); sinks = softOf(white, slope, vWet); float prints = 1. - smoothstep(22., 30., distance(vW.xz, cameraPosition.xz)); trod = prints > 0. && sinks.x + sinks.y > .002 ? pressed(vW.xz) * prints : vec2(0.); col = mix(col, snow, white);
       float mud = smoothstep(.004, .03, sinks.y) * (1. - smoothstep(.02, .1, sinks.x)); col = mix(col, vec3(.095, .07, .045) * (.7 + .5 * fine), mud * smoothstep(.1, .7, trod.x) * mix(.85, .3, (1. - wet) * smoothstep(.2, .6, vWet))); col = mix(col, col * vec3(.42, .52, .7), smoothstep(.02, .1, sinks.x) * smoothstep(.05, 1., trod.x) * .85);
@@ -122,10 +126,8 @@ export class Land {
     }
     // a beach is sand as high as it reaches (SAND in shared/sea.js), not only at the water's edge
     const sea = this.map.meta.sea; if (sea) for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) { const k = j * n + i, up = h[k] - sea.level; if (up > 0.4 && up < 4) this.wet[k] = Math.min(this.wet[k], 0.4 + (up - 0.4) * 0.22 + 3 * Math.max(0, up - SAND)); }
-    // a road is trodden ground: bare and sandy like a shore, without a line in the shader
-    const roads = this.map.meta.roads; if (roads) for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) { const k = j * n + i, off = Math.max(0, offRoad(roads, i * CELL - this.map.half, j * CELL - this.map.half)); if (off < 2.5 && this.wet[k] > ROAD) this.wet[k] = ROAD + (this.wet[k] - ROAD) * Math.min(1, off / 2.5) ** 2; }
-    // and so is the yard of a military base, with a little grass left here and there
-    for (const f of fortsOf(this.map)) for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) { const x = i * CELL - this.map.half, z = j * CELL - this.map.half, off = beyond(f, x, z), k = j * n + i; if (off > 2.5) continue; const bare = ROAD + 0.35 * Math.max(0, Math.sin(x * 0.31 + z * 0.17) * Math.sin(z * 0.27 - x * 0.11)); if (this.wet[k] > bare) this.wet[k] = bare + (this.wet[k] - bare) * Math.max(0, off / 2.5) ** 2; }
+    // the yard of a military base is trodden ground, bare and sandy like a shore, with a little grass left here and there
+    for (const f of fortsOf(this.map)) for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) { const x = i * CELL - this.map.half, z = j * CELL - this.map.half, off = beyond(f, x, z), k = j * n + i; if (off > 2.5) continue; const bare = ROAD + 0.35 * Math.max(0, Math.sin(x * 0.31 + z * 0.17) * Math.sin(z * 0.27 - x * 0.11)); if (off <= 0 && this.map.meta.sea) this.wet[k] = bare; else if (this.wet[k] > bare) this.wet[k] = bare + (this.wet[k] - bare) * Math.max(0, off / 2.5) ** 2; }
   }
   // other houses stand on it than before
   built() { const e = this.exact.value, E = e.image.data; for (let k = 0; k < this.wet.length; k++) E[k * 4 + 3] = this.wet[k]; clearing(this.map, this.wet, E); e.needsUpdate = true; }
@@ -342,7 +344,7 @@ export class World {
   }
   setMap(map, first) { this.wild.setMap(map); this.life?.setMap(map); this.fight?.clear(); this.far.open(seaward(map)); if (!first) { this.land.setMap(map); this.water.setMap(map); } this.map = map; this.houses.set(map); this.ruins.clear(); this.ruins.first(); this.spray.setMap(map); this.grass?.setMap(map, this.land); this.trees?.setMap(map); }
   // houses were put up or taken away
-  built() { this.houses.set(this.map); this.ruins.clear(); this.ruins.first(); this.land.built(); }
+  built(some = false) { this.houses.set(this.map, some); this.ruins.clear(); this.ruins.first(); this.land.built(); }
   // blocks of a house were broken (net.js, onBroke)
   broke(o) { this.ruins.waits.push(o); }   // (drawn in turn, Ruins.update: two houses that fall at once would stop the picture)
   // the woods (trees.js, loadTrees): added when their models are here

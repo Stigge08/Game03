@@ -59,15 +59,28 @@ export function site(map, x, z, t, w, d, room = 1.2) {
 export function apart(p, q, gap) {
   for (const o of [p, q]) for (const [ax, az] of [[TURNS[o.t][0], -TURNS[o.t][1]], [TURNS[o.t][1], TURNS[o.t][0]]]) { let far = Math.abs((p.x - q.x) * ax + (p.z - q.z) * az) - gap; for (const h of [p, q]) { const [c, s] = TURNS[h.t]; far -= (h.w * C + W) * Math.abs(c * ax - s * az) + (h.d * C + W) * Math.abs(s * ax + c * az); } if (far > 0) return true; } return false;
 }
+// the land round a house: how high it is at (x, z) of the house, and the middle of a side, e metres out
+const about = (map, h) => { const [c, s] = TURNS[h.t], { w, d } = h; return { ground: (x, z) => heightAt(map, ...toWorld({ ...h, c, s }, x, z)), outward: (side, e) => (side === 0 ? [0, d * C + e] : side === 1 ? [w * C + e, 0] : side === 2 ? [0, -d * C - e] : [-w * C - e, 0]) }; };
+// What depends on the land: its foundation, and the steps before its doors [{ i, j, s, what }]
+function foot(map, h, doors) {
+  const { w, d } = h, { ground, outward } = about(map, h), out = []; for (let i = 0; i < w; i++) for (const s of [0, 2]) out.push([i, s ? 0 : d - 1, s]); for (let j = 0; j < d; j++) for (const s of [1, 3]) out.push([s === 1 ? w - 1 : 0, j, s]);
+  let low = 0; for (let a = 0; a <= w * 2; a++) for (const e of [-1, 1]) low = Math.max(low, h.y - ground((a / w - 1) * (w * C + W), e * (d * C + W))); for (let a = 0; a <= d * 2; a++) for (const e of [-1, 1]) low = Math.max(low, h.y - ground(e * (w * C + W), (a / d - 1) * (d * C + W)));
+  for (const [i, j, side] of out) h.b.push(block('base', i, j, 0, side, low + 0.35)); for (const [i, j, q] of posts(w, d)) h.b.push(block('base_corner', i, j, 0, q, low + 0.35));
+  for (const { i, j, s: side, what } of doors) { const v = side & 1 ? (j + 0.5) * M.cell - d * C : (i + 0.5) * M.cell - w * C, down = (e) => { const [ox, oz] = outward(side, e); return h.y - ground(side & 1 ? ox : v, side & 1 ? v : oz); }, len = what === 'gate' ? M.step.d * 1.5 : M.step.d, near = down(W + 0.35), far = down(W + len); if (near > M.step.drop || what === 'gate') h.b.push(block(what === 'gate' ? 'gatestep' : 'doorstep', i, j, 0, side, Math.max(0.1, far))); }
+}
+// A house that is there already, set down on the land as it is now (moved, turned, or the land changed). null: no room
+const FEET = new Set([K.base, K.base_corner, K.doorstep, K.gatestep]);
+export function reseat(map, o) {
+  const at = site({ ...map, trees: null, meta: { ...map.meta, spawn: { x: 1e6, z: 1e6 } } }, o.x, o.z, o.t, o.w, o.d, 0.3); if (!at) return null; const h = snap({ x: o.x, z: o.z, y: at.y + 1 / 64, t: o.t, w: o.w, d: o.d, n: o.n, m: o.m, b: o.b.filter((b) => !FEET.has(b.k)).map((b) => ({ ...b })) });
+  foot(map, h, h.b.filter((b) => b.f === 0 && (b.k === K.door || b.k === K.gate)).map(({ i, j, s, k }) => ({ i, j, s, what: k === K.gate ? 'gate' : 'door' }))); return h.b.length > 255 ? null : raise(snap(h));
+}
 // One house at a place, or null if there is no room. o: { type, seed, x, z, t (0..15), face: the side that should have the door, m: what it is built of (houses.js; as its kind and seed have it if left out) }
 export function place(map, o, gap = 3) {
   const [c, s] = TURNS[o.t], first = design(o.type, o.seed), { w, d } = first, at = site(map, o.x, o.z, o.t, w, d); if (!at || (map.houses?.list || []).some((h) => !apart(h, { ...o, w, d }, gap))) return null; const h = snap({ x: o.x, z: o.z, y: at.y + 1 / 64, t: o.t, w, d, n: first.n, m: o.m ?? (o.type === 'barn' ? WOOD : o.seed & 8 ? STONE : PLASTER), b: [] });
-  const ground = (x, z) => heightAt(map, ...toWorld({ ...h, c, s }, x, z)), outward = (side, e) => (side === 0 ? [0, d * C + e] : side === 1 ? [w * C + e, 0] : side === 2 ? [0, -d * C - e] : [-w * C - e, 0]);
+  const { ground, outward } = about(map, h);
   // the door goes where it is asked for, or else where the land is highest: there the step is lowest
   const drop = [0, 1, 2, 3].map((side) => h.y - ground(...outward(side, 1.5))), fronts = [0, 1, 2, 3].sort((a, b) => drop[a] - drop[b] - (a === o.face ? 9 : 0) + (b === o.face ? 9 : 0)), plan = design(o.type, o.seed, fronts); h.b = plan.b;
-  let low = 0; for (let a = 0; a <= w * 2; a++) for (const e of [-1, 1]) low = Math.max(low, h.y - ground((a / w - 1) * (w * C + W), e * (d * C + W))); for (let a = 0; a <= d * 2; a++) for (const e of [-1, 1]) low = Math.max(low, h.y - ground(e * (w * C + W), (a / d - 1) * (d * C + W)));
-  for (const [i, j, side] of plan.out) h.b.push(block('base', i, j, 0, side, low + 0.35)); for (const [i, j, q] of posts(w, d)) h.b.push(block('base_corner', i, j, 0, q, low + 0.35));
-  for (const { i, j, s: side, what } of plan.doors) { const v = side & 1 ? (j + 0.5) * M.cell - d * C : (i + 0.5) * M.cell - w * C, down = (e) => { const [ox, oz] = outward(side, e); return h.y - ground(side & 1 ? ox : v, side & 1 ? v : oz); }, len = what === 'gate' ? M.step.d * 1.5 : M.step.d, near = down(W + 0.35), far = down(W + len); if (near > M.step.drop || what === 'gate') h.b.push(block(what === 'gate' ? 'gatestep' : 'doorstep', i, j, 0, side, Math.max(0.1, far))); }
+  foot(map, h, plan.doors);
   return h.b.length > 255 ? null : raise(snap(h));
 }
 // A small village: houses along a lane through (x, z), their doors towards it. on(house): called for each as it is put down

@@ -11,7 +11,7 @@ const make = (kind, s, more = {}) => { const m = generate({ kind, seedLand: s, s
 const lacks = (m, mode) => modesOf(m)[mode].lacks.map((l) => l.fix);
 
 test('the official map and new ones are ready for every mode, with either kind of base', () => {
-  assert.deepEqual(readyFor(decodeMap(new Uint8Array(readFileSync(new URL('../maps/official/valley.g3map', import.meta.url))))), [0, 1]);
+  assert.deepEqual(readyFor(decodeMap(new Uint8Array(readFileSync(new URL('./maps/valley.g3map', import.meta.url))))), [0, 1]);
   for (const m of [make('inland', 8).m, make('island', 10, { base1: 2, base2: 1 }).m, make('island', 10, { base1: 2, base2: 2 }).m]) assert.deepEqual(readyFor(m), [0, 1], JSON.stringify(modesOf(m)));
 });
 test('what is missing is said, and added without moving the rest', () => {
@@ -23,7 +23,7 @@ test('what is missing is said, and added without moving the rest', () => {
 });
 test('flags that stand badly count for nothing, and Breakthrough wants them one after the other', () => {
   const { m } = make('island', 10, { base1: 1, base2: 1 }), { bases, flags } = m.meta.battle; flags[1] = { x: flags[0].x + 4, z: flags[0].z }; assert.match(badFlag(m, flags, 1), /another flag/); flags[1] = { x: bases[0].x + 5, z: bases[0].z }; assert.match(badFlag(m, flags, 1), /base/); flags[1] = { x: 480, z: 480 }; assert.match(badFlag(m, flags, 1), /water/); assert.deepEqual(readyFor(m), []);
-  const v = decodeMap(new Uint8Array(readFileSync(new URL('../maps/official/valley.g3map', import.meta.url)))), [a, b] = v.meta.battle.bases, l = Math.hypot(b.x - a.x, b.z - a.z), n = [-(b.z - a.z) / l, (b.x - a.x) / l]; v.meta.battle.flags = [-1, 0, 1].map((k) => ({ x: (a.x + b.x) / 2 + n[0] * k * 60, z: (a.z + b.z) / 2 + n[1] * k * 60 })); assert.deepEqual(lacks(v, 1).filter((f) => f === 'line'), ['line']); assert.ok(!lacks(v, 0).includes('line'));
+  const v = decodeMap(new Uint8Array(readFileSync(new URL('./maps/valley.g3map', import.meta.url)))), [a, b] = v.meta.battle.bases, l = Math.hypot(b.x - a.x, b.z - a.z), n = [-(b.z - a.z) / l, (b.x - a.x) / l]; v.meta.battle.flags = [-1, 0, 1].map((k) => ({ x: (a.x + b.x) / 2 + n[0] * k * 60, z: (a.z + b.z) / 2 + n[1] * k * 60 })); assert.deepEqual(lacks(v, 1).filter((f) => f === 'line'), ['line']); assert.ok(!lacks(v, 0).includes('line'));
 });
 test('only what is ready is drawn', () => {
   const modes = (m) => ({ a: [0], b: [], c: [0, 1] })[m], seen = new Set(); for (let k = 0; k < 40; k++) { const q = draw(['a', 'b', 'c'], [], () => k / 40, modes); seen.add(q.map + q.mode); } assert.deepEqual([...seen].sort(), ['a0', 'c0', 'c1']); assert.equal(draw(['b'], [], () => 0, modes), undefined);

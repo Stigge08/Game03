@@ -8,7 +8,7 @@ import { MapStore, sharedMaps } from '../server/maps.js';
 import { trial } from '../server/trial.js';
 import { blankMap, encodeMap } from '../shared/terrain.js';
 
-const VALLEY = new URL('../maps/official/valley.g3map', import.meta.url);
+const VALLEY = new URL('./maps/valley.g3map', import.meta.url);
 test('maps of one’s own lie in the shared folder, official ones in the project, and a draft ends when it is saved', () => {
   const root = mkdtempSync(join(tmpdir(), 'g3-')), dir = join(root, 'game', 'maps'), yours = join(root, 'Game03-maps'); mkdirSync(join(dir, 'official'), { recursive: true }); cpSync(VALLEY, join(dir, 'official', 'valley.g3map')); assert.equal(sharedMaps(join(root, 'game'), {}), undefined); mkdirSync(yours); assert.equal(sharedMaps(join(root, 'game'), {}), yours); assert.equal(sharedMaps(root, { MAPS_DIR: '/x' }), '/x');
   const s = new MapStore(dir, undefined, yours), b = encodeMap(blankMap(512)); s.draft('hill', b); assert.deepEqual(s.more().drafts.map((d) => d.name), ['hill']); assert.ok(s.readDraft('hill').length); assert.throws(() => s.draft('../x', b)); assert.throws(() => s.draft('bad', new Uint8Array(20)));

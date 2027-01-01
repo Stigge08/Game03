@@ -12,7 +12,7 @@ import { Client } from '../public/js/net.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f, ms = 15000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error(`timed out: ${f}`); await wait(10); } };
 async function setup(over = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'g3m-')); mkdirSync(join(dir, 'official')); cpSync(fileURLToPath(new URL('../maps/official/valley.g3map', import.meta.url)), join(dir, 'official/valley.g3map'));
+  const dir = mkdtempSync(join(tmpdir(), 'g3m-')); mkdirSync(join(dir, 'official')); cpSync(fileURLToPath(new URL('./maps/valley.g3map', import.meta.url)), join(dir, 'official/valley.g3map'));
   const srv = await createServer({ port: 0, host: '127.0.0.1', mapsDir: dir, battle: 32, keeps: true, ...over }), base = `http://127.0.0.1:${srv.port}`, all = [];
   const come = async (name, match = '', key = '') => { let why = ''; const c = new Client({ url: `ws://127.0.0.1:${srv.port}/ws`, onKick: (w) => { why = w; }, onMap: async (h) => c.ready(h, decodeMap(await (await fetch(`${base}/map/${h}`)).arrayBuffer())) }); all.push(c); c.connect(name, 1, 0, match); c.net.key = key; await until(() => c.alive || why); return why || c; };
   const make = (o, headers = { 'x-game03-match': '1' }) => fetch(`${base}/api/matches`, { method: 'POST', headers, body: JSON.stringify(o) }).then(async (r) => ({ status: r.status, ...await r.json() }));

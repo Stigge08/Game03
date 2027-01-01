@@ -21,7 +21,7 @@ test('a road drawn by hand starts at the road beside it, and can be bent and tak
   const left = erase(roads, 10, 50, 12), l = left.roads || left; assert.ok(nearest(l, 10, 50).d > 8 && nearest(l, 10, 10).d < 1, 'only what is under the brush goes');
 });
 test('trees painted by hand stand there, and those cleared are gone, the same for everyone', () => {
-  const m = decodeMap(new Uint8Array(readFileSync(new URL('../maps/official/valley.g3map', import.meta.url)))), count = (T, x, z, r) => { let c = 0; for (let i = 0; i < T.n; i++) if (Math.hypot(T.x[i] - x, T.z[i] - z) < r) c++; return c; }, T0 = plant(m); let at = null;
+  const m = decodeMap(new Uint8Array(readFileSync(new URL('./maps/valley.g3map', import.meta.url)))), count = (T, x, z, r) => { let c = 0; for (let i = 0; i < T.n; i++) if (Math.hypot(T.x[i] - x, T.z[i] - z) < r) c++; return c; }, T0 = plant(m); let at = null;
   for (let i = 0; i < T0.n && !at; i++) if (count(T0, T0.x[i], T0.z[i], 20) > 12) at = [T0.x[i], T0.z[i]]; m.meta.grown = paint([], ...at, 20, 0); assert.ok(count(plant(m), ...at, 16) === 0, 'cleared');
   m.meta.grown = paint(m.meta.grown, ...at, 20, 1); const A = plant(m), B = plant(decodeMap(encodeMap(m))); assert.ok(count(A, ...at, 16) > 3, 'planted'); assert.equal(A.n, B.n); assert.deepEqual([...A.x.slice(0, A.n)], [...B.x.slice(0, B.n)]);
   for (let i = 0; i < PAINTS + 50; i++) m.meta.grown = paint(m.meta.grown, (i % 30) * 15 - 220, Math.floor(i / 30) * 15 - 200, 6, i & 1) || m.meta.grown; assert.ok(m.meta.grown.length <= PAINTS); decodeMap(encodeMap(m));

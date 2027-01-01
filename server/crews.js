@@ -138,9 +138,10 @@ export class Crews {
   }
 
   // ---- flying ----  towards (x, z), `high` metres over what lies on the way, at most `fast` m/s; face: where the nose looks (none: ahead)
-  steer(c, i, x, z, high, fast, face) {
+  // (floor: what `high` is counted from, where the roofs and trees beside him don't matter)
+  steer(c, i, x, z, high, fast, face, floor) {
     const { map } = this.game.current, H = c.kind === LIFT ? LIFTER : HELI, h = heading(c), S = Math.sin(h), C = Math.cos(h); let dx = x - c.x, dz = z - c.z; const d = Math.hypot(dx, dz), way = Math.atan2(dx, dz);
-    let top = this.ground(map, c.x, c.z); const v = Math.hypot(c.vx, c.vz); for (let l = 15; l < Math.min(d, 30 + v * 4); l += 15) top = Math.max(top, this.ground(map, c.x + Math.sin(way) * l, c.z + Math.cos(way) * l)); let up = top + high + H.cog - c.y, px = 0, pz = 0;
+    let top = this.ground(map, c.x, c.z); const v = Math.hypot(c.vx, c.vz); for (let l = 15; l < Math.min(d, 30 + v * 4); l += 15) top = Math.max(top, this.ground(map, c.x + Math.sin(way) * l, c.z + Math.cos(way) * l)); let up = (floor ?? top) + high + H.cog - c.y, px = 0, pz = 0;
     for (const o of map.cars) { if (o === c || !flying(o) || o.down) continue; const u = c.x - o.x, w = c.z - o.z, l = Math.hypot(u, w) || 1; if (l > 65 || Math.abs(c.y - o.y) > 16) continue; const k = (65 - l) / 65 * 26; px += u / l * k; pz += w / l * k; up += map.cars.indexOf(c) < map.cars.indexOf(o) ? 9 : -4; }   // (gives way to others in the air)
     let pace = Math.min(fast, d * 0.32); if (up > 10) pace *= clamp(1.4 - up / 45, 0.12, 1); const turned = face === undefined ? wrapAngle(way - h) : 0; if (face === undefined && d > 40) pace *= clamp(1.35 - Math.abs(turned), 0.15, 1); dx = Math.sin(way) * pace + px; dz = Math.cos(way) * pace + pz; const a = dx * S + dz * C, r = -dx * C + dz * S;
     i.mz = clamp(a / (a > 0 ? H.top : H.back), -1, 1); i.mx = clamp(r / H.side, -1, 1); i.yaw = face ?? (d > 12 ? way : h); i.pitch = 0; this.rise(c, i, clamp(up * 0.55, -H.sink, H.climb)); return d;
@@ -209,21 +210,23 @@ export class Crews {
     const { map } = this.game.current, s = p.s, h = heading(c); if (c.doom) return i; if (dry(c)) return c.down ? this.out(p, i, now) : (this.steer(c, i, c.x, c.z, 0, 0, h), i); if (c.hp < 24) return this.bail(p, i, c, now); const riders = c.seats.slice(CREW).filter(Boolean).length; I.phase ??= c.down ? 'load' : 'go';
     if ((c.fuel !== undefined && c.fuel < LOW_FUEL) || (c.hp < WORN && !(riders && (I.phase === 'drop' || (I.phase === 'go' && I.drop && Math.hypot(I.drop.x - c.x, I.drop.z - c.z) < 220))))) I.phase = 'home'; I.from ??= now;   // (badly hit, he still lets them down if it isn't far)
     if (I.phase === 'load') {   // (not while somebody is still on his way to it)
-      i.yaw = h; i.buttons |= BTN.CROUCH; const t = (now - I.from) / TICK_RATE; if (c.hp < WORN) return this.out(p, i, now); if (!((c.fuel ?? 100) > 60 && (riders >= 5 || (riders && t > 30) || (!this.motor.coming(s.ride - 1) && ((riders >= 3 && t > 6) || (riders >= 2 && t > 14) || (riders && t > 24)))))) return t > 45 && !riders ? this.out(p, i, now) : i; I.phase = 'go'; I.drop = null; I.sure = false; I.from = now;
+      i.yaw = h; i.buttons |= BTN.CROUCH; const t = (now - I.from) / TICK_RATE; if (c.hp < WORN) return this.out(p, i, now); if (!((c.fuel ?? 100) > 60 && (riders >= 5 || (riders && t > 30) || (!this.motor.coming(s.ride - 1) && ((riders >= 3 && t > 6) || (riders >= 2 && t > 14) || (riders && t > 24)))))) return t > 45 && !riders ? this.out(p, i, now) : i; I.phase = 'go'; I.drop = I.not = null; I.sure = false; I.from = now;
     }
     if (I.phase === 'go') {
       if (!I.drop) { I.drop = this.spot(p); if (!I.drop) { I.phase = 'home'; return i; } } const { x, z } = I.drop, d = Math.hypot(x - c.x, z - c.z); if (d < 130 && !I.sure) { I.sure = true; I.drop = this.spot(p) || I.drop; return i; } if (d > 70) { this.steer(c, i, ...this.round(c, p.team, x, z), FLY, 34); return i; }
-      this.steer(c, i, x, z, LOWERS, 34, d < 16 ? h : undefined); if (d < 7 && Math.hypot(c.vx, c.vy, c.vz) < 4 && clear(map, c) < ROPE) { I.phase = 'drop'; I.from = now; } return i;
+      const near = d < 16; this.steer(c, i, x, z, LOWERS, 34, near ? h : undefined, near ? heightAt(map, x, z) : undefined); I.near = near ? (I.near || 0) + 1 : 0;
+      if (I.near > 10 * TICK_RATE) { I.near = 0; (I.not ??= []).push(I.drop); I.drop = this.spot(p, I.not); I.sure = true; if (!I.drop) I.phase = 'home'; return i; }   // (something keeps him from coming low enough there: another place)
+      if (d < 7 && Math.hypot(c.vx, c.vy, c.vz) < 4 && clear(map, c) < ROPE) { I.phase = 'drop'; I.from = now; } return i;
     }
-    if (I.phase === 'drop') { this.steer(c, i, I.drop.x, I.drop.z, LOWERS, 6, h); const t = (now - I.from) / TICK_RATE; if ((!riders && !c.hung && t > 0.5) || (t > 26 && !c.hung)) { I.phase = 'home'; I.from = now; } return i; }
+    if (I.phase === 'drop') { this.steer(c, i, I.drop.x, I.drop.z, LOWERS, 6, h, heightAt(map, I.drop.x, I.drop.z)); const t = (now - I.from) / TICK_RATE; if ((!riders && !c.hung && t > 0.5) || (t > 26 && !c.hung)) { I.phase = 'home'; I.from = now; } return i; }
     if (this.home(c, i, p.team)) { if (c.hp < WORN) return this.out(p, i, now); I.phase = 'load'; I.from = now; } return i;
   }
   // Where to let them down: as near as can be to a flag that isn't ours, or to one of ours they are taking, where the ropes hang free of
   // trees and houses (over low ones the rotor may turn), not right among the enemy, and out of sight of their tanks
-  spot(p) {
+  spot(p, not = []) {
     const { map } = this.game.current, { flags } = this.battle, goal = flags[this.battle.bots.goal(p)], tanks = map.cars.filter((o) => o.kind === ARMOUR && o.hp > 0 && this.game.players.get(o.seats[0])?.team === other(p.team)), foes = [...this.game.players.values()].filter((q) => q.alive && !q.s.dead && !q.s.air && !q.target && q.team === other(p.team)); let best = null, least = Infinity;
     for (const f of flags) { const ours = f.owner === p.team && f !== goal; if ((ours && !f.here?.[other(p.team)]) || !inPlay(this.battle, f)) continue; for (let r = 0; r <= 150; r += 10) for (let k = 0; k < (r ? 8 : 1); k++) {
-      const a = k * 0.785 + r, x = f.x + Math.sin(a) * r, z = f.z + Math.cos(a) * r; let v = r + (f === goal ? 0 : 30); if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 40 || this.covered(p.team, x, z, SHY) || !this.battle.nav.open(x, z)) continue; for (const q of foes) { const d = Math.hypot(q.s.x - x, q.s.z - z); if (d < 90) v += d < 20 ? 25 : d < 45 ? 9 : 4; } if (v >= least) continue;
+      const a = k * 0.785 + r, x = f.x + Math.sin(a) * r, z = f.z + Math.cos(a) * r; let v = r + (f === goal ? 0 : 30); if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 40 || this.covered(p.team, x, z, SHY) || !this.battle.nav.open(x, z) || not.some((o) => Math.hypot(o.x - x, o.z - z) < 12)) continue; for (const q of foes) { const d = Math.hypot(q.s.x - x, q.s.z - z); if (d < 90) v += d < 20 ? 25 : d < 45 ? 9 : 4; } if (v >= least) continue;
       for (const o of tanks) { const d = Math.hypot(o.x - x, o.z - z); if (d < 230 && (d < 60 || !meet(map, o.x, o.y + 1.5, o.z, x, heightAt(map, x, z) + LOWERS, z))) v += 60; } if (v >= least || !this.hangs(map, x, z)) continue; least = v; best = { x, z }; } }
     return best;
   }

@@ -29,13 +29,48 @@ export function settle(m, was) {
   shore(m, rim); return filled;
 }
 
-// Paints a lake: the land under the brush becomes its bed. level: the water it makes larger, or the new one's. Other water stays what it is, with a bank between
-export function lake(m, x, z, r, level, deep = 1.4 + r * 0.09) {
-  const keep = new Set(), bed = [], { n } = m; let dry = false; eachIn(m, x, z, r + 8, (k) => { if (!isWet(m, k) || Math.abs(m.w[k] - level) < SAME) return; for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) keep.add(k + b * n + a); });
+// Paints a lake: the land under the brush becomes its bed. level: the water it makes larger, or the new one's. Other water stays what it is, with a bank between;
+// takes(k): but for this, which becomes part of the lake (a river it is painted over, see Lake)
+export function lake(m, x, z, r, level, deep = 1.4 + r * 0.09, takes = null) {
+  const keep = new Set(), bed = [], { n } = m; let dry = false, runs = false; if (takes) eachIn(m, x, z, r, (k) => { if (isWet(m, k) && takes(k)) runs = true; });
+  const holds = new Map(); if (takes) eachIn(m, x, z, r + 50, (k, gx, gz) => { if (Math.hypot(gx - x, gz - z) < r || !isWet(m, k) || !takes(k) || m.w[k] <= level + 0.01) return; for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) { const q = k + b * n + a; if (!(holds.get(q) >= m.w[k] + 0.3)) holds.set(q, m.w[k] + 0.3); } });   // (the river's own banks, further up)
+  eachIn(m, x, z, r + 8, (k, a, b) => { if (!isWet(m, k) || Math.abs(m.w[k] - level) < SAME || (takes?.(k) && (runs || Math.hypot(a - x, b - z) < r))) return; for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) keep.add(k + b * n + a); });
   eachIn(m, x, z, r + 44, (k, gx, gz) => {
     if (keep.has(k)) return; const d = Math.hypot(gx - x, gz - z); if (d < r) { if (!isWet(m, k)) dry = true; bed.push(k); m.h[k] = Math.min(m.h[k], level - 0.15 - deep * (1 - (d / r) ** 2) ** 1.2); m.w[k] = level; return; }
-    if (isWet(m, k)) return; const bank = level + 0.25 + (d - r) * 0.07, over = m.h[k] - bank; if (over > 0) m.h[k] = mix(bank, m.h[k], smooth(2, 12 + Math.min(30, over * 1.5), d - r)); else if (d < r + 7) m.h[k] = mix(bank, m.h[k], smooth(3, 7, d - r)); if (d < r + CELL * 2 && (m.w[k] <= DRY || m.w[k] > level)) m.w[k] = level;
+    if (isWet(m, k)) return; const bank = Math.max(level + 0.25 + (d - r) * 0.07, Math.min(holds.get(k) ?? -1e9, m.h[k])), over = m.h[k] - bank; if (over > 0) m.h[k] = mix(bank, m.h[k], smooth(2, 12 + Math.min(30, over * 1.5), d - r)); else if (d < r + 7) m.h[k] = mix(bank, m.h[k], smooth(3, 7, d - r)); if (d < r + CELL * 2 && (m.w[k] <= DRY || m.w[k] > level)) m.w[k] = level;
   }); if (keep.size) shore(m, bed); return dry;
+}
+// A lake as it is painted, one dab after another. A river under the brush becomes part of it: the lake then lies as low as the river does where
+// it runs out, or it would have to run uphill, and is painted anew when it gets there. Lakes much higher or lower, and the sea, stay as they are
+const LOWER = 5, JOINS = 1.5, RAPID = 0.35;   // m: so far it goes down for a river, and no further for a waterfall; a lake so little higher or lower becomes one with it, all of it; how steeply the river comes down into it
+export class Lake {
+  constructor(m, x, z, r, deep) {
+    Object.assign(this, { m, r, deep, h: m.h.slice(), w: m.w.slice(), at: [], ran: false, joins: new Set() }); this.level = this.top = levelAt(m, x, z, r) ?? newLevel(m, x, z, r * 0.6); [this.still, this.lakes] = stillWater(m);
+  }
+  takes(k) { return (!this.still[k] || this.joins.has(this.still[k])) && !isSeaLevel(this.m, this.w[k]) && this.w[k] > DRY && this.w[k] > this.h[k]; }
+  dab(x, z) {
+    const { m, r, lakes, still } = this, was = this.joins.size; let low = this.level; this.at.push([x, z]); const over = []; eachIn(m, x, z, r, (k, a, b) => { if (Math.hypot(a - x, b - z) < r && this.w[k] > DRY && this.w[k] > this.h[k] && !isSeaLevel(m, this.w[k])) over.push(k); });
+    for (const k of over) if (still[k] && Math.abs(this.w[k] - this.top) <= JOINS) { this.joins.add(still[k]); low = Math.min(low, this.w[k]); }
+    for (const k of over) if (!still[k]) { this.ran = true; if (this.w[k] >= this.top - (this.joins.size ? JOINS : LOWER)) low = Math.min(low, this.w[k]); }
+    if (low > this.level - 0.01 && this.joins.size === was) { this.one(x, z); return null; }
+    this.level = low; m.h.set(this.h); m.w.set(this.w); for (const n of this.joins) { const all = lakes[n - 1]; for (const k of all) { m.h[k] -= m.w[k] - low; m.w[k] = low; } hug(m, all, low); } for (const p of this.at) this.one(...p); return true;
+  }
+  one(x, z) { lake(this.m, x, z, this.r, this.level, this.deep, (k) => this.takes(k)); }
+  // he lets go: where the river runs in from higher up it comes down over some metres, instead of ending in a step
+  done() {
+    const { m, level: L } = this; const d = new Map(), all = []; if (this.ran) for (let k = 0; k < m.h.length; k++) if (isWet(m, k) && Math.abs(m.w[k] - L) < 0.005 && around4(m, k).some((q) => q >= 0 && isWet(m, q) && this.takes(q) && m.w[q] > L + 0.01)) { d.set(k, 0); all.push(k); }
+    const cut = []; for (let i = 0; i < all.length; i++) for (const q of around4(m, all[i])) { if (q < 0 || d.has(q) || !isWet(m, q) || !this.takes(q)) continue; const e = d.get(all[i]) + 1, most = L + e * CELL * RAPID; if (m.w[q] <= most) continue; d.set(q, e); all.push(q); m.h[q] -= m.w[q] - most; m.w[q] = most; cut.push(q); }
+    const rim = new Set(cut); for (const k of cut) for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const q = k + b * m.n + a; if (q < 0 || q >= m.h.length || isWet(m, q)) continue; rim.add(q); m.w[q] = DRY; } shore(m, rim); shore(m, all); forget(m, rim);
+    const up = new Set(); for (const [x, z] of this.at) eachIn(m, x, z, this.r + 50, (k) => { if (isWet(m, k) && !isSeaLevel(m, m.w[k])) up.add(k); }); shore(m, up);
+  }
+}
+// which water is a lake and no river: level, not long and narrow, and not as broad as what runs in and out: [the number of its lake for each point, from 1; the points of each]
+function stillWater(m) {
+  const out = new Uint16Array(m.h.length), lakes = [], seen = new Uint8Array(m.h.length); for (let s = 0; s < m.h.length; s++) {
+    if (seen[s] || !isWet(m, s)) continue; const all = [s], L = m.w[s]; let mouth = 0; seen[s] = 1; for (let i = 0; i < all.length; i++) for (const q of around4(m, all[i])) if (q >= 0 && isWet(m, q)) { if (Math.abs(m.w[q] - L) >= 0.03) mouth++; else if (!seen[q]) { seen[q] = 1; all.push(q); } }
+    if (all.length < 60) continue; let left = new Set(all), deep = 0; while (left.size) { deep++; const next = new Set(); for (const k of left) if (around4(m, k).every((q) => q < 0 || left.has(q))) next.add(k); left = next; }   // (deep: how far its middle is from its shore)
+    if (deep >= 3 && mouth < deep * 1.8 && all.length / deep ** 2 < 12) { lakes.push(all); for (const k of all) out[k] = lakes.length; }
+  } return [out, lakes];
 }
 // how high a new lake lies there: a little under the lowest ground round it
 export function newLevel(m, x, z, r) { let low = Infinity; for (let i = 0; i < 24; i++) { const a = i / 12 * Math.PI; low = Math.min(low, heightAt(m, x + Math.cos(a) * r, z + Math.sin(a) * r)); } return Math.round((Math.min(low, heightAt(m, x, z)) - 0.3) * 50) / 50; }

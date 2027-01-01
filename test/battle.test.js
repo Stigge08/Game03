@@ -44,7 +44,7 @@ test('the enemy’s car is shut; over the wire', () => {
 });
 
 test('bots who land in a mountain stream or on a river bank find the way back', async () => {   // (none sees another, or they lie there shot)
-  let a = 5; const luck = () => { a = (a * 16807) % 2147483647; return a / 2147483647; }, b = readFileSync(new URL('../maps/official/valley.g3map', import.meta.url)), map = await decodeMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), g = new Game({ hash: 'x', map }, { battle: 8, luck }), { nav, ways } = g.battle;
+  let a = 5; const luck = () => { a = (a * 16807) % 2147483647; return a / 2147483647; }, b = readFileSync(new URL('./maps/valley.g3map', import.meta.url)), map = await decodeMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), g = new Game({ hash: 'x', map }, { battle: 8, luck }), { nav, ways } = g.battle;
   for (let t = 0; t < 70; t++) g.update();
   const spots = [[368, -251], [372, -248], [270, -303], [-43, -258]], who = [...g.players.values()].slice(0, 8); assert.equal(who.length, 8);
   g.battle.bots.see = () => {}; who.forEach((p, i) => { const [x, z] = spots[i % 4]; g.spawn(p, null); spawnSoldier(p.s, map, [0, 0], { x, z, yaw: 0 }); });

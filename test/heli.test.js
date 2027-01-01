@@ -29,7 +29,7 @@ test('it does not leave the map or climb for ever, and lands by itself when the 
 });
 test('shot down it spins and falls; that it strikes the ground is the end', () => { const m = flat(), c = aloft(m, newHeli(m, 0, 0, 0), 0, 62, 0, 0); c.doom = 1; let n = 0; while (c.hit < 6 && n++ < 900) fly(m, c, stick({ up: 1, mz: 1 })); assert.ok(n > 120 && n < 420, `${n / 60} s`); assert.ok(Math.abs(c.wy) > 2); });
 test('a tree or a wall stops it', () => {
-  const m = decodeMap(readFileSync(new URL('../maps/official/valley.g3map', import.meta.url))); m.cars = []; if (!m.trees) plant(m); const T = m.trees; let k = 0; while (T.r[k] < 0.2 || Math.abs(T.x[k]) > 350 || Math.abs(T.z[k]) > 350) k++; const c = aloft(m, newHeli(m, 0, 0, 0), T.x[k], T.y[k] + 7, T.z[k] - 30, 0); c.vz = 12; let most = 0; for (let t = 0; t < 240; t++) { fly(m, c, stick({ mz: 0.4 })); most = Math.max(most, c.hit); } assert.ok(most > 4, `${most}`);
+  const m = decodeMap(readFileSync(new URL('./maps/valley.g3map', import.meta.url))); m.cars = []; if (!m.trees) plant(m); const T = m.trees; let k = 0; while (T.r[k] < 0.2 || Math.abs(T.x[k]) > 350 || Math.abs(T.z[k]) > 350) k++; const c = aloft(m, newHeli(m, 0, 0, 0), T.x[k], T.y[k] + 7, T.z[k] - 30, 0); c.vz = 12; let most = 0; for (let t = 0; t < 240; t++) { fly(m, c, stick({ mz: 0.4 })); most = Math.max(most, c.hit); } assert.ok(most > 4, `${most}`);
   const h = m.houses?.list[0]; if (h) { const d = aloft(m, newHeli(m, 0, 0, 0), h.x, h.y + 3, h.z - 28, 0); T.down.clear(); let least = 99; for (let t = 0; t < 400; t++) { fly(m, d, stick({ mz: 0.3 })); least = Math.min(least, Math.hypot(d.x - h.x, d.z - h.z)); } assert.ok(least > 4, `${least} m from its middle`); }
 });
 test('both seats: the pilot first, change places, out on the ground, and out with a parachute high up', () => {
@@ -56,7 +56,7 @@ test('the hands remember the rifle, not the helicopter, and down is asked for wi
 });
 
 test('the ring that shows where the rockets land glides over the ground, without steps', () => {
-  const m = decodeMap(readFileSync(new URL('../maps/official/valley.g3map', import.meta.url))), c = aloft(m, newHeli(m, 94, 204, 0), 94, heightAt(m, 94, 204) + 45, 204, -2.7), out = {}; let was = null, before = 0, worst = 0, on = 0;
+  const m = decodeMap(readFileSync(new URL('./maps/valley.g3map', import.meta.url))), c = aloft(m, newHeli(m, 94, 204, 0), 94, heightAt(m, 94, 204) + 45, 204, -2.7), out = {}; let was = null, before = 0, worst = 0, on = 0;
   for (let i = 0; i < 240; i++) { const n = -0.55 + i * 0.001, yaw = -2.7, a = Math.sin(yaw / 2), A = Math.cos(yaw / 2), b = Math.sin(-n / 2), B = Math.cos(n / 2); Object.assign(c, { qx: A * b, qy: a * B, qz: -a * b, qw: A * B }); lands(m, c, out, 1 / 60); const far = Math.hypot(out.x - c.x, out.z - c.z); if (out.hits) on++; if (was !== null && i > 20) worst = Math.max(worst, Math.abs(far - was - before)); before = was === null ? 0 : far - was; was = far; }
   assert.ok(on > 200); assert.ok(worst < 2, `a jump of ${worst.toFixed(1)} m`);
 });

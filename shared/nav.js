@@ -5,12 +5,16 @@ import { heightAt, waterAt } from './terrain.js';
 import { near, toBreak } from './trees.js';
 import { FALLS, LINE, STANDS, runs } from './swim.js';
 import { CAR } from './car.js';
-import { GONE, K, M, POSTS, RISES, army, ceiling, houseHit, spot, toHouse, toWorld } from './houses.js';
+import { GONE, K, M, POSTS, RISES, army, ceiling, houseHit, pushOut, spot, toHouse, toWorld } from './houses.js';
 import { onDeck } from './works.js';
+import { groundAt } from './sim.js';
 
 export const SQUARE = 4;
 const SWIMS = 4.5;   // how much slower than walking the water is, and nobody can shoot there: they cross it where it saves a good way round
 const NARROW = 3.5, HULL = [[-2.4, -5], [2.4, -5], [-2.4, 0], [2.4, 0], [-2.4, 5], [2.4, 5], [0, -6.5], [0, 6.5]];   // a boat in a river: what that costs, and what of it has to have water under it
+const MOST = 16000;   // places looked at for the way out of a yard, half a metre apart
+const CLIMB = 80;     // m it is worth going round rather than up the side of a deck
+const STEP = 0.5, spotOf = (x, z) => (Math.round(z / STEP) + 2048) * 4096 + Math.round(x / STEP) + 2048;
 const AROUND = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
 export class Nav {
   constructor(map, wheels = false, water = false, wades = false) {   // wheels: for a car, which needs more room between the trunks and gentler ground; wades: for one that floats where it is deep
@@ -43,14 +47,14 @@ export class Nav {
   room(k, x, z) { return !!this.boats && !this.solid[k] && this.deep(x, z) > 1.1 && [[2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4]].every(([a, b]) => this.deep(x + a, z + b) >= 0.95); }
   // no way through houses (inside, rooms.js knows the way): the squares they stand on are closed, and a car would rather not scrape along the walls
   around() {
-    const { map } = this; if (this.bare) { this.cost.set(this.bare); this.y.set(this.land); } else { this.bare = this.cost.slice(); this.land = this.y.slice(); } const more = this.wheels ? 2.5 : 1.2, near = this.wheels ? 2.5 : 0;
+    this.alleys = this.decks = this.edges = null; const { map } = this; if (this.bare) { this.cost.set(this.bare); this.y.set(this.land); } else { this.bare = this.cost.slice(); this.land = this.y.slice(); } const more = this.wheels ? 2.5 : 1.2, near = this.wheels ? 2.5 : 0;
     for (const h of map.houses?.hulls || []) for (let k = 0; k < this.cost.length; k++) { const [a, b] = toHouse(h, ...this.mid(k)); if (Math.abs(a) < 19 && Math.abs(b) < 91) this.cost[k] = 0; }   // (round a ship, not through it)
     for (const h of map.houses?.list || []) { if (h.works) { this.deck(h); continue; } if (army(h.m)) { this.cast(h); continue; } const X = h.w * M.cell / 2 + more, Z = h.d * M.cell / 2 + more, r = Math.hypot(X, Z) + near, a = this.at(h.x - r, h.z - r), b = this.at(h.x + r, h.z + r); if (a < 0 || b < 0) continue;
       for (let j = Math.floor(a / this.n); j <= Math.floor(b / this.n); j++) for (let i = a % this.n; i <= b % this.n; i++) { const k = j * this.n + i, [u, v] = toHouse(h, ...this.mid(k)); if (Math.abs(u) < X && Math.abs(v) < Z) this.cost[k] = 0; else if (this.cost[k] && Math.abs(u) < X + near && Math.abs(v) < Z + near) this.cost[k] += 2; } }
   }
   // a jetty or a bridge is ground over the water, as far as its planks go; the railing of a bridge and a fence close nothing (one goes round, or through)
   deck(h) {
-    const r = h.r, a = this.at(h.x - r, h.z - r), b = this.at(h.x + r, h.z + r); if (a < 0 || b < 0) return; for (let j = Math.floor(a / this.n); j <= Math.floor(b / this.n); j++) for (let i = a % this.n; i <= b % this.n; i++) { const k = j * this.n + i, [x, z] = this.mid(k), y = onDeck(this.map, x, z); if (y !== null) { this.cost[k] = 1; this.y[k] = y; } else if (this.wheels && this.cost[k] && fenced(h, x, z)) this.cost[k] += 6; }
+    const r = h.r, a = this.at(h.x - r, h.z - r), b = this.at(h.x + r, h.z + r); if (a < 0 || b < 0) return; for (let j = Math.floor(a / this.n); j <= Math.floor(b / this.n); j++) for (let i = a % this.n; i <= b % this.n; i++) { const k = j * this.n + i, [x, z] = this.mid(k), y = onDeck(this.map, x, z); if (y !== null) { this.cost[k] = 1; this.y[k] = y; if (!this.wheels) (this.decks ??= new Uint8Array(this.cost.length))[k] = 1; } else if (this.wheels && this.cost[k] && fenced(h, x, z)) this.cost[k] += 6; }
   }
   // Concrete stands in long walls with gates in them, and halls one drives into: only the squares too near a wall are closed (so near
   // that no step from one square to the next goes through it), and rooms with a low roof
@@ -76,11 +80,21 @@ export class Nav {
     let done = 0; while (items.length) {
       if (++done % most === 0) yield null; const [v, k] = pop(); if (v > d[k]) continue; const i = k % n, j = (k - i) / n;
       for (let q = 0; q < 8; q++) { const a = i + AROUND[q][0], b = j + AROUND[q][1]; if (a < 0 || b < 0 || a >= n || b >= n) continue; const m = b * n + a; if (!cost[m]) continue; if (q > 3 && !this.slants(i, j, a, b)) continue;
-        const l = q > 3 ? SQUARE * Math.SQRT2 : SQUARE; if (Math.abs(y[m] - y[k]) > l * (cost[m] < 0 && cost[k] < 0 ? 0.3 : 0.95) || (cost[m] < 0 !== cost[k] < 0 && !this.wades(k, m, q))) continue; const t = Math.fround(v + l * (Math.abs(cost[m]) + Math.abs(cost[k]) || 1) / 2);   // (as it is kept: a finer number would look shorter than itself, for ever)
+        const l = q > 3 ? SQUARE * Math.SQRT2 : SQUARE; if (Math.abs(y[m] - y[k]) > l * (cost[m] < 0 && cost[k] < 0 ? 0.3 : 0.95) || (cost[m] < 0 !== cost[k] < 0 && !this.wades(k, m, q))) continue; const t = Math.fround(v + l * (Math.abs(cost[m]) + Math.abs(cost[k]) || 1) / 2 + (this.edge(k, m) ? CLIMB : 0));   // (as it is kept: a finer number would look shorter than itself, for ever)
          if (t < d[m] && t < reach) { d[m] = t; push(t, m); } }
     }
     return d;
   }
+  // Is there a step too high between a deck and the ground beside it? On foot one gets on a jetty or a bridge where it meets the land
+  edge(k, m) {
+    if (!this.decks || this.decks[k] === this.decks[m]) return false; const [a, b] = this.decks[k] ? [m, k] : [k, m], id = a * 8 + AROUND.findIndex(([i, j]) => a + j * this.n + i === b);
+    this.edges ??= new Map(); let high = this.edges.get(id); if (high !== undefined) return high;
+    const [x, z] = this.mid(a), [X, Z] = this.mid(b); let y = this.y[a]; high = false;
+    for (let q = 1; q <= 12 && !high; q++) { const g = groundAt(this.map, x + (X - x) * q / 12, z + (Z - z) * q / 12, y + 0.5); if (Math.abs(g - y) > 0.6) high = true; y = g; }
+    high ||= Math.abs(y - this.y[b]) > 0.6; this.edges.set(id, high); return high;
+  }
+  // does the straight line go from the ground onto a deck or off it?
+  mixed(x, z, X, Z) { const l = Math.hypot(X - x, Z - z), on = this.decks[this.at(x, z)]; for (let d = 1; d <= l; d++) if (this.decks[this.at(x + (X - x) * d / l, z + (Z - z) * d / l)] !== on) return true; return false; }
   // The way out of where there is no way (a steep stream bed under a parachute, a river's edge): for each such square the one
   // beside it to go to (the furthest along, or he comes back to where he slid in), until one is back on `field`. Asks the ground what sim.js asks: nobody climbs what is too steep, or swims up a fall
   rescue(field) {
@@ -95,10 +109,48 @@ export class Nav {
     for (let d = 0; d <= l; d += 1) { const a = x + dx * d, b = z + dz * d, gx = (heightAt(map, a + e, b) - heightAt(map, a - e, b)) / (2 * e), gz = (heightAt(map, a, b + e) - heightAt(map, a, b - e)) / (2 * e), w = deep(a, b); if (gx * dx + gz * dz > 0 && Math.hypot(gx, gz) > MOVE.slope * 0.97 && w < STANDS) return false; const h = w > 0 ? heightAt(map, a, b) + w : null; if (w > STANDS && was !== null && h - was > 0.5) return false; was = h; }
     return true;
   }
+  // Out of a closed square between walls, or a yard whose door is too narrow for the squares: `to`, unless a wall stands in between. Then the ground round him is searched in steps of half a
+  // metre for the nearest open square, and he heads as far along that way as he can see. Each way found is kept until the houses change
+  past(field, x, z, to) {
+    const { map } = this; if (!map.houses || this.wheels || this.boats) return to;
+    if (to ? !this.walled(x, z, ...to) : !map.houses.list.some((h) => army(h.m) && Math.hypot(h.x - x, h.z - z) < h.r + 30)) return to;
+    const ways = (this.alleys ??= new Map()), from = spotOf(x, z); let way = ways.get(from);
+    if (way === undefined) {
+      const seen = []; way = this.creep(x, z, (X, Z) => { const k = this.at(X, Z); return k >= 0 && this.cost[k] > 0 && field[k] < Infinity; }, MOST, seen);
+      if (way) way.forEach(([X, Z], n) => ways.set(spotOf(X, Z), way.slice(n))); else for (const c of seen) ways.set(c, null);
+      ways.set(from, way);
+    }
+    return way ? this.along(way, x, z) : to;
+  }
+  // as far along a way made of small steps as one can walk straight to; at least two metres off, or he would think he is there
+  along(way, x, z) {
+    let to = way[Math.min(2, way.length - 1)]; for (let n = way.length - 1; n > 0; n--) if (!this.walled(x, z, ...way[n])) { to = way[n]; break; }
+    const d = Math.hypot(to[0] - x, to[1] - z); return d > 2 || d < 0.01 ? to : [x + (to[0] - x) / d * 2, z + (to[1] - z) / d * 2];
+  }
+  // the shortest way from (x, z) to a place where `there(x, z)`, in steps of half a metre round all that is built, or null. seen: gets the places it has been
+  creep(x, z, there, most = MOST, seen = []) {
+    const { map } = this, E = STEP, line = [[Math.round(x / E), Math.round(z / E), heightAt(map, x, z), -1]], came = new Set([spotOf(x, z)]); let end = -1;
+    for (let q = 0; q < line.length && q < most; q++) {
+      const [i, j, y] = line[q]; if (there(i * E, j * E)) { end = q; break; }
+      for (const [a, b] of AROUND.slice(0, 4)) {
+        const X = (i + a) * E, Z = (j + b) * E, c = spotOf(X, Z); if (came.has(c)) continue;
+        const g = groundAt(map, X, Z, y + 0.5); if (Math.abs(g - y) > 0.55) continue;
+        const [u, v] = pushOut(map, X, Z, g + 0.4, g + 1.8, 0.35); if (Math.hypot(u - X, v - Z) > 0.3) continue;
+        came.add(c); line.push([i + a, j + b, g, q]);
+      }
+    }
+    if (end < 0) { for (const c of came) seen.push(c); return null; }
+    const way = []; for (let q = end; q >= 0; q = line[q][3]) way.unshift([line[q][0] * E, line[q][1] * E]); return way;
+  }
+  // does a wall stand between two places, for somebody as wide as a soldier?
+  walled(x, z, X, Z) {
+    const { map } = this, l = Math.hypot(X - x, Z - z) || 1, u = (Z - z) / l * 0.35, v = (x - X) / l * 0.35, y = heightAt(map, x, z) + 0.6, up = heightAt(map, X, Z) + 0.6 - y;
+    return [-1, 1].some((q) => houseHit(map, x + u * q, y, z + v * q, X - x, up, Z - z));
+  }
   // some steps along the way from (x, z), as far as it is open straight ahead (or he cuts a corner through deep water, turns back, and so on for ever): a place to head for, or null when there is no way or he is there
   next(field, x, z, steps = 3) {
-    const { n } = this; let k = this.at(x, z); if (k < 0) return null; if (!(field[k] < Infinity)) { if (this.out?.[k] >= 0) return this.mid(this.out[k]); let best = -1; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const m = k + b * n + a; if (m >= 0 && m < field.length && field[m] < (best < 0 ? Infinity : field[best])) best = m; } return best < 0 ? null : this.mid(best); }
-    if (field[k] < SQUARE) return null; for (let s = 0; s < steps; s++) { let best = k; const i = k % n, j = (k - i) / n; for (let q = 0; q < 8; q++) { const a = i + AROUND[q][0], b = j + AROUND[q][1]; if (a < 0 || b < 0 || a >= n || b >= n) continue; if (q > 3 && !this.slants(i, j, a, b)) continue; const m = b * n + a; if (field[m] < field[best]) best = m; } if (best === k || (s && !this.clear(x, z, ...this.mid(best)))) break; k = best; } return this.mid(k);
+    const { n } = this; let k = this.at(x, z); if (k < 0) return null; if (!(field[k] < Infinity)) { if (this.out?.[k] >= 0) return this.past(field, x, z, this.mid(this.out[k])); let best = -1; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const m = k + b * n + a; if (m >= 0 && m < field.length && field[m] < (best < 0 ? Infinity : field[best])) best = m; } return this.past(field, x, z, best < 0 ? null : this.mid(best)); }
+    if (field[k] < SQUARE) return null; for (let s = 0; s < steps; s++) { let best = k; const i = k % n, j = (k - i) / n; for (let q = 0; q < 8; q++) { const a = i + AROUND[q][0], b = j + AROUND[q][1]; if (a < 0 || b < 0 || a >= n || b >= n) continue; if (q > 3 && !this.slants(i, j, a, b)) continue; const m = b * n + a; if (field[m] < field[best] && !(field[k] - field[m] < CLIMB && this.edge(k, m))) best = m; } if (best === k || (s && (!this.clear(x, z, ...this.mid(best)) || (this.decks && this.mixed(x, z, ...this.mid(best)))))) break; k = best; } return this.mid(k);
   }
 }
 // does a boat have to keep off it there? (only its own rectangle and a boat's half width: beside a jetty is where one lies)

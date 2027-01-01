@@ -35,7 +35,7 @@ export class Boats {
   helm(p, i, c, I, now) {
     const { crews } = this, { motor, game } = crews, { map } = game.current, v = speedOf(c), h = heading(c), stop = () => { i.buttons |= BTN.JUMP; return i; }; let foe = null; if (!c.seats[1]) { this.twin(p, i, c, I, now); foe = I.on; } else foe = game.players.get(c.seats[1])?.bot?.in?.on || null;
     if (now - I.since < 4 * TICK_RATE || (now - I.since < 18 * TICK_RATE && motor.coming(p.s.ride - 1))) return stop();   // (waits for whoever is on his way)
-    if (I.flag2 === undefined || now > I.till) { const f = this.choose(p, c, I); if (f === undefined) return stop(); if (f === null) return (I.lostWay = (I.lostWay || 0) + 1) > 8 * TICK_RATE ? crews.out(p, i, now) : stop(); I.flag2 = f; I.till = now + 90 * TICK_RATE; I.there = 0; I.lostWay = 0; }
+    if (I.flag2 === undefined || now > I.till) { const f = this.choose(p, c, I); if (f === undefined) return stop(); if (f === null) return (I.lostWay = (I.lostWay || 0) + 1) > 8 * TICK_RATE ? crews.out(p, i, now) : stop(); I.flag2 = f; I.till = now + 90 * TICK_RATE; I.there = 0; I.lostWay = 0; I.tries = 0; }
     const way = this.way(I.flag2), flag = crews.battle.flags[I.flag2]; if (!way || !inPlay(crews.battle, flag)) { I.flag2 = undefined; return stop(); } const left = this.left(way, c);
     // there: it goes slowly to and fro along the shore, its side to the land, and moves on after a while
     let to = null, pace; if (left < 40 || (I.there && left < 95)) {
@@ -44,7 +44,9 @@ export class Boats {
     } else { const w = motor.ahead.call({ nav: this.nav }, way, c.x, c.z, 6); if (!w) { I.flag2 = undefined; return stop(); } to = Math.atan2(w[0] - c.x, w[1] - c.z); pace = foe ? 12 : 23; }
     for (const o of map.cars) { if (o === c || o.kind !== KIND || o.hp <= 0) continue; const x = o.x - c.x, z = o.z - c.z, d = Math.hypot(x, z), off = wrapAngle(Math.atan2(x, z) - to); if (d < 34 && Math.abs(off) < 0.7) { to = wrapAngle(to - (off < 0 ? -1 : 1) * 0.8); pace = Math.min(pace, 6); } }   // (round another boat)
     const off = wrapAngle(to - h); if (now < (I.back || 0)) { i.mz = -1; i.mx = clamp(off * 2, -1, 1); return i; }
-    I.slow = Math.abs(v) < 0.5 && !I.there ? (I.slow || 0) + 1 : 0; if (I.slow > 150) { I.slow = 0; I.back = now + 3 * TICK_RATE; if (++I.tries > 5) return crews.out(p, i, now); }
+    // stuck is not getting anywhere, whatever its speed: against the leg of a bridge it rocks to and fro. It backs further each time
+    if (!I.spot || Math.hypot(c.x - I.spot[0], c.z - I.spot[1]) > 4) { I.spot = [c.x, c.z]; I.slow = 0; }
+    if (++I.slow > (I.there ? 360 : 150)) { I.slow = 0; I.back = now + (3 + Math.min(4, I.tries || 0)) * TICK_RATE; if (++I.tries > 5) return crews.out(p, i, now); }
     const go = pace * Math.max(0, 1 - Math.abs(off) * 0.8); i.mx = clamp(-off * 1.8, -1, 1); i.mz = v > go + 3 ? -0.6 : clamp((go - v) * 0.4 + go / BOAT.top, 0, 1); return i;
   }
   free(c, a, d) { for (let l = 4; l <= d; l += 4) if (!this.nav.open(c.x + Math.sin(a) * l, c.z + Math.cos(a) * l)) return false; return true; }

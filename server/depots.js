@@ -1,11 +1,12 @@
 // The fuel of the match (shared/fuel.js): what vehicles use, filling up at the depots, what is in a new one, and a depot that
 // goes up: when one of its tanks does, all do, in one gigantic explosion. A soldier's rocket or breach pack on it is enough. An Engineer
 // builds it up again (repairs.js), always.
+import { kindOf } from '../shared/vehicles.js';
 import { BOOM } from '../shared/blast.js';
 import { POINTS, WHY, friends } from '../shared/battle.js';
 import { CAR, speedOf } from '../shared/car.js';
 import { GONE } from '../shared/houses.js';
-import { FILLS, FLIERS, IDLE, LASTS, depotAt, depotsOf, reserve, sideOf, stock, tankAt, usedBy } from '../shared/fuel.js';
+import { FILLS, FLIERS, IDLE, depotAt, depotsOf, reserve, sideOf, stock, tankAt, usedBy } from '../shared/fuel.js';
 import { TICK_RATE } from '../shared/sim.js';
 import { TANK } from '../shared/tank.js';
 
@@ -28,9 +29,9 @@ export class Depots {
   update() {
     const { game } = this, { map } = game.current, all = depotsOf(map); if (!all.length) return; const side = sideOf(map);
     for (const c of map.cars || []) {
-      if (c.kind > 3) continue; if (c.fuel === undefined) c.fuel = this.first(map, c);   // (a boat never gets to a depot, so it needs none)
+      if (!kindOf(c).lasts) continue; if (c.fuel === undefined) c.fuel = this.first(map, c);   // (a boat never gets to a depot, so it needs none)
       const team = c.seats.map((id) => game.players.get(id)?.team || 0).find(Boolean) || 0, d = c.fuel < (c.fills ? 100 : TOPS) && depotAt(map, c, team, side), full = d ? stock(d) : 0; c.fills = full > 0;
-      if (full) c.fuel = Math.min(100, c.fuel + 100 / (FILLS * TICK_RATE) * Math.max(0.5, full)); else c.fuel = Math.max(0, c.fuel - this.effort(c) * 100 / (LASTS[c.kind || 0] * TICK_RATE));
+      if (full) c.fuel = Math.min(100, c.fuel + 100 / (FILLS * TICK_RATE) * Math.max(0.5, full)); else c.fuel = Math.max(0, c.fuel - this.effort(c) * 100 / (kindOf(c).lasts * TICK_RATE));
     }
     // one of its tanks gone: the rest go with it
     for (const d of all) {

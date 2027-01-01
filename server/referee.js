@@ -1,6 +1,7 @@
 // Watches a battle of bots from outside and says what a player would call broken: a helicopter that hangs over a flag for ever, a car that stands against a
 // wall, a soldier who walks on the spot or falls through the ground. It only reads, never changes anything, and knows no map. Asked by `npm run battles`
 // (tools/battles.js), by tests and by the editor's trial. A new vehicle or a new thing bots do gets its line here in the same job
+import { kindOf } from '../shared/vehicles.js';
 import { heightAt } from '../shared/terrain.js';
 import { TICK_RATE } from '../shared/sim.js';
 import { flies } from '../shared/car.js';
@@ -10,8 +11,7 @@ import { idle } from '../shared/battle.js';
 const EVERY = 15;   // looked at four times a second
 // seconds until it counts, and how far (m) something has to get in that time
 export const LIMITS = { hover: 45, stuck: 60, walks: 45, room: 4, dry: 420 };
-const KIND = ['car', 'attack helicopter', 'tank', 'transport helicopter', 'attack boat', '', 'amphibious transport'];
-export const nameOf = (c) => KIND[c.kind || 0];
+export const nameOf = (c) => kindOf(c).name;
 
 // what a bot is at, for whoever has to find out why
 export const doing = ({ s, bot: b }) => [s.swim && 'swimming', s.prone && 'lying', b.climb && `climbing: ${b.climb.phase}`, b.house && `house: ${b.house.phase}`, b.watch && 'lookout', b.mend && 'mending', b.post && 'sentry gun', b.charge && 'breach pack', b.lie && 'lies', b.tyre && 'tyre', b.foe && 'sees somebody', b.stuck && `stuck ${b.stuck}`].filter(Boolean).join(', ') || 'on the way';

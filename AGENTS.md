@@ -98,6 +98,6 @@ Each area has its own page of rules, most of them learnt from something that bro
 ## Working here
 
 - Branch from `main`; never commit straight to it. Commit or push only when the owner asks.
-- Run `npm test` before saying something works, and say plainly what was not tested.
+- Run `npm test` before saying something works, and say plainly what was not tested. After a change to bots, vehicles, rules or land also `npm run battles`.
 - A change you can see needs looking at in a browser: tests do not catch a sliding foot.
 - Update this file and `docs/PLAN.md` when the structure or the plan changes.

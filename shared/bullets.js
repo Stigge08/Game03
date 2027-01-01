@@ -1,5 +1,6 @@
 // Where bullets start, how they fly and what they meet: the land, water, trunks, cars, houses, the course's fixtures and soldiers. The server
 // decides hits with this; the browser draws the same flight without waiting for it.
+import { kindOf } from './vehicles.js';
 import { CLIMBS, below } from './swim.js';
 import { sentryHit } from './sentry.js';
 import { clamp } from '../fieldkit/core/math.js';
@@ -10,12 +11,9 @@ import { trunkHit } from './trees.js';
 import { houseHit } from './houses.js';
 import { slopes } from './prone.js';
 import { carHit, outside, shellHit } from './car.js';
-import { NOSE, PODS, muzzle } from './heli.js';
-import { KIND as LIFT, muzzle as doorMuzzle } from './transport.js';
-import { CANNON, HATCH, breech, muzzle as tankMuzzle } from './tank.js';
-import { muzzle as roofMuzzle } from './roofgun.js';
-import { KIND as AMPHIB } from './amphib.js';
-import { KIND as BOAT, TWIN, muzzle as twinMuzzle, trunnion } from './boat.js';
+import { NOSE, PODS } from './heli.js';
+import { CANNON, HATCH } from './tank.js';
+import { TWIN } from './boat.js';
 import { GUNS, gunId, gunOf, scatter, secondsIn, spreadOf } from './weapons.js';
 
 export const GRAVITY = 9.81, LIFE = 2.5;
@@ -31,11 +29,11 @@ export function bulletOf(map, s, n, aimed) {
 }
 // from a helicopter: along the gunner's own view, or from a pod to where the nose points; with the helicopter's speed
 function crewBullet(map, s, n) {
-  const c = map.cars?.[s.ride - 1], g = gunOf(s); if (!c) return null; const [a, b] = scatter(n, spreadOf({ ...g, moving: 0 }, s, true)), tank = c.kind === 2, [x, y, z, yaw, pitch] = (tank ? tankMuzzle : c.kind === BOAT ? (s.weapon === TWIN ? twinMuzzle : roofMuzzle) : c.kind === LIFT ? doorMuzzle : c.kind === AMPHIB ? roofMuzzle : c.kind ? muzzle : roofMuzzle)(c, s, n), Y = yaw + a, p = pitch + b, k = Math.cos(p);
+  const c = map.cars?.[s.ride - 1], g = gunOf(s); if (!c) return null; const [a, b] = scatter(n, spreadOf({ ...g, moving: 0 }, s, true)), tank = c.kind === 2, [x, y, z, yaw, pitch] = kindOf(c).muzzle(c, s, n), Y = yaw + a, p = pitch + b, k = Math.cos(p);
   return { x, y, z, vx: Math.sin(Y) * k * g.speed + c.vx, vy: Math.sin(p) * g.speed + c.vy, vz: Math.cos(Y) * k * g.speed + c.vz, t: 0, gone: 0, gun: gunId(s), met: (tank && s.weapon === CANNON) || s.weapon === TWIN ? blocked(map, c, x, y, z) : null };
 }
 // (its long barrel in a wall or a bank: the shell goes off there)
-function blocked(map, c, x, y, z) { const [a, b, d] = (c.kind === BOAT ? trunnion : breech)(c), own = map.cars; map.cars = own.filter((o) => o !== c); const m = meet(map, a, b, d, x, y, z, true); map.cars = own; return m; }
+function blocked(map, c, x, y, z) { const [a, b, d] = kindOf(c).breech(c), own = map.cars; map.cars = own.filter((o) => o !== c); const m = meet(map, a, b, d, x, y, z, true); map.cars = own; return m; }
 // One step of flight. Moves b and returns what it met first, or null: { t (0..1 of the step), x, y, z, nx, ny, nz, what }
 export function fly(map, b, dt) {
   const v = Math.hypot(b.vx, b.vy, b.vz), k = Math.exp(-GUNS[b.gun].drag * v * dt), ox = b.x, oy = b.y, oz = b.z;

@@ -2,6 +2,7 @@
 // the driver's inputs and the driver's own browser predicts it with the same code, one tick for each input; whatever a
 // tick reads is in EXACT, which travels to the driver whole. Axes as in the asset contract: x left, y up, z ahead.
 // The workings follow the workbench's reference (its workbench/src/vehicle/sim.ts), written here without Three.js.
+import { describe, kindOf } from './vehicles.js';
 import { BAY } from './hull.js';
 import { dry } from './fuel.js';
 import { inShut } from './fort.js';
@@ -10,12 +11,12 @@ import { SOLID, topAt } from './course.js';
 import { heightAt, waterAt } from './terrain.js';
 import { CLIPS, ID } from './clips.js';
 import { groundAt } from './sim.js';
-import { ALONG as LIFT_ALONG, CHUTE, CREW, GLASS as LIFT_GLASS, HOLD, KIND as LIFT, LIFTER, RIMS as LIFT_RIMS, SEATS as LIFT_SEATS, SHUT, SIDE, STEP, bySill, climbs, floorAt, freePlace, isHold, platesOf as liftPlates, ropeOf, slotAt as doorSlot, standing, under as ropeGap } from './transport.js';
-import { ALONG, EXACT as HELI_EXACT, LIFT_EXACT, GLASS, HELI, PLATES as HELI_PLATES, RIMS, SEATS as HELI_SEATS, buffet, clear, fly, land, slotAt } from './heli.js';
-import { ALONG as TANK_ALONG, BODY as TANK_BODY, EXACT as TANK_EXACT, FALLEN, HULL as TANK_HULL, OFF, RADAR, SEATS as TANK_SEATS, TANK, TURRET, park, roll, seatAt, slotAt as tankSlot, jolt, HATCH } from './tank.js';
-import { SEAT as ROOF_SEAT, atRing, onRoof, roofOf, round } from './roofgun.js';
-import { ALONG as BOAT_ALONG, BOAT as WATER, BODY as BOAT_BODY, BURNT, EXACT as BOAT_EXACT, HULL as BOAT_HULL, KIND as BOAT, RADAR as BOAT_RADAR, SEATS as BOAT_SEATS, TURRET as TWINS, moor, rock, sail, slotAt as boatSlot } from './boat.js';
-import { ALONG as WADE_ALONG, AMPHIB as WADER, BODY as WADE_BODY, EXACT as WADE_EXACT, KIND as AMPHIB, SEATS as WADE_SEATS, WELL, plates as wadePlates, rest, rock as heave, slotAt as wadeSlot, wade } from './amphib.js';
+import { CHUTE, CREW, HOLD, KIND as LIFT, LIFTER, RIMS as LIFT_RIMS, SEATS as LIFT_SEATS, SHUT, SIDE, STEP, bySill, climbs, floorAt, freePlace, isHold, ropeOf, standing, under as ropeGap } from './transport.js';
+import { HELI, RIMS, SEATS as HELI_SEATS, clear, land } from './heli.js';
+import { BODY as TANK_BODY, OFF, RADAR, SEATS as TANK_SEATS, TANK, roll, seatAt, HATCH } from './tank.js';
+import { ROOF, SEAT as ROOF_SEAT, muzzle as roofMuzzle, atRing, onRoof, roofOf, round } from './roofgun.js';
+import { BOAT as WATER, KIND as BOAT, RADAR as BOAT_RADAR } from './boat.js';
+import { KIND as AMPHIB, WELL, rest } from './amphib.js';
 import { LINE, begin as swims } from './swim.js';
 import { K as KINDS_OF, M, WOOD, partTop, partsBy, pushOut, toHouse, toWorld as inWorld } from './houses.js';
 import { fell, lying, near, over, toBreak, treeAt } from './trees.js';
@@ -31,12 +32,11 @@ export const tyre = (c, i) => (c.tyres || 0) >> i * 2 & 3, setTyre = (c, i, to) 
 // at: the hips of who sits there; door: where he gets in and out (x, z)
 export const SEATS = [{ name: 'driver', at: [0.5, 0.95, -0.1], door: [1.75, 0.23] }, { name: 'passenger', at: [-0.5, 0.95, -0.1], door: [-1.75, 0.23] }, { name: 'rear left', at: [0.6, 0.95, -0.88], door: [1.75, -0.69] }, { name: 'rear right', at: [-0.6, 0.95, -0.88], door: [-1.75, -0.69] }, { name: 'gunner', at: [0, 1.61, -0.55], door: [0, -3.3] }];
 // What differs between the kinds of vehicle in map.cars (c.kind: 0 or nothing a car, 1 a helicopter, heli.js, 2 a tank, tank.js, 3 a transport helicopter, transport.js, 4 an attack boat, boat.js, 6 an amphibious transport, amphib.js)
-const SPAN = [[0, 0.8, 1.7], [0, 0.9, 0], [0, 0.8, -1.7]], of = (c, car, heli, tank, lift, boat, amphib) => (c.kind === 2 ? tank : c.kind === LIFT ? lift : c.kind === BOAT ? boat : c.kind === AMPHIB ? amphib : c.kind ? heli : car);
-export const flies = (c) => c.kind === 1 || c.kind === LIFT;
-export const cogOf = (c) => of(c, CAR, HELI, TANK, LIFTER, WATER, WADER).cog, massOf = (c) => of(c, CAR, HELI, TANK, LIFTER, WATER, WADER).mass, seatsOf = (c) => of(c, SEATS, HELI_SEATS, TANK_SEATS, LIFT_SEATS, BOAT_SEATS, WADE_SEATS), exactOf = (c) => of(c, EXACT, HELI_EXACT, TANK_EXACT, LIFT_EXACT, BOAT_EXACT, WADE_EXACT), alongOf = (c) => of(c, SPAN, ALONG, TANK_ALONG, LIFT_ALONG, BOAT_ALONG, WADE_ALONG);
+const SPAN = [[0, 0.8, 1.7], [0, 0.9, 0], [0, 0.8, -1.7]];
+export const flies = (c) => !!kindOf(c).flies, cogOf = (c) => kindOf(c).spec.cog, massOf = (c) => kindOf(c).spec.mass, seatsOf = (c) => kindOf(c).seats, exactOf = (c) => kindOf(c).exact, alongOf = (c) => kindOf(c).along;
 // what of a vehicle on the ground or the water runs into things
-export const bodyOf = (c) => (c.kind === 2 ? TANK_BODY : c.kind === BOAT ? BOAT_BODY : c.kind === AMPHIB ? WADE_BODY : CAR_BODY);
-const slotOf = (c, seat) => (c.kind ? (c.kind === 2 ? tankSlot : c.kind === BOAT ? boatSlot : c.kind === AMPHIB ? wadeSlot : c.kind === LIFT ? doorSlot : slotAt)(seat) : seat === ROOF_SEAT ? HATCH : 0);
+export const bodyOf = (c) => kindOf(c).body || CAR_BODY;
+const slotOf = (c, seat) => kindOf(c).slot(seat);
 export const HIPS = 0.5;   // a rider's own height (his feet, were he standing) is this far under his hips
 const CREEP = 120000;   // N for each m/s it creeps: so little that it comes to rest on any slope it can climb
 const G = 9.81, SUBS = 4, H = 1 / 60 / SUBS, TURN = 3.4 * H, SPRUNG = CAR.mass / 4 - CAR.unsprung, K = SPRUNG * (2 * Math.PI * CAR.rideHz) ** 2, SAG = SPRUNG * G / K, CC = 2 * Math.sqrt(K * SPRUNG), SINK = CAR.mass / 4 * G / CAR.tyre;
@@ -50,7 +50,7 @@ const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t
 export const EXACT = ['x', 'y', 'z', 'qx', 'qy', 'qz', 'qw', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz', 'steer', 'h0', 'h1', 'h2', 'h3', 'u0', 'u1', 'u2', 'u3', 'o0', 'o1', 'o2', 'o3', 'still', 'tyres'];
 const settle = (c) => { for (const k of EXACT) c[k] = Math.fround(c[k]); return c; };
 export function newCar(map, x, z, yaw) { const c = { seats: [0, 0, 0, 0, 0], home: { x, z, yaw }, hand: false, horn: false, hp: 100, hit: 0, tyres: 0, load: [1, 1, 1, 1] }; return stand(map, c, x, z, yaw); }
-export function stand(map, c, x, z, yaw) { if (c.kind) return (c.kind === 2 ? park : c.kind === BOAT ? moor : c.kind === AMPHIB ? rest : land)(map, c, x, z, yaw);   // on its wheels, as the ground lies (under a roof, not on it)
+export function stand(map, c, x, z, yaw) { if (c.kind) return kindOf(c).stand(map, c, x, z, yaw);   // on its wheels, as the ground lies (under a roof, not on it)
   const s = Math.sin(yaw), k = Math.cos(yaw), from = heightAt(map, x, z) + 1, p = CAR.wheels.map(([a, , b], i) => { const X = x + k * a + s * b, Z = z - s * a + k * b; return [X, contact(map, X, Z, s, k, from, TYRE.r[tyre(c, i)]) - CAR.r, Z]; });
   const L = unit([0, 1, 2].map((i) => p[0][i] + p[2][i] - p[1][i] - p[3][i])), A = unit([0, 1, 2].map((i) => p[0][i] + p[1][i] - p[2][i] - p[3][i])), U = unit(cross(A, L)), F = unit(cross(L, U)), q = quat(L, U, F), y = (p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4;
   Object.assign(c, { x: x + U[0] * CAR.cog, y: y + U[1] * CAR.cog, z: z + U[2] * CAR.cog, qx: q[0], qy: q[1], qz: q[2], qw: q[3], vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, steer: 0, still: 0, o0: 0, o1: 0, o2: 0, o3: 0, u0: 0, u1: 0, u2: 0, u3: 0 });
@@ -84,7 +84,7 @@ function contact(map, x, z, s, k, y, r = CAR.r) { let best = -1e9; for (let i = 
 // ---- one tick ----
 // i: { mx, mz } as walking (left and right steer, ahead and back drive), hand: the handbrake; null: nobody drives
 export function drive(map, c, i) {
-  if (c.kind) return (c.kind === 2 ? roll : c.kind === BOAT ? sail : c.kind === AMPHIB ? wade : fly)(map, c, i);
+  if (c.kind) return kindOf(c).drive(map, c, i);
   if (i && dry(c)) i = { ...i, mz: 0 };   // (it rolls on, and steers and stops)
   axes(c); const v = c.vx * R[6] + c.vy * R[7] + c.vz * R[8], mz = i ? i.mz : 0, wet = waterAt(map, c.x, c.z), deep = wet === null ? 0 : wet - (c.y - CAR.cog), dead = deep > 1.15 || c.hp <= 0; let throttle = 0, brake = 0;
   if (Math.abs(mz) > 0.05) { if (v > 0.8 && mz < 0) brake = -mz; else if (v < -0.8 && mz > 0) brake = mz; else throttle = dead ? 0 : mz > 0 ? mz : mz * 0.7; } if (!i) brake = Math.abs(v) < 3 ? 1 : 0.35;
@@ -160,10 +160,10 @@ export function against(map, c, B = CAR_BODY) {
     for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) { const p = C.y + topAt(f, z - C.z) > foot + 0.5 && inside(x, z, 0.02); if (p) hit(c, k * p[0] + s * p[1], -s * p[0] + k * p[1], k * p[2] + s * p[3], -s * p[2] + k * p[3], p[4], 0.1, null, B); }
     for (const [a, d] of RIM) { const x = c.x + k * a + s * d, z = c.z - s * a + k * d; if (x <= x0 || x >= x1 || z <= z0 || z >= z1 || C.y + topAt(f, z - C.z) <= foot + 0.5) continue; const o = [[x - x0, -1, 0], [x1 - x, 1, 0], [z - z0, 0, -1], [z1 - z, 0, 1]].sort((p, q) => p[0] - q[0])[0]; hit(c, k * a + s * d, -s * a + k * d, o[1], o[2], o[0], 0.1, null, B); }
   }
-  if (c.kind >= BOAT && map.houses) for (const h of map.houses.hulls || []) { const [u, v] = toHouse(h, c.x, c.z); if (Math.abs(u) > 16 || v > BAY.to + 6 || v < BAY.from - 6) continue;   // (between the quays of a ship)
+  if (kindOf(c).floats && map.houses) for (const h of map.houses.hulls || []) { const [u, v] = toHouse(h, c.x, c.z); if (Math.abs(u) > 16 || v > BAY.to + 6 || v < BAY.from - 6) continue;   // (between the quays of a ship)
     let most = 0, rx = 0, rz = 0, way = 0; for (const [e, d] of RIM) { const X = k * e + s * d, Z = -s * e + k * d, [a, b] = toHouse(h, c.x + X, c.z + Z), o = Math.abs(a) - BAY.side; if (b < BAY.to && b > BAY.from && o > most) { most = o; rx = X; rz = Z; way = -Math.sign(a); } } if (most) hit(c, rx, rz, way * h.c, -way * h.s, most, 0.1, null, B); }
-  if (map.houses) for (const [h, p] of partsBy(map, c.x, c.z, tank ? 4.6 : c.kind ? 7.2 : 3.4)) {   // walls: their corners against the car, and the car's rim against them. A tank only at what is of stone (yields)
-    if ((tank && yields(h, p)) || (!c.kind && p.block.k === KINDS_OF.fence && c.vx * c.vx + c.vz * c.vz > SNAPS * SNAPS) || h.y + Math.min(p.b0, p.b1) > foot + (tank ? 2.6 : c.kind >= BOAT ? 2.8 : 1.9)) continue; const strike = tank ? rams(h) : hit; const over = (a, b, d) => h.y + partTop(p, a, b) > foot + 0.5 + tips * d;
+  if (map.houses) for (const [h, p] of partsBy(map, c.x, c.z, kindOf(c).room)) {   // walls: their corners against the car, and the car's rim against them. A tank only at what is of stone (yields)
+    if ((tank && yields(h, p)) || (!c.kind && p.block.k === KINDS_OF.fence && c.vx * c.vx + c.vz * c.vz > SNAPS * SNAPS) || h.y + Math.min(p.b0, p.b1) > foot + kindOf(c).over) continue; const strike = tank ? rams(h) : hit; const over = (a, b, d) => h.y + partTop(p, a, b) > foot + 0.5 + tips * d;
     for (const [a, b] of [[p.x0, p.z0], [p.x1, p.z0], [p.x0, p.z1], [p.x1, p.z1]]) { const [x, z] = inWorld(h, a, b), q = inside(x, z, 0.02); if (q && over(a, b, q[1])) strike(c, k * q[0] + s * q[1], -s * q[0] + k * q[1], k * q[2] + s * q[3], -s * q[2] + k * q[3], q[4], 0.1, null, B); }
     for (const [u, d] of RIM) { const rx = k * u + s * d, rz = -s * u + k * d, [a, b] = toHouse(h, c.x + rx, c.z + rz); if (a <= p.x0 || a >= p.x1 || b <= p.z0 || b >= p.z1 || !over(a, b, d)) continue; const o = [[a - p.x0, -1, 0], [p.x1 - a, 1, 0], [b - p.z0, 0, -1], [p.z1 - b, 0, 1]].sort((e, f) => e[0] - f[0])[0]; strike(c, rx, rz, o[1] * h.c + o[2] * h.s, -o[1] * h.s + o[2] * h.c, o[0], 0.1, null, B); }
   }
@@ -209,7 +209,7 @@ export function boxOf(c) { const o = { kind: c.kind || 0, burnt: c.hp <= 0, gy: 
 export function besides(map, s, x, z, tall, R0) {   // a standing circle moved out of the cars
   for (const c of map.cars || []) {
     if (flies(c)) { [x, z] = aside(c.box, s, x, z, tall, R0); continue; }
-    const K = bodyOf(c), BOX = K.box, b = c.box, dx = x - b.x, dz = z - b.z, foot = b.y - K.cog; if (dx * dx + dz * dz > (c.kind === BOAT ? 60 : c.kind === AMPHIB ? 34 : c.kind ? 24 : 14) || s.y > foot + BOX.top || s.y + tall < foot + (c.kind === BOAT ? -0.6 : 0.35)) continue;
+    const K = bodyOf(c), BOX = K.box, b = c.box, dx = x - b.x, dz = z - b.z, foot = b.y - K.cog; if (dx * dx + dz * dz > kindOf(c).bump || s.y > foot + BOX.top || s.y + tall < foot + kindOf(c).under) continue;
     const a = dx * b.cos - dz * b.sin, d = dx * b.sin + dz * b.cos, W = BOX.side + R0, F = BOX.front + R0, B = BOX.back - R0; if (a <= -W || a >= W || d <= B || d >= F) continue;
     const A = a > 0 ? W - a : -W - a, D = F - d < d - B ? F - d : B - d; let na = a, nd = d; if (Math.abs(A) < Math.abs(D)) na += A; else nd += D; x = b.x + na * b.cos + nd * b.sin; z = b.z - na * b.sin + nd * b.cos;
   }
@@ -228,11 +228,11 @@ const PLATES = [[-1.08, 0.45, -2.65, 1.08, 1.22, 2.6], [-0.95, 1.88, -1.5, 0.95,
 const TYRES = CAR.wheels.map(([x, y, z], i) => TYRE.r.map((r) => { const R = r * 0.9; return Object.assign([Math.min(x * 0.84, x * 1.17), y - R, z - R, Math.max(x * 0.84, x * 1.17), y + R, z + R], { wheel: i }); }));
 const PLATED = new Map(), carPlates = (b) => { if (b.burnt) return PLATES; let p = PLATED.get(b.tyres); if (!p) PLATED.set(b.tyres, (p = [...PLATES, ...TYRES.map((t, i) => t[tyre(b, i)])])); return p; };
 // what of it is solid, in groups that turn together: [how far round, plates]
-const platesOf = (b) => (b.kind === BOAT ? (b.burnt ? [[0, BURNT]] : [[0, BOAT_HULL], [b.gy, TWINS, WATER.pivot[2]], ...(b.radar ? [[0, BOAT_RADAR]] : [])]) : b.kind === AMPHIB ? [[0, wadePlates(b)]] : b.kind === 2 && b.burnt ? [[0, TANK_HULL], [OFF, FALLEN]] : b.kind === 2 ? [[0, TANK_HULL], [b.gy, TURRET], ...(b.radar ? [[b.gy, RADAR]] : [])] : [[0, b.kind === LIFT ? liftPlates(b) : b.kind ? HELI_PLATES : carPlates(b)]]);
+const platesOf = (b) => kindOf(b).plates(b);
 const turn = (v, g) => { if (!g) return v; const s = Math.sin(g), k = Math.cos(g); return [v[0] * k + v[2] * s, v[1], v[2] * k - v[0] * s]; }, world = (r, v) => [0, 1, 2].map((i) => r[i] * v[0] + r[i + 3] * v[1] + r[i + 6] * v[2]);
 export function carHit(map, ax, ay, az, dx, dy, dz) {
   let best = null; for (const c of map.cars || []) {
-    const b = c.box, r = b.r, ox = ax - b.x, oy = ay - b.y, oz = az - b.z, l2 = dx * dx + dy * dy + dz * dz || 1e-9, m = clamp(-(ox * dx + oy * dy + oz * dz) / l2, 0, 1); if ((ox + dx * m) ** 2 + (oy + dy * m) ** 2 + (oz + dz * m) ** 2 > (c.kind === LIFT ? 130 : c.kind ? 90 : 10)) continue;
+    const b = c.box, r = b.r, ox = ax - b.x, oy = ay - b.y, oz = az - b.z, l2 = dx * dx + dy * dy + dz * dz || 1e-9, m = clamp(-(ox * dx + oy * dy + oz * dz) / l2, 0, 1); if ((ox + dx * m) ** 2 + (oy + dy * m) ** 2 + (oz + dz * m) ** 2 > kindOf(c).bullet) continue;
     const o0 = [0, 3, 6].map((i) => r[i] * ox + r[i + 1] * oy + r[i + 2] * oz), d0 = [0, 3, 6].map((i) => r[i] * dx + r[i + 1] * dy + r[i + 2] * dz); o0[1] += cogOf(c);
     for (const [g, plates, z0] of platesOf(b)) { const [o, d] = [turn(z0 ? [o0[0], o0[1], o0[2] - z0] : o0, -g), turn(d0, -g)]; for (const p of plates) { let t0 = 0, t1 = 1, axis = -1, sign = 0; for (let i = 0; i < 3 && t0 <= t1; i++) { if (Math.abs(d[i]) < 1e-9) { if (o[i] < p[i] || o[i] > p[i + 3]) t1 = -1; continue; } let u = (p[i] - o[i]) / d[i], v = (p[i + 3] - o[i]) / d[i]; if (u > v) [u, v] = [v, u]; if (u > t0) { t0 = u; axis = i; sign = -Math.sign(d[i]); } t1 = Math.min(t1, v); }
       if (t0 > t1 || axis < 0 || (best && t0 >= best.t)) continue; const n = world(r, turn([0, 1, 2].map((i) => (i === axis ? sign : 0)), g)); best = { t: t0, x: ax + dx * t0, y: ay + dy * t0, z: az + dz * t0, nx: n[0], ny: n[1], nz: n[2], what: 'metal', of: c, radar: plates === RADAR || plates === BOAT_RADAR, wheel: p.wheel }; } }
@@ -243,13 +243,14 @@ export function carHit(map, ax, ay, az, dx, dy, dz) {
 // What bursts or bounces meets the whole closed car instead, windows and all: rockets, grenades. Each part as flat sides,
 // [x, y, z outward, how far out], in metres from the root, measured on the model: the body with its sloping bonnet, the cab
 // leaning in towards the roof, the gunner's ring, what is strapped on behind, and the wheels
-const slope = (...v) => { const l = Math.hypot(v[0], v[1], v[2]); return v.map((q) => q / l); }, block = (a, b, c, A, B, C) => [[1, 0, 0, A], [-1, 0, 0, -a], [0, 1, 0, B], [0, -1, 0, -b], [0, 0, 1, C], [0, 0, -1, -c]];
+const slope = (...v) => { const l = Math.hypot(v[0], v[1], v[2]); return v.map((q) => q / l); };
+export const block = (a, b, c, A, B, C) => [[1, 0, 0, A], [-1, 0, 0, -a], [0, 1, 0, B], [0, -1, 0, -b], [0, 0, 1, C], [0, 0, -1, -c]];
 const SHELL = [
   [...block(-1.12, 0.4, -2.7, 1.12, 1.44, 2.66), slope(0, 1, 0.21, 1.7)],
   [...block(-1.12, 1.2, -1.3, 1.12, 2.03, 1.05), slope(0, 0.67, 0.61, 1.62), slope(1, 0.24, 0, 1.408), slope(-1, 0.24, 0, 1.408)],
   block(-0.55, 1.9, -0.93, 0.55, 2.38, 0.12), block(-0.73, 1.4, -2.22, 0.73, 1.7, -1.48), ...CAR.wheels.map(([a, , d]) => block(Math.min(a * 0.83, a * 1.17), 0, d - CAR.r, Math.max(a * 0.83, a * 1.17), CAR.r * 2, d + CAR.r)),
 ];
-let heliShell = null; const helis = () => (heliShell ??= [...HELI_PLATES, ...GLASS].map((p) => block(...p))), lifts = new Map(), lifted = (b) => { const p = liftPlates(b); let l = lifts.get(p); if (!l) lifts.set(p, (l = [...p, ...(b.burnt ? [] : LIFT_GLASS)].map((q) => block(...q)))); return l; }, shellOf = (b) => (b.kind === LIFT ? [[0, lifted(b)]] : b.kind === 2 || b.kind === BOAT || b.kind === AMPHIB ? platesOf(b).map(([g, list, z0]) => [g, list.map((p) => block(...p)), z0]) : [[0, b.kind ? helis() : SHELL]]);   // (made when first asked for: heli.js reads this file and this one reads it)
+const shellOf = (b) => { const k = kindOf(b); return k.closed ? k.closed(b) : platesOf(b).map(([g, list, z0]) => [g, list.map((p) => block(...p)), z0]); };
 // when a line from o along d is inside a part: [in, out, the side it comes in by]; in > out: never
 function through(part, o, d) {
   let t0 = -Infinity, t1 = Infinity, by = null; for (const p of part) { const off = p[0] * o[0] + p[1] * o[1] + p[2] * o[2] - p[3], v = p[0] * d[0] + p[1] * d[1] + p[2] * d[2]; if (Math.abs(v) < 1e-9) { if (off > 0) return [1, 0, null]; continue; } const t = -off / v; if (v < 0) { if (t > t0) { t0 = t; by = p; } } else if (t < t1) t1 = t; } return [t0, t1, by];
@@ -257,7 +258,7 @@ function through(part, o, d) {
 // As carHit, and car: which. One that begins inside was driven into: it is put back on the side where the car met it (t 0).
 export function shellHit(map, ax, ay, az, dx, dy, dz) {
   let best = null; for (const c of map.cars || []) {
-    const b = c.box, r = b.r, ox = ax - b.x, oy = ay - b.y, oz = az - b.z, l2 = dx * dx + dy * dy + dz * dz || 1e-9, m = clamp(-(ox * dx + oy * dy + oz * dz) / l2, 0, 1); if ((ox + dx * m) ** 2 + (oy + dy * m) ** 2 + (oz + dz * m) ** 2 > (c.kind === LIFT ? 130 : c.kind ? 90 : 11)) continue;
+    const b = c.box, r = b.r, ox = ax - b.x, oy = ay - b.y, oz = az - b.z, l2 = dx * dx + dy * dy + dz * dz || 1e-9, m = clamp(-(ox * dx + oy * dy + oz * dz) / l2, 0, 1); if ((ox + dx * m) ** 2 + (oy + dy * m) ** 2 + (oz + dz * m) ** 2 > kindOf(c).shell) continue;
     const into = (x, y, z) => [0, 3, 6].map((i) => r[i] * x + r[i + 1] * y + r[i + 2] * z), o0 = into(ox, oy, oz), d0 = into(dx, dy, dz); o0[1] += cogOf(c); let by = null, t = 2, back = 0, inside = null, round = 0;
     for (const [g, shell, z0] of shellOf(b)) { const o = turn(z0 ? [o0[0], o0[1], o0[2] - z0] : o0, -g), d = turn(d0, -g); for (const part of shell) { const [t0, t1, p] = through(part, o, d); if (t0 > t1 || t1 < 0 || t0 > 1 || !p) continue; if (t0 >= 0) { if (t0 < t) { t = t0; by = p; round = g; } continue; }
       const e0 = into(dx - c.vx / 60, dy - c.vy / 60, dz - c.vz / 60), e = turn(e0, -g), [k, , q] = through(part, o, e); if (q && k < back) { back = k; by = q; t = 0; inside = e0; round = g; } } }
@@ -287,7 +288,7 @@ function makeRoom(map,c,s,seat) {
   if (!id || id === s.id) return true;
   if (!canBoard(map,s,id)) return false;
   let next = c.kind === LIFT ? freePlace(c) : -1;
-  if (next < 0 && (c.kind === 2 || c.kind === BOAT) && !c.seats[2]) next = 2;
+  if (next < 0 && kindOf(c).turret && !c.seats[2]) next = 2;
   if (next < 0) next = seatsOf(c).findIndex((_,k) => !c.seats[k]);
   if (next >= 0) c.seats[next] = id;
   // The server moves the bot while it still owns its old seat, so normal
@@ -301,7 +302,7 @@ export const shut = (map, c) => inShut(map, c.x, c.z, 0, true);
 export const byShut = (map, s) => !!map.shut && !s.ride && !s.air && !!map.cars?.some((c) => c.hp > 0 && Math.hypot(c.x - s.x, c.z - s.z) < (c.kind ? 5 : 3) && Math.abs(c.y - s.y) < 4 && shut(map, c));
 export function seatFor(map, s) {
   let best = null, least = REACH_CAR; (map.cars || []).forEach((c, i) => {
-    if (shut(map, c)) return; if (c.kind) { const at = (c.kind === 2 ? byHatch : c.kind === BOAT || c.kind === AMPHIB ? byRail : c.kind === LIFT ? bySide : byCockpit)(map, c, s); if (at && at.off < least) { best = { car: i + 1, seat: at.seat }; least = at.off; } return; }
+    if (shut(map, c)) return; if (c.kind) { const at = BOARDS[kindOf(c).board](map, c, s); if (at && at.off < least) { best = { car: i + 1, seat: at.seat }; least = at.off; } return; }
     const v = Math.hypot(c.vx, c.vz); if (v > CATCH || c.hp <= 0 || (v > 1 && !upright(c)) || (s.team && c.seats.some((id) => id && id !== s.id && map.teamOf?.(id) !== s.team))) return; const b = c.box, dx = s.x - b.x, dz = s.z - b.z, along = c.vx * b.sin + c.vz * b.cos, more = v > 1 ? Math.min(0.7, v * 0.1) : 0; if (Math.abs(s.y + CAR.cog - b.y) > 1.8) return; let off = Infinity, a = 0, d = 0;
     for (let t = 0; t <= (more ? LATE : 0); t += LATE / 4) { const x = dx + c.vx * t, z = dz + c.vz * t, A = x * b.cos - z * b.sin, D = x * b.sin + z * b.cos; if (more && D * Math.sign(along) > 2.2) continue; const o = Math.hypot(Math.max(0, Math.abs(A) - BOX.side), Math.max(0, D - BOX.front, BOX.back - D)) - more; if (o < off) { off = o; a = A; d = D; } } if (off >= least) return;   // (not from in front of it: there it runs him over)
     let seat = -1, l = 1e9; SEATS.forEach((q, k) => { const w = k ? Math.hypot(a - q.door[0], d - q.door[1]) + (c.seats[k] ? 20 : 0) : 0; if (canBoard(map,s,c.seats[k]) && w < l) { l = w; seat = k; } }); if (seat >= 0) { best = { car: i + 1, seat }; least = off; }   // (a human gets first choice of the wheel)
@@ -461,7 +462,7 @@ export function upRamp(map, s) {
 
 // thrown by a blast at (x, y, z): away and up, turning as it goes. push: kg m/s
 export function shove(map, c, x, y, z, push) {
-  const dx = c.x - x, dy = c.y + 0.8 - y, dz = c.z - z, l = Math.hypot(dx, dy, dz) || 1, v = push / massOf(c); c.still = 0; if (c.kind === 2) return jolt(c, x, y, z, v); if (c.kind === BOAT) return rock(c, x, y, z, v); if (c.kind === AMPHIB) return heave(c, x, y, z, v); if (c.kind) return buffet(map, c, x, y, z, v); c.vx += dx / l * v; c.vy += Math.max(0.35, dy / l) * v; c.vz += dz / l * v; c.wx += dz / l * v * 0.35; c.wz -= dx / l * v * 0.35;
+  const dx = c.x - x, dy = c.y + 0.8 - y, dz = c.z - z, l = Math.hypot(dx, dy, dz) || 1, v = push / massOf(c); c.still = 0; if (c.kind) return kindOf(c).knock(map, c, x, y, z, v); c.vx += dx / l * v; c.vy += Math.max(0.35, dy / l) * v; c.vz += dz / l * v; c.wx += dz / l * v * 0.35; c.wz -= dx / l * v * 0.35;
 }
 // ---- where they stand when the match begins ----
 export function parked(map) {
@@ -476,4 +477,13 @@ export const asTold = (c) => boxOf({ kind: c.kind, hp: c.hp, gy: c.gy, radar: c.
 const restOf = (c, i, m) => c.y + m[1] * CAR.wheels[i][0] + m[4] * (CAR.wheels[i][1] - CAR.cog) + m[7] * CAR.wheels[i][2];
 export function travels(c) { if (c.kind) return [0, 0, 0, 0]; axes(c, T); return CAR.wheels.map((_, i) => clamp((c[`h${i}`] - restOf(c, i, T)) / Math.max(0.3, T[4]), -CAR.droop, CAR.bump)); }
 // What was told, made ready for drive(): good enough to begin with, until the server's exact numbers come
-export function fromTold(c) { if (c.kind) { c.wx = c.wy = c.wz = 0; if (c.kind === AMPHIB) c.sea = 0; if (c.kind === 2 || c.kind === BOAT || c.kind === AMPHIB) c.still = 0; else c.load = 0; c.hit = 0; c.home = { x: c.x, z: c.z, yaw: heading(c) }; if (c.kind === LIFT) c.band = -1; c.box = boxOf(c); return c; } axes(c, T); const f = T[6] * c.vx + T[7] * c.vy + T[8] * c.vz; for (let i = 0; i < 4; i++) { c[`h${i}`] = restOf(c, i, T) + c.travel[i] * T[4]; c[`u${i}`] = c.vy; c[`o${i}`] = f / CAR.r; } c.wx = c.wy = c.wz = 0; c.still = 0; c.hit = 0; c.load = [1, 1, 1, 1]; c.home = { x: c.x, z: c.z, yaw: heading(c) }; c.box = boxOf(c); return c; }
+export function fromTold(c) { if (c.kind) { c.wx = c.wy = c.wz = 0; if (c.kind === AMPHIB) c.sea = 0; if (!flies(c)) c.still = 0; else c.load = 0; c.hit = 0; c.home = { x: c.x, z: c.z, yaw: heading(c) }; if (c.kind === LIFT) c.band = -1; c.box = boxOf(c); return c; } axes(c, T); const f = T[6] * c.vx + T[7] * c.vy + T[8] * c.vz; for (let i = 0; i < 4; i++) { c[`h${i}`] = restOf(c, i, T) + c.travel[i] * T[4]; c[`u${i}`] = c.vy; c[`o${i}`] = f / CAR.r; } c.wx = c.wy = c.wz = 0; c.still = 0; c.hit = 0; c.load = [1, 1, 1, 1]; c.home = { x: c.x, z: c.z, yaw: heading(c) }; c.box = boxOf(c); return c; }
+// how one gets into the kinds that have no doors like a car's
+const BOARDS = { hatch: byHatch, rail: byRail, side: bySide, cockpit: byCockpit };
+// ---- what it is (vehicles.js) ----
+describe(0, () => ({
+  name: 'car', sign: 'car', spec: CAR, seats: SEATS, exact: EXACT, body: CAR_BODY, along: SPAN, room: 3.4, over: 1.9, bump: 14, under: 0.35, bullet: 10, shell: 11, wide: 3.6, slot: (seat) => (seat === ROOF_SEAT ? HATCH : 0), ring: ROOF_SEAT, roof: ROOF, board: 'door', fill: [1, 4, 2, 3, 0], crew: SEATS.length,
+  stand, drive, knock: shove, plates: (b) => [[0, carPlates(b)]], closed: () => [[0, SHELL]], muzzle: roofMuzzle,
+  tell: (w, c) => { for (const t of travels(c)) w.i8(t * 800); w.u8(c.tyres); }, hear: (r, c) => { c.travel = [r.i8() / 800, r.i8() / 800, r.i8() / 800, r.i8() / 800]; c.tyres = r.u8(); }, blend: [],
+  lasts: 420, call: 80, aim: 2, hunted: { first: 4, then: 13, more: 8, spared: 18, reach: 85 },
+}));

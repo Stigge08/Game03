@@ -1,6 +1,7 @@
 // Bots in tanks and helicopters: who takes one, driving the tank and firing its gun, flying the attack helicopter and firing
 // its rockets and nose gun, flying the others to a flag in the transport helicopter, and home for fuel. As everywhere, a bot
 // only makes up the input a player could send: levers, view and buttons. Cars are motor.js, which calls this.
+import { kindOf } from '../shared/vehicles.js';
 import { dry, depotAt, sideOf } from '../shared/fuel.js';
 import { BTN, CMD, TICK_RATE, fights } from '../shared/sim.js';
 import { AIR } from '../shared/emplacement.js';
@@ -24,7 +25,7 @@ import { Boats } from './boats.js';
 import { KIND as AMPHIB } from '../shared/amphib.js';
 import { Ferries } from './ferries.js';
 
-const HELICOPTER = 1, ARMOUR = 2;
+const ARMOUR = 2;
 const AFOOT = 110, SEATED = 70;          // how far one walks to an empty one, and to one with a free seat (m)
 const THEIRS = 25 * TICK_RATE;           // so long an empty one is left to the people of that side
 const BURNING = 15;                      // %: so little left that nobody should be asked to get in
@@ -33,8 +34,7 @@ const FLY = 38, LOWERS = 16, SHY = 30;    // m over the ground on the way; over 
 const SOON = 260;                        // m: on its way home, so near that whoever comes back to life goes there to meet it
 const SALVO = 5;                         // rockets at a vehicle in one run
 const LOOK = 12;                         // ticks between two looks for something to shoot at
-const flying = (c) => c.kind === HELICOPTER || c.kind === LIFT;
-const shores = (c) => c.kind === BOAT || c.kind === AMPHIB;   // (they lie by the water, and one gets to them by the soldiers' own squares)
+const flying = (c) => !!kindOf(c).flies, shores = (c) => !!kindOf(c).floats;   // (they lie by the water, and one gets to them by the soldiers' own squares)
 export class Crews {
   constructor(motor) { this.motor = motor; this.game = motor.game; this.battle = motor.battle; this.luck = motor.luck; this.yards = new Yards(); this.homes = new Map(); }
   open() { this.sent = null; (this.boats ??= new Boats(this)).open(); (this.ferries ??= new Ferries(this)).open(); this.yards = new Yards(); this.homes.clear(); }
@@ -48,7 +48,7 @@ export class Crews {
       if ((shores(c) || deck && c.kind === LIFT ? coming > (c.kind === BOAT ? 2 : deck ? 7 : 6) : coming) || (this.game.garage.people(p.team) && (c.alone || 0) < THEIRS && !p.bot.crew)) return Infinity; for (const q of players.values()) if (!q.bot && q.team === p.team && q.alive && !q.s.dead && !q.s.ride && Math.hypot(q.s.x - c.x, q.s.z - c.z) < 30) return Infinity;   // (people first)
       return left - 60;
     }
-    if (c.kind === AMPHIB && pilot.bot?.in?.phase !== 'load') return Infinity; const seats = c.kind === LIFT || c.kind === AMPHIB ? seatsOf(c).length : c.kind === ARMOUR || c.kind === BOAT ? 3 : 2, free = seats - c.seats.slice(0, seats).filter(Boolean).length - coming; return free > 0 ? left - 40 : Infinity;
+    if (c.kind === AMPHIB && pilot.bot?.in?.phase !== 'load') return Infinity; const seats = kindOf(c).crew, free = seats - c.seats.slice(0, seats).filter(Boolean).length - coming; return free > 0 ? left - 40 : Infinity;
   }
   // does one stand at his base that nobody is on his way to? Then he drops in there rather than at a flag, one for each
   waits(p, now) {

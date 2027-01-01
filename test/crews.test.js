@@ -35,6 +35,9 @@ test('a helicopter’s crew takes off, attacks a car’s crew with rockets, and 
 test('low on fuel a helicopter goes home, stands there until it is full, and on a stretch without fuel depots gets out', () => {
   const { map, add, sit, bot, run } = field(), c = add(newHeli(map, -200, 0, 0)); aloft(map, c, 0, 40, 100, 0); c.home = { x: -200, z: 0, yaw: 0 }; c.fuel = 12; const p = bot(1, 0, 0); sit(p, c, 0); assert.ok(run(40, () => c.down), `at ${c.x} ${c.y} ${c.z}`); assert.ok(Math.hypot(c.x + 200, c.z) < 3, `${c.x} ${c.z}`); assert.ok(c.hp > 95, `landed hard: ${c.hp}`); assert.ok(run(60, () => !p.s.ride));
 });
+test('two that come home together to pads side by side both get down', () => {
+  const { map, add, sit, bot, run } = field(), all = [0, 24].map((z, k) => { const c = add(newHeli(map, -200, z, 0)); aloft(map, c, 0, 40, 100 + k * 12, 0); c.home = { x: -200, z, yaw: 0 }; c.fuel = 12; sit(bot(1, 0, 0), c, 0); return c; }); const down = new Set(); assert.ok(run(75, () => { all.forEach((c) => { if (c.down) down.add(c); }); return down.size === 2; }), all.map((c) => `${c.x.toFixed()} ${c.y.toFixed()} ${c.z.toFixed()}`).join(', ')); for (const c of all) assert.ok(c.hp > 90, `${c.hp}`);
+});
 test('it goes round the reach of their anti-air guns', () => {
   const { g, map, add, sit, bot, run } = field(), c = add(aloft(map, newHeli(map, 0, 0, 0), 0, 40, 0, 0)), p = bot(1, 0, 0); map.guns = [{ kind: 0, hp: 100, team: 2, x: 8, z: 100, reach: 60 }]; g.guns.list = map.guns; g.guns.update = () => {}; g.battle.bots.motor.crews.busiest = () => 1; sit(p, c, 0); let near = 999; run(25, () => { near = Math.min(near, Math.hypot(c.x - 8, c.z - 100)); }); assert.ok(near > 66, `${near} m from the gun`); assert.ok(c.z > 180, 'and beyond');
 });

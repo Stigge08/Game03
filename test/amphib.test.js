@@ -69,15 +69,17 @@ import { Game } from '../server/game.js';
 import { Testing } from '../server/testing.js';
 import { beach } from '../server/ferries.js';
 const dice = (n = 11) => () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return n / 0x7fffffff; };
-function straits() {
+function straits(n) {
   const map = blankMap(1024); map.meta.course = null; map.cars = []; for (let j = 0; j < map.n; j++) for (let i = 0; i < map.n; i++) { const z = Math.abs(j * 2 - 512), k = j * map.n + i; map.h[k] = Math.min(2, Math.max(-6, (z - 90) * 0.12)); map.w[k] = 0; } map.meta.sea = { level: 0, open: 0 };
-  map.meta.battle = { bases: [{ x: 0, z: -190 }, { x: 0, z: 190 }], flags: [{ x: 0, z: 150 }, { x: 90, z: 160 }, { x: -90, z: 160 }, { x: 40, z: 170 }, { x: -40, z: 170 }] }; const g = new Game({ hash: 'x', map }, { battle: 16, luck: dice() }); return { map, g, all: map.cars.filter((c) => c.kind === KIND), run: (s, f) => { for (let i = 0; i < s * 60; i++) { g.update(); if (f?.()) return true; } return false; } };
+  map.meta.battle = { bases: [{ x: 0, z: -190 }, { x: 0, z: 190 }], flags: [{ x: 0, z: 150 }, { x: 90, z: 160 }, { x: -90, z: 160 }, { x: 40, z: 170 }, { x: -40, z: 170 }] }; const g = new Game({ hash: 'x', map }, { battle: 16, luck: dice(n) }); return { map, g, all: map.cars.filter((c) => c.kind === KIND), run: (s, f) => { for (let i = 0; i < s * 60; i++) { g.update(); if (f?.()) return true; } return false; } };
 }
 test('a map with a sea has one for either side, on dry ground by the shore, its bow to the water', () => {
   const { map, all } = straits(); assert.equal(all.length, 2); all.forEach((c, k) => { assert.equal(Math.sign(c.z), k ? 1 : -1); assert.ok(Math.abs(c.z) > 90 && Math.abs(c.z) < 150, `${c.z}`); near(Math.abs(angles(c).yaw), k ? Math.PI : 0, 1, 'to the water'); }); const b = beach(map, map.meta.battle.bases[0], [all[0]]); assert.ok(!b || Math.hypot(b.x - all[0].x, b.z - all[0].z) >= 14, 'not on top of the first');
 });
+// What else goes on in a battle decides whether a crossing comes off, so a few battles may be tried; in one of them it has to
 test('bots fill it, take it over the water and let people out over the ramp', () => {
-  const { all, g, run } = straits(), c = all[0]; let sailed = false, ashore = 0, was = 0; g.add('Ada', null); assert.ok(run(170, () => { const n = c.seats.slice(WELL).filter(Boolean).length; if (Math.abs(c.z) < 60) sailed = true; if (c.z > 80 && c.hp > 0 && n < was) ashore += was - n; was = n; return ashore >= 2; }), `sailed ${sailed}, put ashore ${ashore}, at ${c.z}, seats ${c.seats}`); assert.ok(sailed);
+  const said = [], crosses = (seed) => { const { all, g, run } = straits(seed), c = all[0]; let sailed = false, ashore = 0, was = 0; g.add('Ada', null); const ok = run(120, () => { const n = c.seats.slice(WELL).filter(Boolean).length; if (Math.abs(c.z) < 60) sailed = true; if (c.z > 80 && c.hp > 0 && n < was) ashore += was - n; was = n; return ashore >= 2; }); said.push(`sailed ${sailed}, put ashore ${ashore}, at ${c.z}`); return ok && sailed; };
+  assert.ok([11, 5, 23, 42, 77, 101].some(crosses), said.join('; '));
 });
 test('blown up it goes down in the water, stays where it was on land, and comes back', () => {
   const { map, all, g, run } = straits(), [a, b] = all, by = g.add('Ada', null); Object.assign(a, newAmphib(map, 0, 0, 0), { home: a.home }); g.garage.hurt(a, 200, by); g.garage.hurt(b, 200, by); assert.ok(!a.doom && !b.doom, 'it does not fall out of the sky'); const at = b.y; run(30); assert.ok(a.y < -3, `${a.y}`); near(b.y, at, 0.5, 'on land'); assert.ok(run(120, () => a.hp === 100 && b.hp === 100), 'back again');

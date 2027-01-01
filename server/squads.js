@@ -1,3 +1,4 @@
+import { kindOf } from '../shared/vehicles.js';
 import { inShut } from '../shared/fort.js';
 import { track } from './service.js';
 // Who is in which squad (shared/squad.js), who leads it and which flag it goes for. People come together: they fill one squad after another
@@ -23,7 +24,6 @@ import { CALM } from './combat.js';
 // The places tried beside a mate, best first: [metres behind him, how far round from straight behind (radians, + on his left)].
 // Just left of straight behind him he stands clear of the newcomer's own back; wider, and at last all round, where that is taken
 const PLACES = []; for (const wide of [0.18, 0, -0.18, 0.4, -0.4, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2, 2.8, -2.8]) for (const r of [4.5, 5, 4, 6, 3.4, 7.5, 9.5]) PLACES.push([r, wide]); PLACES.sort((a, b) => cost(a) - cost(b)); function cost([r, w]) { return Math.abs(r - 4.5) * 0.12 + Math.abs(w - 0.18); }
-const WIDE = [2, 4, 2.7, 6, 5], CALLS = [80, 160, 100, 160, 120];   // by kind of vehicle: how near the middle of it he must aim, and from how far he may ask for a ride, m
 const MOST = 8, QUIET = 3 * TICK_RATE, CLEAR = 15, WAY = 130, ALONG = 45, SLICE = 2500;   // squads on a side; ticks since he was hurt or shot at; metres to the nearest enemy; metres round the leader within which the others find their way to him; how near him they must be to go with him when he goes where he sent them; squares of the way home worked out in one tick
 // from his eyes, and from the shoulder the view goes over, turned to him as he will be (facing in shared/battle.js)
 function sees(map, x, h, z, s, y) { const l = Math.hypot(s.x - x, s.z - z), rx = -(s.z - z) / l * 0.42, rz = (s.x - x) / l * 0.42; return !meet(map, x, h + 1.58, z, s.x, y, s.z) && !meet(map, x + rx, h + 1.58, z + rz, s.x, y, s.z); }
@@ -124,9 +124,9 @@ export class Squads {
       const tool = classOf(m).tool;
       const kind = car ? SAY.RIDE : tool === MEDPACK ? SAY.MEDIC : tool === AMMO ? SAY.AMMO : 0;
       if (!kind) continue;
-      const at = car || m, wide = WIDE[car?.kind || 0], h = car ? 0.4 : m.prone ? 0.4 : m.crouch ? 0.9 : 1.25;
+      const at = car || m, wide = car ? kindOf(car).aim : 2, h = car ? 0.4 : m.prone ? 0.4 : m.crouch ? 0.9 : 1.25;
       const dx = at.x - x, dy = at.y + h - y, dz = at.z - z, along = dx*ax + dy*ay + dz*az;
-      if (along <= 0 || along >= nearest || along > (car ? CALLS[car.kind || 0] : 50)) continue;
+      if (along <= 0 || along >= nearest || along > (car ? kindOf(car).call : 50)) continue;
       if (Math.hypot(dx - along*ax, dy - along*ay, dz - along*az) > (car ? wide : 0.85) + along * 0.014) continue;
       const hit = meet(map, x, y, z, at.x, at.y + h, at.z, true);
       if (hit && (!car || (hit.car !== car && hit.of !== car))) continue;
@@ -254,9 +254,7 @@ export class Squads {
   // the seat someone who drops in gets: the wheel only when no other is free
   seat(c, human = true) {
     if (c.doom) return -1;
-    const order = c.kind === 3 ? c.seats.map((_,k)=>k).slice(CREW)
-      : c.kind === 6 ? [2,3,4,5,6,7,8,9,1,0]
-      : c.kind === 2 || c.kind === 4 ? [1,2,0] : c.kind ? [1,0] : [1,4,2,3,0];
+    const order = kindOf(c).fill;
     const free = order.find(k=>!c.seats[k]);
     if (free !== undefined) return free;
     if (!human) return -1;

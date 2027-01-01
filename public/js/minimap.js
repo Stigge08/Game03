@@ -1,6 +1,7 @@
 // The small map in the corner: the land round him with its roads and houses, turned so that up is where he looks. On it are
 // the flags, the cars, his own side, and those of the enemy who are spotted. Who is spotted the server says (server/spotting.js).
 // The land is painted once; each picture copies the part of it that shows and draws the marks on top.
+import { kindOf } from '/shared/vehicles.js';
 import { K, M, PROPS, toWorld } from '/shared/houses.js';
 import { heading } from '/shared/car.js';
 import { flagName, inPlay } from '/shared/battle.js';
@@ -46,7 +47,7 @@ export class Minimap {
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 11px "Segoe UI", system-ui, sans-serif'; c.lineWidth = 1.5;
     if (b && team) apart(b.flags.map((g, i) => { const p = at(g.x, g.z), [x, y] = held(p[0], p[1], half - MARGIN); return { g, i, x, y }; }), half - MARGIN, 18).forEach(({ g, i, x, y }) => { const own = !g.owner ? 0 : g.owner === team ? 1 : 2, goal = squad?.flag === i; c.globalAlpha = inPlay(b, g) ? 1 : 0.45; c.fillStyle = ['rgba(20,25,22,.85)', '#1f5fae', '#a5301f'][own]; c.strokeStyle = goal ? MATE : ['#fff', '#9ccbff', '#ffb3a6'][own]; c.lineWidth = goal ? 2.5 : 1.5; c.beginPath(); c.rect(x - 7.5, y - 7.5, 15, 15); c.fill(); c.stroke(); c.fillStyle = '#fff'; c.fillText(flagName(b, i), x, y + 0.5, 14); }); c.globalAlpha = 1;
     // cars: ours blue, empty ones white. Theirs show as the soldiers in them do, when they are spotted
-    const sides = new Map(others.map((o) => [o.id, o.team])); for (const v of cars || []) { if (v.hp <= 0) continue; const who = v.seats.find((id) => id && sides.has(id)), foe = who && team && sides.get(who) !== team; if (foe || (s.ride && cars[s.ride - 1] === v)) continue; const p = at(v.x, v.z); if (inside(p)) this[['car', 'heli', 'tank', 'lift', 'boat', '', 'wader'][v.kind || 0]](p, yaw - heading(v), who ? US : '#e9ece6'); }
+    const sides = new Map(others.map((o) => [o.id, o.team])); for (const v of cars || []) { if (v.hp <= 0) continue; const who = v.seats.find((id) => id && sides.has(id)), foe = who && team && sides.get(who) !== team; if (foe || (s.ride && cars[s.ride - 1] === v)) continue; const p = at(v.x, v.z); if (inside(p)) this[kindOf(v).sign](p, yaw - heading(v), who ? US : '#e9ece6'); }
     for (const q of sentries) { const p = at(q.x, q.z); if (!inside(p)) continue; c.fillStyle = US; c.strokeStyle = '#0c1a2a'; c.lineWidth = 1; c.beginPath(); for (let i = 0; i < 3; i++) c.lineTo(p[0] + Math.sin(i * 2.094) * 5.5, p[1] - Math.cos(i * 2.094) * 5.5); c.closePath(); c.fill(); c.stroke(); }   // (our sentry guns)
     for (const q of charges) { const p = at(q.x, q.z); if (!inside(p)) continue; c.fillStyle = US; c.strokeStyle = '#0c1a2a'; c.lineWidth = 1; c.beginPath(); c.arc(p[0], p[1], 3.2, 0, TURN); c.fill(); c.stroke(); }   // (our breach packs and proximity bombs)
     // the enemy, as far as they are spotted

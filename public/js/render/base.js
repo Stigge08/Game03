@@ -7,11 +7,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { headOf } from '/shared/lights.js';
 import { lit } from './light.js';
 import { box, dyed, rod, tube } from './sentry.js';
-import { FORT, PADS_AT, beyond, buildings, fortsOf, fromFort, things } from '/shared/fort.js';
+import { ASPHALT, FORT, PADS_AT, beyond, buildings, fortsOf, fromFort, things } from '/shared/fort.js';
 import { CONCRETE, GONE, K, KINDS, M, PROPS, spot, toWorld } from '/shared/houses.js';
 import { heightAt } from '/shared/terrain.js';
 
-const OLIVE = 0x4b5138, LEAF = 0x5d6b38, DARK = 0x23251f, STEEL = 0x6a6d66, GREY = 0x8b897f, PALE = 0xb5b2a4, SAND = 0xa8946a, WOOD = 0x86693f, YELLOW = 0xc79a1c, RED = 0x8f2418, WHITE = 0xd6d3c6, LAMP = 0xf4efd8, SCREEN = 0x8ff5e0, GLOW = 0xd8f3d2, BEACON = 0xff1008, ASPHALT = 0x423f39, WORN = 0x6d5c40, INDOORS = 75;
+const OLIVE = 0x4b5138, LEAF = 0x5d6b38, DARK = 0x23251f, STEEL = 0x6a6d66, GREY = 0x8b897f, PALE = 0xb5b2a4, SAND = 0xa8946a, WOOD = 0x86693f, YELLOW = 0xc79a1c, RED = 0x8f2418, WHITE = 0xd6d3c6, LAMP = 0xf4efd8, SCREEN = 0x8ff5e0, GLOW = 0xd8f3d2, BEACON = 0xff1008, TAR = 0x423f39, WORN = 0x6d5c40, INDOORS = 75;
 const { halfX: X, halfZ: Z } = FORT;
 // each as seen from its middle, on the ground
 const SHAPES = {
@@ -88,8 +88,9 @@ function details(put) {
   const sign = [box(1.1, 0.8, 0.05, 0, 0, 0, YELLOW), box(0.95, 0.1, 0.06, 0, 0.2, 0, DARK), box(0.7, 0.26, 0.06, 0, -0.12, 0, DARK)]; for (const [n, x, z, t] of [['wall front', -10, -Z - 0.05, 0], ['wall front', -33, -Z - 0.05, 0], ['wall side', -X - 0.05, 18, 1], ['wall right', X + 0.05, -14, 1], ['wall rear', 12, Z + 0.05, 0]]) put('out', sign.map((g) => g.clone()), x, 1.75, z, t, { name: n });
   for (const [x, z, t] of [[16.2, -Z + 3, 0], [-X + 3, -19.2, 1]]) { const l = [box(0.4, 1.1, 0.4, 0, 0.55, 0, YELLOW)]; for (let i = 0; i < 9; i++) l.push(box(0.1, 0.72, 0.1, 0, 1.4 + i * 0.72, 0, i & 1 ? WHITE : RED)); put('out', l, x, 0, z, t); }
   // on the ground
-  const road = (x0, x1, z0, z1, c = ASPHALT) => put('paint', [flat(x1 - x0, z1 - z0, 0, 0, c)], (x0 + x1) / 2, -0.03, (z0 + z1) / 2); road(6, 15, -Z - 13, -0.5); road(-X - 13, 6, -18, -9); road(-44.5, 6, -9, -0.5);
-  for (const [x, z, r] of [[-14, -27, 3.4], [24, -31, 3], [22, -8, 2.6], [-52, 24, 3.2], [30, -4, 2.2], [-24, -22, 2.4], [-1, -30, 2.8]]) put('paint', [tint(new THREE.CircleGeometry(r, 11).rotateX(-Math.PI / 2).scale(1, 1, 0.7), WORN)], x, -0.035, z, x & 1);
+  // (just under the slabs: any lower, and the soft ground round one's feet comes up through it)
+  for (const [x0, x1, z0, z1] of ASPHALT) put('paint', [flat(x1 - x0, z1 - z0, 0, 0, TAR)], (x0 + x1) / 2, -0.008, (z0 + z1) / 2);
+  for (const [x, z, r] of [[-14, -27, 3.4], [24, -31, 3], [22, -8, 2.6], [-52, 24, 3.2], [30, -4, 2.2], [-24, -22, 2.4], [-1, -30, 2.8]]) put('paint', [tint(new THREE.CircleGeometry(r, 11).rotateX(-Math.PI / 2).scale(1, 1, 0.7), WORN)], x, -0.014, z, x & 1);
   for (const [x, z] of PADS_AT) put('paint', [ring(4.1, 4.45, 0, 0, YELLOW)], x, 0.012, z); for (const x of [-15, -8.5, -4.5, 0.3, 4.5, 13.6]) put('paint', [flat(0.16, 20, 0, 0, YELLOW)], H.x + x, 0.012, H.z - 1); put('paint', [flat(hx * 2 - 1, 0.25, 0, 0, YELLOW)], H.x, 0.012, H.z - hz - 1.2);
 }
 let made = null;

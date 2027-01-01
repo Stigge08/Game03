@@ -6,7 +6,7 @@ import { CELL, DRY, heightAt, waterAt } from '/shared/terrain.js';
 import { SAND } from '/shared/sea.js';
 import { topAt as floorAt } from '/shared/houses.js';
 import { Houses, clearing } from './houses.js';
-import { beyond, fortsOf } from '/shared/fort.js';
+import { beyond, fortsOf, onAsphalt } from '/shared/fort.js';
 import { Ruins } from './ruins.js';
 import { Grass, NATURE } from './grass.js';
 import { Q } from './quality.js';
@@ -105,7 +105,7 @@ function landMaterial(cover, soft = null) {   // cover: 1 where grass stands on 
 // how deep the ground gives way: x snow, y mud (metres); snowAt: how white it is
 const SOFT = `
 float snowAt(vec2 p, float y, float slope, float w){ y += 34. * season.y; if (y < 84. && lying < .01) return 0.; float n = vn(p * .31) * .6 + vn(p * 1.9) * .4; return max(smoothstep(104., 128., y + (n - .5) * 40.) * (1. - smoothstep(.3, .5, slope)), smoothstep(0., .35, lying * 1.5 - .1 - n * .5) * (1. - smoothstep(.2, .42, slope + (n - .5) * .16)) * smoothstep(.02, .22, w)); }
-vec2 softOf(float s, float slope, float w){ float flat_ = 1. - smoothstep(.06, .2, slope); return vec2(s * .17 * (1. - smoothstep(.2, .4, slope)), max(wet * .05, .045 * (1. - smoothstep(.65, 1.15, w))) * flat_ * (1. - s) * smoothstep(-.35, -.1, w)); }
+vec2 softOf(float s, float slope, float w){ float flat_ = 1. - smoothstep(.06, .2, slope); return vec2(s * .17 * (1. - smoothstep(.2, .4, slope)), max(wet * .05, .045 * (1. - smoothstep(.65, 1.15, w))) * flat_ * (1. - s) * smoothstep(-.35, -.1, w) * smoothstep(0., .03, abs(w))); }   // (exactly 0: under a floor or asphalt, where it is firm)
 vec2 softAt(vec2 p, float y, float slope, float w){ return softOf(snowAt(p, y, slope, w), slope, w); }`;
 export class Land {
   constructor(map, compact = false) { this.compact = compact; this.shadows = new Shade(); this.reach = { value: map.half }; this.group = new THREE.Group(); this.cast = new LandCast(); this.exact = { value: null }; this.coarse = { value: null }; this.span = { value: new THREE.Vector2() }; this.cover = { cover: { value: 0 }, nearer: { value: 1 }, pad: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) } }; this.mat = landMaterial(this.cover); this.setMap(map); }
@@ -136,12 +136,18 @@ export class Land {
     for (const f of fortsOf(this.map)) for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) { const x = i * CELL - this.map.half, z = j * CELL - this.map.half, off = beyond(f, x, z), k = j * n + i; if (off > 2.5) continue; const bare = ROAD + 0.35 * Math.max(0, Math.sin(x * 0.31 + z * 0.17) * Math.sin(z * 0.27 - x * 0.11)); if (off <= 0 && this.map.meta.sea) this.wet[k] = bare; else if (this.wet[k] > bare) this.wet[k] = bare + (this.wet[k] - bare) * Math.max(0, off / 2.5) ** 2; }
   }
   // other houses stand on it than before
-  built() { const e = this.exact.value, E = e.image.data; for (let k = 0; k < this.wet.length; k++) E[k * 4 + 3] = this.wet[k]; clearing(this.map, this.wet, E); e.needsUpdate = true; }
+  built() { const e = this.exact.value, E = e.image.data; for (let k = 0; k < this.wet.length; k++) E[k * 4 + 3] = this.wet[k]; clearing(this.map, this.wet, E); this.paved(E); e.needsUpdate = true; }
+  // the asphalt of the bases is as bare as the floor of a house
+  paved(E) {
+    const { n, half } = this.map; for (const f of fortsOf(this.map)) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = i * CELL - half, z = j * CELL - half; if (Math.abs(x - f.x) < 90 && Math.abs(z - f.z) < 90 && onAsphalt(f, x, z, 1)) E[(j * n + i) * 4 + 3] = 0;
+    }
+  }
   // the map for shaders: height, normal x and z, height over water. `exact` has every point; `coarse` every second one,
   // smoothed between, and goes on past the edges mirrored as the far land does (uv = (place + span.x) * span.y)
   textures() {
     const { n, h, half } = this.map, c = (n + 1) >> 1, E = new Float32Array(n * n * 4), C = new Uint16Array(c * c * 4), H = THREE.DataUtils.toHalfFloat;
-    for (let k = 0; k < n * n; k++) { E[k * 4] = h[k]; E[k * 4 + 1] = this.N[k * 3]; E[k * 4 + 2] = this.N[k * 3 + 2]; E[k * 4 + 3] = this.wet[k]; } clearing(this.map, this.wet, E);
+    for (let k = 0; k < n * n; k++) { E[k * 4] = h[k]; E[k * 4 + 1] = this.N[k * 3]; E[k * 4 + 2] = this.N[k * 3 + 2]; E[k * 4 + 3] = this.wet[k]; } clearing(this.map, this.wet, E); this.paved(E);
     for (let j = 0; j < c; j++) for (let i = 0; i < c; i++) for (let q = 0; q < 4; q++) C[(j * c + i) * 4 + q] = H(E[(j * 2 * n + i * 2) * 4 + q]);
     this.shadows.setMap(this.map); const e = new THREE.DataTexture(E, n, n, THREE.RGBAFormat, THREE.FloatType), s = new THREE.DataTexture(C, c, c, THREE.RGBAFormat, THREE.HalfFloatType); s.minFilter = s.magFilter = THREE.LinearFilter; wraps(s, this.map); e.needsUpdate = s.needsUpdate = true;
     this.exact.value?.dispose(); this.coarse.value?.dispose(); this.exact.value = e; this.coarse.value = s; this.span.value.set(half + CELL, 1 / (c * CELL * 2));

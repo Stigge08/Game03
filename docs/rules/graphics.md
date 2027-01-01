@@ -24,3 +24,5 @@ Rules for shaders, light, weather, ragdolls, levels of detail, settings, what it
   over one another; the column is `smoke_wild`. These have only one texture each, so in `films.js` the lit and the glowing films are two lists (`LIT`, `GLOWS`)
   with layers of their own, and a film may be wider or taller than square (`heightMetres`). A new film goes in there.
 - **Nothing burns on roads and floors** (`bare` in `shared/fire.js`): no flames are drawn there and nobody is hurt, one rule for both.
+- **Asphalt in the bases** (`ASPHALT` in `shared/fort.js`) lies just under the slabs and is marked as bare as a floor in the land's texture (`paved` in `world.js`): near by, the
+  soft ground swells by up to 5 cm and would come up through anything painted lower, and grass would grow through it.

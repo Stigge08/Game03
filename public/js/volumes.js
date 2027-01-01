@@ -3,6 +3,7 @@
 // `most` is how loud a kind is at 100%, where that is more than its sounds are made: the radio may be turned up over the battle.
 export const VOLUMES = [
   { id: 'all', name: 'Everything', key: 'game03.volume', first: 0.7 },
+  { id: 'music', name: 'Music', key: 'game03.volume.music', first: 0.7 },
   { id: 'weapons', name: 'Weapons and explosions', key: 'game03.volume.weapons', first: 1 },
   { id: 'vehicles', name: 'Vehicles', key: 'game03.volume.vehicles', first: 1 },
   { id: 'around', name: 'Surroundings', key: 'game03.volume.around', first: 1 },

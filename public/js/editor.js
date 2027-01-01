@@ -11,7 +11,7 @@ import { Things } from './editor-things.js';
 import { Lamps } from './render/lamps.js';
 import { offRoad, plant } from '/shared/trees.js';
 import { packHouses } from '/shared/houses.js';
-import { setDown, thingsOf } from '/shared/lay.js';
+import { clearBy, setDown, thingsOf } from '/shared/lay.js';
 import { CELL, DRY, decodeMap, encodeMap, quantize, dab, heightAt, waterAt, DEFAULTS } from '/shared/terrain.js';
 import { KINDS, flood } from '/shared/sea.js';
 import { FLAGS, badFlag, modesOf } from '/shared/modes.js';
@@ -80,7 +80,7 @@ function redraw(was = null) {
 function roads() { const T = things.T; $('#roads').hidden = !T?.bases; $('#roads').classList.toggle('main', things.stale); $('#roads').title = things.stale ? 'A base or flag has moved: the roads still lead to where it was' : 'Finds new ways between the bases and flags'; hint(); }
 function remap() {
   const T = things.T; if (!T?.bases || generating) return; if (T.roads && !confirm('The roads of this map were made by hand. Replace them with new ones?')) return; status('Finding roads…');
-  setTimeout(() => { remember(); const was = { h: map.h.slice(), forts: map.meta.forts || [] }, lost = setDown(map, bare, { ...T, roads: null }); things.stale = false; redraw(was); touch(); status(`The roads are mapped anew.${lost ? ` ${lost} house${lost > 1 ? 's' : ''} had no room any more.` : ''} Not saved yet.`); }, 30);
+  setTimeout(() => { remember(); const was = { h: map.h.slice(), forts: map.meta.forts || [] }, cleared = clearBy(map, bare), lost = setDown(map, bare, { ...T, roads: null }); things.stale = false; redraw(was); touch(); status(`The roads are mapped anew${cleared ? ', and what old roads had filled up beside a bridge is cleared away' : ''}.${lost ? ` ${lost} house${lost > 1 ? 's' : ''} had no room any more.` : ''} Not saved yet.`); }, 30);
 }
 $('#roads').onclick = remap;
 const worker = new Worker('/js/generate-worker.js', { type: 'module' }); let timer = 0, first = true;

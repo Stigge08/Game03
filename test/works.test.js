@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { CELL, blankMap, heightAt, waterAt, decodeMap, encodeMap } from '../shared/terrain.js';
 import { K, KINDS, WOOD, packHouses, setHouses, unpackHouses } from '../shared/houses.js';
 import { bridgeFrom, endsOf, moorings, onDeck, partsOfBridge, rework, work, workOf } from '../shared/works.js';
-import { setDown } from '../shared/lay.js';
+import { clearBy, findRoads, setDown } from '../shared/lay.js';
+import { aground, pointsOf } from '../shared/roads.js';
 import { jetties } from '../shared/harbour.js';
 import { Nav } from '../shared/nav.js';
 import { routes, wayFrom } from '../shared/routes.js';
@@ -81,4 +82,16 @@ test('a bridge drawn from bank to bank is as long as it has to be, boats pass un
     m.cars = []; const g = new Game({ map: m, bots: 0 }); for (let k = 0; k < 4; k++) { const h = L[k % L.length]; g.ruins.blast(BOOM.charge, h.x, h.y + h.b[0].h + 1, h.z, null); for (let i = 0; i < 400; i++) { g.tick++; g.ruins.update(); } } for (const h of L) assert.equal(falling(h, skeleton(h)).size, 0);
   }
   assert.match(bridgeFrom(channel(300), { x: 0, z: -160 }, { x: 0, z: 160 }), /At most/); assert.match(bridgeFrom(channel(60), { x: 0, z: -40 }, { x: 0, z: 0 }), /dry ground/);
+});
+test('roads go over a bridge from end to end, none beneath or beside it, and the ground and the river under it stay as they are', () => {
+  for (const [A, B] of [[{ x: 0, z: -44 }, { x: 0, z: 44 }], [{ x: 60, z: -44 }, { x: 24, z: 44 }], [{ x: -90, z: -40 }, { x: -60, z: 42 }]]) {
+    const m = land((x, z) => (Math.abs(z) < 24 ? 1 : 5), (x, z) => (Math.abs(z) < 28 ? 3 : null)), all = bridgeFrom(m, { x: A.x, z: -34 }, { x: B.x, z: 34 }); assert.ok(Array.isArray(all), String(all)); setHouses(m, all); const H = m.houses.list, bases = [{ x: -40, z: -170, t: 0, walls: false }, { x: 90, z: 170, t: 0, walls: false }], flags = [{ x: A.x, z: -90 }, { x: 10, z: 90 }], roads = findRoads(m, bases, flags, [null, null], H), [a, b] = endsOf(H), l = Math.hypot(b.x - a.x, b.z - a.z), u = (b.x - a.x) / l, v = (b.z - a.z) / l; let over = 0;
+    for (const r of roads) { const p = pointsOf(r); for (let i = 1; i < p.length; i++) { const d = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); for (let k = 0; k < d; k++) { const x = p[i - 1][0] + (p[i][0] - p[i - 1][0]) * k / d, z = p[i - 1][1] + (p[i][1] - p[i - 1][1]) * k / d, s = (x - a.x) * u + (z - a.z) * v, off = Math.abs((z - a.z) * u - (x - a.x) * v); if (Math.abs(z) < 24) { assert.ok(off < 0.3 && s > 0 && s < l, `a road beside the bridge at ${x}, ${z}`); over++; } } } } assert.ok(over > 40);
+    for (const r of aground(roads, H)) for (const [x, z] of pointsOf(r)) assert.ok(Math.abs(z) > 24, `a road under it at ${x}, ${z}`);
+    const bare = m.h.slice(); setDown(m, bare, { bases, flags, houses: H, roads: null }); for (let z = -20; z <= 20; z += 2) for (const e of [-6, 0, 6]) { const k = a.x + (b.x - a.x) * (z - a.z) / (b.z - a.z) + e; assert.ok(heightAt(m, k, z) < 1.3, `filled up at ${k}, ${z}`); }
+  }
+});
+test('what a road beside a bridge was banked up on, or filled the river with, is cleared away, and nothing else', () => {
+  const m = channel(40); setHouses(m, bridgeFrom(m, { x: 0, z: -29 }, { x: 0, z: 29 })); const was = m.h.slice(); assert.equal(clearBy(m), 0, 'the land as it is'); for (let k = 0; k < m.h.length; k++) { const x = Math.abs((k % m.n) * CELL - m.half), z = Math.floor(k / m.n) * CELL - m.half; if (x > 4 && x < 9 && Math.abs(z) < 20) m.h[k] = Math.max(m.h[k], 3.1); }
+  const ship = () => new Nav(m, false, true).field(70, 0)[new Nav(m, false, true).at(-70, 0)]; assert.ok(!Number.isFinite(ship())); assert.ok(clearBy(m) > 20); assert.ok(Number.isFinite(ship())); for (let k = 0; k < m.h.length; k++) assert.ok(Math.abs(m.h[k] - was[k]) < 1.3); assert.equal(clearBy(m), 0);
 });

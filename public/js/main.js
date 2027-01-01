@@ -1,3 +1,4 @@
+import { MatchMusic, matchCue } from './score.js';
 import { sendSquad, fieldLabel } from './teamwork.js';
 import { controllers, localMode, guestName, splitButton } from './local-seats.js';
 import { LocalPair } from './local-pair.js';
@@ -122,6 +123,7 @@ const physicalFalls = !mobile || new URLSearchParams(location.search).get('rapie
 const antialias = !mobile || new URLSearchParams(location.search).get('msaa') === '1';
 const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas, { antialias }), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000);
 const hooked = new HookHint(), breath = new Breath(document.body), rides = []; let ships = null, plane = null, wings = [], chutes = null, lines = null, hooks = null, packs = null, sentries = null, posts = null, depots = null, camp = null, lamps = null, charges = null, mender = null, helmets = null, fight = null, world = null, assets = null, mine = null, pendingMap = null, joined = false; const others = new Map(), seen = new Set();
+const music = new MatchMusic();
 const sound = new Sound(), heard = sound.rec.load(), radio = new Radio((id) => (sound.speaks ? sound.spoken.has(id) : 0), (id, k, said) => sound.speak(id, k, said)); const say = (t) => { $('#say').hidden = !t; if (t) $('#say').textContent = t; };
 
 const soloTesting = new URLSearchParams(location.search).has('testing');
@@ -286,7 +288,7 @@ $('#jump').onclick = () => land({ plane:true });
 // our side's squads, beside that map. The server decides; asked for says which one we wait to hear about
 const squadList = new SquadList((k) => { sound.click('pick'); client.joinSquad(k); }); const side = document.createElement('div'); side.className = 'side'; $('#drop').append(side);
 // the class he wants, beside the squads: kept for next time, and told to the server with each drop (net.js)
-const kitPicker = new KitPicker((k) => { sound.click('pick'); client.kit = k; localStorage.setItem('game03.kit', String(k)); }), kitOf = (id) => names()?.get(id)?.kit ?? 0; client.kit = CLASSES[Number(localStorage.getItem('game03.kit'))] ? Number(localStorage.getItem('game03.kit')) : 0; const sidePicker = new SidePicker((k) => { sound.click('pick'); client.chooseSide(k); }); side.append(sidePicker.box, kitPicker.box, squadList.box);
+const kitPicker = new KitPicker((k) => { sound.click('pick'); music.selectKit(); client.kit = k; localStorage.setItem('game03.kit', String(k)); }), kitOf = (id) => names()?.get(id)?.kit ?? 0; client.kit = CLASSES[Number(localStorage.getItem('game03.kit'))] ? Number(localStorage.getItem('game03.kit')) : 0; const sidePicker = new SidePicker((k) => { sound.click('pick'); client.chooseSide(k); }); side.append(sidePicker.box, kitPicker.box, squadList.box);
 client.onSide = (why) => { if (why) sound.click('dry'); else { wish = null; diedAt = -1; input.orders.reset(); if (!pair && client.waits && $('#drop').hidden) dropMap(true); } };
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // mate: whom he asked to land by; looked: the view turned for him so far, null once it is his own
@@ -662,12 +664,13 @@ function hud(s) {
 
 // the score: while Tab is held, from the menu, and between two battles
 const awards = new AwardFeed();
-let finalReport = null, boardAt = 0;
+let finalReport = null, boardAt = 0, reportMusic = '';
 const nextRound = $('#nextRound'), enterRound = $('#enterRound'), roundMenu = $('#roundMenu');
 roundMenu.onclick = leaveForMenu;
 function clearReport() {
   finalReport.close();
   finalReport = null;
+  reportMusic = '';
   nextRound.hidden = enterRound.hidden = roundMenu.hidden = true;
   hudBattle.boardKey = null;
   boardAt = 0;
@@ -686,6 +689,7 @@ function board(now) {
   const b = client.battle;
   if (finalReport && (!joined || !b || finalReport.me !== client.id)) clearReport();
   if (joined && client.team && b?.winner && client.statistics && client.last && !finalReport) {
+    reportMusic = b.winner === client.team ? 'victory_theme' : 'defeat_theme';
     finalReport = results(client,renderer,assets,world.map,null,soloTesting,pair?.guest);
     pair?.guest.review();
     client.review();
@@ -782,6 +786,7 @@ function turn(now) {
     client.glass ??= glassIn; if (pair) pair.guest.glass ??= glassIn; pair?.tick();
     if (client.input(vehicle.laid(input.tick()))) input.orders.sent();
   }
+  if (!soloTesting) music.update(sound, matchCue(joined, reportMusic, client.battle?.winner, client.team, client.waits, client.s.dead && !$('#drop').hidden, client.alive));
   client.frame(dt); input.endFrame(); if (!world || !mine || !client.map) return;
   const simulated = timing ? performance.now() : 0;
   assets.physics?.step(dt);

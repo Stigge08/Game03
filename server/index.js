@@ -37,7 +37,7 @@ export async function createServer({ port = 8080, host, dev = false, map = 'vall
     mounts: [...dirs(['core', 'wire', 'client', 'input', 'quality', 'gfx', 'audio', 'devtools'], 'fieldkit'), ...dirs(['shared', 'assets', 'vendor']), ['/', join(ROOT, 'public')]],
     dev, log, cacheDir: join(ROOT, '.static-cache'),
     // the worker that makes it an app (public/js/app.js); in dev there is none, so files are always fresh
-    sw: dev ? null : { name: 'game03', lazy: ['/assets/'], bypass: ['/ws', '/api', '/healthz', '/map/', '/editor.html', '/bench.html', '/play.html'] },   // (the worker answers every page it knows with the launch page, so the game's own must go past it)
+    sw: dev ? null : { name: 'game03', lazy: ['/assets/', '/music/'], bypass: ['/ws', '/api', '/healthz', '/map/', '/editor.html', '/bench.html', '/play.html'] },   // (the worker answers every page it knows with the launch page, so the game's own must go past it)
     headers: { 'X-Content-Type-Options': 'nosniff' },
   });
   // The editor's calls: only in dev, only from this machine, and only from our own page (another site can't send the header)

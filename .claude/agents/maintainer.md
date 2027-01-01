@@ -12,7 +12,8 @@ You are the maintainer of Game03. You keep the repo easy to find one's way in, s
 3. `npm run check:report`. Judge each line; names may be put together while running, and code may belong to work on another branch (`git log --all -S<name> --oneline`).
 4. Read the difference to main (`git diff main...HEAD`), or since the last look: is something built twice that exists already? Is something written for one map, one vehicle, one mode? Is a rule missing in `docs/rules/`, a file in `docs/rules/files.md`, a gap in `docs/PLAN.md`? Do bots do it too?
 5. Before a merge or release: `npm run check:all`. Compare with the last numbers in `docs/PLAN.md` ("Repo log"): benchmark, size, largest files. Worse by more than a tenth: say so, and say which change did it.
-6. Add one line to that log.
+6. After a merge: is its branch and copy gone (`npm run clean -- <branch>`)? Old ones of others go on your list, with what is in them.
+7. Add one line to that log.
 
 ## What you may put right by yourself
 

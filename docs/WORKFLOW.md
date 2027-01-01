@@ -34,7 +34,8 @@ GitHub runs `npm run check`, the tests and the benchmark for every pull request 
 - `feature/<what>` for something new, `fix/<what>` for a fault, both from a fresh `main`. One job, one branch, one agent, one copy: `git worktree add ../Game03-<what> -b feature/<what> main`, then `npm ci`.
 - Branches live for days, not weeks: bring `main` in (`git merge main`) before you ask for the merge, and check again if it moved.
 - The owner says yes to each merge. Then: `git merge --no-ff feature/<what>` on an up-to-date `main`, and push. A pull request is for when somebody else is to look at it first; say there what changed, what was checked and what is left.
-- After the merge the branch and its copy can go, when nothing uncommitted is left in it.
+- **Every merge ends with cleaning up** (the owner's rule of 1 January 2027). When main is pushed: stop what you started in that copy, then `npm run clean -- feature/<what>` from the main copy. It takes away the branch and its copy, and refuses if something would be lost (not on main, not committed, map backups, profiles, a program running there). Then look at what it names; don't force it.
+- Only the branch you merged: one that somebody has just begun looks merged too. What others left is for the maintainer to list and the owner to decide.
 
 ## Several agents at once
 
@@ -65,6 +66,7 @@ The maintainer ([.claude/agents/maintainer.md](../.claude/agents/maintainer.md))
 | Before a large job | `npm run check` on a fresh main, so that old faults are not taken for new ones |
 | After a feature | Are its page, its files and its gaps written down? |
 | Before a merge | `npm run check:all`, and the maintainer reads the difference |
+| After a merge | `npm run clean -- <branch>` by whoever merged; the maintainer sees that nothing was left |
 | Before a release, and every few features | `npm run check:report`, and a short list for the owner |
 
 Keep it light: what is only ugly waits until somebody works there anyway.

@@ -11,6 +11,7 @@
     "check": "node --expose-internals tools/check.js",
     "check:all": "node --expose-internals tools/check.js all",
     "check:report": "node --expose-internals tools/check.js report",
+    "clean": "node tools/clean.js",
     "dev": "node server/index.js --dev",
     "start": "node server/index.js",
     "test": "node --test test/*.test.js",

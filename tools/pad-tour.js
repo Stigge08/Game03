@@ -11,7 +11,7 @@ import { withChrome, within } from './bench/chrome.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), shots = process.argv[2]; if (shots) mkdirSync(shots, { recursive: true });
 const A = 0, B = 1, X = 2, LB = 4, RB = 5, MENU = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
 // before each page's own code: a gamepad that __pad presses. No page hears of a key or a mouse
-const FAKE = `window.__on=new Set();window.__pad={id:'DualSense Wireless Controller (054c)',there:true,axes:[0,0,0,0]};navigator.getGamepads=()=>[__pad.there?{id:__pad.id,index:0,connected:true,mapping:'standard',axes:__pad.axes,buttons:Array.from({length:17},(_,i)=>({pressed:__on.has(i),value:__on.has(i)?1:0}))}:null];`;
+const FAKE = `performance.setResourceTimingBufferSize(4096);window.__on=new Set();window.__pad={id:'DualSense Wireless Controller (054c)',there:true,axes:[0,0,0,0]};navigator.getGamepads=()=>[__pad.there?{id:__pad.id,index:0,connected:true,mapping:'standard',axes:__pad.axes,buttons:Array.from({length:17},(_,i)=>({pressed:__on.has(i),value:__on.has(i)?1:0}))}:null];`;
 const profilesDir = process.argv.includes('--results') ? mkdtempSync(join(tmpdir(),'game03-pad-')) : undefined;
 const sv = await createServer({ profilesDir, port: 0, host: '127.0.0.1', dev: true, battle: 32 }), { game } = sv, people = () => [...game.players.values()].filter((p) => !p.bot); let failed = 0;
 const check = (what, ok, more = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${more ? `  (${more})` : ''}`); if (!ok) failed++; };
@@ -51,6 +51,8 @@ await withChrome({ real: true }, async ({ go, run: ev, call }) => {
   const from = { ...people()[0].s }; await ev('__pad.axes=[0,-1,0,0];1'); await wait(900); await ev('__pad.axes=[0,0,0,0];1'); await wait(200); check('the stick walks', Math.hypot(people()[0].s.x - from.x, people()[0].s.z - from.z) > 1 || !!from.ride || !!from.air);
 
   if (process.argv.includes('--results')) {
+    const requested = file => ev(`performance.getEntriesByName(location.origin+'/music/'+${JSON.stringify(file)}+'.mp3').some(r => r.decodedBodySize > 0)`);
+    check('deployment cue loaded', await requested('menu_deployment'));
     const roster = [...game.players.values()], human = people()[0];
     await ev("window.failures=[];window.addEventListener('error',e=>failures.push(e.message));1");
     count(human,'revives',10,1);
@@ -64,15 +66,16 @@ await withChrome({ real: true }, async ({ go, run: ev, call }) => {
       count(bot,key,kit===4 ? 80 : 6,kit);
     });
     await wait(1200);
-    check('ribbon notification', (await text('#awardFeed')).includes('Lifesaver'));
+    check('ribbon notification', (await text('.awardFeed')).includes('Lifesaver'));
     await shot('ribbon');
     count(human,'revives',15,1);
-    await within('live achievement',10000,()=>ev("document.querySelector('#awardFeed:not([hidden]) strong')?.textContent==='Second Wind I'"));
+    await within('live achievement',10000,()=>ev("document.querySelector('.awardFeed:not([hidden]) strong')?.textContent==='Second Wind I'"));
     await shot('achievement');
     game.battle.tickets[3-human.team] = 0;
     await within('early results',4000,()=>ev("!!document.querySelector('#results')"));
     check('ribbon rain and delayed full board', await ev("!!document.querySelector('.awardRain .serviceBar') && document.querySelector('#board .halves').inert"));
     await wait(4800);
+    check('winning side loads victory music', await requested('victory_theme'));
     await shot('results');
     const poses = () => ev("[...document.querySelectorAll('#results canvas')].map(c=>c.toDataURL())");
     const still = await poses();

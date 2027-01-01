@@ -1,3 +1,4 @@
+import { browseMusic, joinMusic, menuVolume, padOpening } from "./menu-music.js";
 import { controllers, localMode, splitButton } from './local-seats.js';
 import { showProfile } from './profile.js';
 // The launch page: who you are, your settings, the match that runs on this server and starting one. Play opens the game
@@ -12,7 +13,7 @@ import { load } from './bindings.js';
 import { Focus, PadKeys, footOf, hintsOn, showFoot, styleOf } from './focus.js';
 import { onMac } from './controls.js';
 import { controlsScreen } from './controls-screen.js';
-import { keep, volume } from './volumes.js';
+import { volume } from './volumes.js';
 import { keepSize, mapSize } from './mapsize.js';
 import { FIGURES, WAR, graphicsRows, screenRows, soundRows, warLevel } from './settings-screen.js';
 const $ = selector => document.querySelector(selector);
@@ -137,6 +138,7 @@ function close() {
   keys?.stop();
   keys = null;
   page = '';
+  browseMusic(false);
   dialog.close();
   (returnTo?.isConnected ? returnTo : $('[data-action=play]')).focus();
 }
@@ -152,6 +154,7 @@ function play(id = match?.id) {
   const q = new URLSearchParams();
   if (id) q.set('match', id);
   if (pairMode) q.set('split', pairMode);
+  joinMusic();
   location.assign(PLAY + (q.size ? '?' + q : ''));
 }
 // asks the server for a match of our own, and goes there. The key is the one the server knows this browser by (net.js): the match is commanded by it
@@ -272,6 +275,7 @@ function act(action, id) {
   if (action==='bye') return quit();
   if (action==='stay') { document.body.classList.remove('gone'); return $('[data-action=play]').focus(); }
   page = action;
+  browseMusic(page === 'create' || page === 'browse');
   if (page==='controls') {
     modal('Controls','<div id="keymap"></div>',true);
     keys = controlsScreen(dialog.querySelector('#keymap'), { map:load(), mode:device, style, test:testing, onHints:hints,
@@ -302,7 +306,7 @@ function act(action, id) {
       </div><button class="primary" data-action="back">Done</button>`,true);
     const choice = readChoice(localStorage.getItem(graphicsKey));
     graphicsRows($('#look'), { choice, changed:() => store(graphicsKey, JSON.stringify(choice)) });
-    soundRows($('#volumes'), { get:volume, set:keep });
+    soundRows($('#volumes'), { get:volume, set:menuVolume });
     screenRows($('#screen'), { size:{ get:() => mapSize().id, set:keepSize }, war:{ get:warLevel, set:v => store(WAR, String(v)) },
       figures:{ get:() => localStorage.getItem(FIGURES)==='1', set:on => store(FIGURES, on ? '1' : '0') } });
     dialog.querySelector('.set button.on').focus();
@@ -382,7 +386,7 @@ function poll(now) {
   if (pad) {
     if (PadKeys.used(pad)) { if (styleOf(pad.id)!==style) { style = styleOf(pad.id); device = ''; } use('pad'); }
     const pressed = buttons.read(pad, dt);
-    if (!keys?.busy) for (const key of pressed) { nav.go(rootNow(), key, first()); hints(); }   // (or the button is for the controls screen)
+    if (!(pressed.length && padOpening()) && !keys?.busy) for (const key of pressed) { nav.go(rootNow(), key, first()); hints(); }   // (or the button is for the controls screen)
   } else if (device==='pad') use('kbm');
   requestAnimationFrame(poll);
 }

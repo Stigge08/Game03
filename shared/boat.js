@@ -2,6 +2,8 @@
 // jets, its three seats, its turret with two barrels, what of it is solid, and how it goes down. The server drives it from the
 // driver's inputs and the driver's browser predicts it with the same code, as with the tank, whose way of working it shares: its
 // hull rests on eight places, each on the water or, where that is too shallow, on the ground. The swell is only drawn.
+import { DECK, muzzle as roofMuzzle } from './roofgun.js';
+import { describe } from './vehicles.js';
 import { footing } from './hull.js';
 import { dry } from './fuel.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
@@ -121,3 +123,11 @@ export const BURNT = [HULL[0], HULL[1], HULL[2], HULL[3], [-1.15, 2.12, -2.8, 1.
 export const ALONG = [[0, 0.7, 5], [0, 0.9, 2.5], [0, 0.9, 0], [0, 0.9, -2.6], [0, 0.6, -5.2], [0, 2.3, -1.4]];   // (what a blast is measured to)
 // what a blast on it is worth: it has armour, but far less than a tank
 export const worth = (B) => B.car * 0.3 + B.tank * 0.7, SOFT = 0.55;   // SOFT: of what a heavy bullet does to a car
+
+// ---- what it is (vehicles.js) ----
+describe(KIND, () => ({
+  name: 'attack boat', sign: 'boat', floats: true, turret: true, smokes: true, spec: BOAT, seats: SEATS, exact: EXACT, body: BODY, along: ALONG, room: 7.2, over: 2.8, bump: 60, under: -0.6, bullet: 90, shell: 90, wide: 7, slot: slotAt, ring: 2, roof: DECK, board: 'rail', fill: [1, 2, 0], crew: 3,
+  stand: moor, drive: sail, knock: (map, c, x, y, z, v) => rock(c, x, y, z, v), plates: (b) => (b.burnt ? [[0, BURNT]] : [[0, HULL], [b.gy, TURRET, BOAT.pivot[2]], ...(b.radar ? [[0, RADAR]] : [])]), muzzle: (c, s, n) => (s.weapon === TWIN ? muzzle : roofMuzzle)(c, s, n), breech: trunnion,
+  tell: (w, c) => w.i16(c.gy * 10000).i16(c.gp * 10000), hear: (r, c, f) => { c.down = f & 16 ? 1 : 0; c.radar = f & 128 ? 1 : 0; c.gy = r.i16() / 10000; c.gp = r.i16() / 10000; c.load = 0; }, blend: ['gp', 'gy'],
+  lasts: 0, call: 120, aim: 5, hunted: { first: 5, then: 10, more: 7, spared: 14, reach: 95 },
+}));

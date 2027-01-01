@@ -1,9 +1,11 @@
 // The transport helicopter: it flies by the attack helicopter's code (heli.js) with numbers of its own. A pilot, a machine gun
 // in a window on either side, and a hold in which people walk about while it flies, with a ramp at the back and a wide sliding
 // door on either side to board by and to jump from. The measures are those of the model (assets/vehicles/transport_heli_generic).
+import { describe } from './vehicles.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { CMD, BTN, groundAt } from './sim.js';
-import { clear, headingOf, placeOn } from './heli.js';
+import { block } from './car.js';
+import { buffet, clear, fly, headingOf, land, placeOn, LIFT_EXACT } from './heli.js';
 import { waterAt } from './terrain.js';
 import { HATCH } from './tank.js';
 
@@ -151,3 +153,12 @@ export const RIMS = [[1.25, 7.8, 5.1, 0.4, 3], [1.5, 5.1, -5, 0.4, 3.6], [1.96, 
 export const ALONG = [[0, 1.6, 6.4], [0, 1.8, 3.6], [0, 1.8, 0.8], [0, 1.8, -2], [0, 2, -4.6], [0, 3.6, -7], [0, 3.8, -9]];
 // how far along it others keep off it (heli.js)
 export const REACH = [-6, 5];
+
+// ---- what it is (vehicles.js) ----
+const shells = new Map(), shell = (b) => { const p = platesOf(b); let l = shells.get(p); if (!l) shells.set(p, (l = [...p, ...(b.burnt ? [] : GLASS)].map((q) => block(...q)))); return l; };
+describe(KIND, () => ({
+  name: 'transport helicopter', sign: 'lift', flies: true, spec: LIFTER, seats: SEATS, exact: LIFT_EXACT, along: ALONG, room: 7.2, over: 1.9, bump: 24, under: 0.35, bullet: 130, shell: 130, wide: 8, slot: slotAt, ring: -1, board: 'side', fill: SEATS.map((_, k) => k).slice(CREW), crew: SEATS.length,
+  stand: land, drive: fly, knock: buffet, plates: (b) => [[0, platesOf(b)]], closed: (b) => [[0, shell(b)]], muzzle,
+  tell: (w, c) => w.u8(Math.round(c.rev * 255)).u8(Math.round(c.ramp * 255)).u8(Math.round(c.slid * 127) | (c.sides ? 128 : 0)), hear: (r, c, f) => { c.doom = f & 8 ? 1 : 0; c.down = f & 16 ? 1 : 0; c.open = f & 128 ? 1 : 0; c.rev = r.u8() / 255; c.ramp = r.u8() / 255; const slid = r.u8(); c.slid = (slid & 127) / 127; c.sides = slid >> 7; c.pods = 0; }, blend: ['rev', 'ramp', 'slid'],
+  lasts: 360, call: 160, aim: 6, hunted: { first: 14, then: 26, more: 14, spared: 36, reach: 95 },   // (time enough to come in, let everybody down and be gone)
+}));

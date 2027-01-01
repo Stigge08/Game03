@@ -3,12 +3,14 @@
 import { Game } from '../../server/game.js';
 import { mulberry32 } from '../../fieldkit/core/math.js';
 import { army } from '../../shared/houses.js';
+import { PARISH, villageOf } from '../../shared/places.js';
 
 export function demolition(map) {
-  const events = [], game = new Game({ hash: 'valley', map }, { cars: false, luck: mulberry32(7) });
+  const events = [], game = new Game({ hash: 'village', map }, { cars: false, luck: mulberry32(7) });
   const { ruins } = game;
   game.broken = (bytes) => events.push({ tick: game.tick, bytes });
-  const houses = map.houses.list.filter((h) => !army(h.m) && Math.hypot(h.x - map.meta.spawn.x, h.z - map.meta.spawn.z) < 70);
+  const at = villageOf(map); if (!at) throw new Error('No village on this map');
+  const houses = map.houses.list.filter((h) => !army(h.m) && !h.works && Math.hypot(h.x - at.x, h.z - at.z) < PARISH);
   for (const h of houses) ruins.frame(h);
   const start = performance.now();
   for (const h of houses) ruins.give(h);

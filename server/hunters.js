@@ -2,6 +2,7 @@
 // base to pieces. As everywhere a bot only makes up input. What keeps it fun to drive is here too, and holds for people's vehicles and
 // bots' alike: a whole side shares one clock for each vehicle, so ten of them with launchers are no worse than one. The first rocket
 // comes some seconds after they have seen it and most often strikes beside it, and one that has been hit is left alone long enough to get away.
+import { kindOf } from '../shared/vehicles.js';
 import { BTN, CMD, TICK_RATE } from '../shared/sim.js';
 import { friends } from '../shared/battle.js';
 import { GRAVITY, meet, shoulder } from '../shared/bullets.js';
@@ -18,15 +19,7 @@ import { wrapAngle } from '../fieldkit/core/math.js';
 export const ROCKET = 3;
 // for each kind of vehicle (car, attack helicopter, tank, transport helicopter, attack boat, none, amphibious transport). first: seconds from when they see it until the first rocket;
 // then, more: seconds between two, and up to so many more; spared: seconds after a hit; reach: how far off they try (m)
-export const PACE = [
-  { first: 4, then: 13, more: 8, spared: 18, reach: 85 },
-  { first: 6, then: 18, more: 12, spared: 22, reach: 95 },
-  { first: 4, then: 9, more: 6, spared: 13, reach: 95 },
-  { first: 14, then: 26, more: 14, spared: 36, reach: 95 },   // (time enough to come in, let everybody down and be gone)
-  { first: 5, then: 10, more: 7, spared: 14, reach: 95 },
-  null,
-  { first: 5, then: 12, more: 8, spared: 17, reach: 90 },
-];
+export const PACE = (c) => kindOf(c).hunted;   // (each vehicle's own numbers stand in its description)
 const EASY = [1.5, 1, 0.75];              // times all of that, by difficulty (LEVELS in shared/squad.js)
 const NEAREST = 17, FORGOTTEN = 14, WIDE = 0.7;   // m; s nobody saw it, then it counts as new; how often the first one goes beside it
 const HOLD = 7;                           // s after his last shot that the others leave it to him
@@ -40,12 +33,12 @@ export class Hunters {
   crewed(c, p) { return c.seats.some((id) => { const q = id && this.game.players.get(id); return q && q.team && !friends(p, q); }); }
   update() {
     const now = this.game.tick, { map } = this.game.current; if (!this.begun) { this.begun = true; for (const r of this.raids) r.next = now + (RAID[0] + this.luck() * RAID[1]) * TICK_RATE; }
-    for (const c of map.cars || []) { const m = this.mark(c); m.still = Math.hypot(c.vx, c.vz) < 2.5 ? m.still + 1 : 0; if (m.check && now >= m.check.at) { if (c.hp < m.check.hp - 7) m.next = Math.max(m.next, now + PACE[c.kind || 0].spared * m.check.easy * TICK_RATE); m.check = null; } }
+    for (const c of map.cars || []) { const m = this.mark(c); m.still = Math.hypot(c.vx, c.vz) < 2.5 ? m.still + 1 : 0; if (m.check && now >= m.check.at) { if (c.hp < m.check.hp - 7) m.next = Math.max(m.next, now + PACE(c).spared * m.check.easy * TICK_RATE); m.check = null; } }
     for (const { on } of this.raids) if (on && !on.field) on.field = on.run.next().value || null;   // (the way there, a slice every tick)
     if (now % TICK_RATE === 0 && map.guns) for (const team of [1, 2]) this.raid(team, now);
   }
   // c is in sight of one of them. Seen for the first time in a while, it has a few seconds. True once those are over
-  sight(p, c, now) { const m = this.mark(c), P = PACE[c.kind || 0], k = this.level(p); if (now - m.seen > FORGOTTEN * TICK_RATE) { m.from = now + P.first * k * TICK_RATE; m.shots = 0; } m.seen = now; return now > m.from; }
+  sight(p, c, now) { const m = this.mark(c), P = PACE(c), k = this.level(p); if (now - m.seen > FORGOTTEN * TICK_RATE) { m.from = now + P.first * k * TICK_RATE; m.shots = 0; } m.seen = now; return now > m.from; }
   may(p, c, now) { const m = this.mark(c); return this.sight(p, c, now) && now > m.next && (now > m.hold || m.who === this.key(p)); }
   key(p) { return p.s.ride ? 1000 + p.s.ride : p.id; }   // (a crew counts as one)
   // Heavy fire on a vehicle (shells, rockets, the nose gun of a helicopter: crews.js asks too) comes from one of a side at a time. True: it is he, and he fires now
@@ -56,11 +49,11 @@ export class Hunters {
     const packs = gadgetOf(s) === BREACH && carried(s, BREACH) > 0; if (b.run || b.aid || (b.trip && !packs) || b.rocket || b.shell || b.hand || b.throwing || b.calling || b.lay || (s.act && !packs) || s.next || s.weapon !== 1 || !s.grounded || (b.foe && !b.foe.s.ride && b.far < 24)) return;
     const rockets = classOf(s).launcher === ROCKET && s.mag3 + s.spare3 > 0; if (!rockets && !packs) return; let best = null, least = Infinity;
     for (const c of map.cars || []) {
-      const P = PACE[c.kind || 0], d = Math.hypot(c.x - s.x, c.y - s.y, c.z - s.z); if (c.hp <= 0 || c.doom || d > P.reach * Math.min(1, this.bots.sight / 80) || d >= least || !this.crewed(c, p)) continue;
+      const P = PACE(c), d = Math.hypot(c.x - s.x, c.y - s.y, c.z - s.z); if (c.hp <= 0 || c.doom || d > P.reach * Math.min(1, this.bots.sight / 80) || d >= least || !this.crewed(c, p)) continue;
       if (rockets ? d < NEAREST : d > CREEP || (flies(c) && !c.down) || c.kind === 4 || (c.kind === 6 && afloat(map, c))) continue; const who = this.game.players.get(c.seats.find(Boolean)); if (!this.bots.motor.crews.sees(map, null, [s.x, s.y + s.eye, s.z], who, c, d, now)) continue;
       const m = this.mark(c); if (rockets ? !this.may(p, c, now) : m.still < STALK * TICK_RATE || now < m.packs || b.bold < 0.25) continue; least = d; best = c;
     }
-    if (!best) { if (b.raid && rockets) this.arrive(p, now); return; } const c = best, m = this.mark(c), k = this.level(p), P = PACE[c.kind || 0];
+    if (!best) { if (b.raid && rockets) this.arrive(p, now); return; } const c = best, m = this.mark(c), k = this.level(p), P = PACE(c);
     if (!rockets) { m.packs = now + AGAIN * k * TICK_RATE; b.trip = null; b.creep = { c, phase: 'go', till: now + 16 * TICK_RATE, laid: s.laid }; return; }
     m.next = now + (P.then + this.luck() * P.more) * k * TICK_RATE; b.hunt = { c, till: now + (s.mag3 ? 6 : 10) * TICK_RATE, mag: s.mag3, off: this.off(p, c, least, m.shots++ === 0 && this.luck() < WIDE * Math.min(1, k)), n: 0 };
   }
@@ -71,7 +64,7 @@ export class Hunters {
   act(p, i, now) { const b = p.bot; if (b.hunt) return this.fire(p, i, b.hunt, now); if (b.creep) return this.stick(p, i, b.creep, now); return false; }
   fire(p, i, H, now) {
     const b = p.bot, s = p.s, { map } = this.game.current, { c } = H, g = GUNS[ROCKET], left = s.mag3 + s.spare3;
-    const shot = H.mag > s.mag3; H.mag = s.mag3; if (shot) { if (c) { const m = this.mark(c), k = this.level(p); m.next = Math.max(m.next, now + PACE[c.kind || 0].then * k * TICK_RATE); m.check = { at: now + Math.ceil((H.d / g.speed + 0.2) * TICK_RATE), hp: c.hp, easy: k }; } b.hunt = null; return false; } if (now > H.till || !left || (c && (c.hp <= 0 || c.doom || !this.crewed(c, p)))) { b.hunt = null; return false; }
+    const shot = H.mag > s.mag3; H.mag = s.mag3; if (shot) { if (c) { const m = this.mark(c), k = this.level(p); m.next = Math.max(m.next, now + PACE(c).then * k * TICK_RATE); m.check = { at: now + Math.ceil((H.d / g.speed + 0.2) * TICK_RATE), hp: c.hp, easy: k }; } b.hunt = null; return false; } if (now > H.till || !left || (c && (c.hp <= 0 || c.doom || !this.crewed(c, p)))) { b.hunt = null; return false; }
     if (s.weapon !== ROCKET) { if (!s.act && !s.next) i.cmd = CMD.HANDS + ROCKET; i.yaw = b.yaw; i.pitch = b.pitch; return true; } if (!s.mag3 && !s.act) i.cmd = CMD.RELOAD;
     const [x, y, z] = shoulder(s); let X, Y, Z; if (c) { const t = Math.hypot(c.x - x, c.y - y, c.z - z) / g.speed, a = Math.atan2(c.x - x, c.z - z); X = c.x + c.vx * t + Math.cos(a) * H.off[0]; Y = c.y + (c.vy || 0) * t + H.off[1]; Z = c.z + c.vz * t - Math.sin(a) * H.off[0]; } else [X, Y, Z] = H.at;
     const flat = Math.hypot(X - x, Z - z), t = Math.hypot(flat, Y - y) / g.speed, yaw = Math.atan2(X - x, Z - z), pitch = Math.atan2(Y - y + 0.5 * GRAVITY * g.falls * t * t, flat), fine = c && flies(c) && !c.down ? 0.03 : 0.008; H.d = Math.hypot(flat, Y - y); this.bots.turn(b, yaw, pitch, 0.09); i.yaw = b.yaw; i.pitch = b.pitch; i.buttons |= BTN.AIM | (H.d > 30 ? BTN.CROUCH : 0);

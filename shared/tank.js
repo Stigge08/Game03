@@ -2,6 +2,7 @@
 // what of it is solid, and what it crushes. The server drives it from the driver's inputs and the driver's browser predicts it
 // with the same code, as with the car. Its hull rests on the twelve places where its road wheels stand, on soft springs: heavy
 // to start, turning on the spot, and going where no car can. Walls don't stop it, they slow it down; the server breaks them.
+import { describe } from './vehicles.js';
 import { dry } from './fuel.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from './terrain.js';
@@ -145,3 +146,11 @@ export const ALONG = [[0, 1.1, 2.7], [0, 1.1, 0.9], [0, 1.1, -0.9], [0, 1.1, -2.
 export function weak(c, x, y, z) {
   const [a, b, d] = into(c, [x - c.x, y - c.y, z - c.z]); if (b + TANK.cog < 0.62 && Math.abs(a) < 1.75 && Math.abs(d) < 3.6) return 3; const t = Math.abs(Math.atan2(a / 1.84, d / 3.6)); return t > 2.2 ? 1.6 : t > 0.9 ? 1.15 : 1;
 }
+
+// ---- what it is (vehicles.js) ----
+describe(KIND, () => ({
+  name: 'tank', sign: 'tank', turret: true, smokes: true, spec: TANK, seats: SEATS, exact: EXACT, body: BODY, along: ALONG, room: 4.6, over: 2.6, bump: 24, under: 0.35, bullet: 90, shell: 90, wide: 5, slot: slotAt, ring: -1, board: 'hatch', fill: [1, 2, 0], crew: 3,
+  stand: park, drive: roll, knock: (map, c, x, y, z, v) => jolt(c, x, y, z, v), plates: (b) => (b.burnt ? [[0, HULL], [OFF, FALLEN]] : [[0, HULL], [b.gy, TURRET], ...(b.radar ? [[b.gy, RADAR]] : [])]), muzzle, breech,
+  tell: (w, c) => w.i16(c.gy * 10000).i16(c.gp * 10000).u8(Math.ceil(c.load / 2)), hear: (r, c, f) => { c.down = f & 16 ? 1 : 0; c.radar = f & 128 ? 1 : 0; c.gy = r.i16() / 10000; c.gp = r.i16() / 10000; c.load = r.u8() * 2; }, blend: ['gp'],
+  lasts: 480, call: 100, aim: 2.7, hunted: { first: 4, then: 9, more: 6, spared: 13, reach: 95 },
+}));

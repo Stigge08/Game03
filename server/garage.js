@@ -1,3 +1,4 @@
+import { kindOf } from '../shared/vehicles.js';
 import { nearbyLights, setBroken } from '../shared/lights.js';
 import { newTyres } from './tyres.js';
 import { award } from './awards.js';
@@ -104,7 +105,7 @@ export class Garage {
   }
   // where one goes that burnt out, lies on its roof or was forgotten: to the base with fewest, or, without a battle, where it began
   home(c) {
-    if (c.kind) { const { x, z, yaw } = c.home, { map } = this.game.current, h = shipAt(map, x, z), y = h && (c.kind === BOAT_KIND || c.kind === AMPHIB_KIND ? h.y + 1 : h.y + 12), by = (o) => !h || Math.abs(o.y - y) < 5; /* (on a ship one lies beside the other, and what is on the deck is not in the way below it) */ if (map.cars.some((q) => q !== c && by(q) && Math.hypot(q.x - x, q.z - z) < (h ? 6 : 7)) || [...this.game.players.values()].some((p) => p.alive && !p.s.dead && by(p.s) && Math.hypot(p.s.x - x, p.s.z - z) < (h ? 5 : 8))) return false; c.hp = 100; c.brokenLights = 0; newTyres(c); c.fuel = undefined; c.by = null; c.credit = c.contributors = null; c.dent = c.lost = c.alone = c.idle = 0; c.hold = null; stand(map, c, x, z, yaw); return true; }
+    if (c.kind) { const { x, z, yaw } = c.home, { map } = this.game.current, h = shipAt(map, x, z), y = h && (kindOf(c).floats ? h.y + 1 : h.y + 12), by = (o) => !h || Math.abs(o.y - y) < 5; /* (on a ship one lies beside the other, and what is on the deck is not in the way below it) */ if (map.cars.some((q) => q !== c && by(q) && Math.hypot(q.x - x, q.z - z) < (h ? 6 : 7)) || [...this.game.players.values()].some((p) => p.alive && !p.s.dead && by(p.s) && Math.hypot(p.s.x - x, p.s.z - z) < (h ? 5 : 8))) return false; c.hp = 100; c.brokenLights = 0; newTyres(c); c.fuel = undefined; c.by = null; c.credit = c.contributors = null; c.dent = c.lost = c.alone = c.idle = 0; c.hold = null; stand(map, c, x, z, yaw); return true; }
     if (!this.bases) { c.hp = 100; c.brokenLights = 0; newTyres(c); c.fuel = undefined; c.by = null; c.credit = c.contributors = null; stand(this.game.current.map, c, c.home.x, c.home.z, c.home.yaw); return true; }
     for (const b of this.bases.filter((q) => q !== this.beach).sort((p, q) => this.waiting(p) - this.waiting(q))) { const f = this.free(b, c), p = f.find((q) => !this.seen(q.x, q.z)) || f[0]; if (p) { this.put(c, p); return true; } } return false;
   }
@@ -113,7 +114,7 @@ export class Garage {
   update() {
     const { game } = this, map = game.current.map;
     for (const c of map.cars) {
-      if (c.kind) { if (c.kind === TANK_KIND) this.tank(c, map); else if (c.kind === BOAT_KIND || c.kind === AMPHIB_KIND) this.boat(c, map); else this.aloft(c, map); this.barred(c); continue; }
+      if (c.kind) { if (c.kind === TANK_KIND) this.tank(c, map); else if (kindOf(c).floats) this.boat(c, map); else this.aloft(c, map); this.barred(c); continue; }
       if (c.hp > 0 && c.hp < BURNS && game.tick % 24 === 0) this.hurt(c, 1); if (c.hp <= 0 && game.tick - c.wreckedAt > WRECK && (!this.bases || game.tick - c.wreckedAt > WRECK + EMPTY * 2) && game.tick % 12 === 0) this.home(c);   // (with bases, they come first: supply)
       const full = c.seats.some(Boolean); if (!c.seats[0]) c.horn = false; if (!c.seats[0] || ++c.idle > SILENT) drive(map, c, null);
       for (const [h, l] of fences(map, c)) game.ruins.snap(h, l, c, game.players.get(c.seats[0]) || null);
@@ -166,7 +167,7 @@ export class Garage {
       }) };
       if (c.credit.enemy && by.stats) damage(c, by, Math.min(n, c.hp), this.game.tick, kit, true);
     }
-    c.dent = (c.dent || 0) + n; const whole = Math.floor(c.dent + 1e-6); if (!whole) return; c.dent -= whole; if (c.kind === TANK_KIND || c.kind === BOAT_KIND || c.kind === AMPHIB_KIND) c.still = 0; c.hp = Math.max(0, c.hp - whole); c.by = by || c.by; if (c.hp) return;
+    c.dent = (c.dent || 0) + n; const whole = Math.floor(c.dent + 1e-6); if (!whole) return; c.dent -= whole; if (c.kind && !flies(c)) c.still = 0; c.hp = Math.max(0, c.hp - whole); c.by = by || c.by; if (c.hp) return;
     if (flies(c) && !end && clear(this.game.current.map, c) > 3) { c.hp = 1; c.doom = 1; c.hold = null; return; } this.wreck(c);   // (shot down in the air: it falls first)
   }
   wreck(c) {
@@ -179,7 +180,7 @@ export class Garage {
     }
     c.credit = c.contributors = null;
     c.wreckedAt = this.game.tick; c.horn = false;
-    for (const p of inside) { if (!p.alive) continue; leave(this.game.current.map, p.s, true); combat.harm(p, by || p, 255, c.wy, 16, c, source); } c.seats.fill(0); if (c.kind === TANK_KIND) c.wx += 0.8; else if (c.kind === BOAT_KIND || c.kind === AMPHIB_KIND) { c.sunk = 0; c.vy += 2.4; c.wx += 0.5; c.wz += c.wreckedAt % 2 ? 0.7 : -0.7; } else if (c.kind) { if (c.down) { c.vx = clamp(c.vx, -5, 5); c.vz = clamp(c.vz, -5, 5); c.vy = 6.5; c.wy = c.wreckedAt % 2 ? 1.1 : -1.1; c.wx += 0.5; c.down = 0; } c.rev = 0; c.doom = 1; c.hit = 0; } else shove(this.game.current.map, c, c.x + 0.3, c.y - 1.5, c.z + 0.2, CAR.mass * 5.5); combat.blast(BOOM.car, c.x, c.y + 0.3, c.z, by, false, source);   // (a helicopter that stood there is thrown up too)
+    for (const p of inside) { if (!p.alive) continue; leave(this.game.current.map, p.s, true); combat.harm(p, by || p, 255, c.wy, 16, c, source); } c.seats.fill(0); if (c.kind === TANK_KIND) c.wx += 0.8; else if (kindOf(c).floats) { c.sunk = 0; c.vy += 2.4; c.wx += 0.5; c.wz += c.wreckedAt % 2 ? 0.7 : -0.7; } else if (c.kind) { if (c.down) { c.vx = clamp(c.vx, -5, 5); c.vz = clamp(c.vz, -5, 5); c.vy = 6.5; c.wy = c.wreckedAt % 2 ? 1.1 : -1.1; c.wx += 0.5; c.down = 0; } c.rev = 0; c.doom = 1; c.hit = 0; } else shove(this.game.current.map, c, c.x + 0.3, c.y - 1.5, c.z + 0.2, CAR.mass * 5.5); combat.blast(BOOM.car, c.x, c.y + 0.3, c.z, by, false, source);   // (a helicopter that stood there is thrown up too)
   }
   watched(c) { for (const p of this.game.players.values()) if (!p.bot && p.alive && Math.hypot(p.s.x - c.x, p.s.z - c.z) < (this.soon(c) ? 40 : 90)) return true; return false; }
   regrow(map) {   // (sooner when the list is nearly full)
@@ -187,7 +188,7 @@ export class Garage {
       const far = (o, r) => Math.hypot(o.x - T.x[k], o.z - T.z[k]) > r; if ([...this.game.players.values()].every((p) => !p.alive || far(p.s, UNSEEN)) && map.cars.every((c) => far(c, 8))) { T.down.delete(k); this.fell.delete(k); } }
   }
   run(c, map) {   // over whoever is there
-    const { game } = this, tank = c.kind === TANK_KIND, boat = c.kind === BOAT_KIND || c.kind === AMPHIB_KIND, box = bodyOf(c).box, heli = flies(c), v = Math.hypot(c.vx, c.vz), h = heading(c), S = Math.sin(h), C = Math.cos(h), foot = toWorld(c, [0, 0, 0])[1];
+    const { game } = this, tank = c.kind === TANK_KIND, boat = kindOf(c).floats, box = bodyOf(c).box, heli = flies(c), v = Math.hypot(c.vx, c.vz), h = heading(c), S = Math.sin(h), C = Math.cos(h), foot = toWorld(c, [0, 0, 0])[1];
     for (const p of game.players.values()) {
       const s = p.s; if (!p.alive || p.target || s.dead || s.ride || game.tick - (p.ranAt ?? -99) < 40 || Math.abs(s.y - foot) > (boat ? 1.9 : 1.4)) continue; let dx = s.x - c.x, dz = s.z - c.z; if (s.prone) { const f = Math.sin(s.yaw), g = Math.cos(s.yaw), k = Math.max(-0.95, Math.min(0.95, -(dx * f + dz * g))); dx += f * k; dz += g * k; } const a = dx * C - dz * S, d = dx * S + dz * C;   // (lying: what of him is nearest)
       if (Math.abs(a) > (heli ? 0.9 : box.side + 0.4) || d > (heli ? 5.2 : box.front + 0.55) || d < (heli ? -2.8 : box.back - 0.55) || (c.vx * dx + c.vz * dz) / Math.max(0.5, Math.hypot(dx, dz)) < (tank ? 1.6 : 2.5)) continue;

@@ -18,7 +18,7 @@ function field(seed = 11) {
   return { g, map, add, bot, person, shots, run: (s, each) => { for (let i = 0; i < s * 60; i++) { g.update(); if (each?.()) return true; } return false; } };
 }
 test('a rocket launcher is used against a tank: not at once, and it does hit in the end', () => {
-  const { g, add, bot, person, shots, run } = field(), c = add(newTank(field().map, 0, 0, 0)); person(c); const p = bot(SUPPORT, 5, 58); run(60, () => { p.s.hp = 100; return c.hp < 90; }); assert.ok(shots.length && shots[0] - 0 > PACE[2].first * 60, `first after ${shots[0]} ticks`); assert.ok(c.hp < 90, `${shots.length} rockets, ${c.hp} left`);
+  const { g, add, bot, person, shots, run } = field(), c = add(newTank(field().map, 0, 0, 0)); person(c); const p = bot(SUPPORT, 5, 58); run(60, () => { p.s.hp = 100; return c.hp < 90; }); assert.ok(shots.length && shots[0] - 0 > PACE({ kind: 2 }).first * 60, `first after ${shots[0]} ticks`); assert.ok(c.hp < 90, `${shots.length} rockets, ${c.hp} left`);
 });
 test('six of them are hardly worse than one: they share a clock, and a tank that only stands there lives a while', () => {
   let lived = []; for (const seed of [3, 7, 12]) { const { map, add, bot, person, shots, run } = field(seed), c = add(newTank(map, 0, 0, 0)); person(c); const all = [0, 1, 2, 3, 4, 5].map((k) => bot(SUPPORT, k * 9 - 22, 58)); let t = 0; run(120, () => { for (const p of all) p.s.hp = 100; t++; return c.hp <= 0; }); lived.push(t / 60); for (let k = 1; k < shots.length; k++) assert.ok(shots[k] - shots[k - 1] > 300, `${shots[k] - shots[k - 1]} ticks between two`); } assert.ok(Math.min(...lived) > 30, `lived ${lived}`);

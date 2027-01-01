@@ -1084,7 +1084,8 @@ export class Testing {
   }
   // up to four bots, enemies first, standing about on its floors for a minute (hold: bots.js, practice.js)
   inside(p, h) {
-    if (b.rest === 'away') {
+    const b = this.game.battle;
+    if (b?.rest === 'away') {
       const team = other(p.team);
       for (let n = [...b.bots.all()].filter(q => q.team === team).length; n < 4; n++) b.bots.add(team).bot.called = true;
     } const { map, game } = this, now = game.tick, free = [...game.players.values()].filter((q) => q.bot && q.alive && !q.s.dead && q.s.hp > 0 && !q.s.ride && !q.s.air && !(q.bot.hold > now)).sort((a, b) => (a.team === p.team) - (b.team === p.team)).slice(0, 4), floors = h.b.filter((b) => b.k === K.floor && b.st === 0).sort(() => Math.random() - 0.5); if (!free.length) return NO('No soldier is free'); if (!floors.length) return NO('No floor is left');

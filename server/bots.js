@@ -2,7 +2,7 @@
 // hills or branches, and not at once), aims with a hand that shakes, and decides a few times a second; what it does in
 // between is cheap. Squads of four are sent to a flag together. Shot at, it looks for cover first and shoots back from
 // there; far off it leaves people alone until they shoot. Cars are motor.js.
-import { BTN, CMD, REACH, TICK_RATE, armed, fights, hookFor, sits, step, toFallen } from '../shared/sim.js';
+import { groundAt, BTN, CMD, REACH, TICK_RATE, armed, fights, hookFor, sits, step, toFallen } from '../shared/sim.js';
 
 import { GRAVITY, meet, shoulder } from '../shared/bullets.js';
 import { aboardOf, AIR, above } from '../shared/sky.js';
@@ -108,9 +108,9 @@ export class Bots {
         step(game.current.map, s, input);
         continue;
       }
-      if (this.still(p)) { step(game.current.map, s, this.idle(p)); b.px = s.x; b.pz = s.z; b.stuck = 0; continue; } if (s.ride && game.current.map.cars?.[s.ride - 1]) { step(game.current.map, s, this.motor.aboard(p, now), (q) => game.combat.shoot(p, q, 0)); b.px = s.x; b.pz = s.z; continue; } b.in = null;
+      if (this.still(p)) { step(game.current.map, s, this.idle(p)); b.px = s.x; b.pz = s.z; b.stuck = 0; continue; } if (s.ride && game.current.map.cars?.[s.ride - 1]) { step(game.current.map, s, (b.sent = this.motor.aboard(p, now)), (q) => game.combat.shoot(p, q, 0)); b.px = s.x; b.pz = s.z; continue; } b.in = null;
       if (now < b.hold) { step(game.current.map, s, { seq: 0, mx: 0, mz: 0, yaw: b.yaw, pitch: 0, buttons: 0, cmd: 0 }); continue; }   // (told to stay where he is: testing.js)
-      if ((now + b.think) % THINK === 0) this.consider(p, now); step(game.current.map, s, this.act(p, now), (q) => game.combat.shoot(p, q, 0));
+      if ((now + b.think) % THINK === 0) this.consider(p, now); step(game.current.map, s, (b.sent = this.act(p, now)), (q) => game.combat.shoot(p, q, 0));
     }
   }
   respond(p, now) {
@@ -198,7 +198,7 @@ export class Bots {
     this.fetches(p); this.craft.look(p, f, flag, now);
     b.leaves = false; if (map.houses && !this.craft.inside(p)) { const out = wayOut(map, s); if (out) { b.way = out; b.leaves = true; } }   // (those at a window know their way: fieldcraft.js)
     // stuck: something the squares don't know of
-    if (b.moving && Math.hypot(s.x - b.px, s.z - b.pz) < 0.12) { if (++b.stuck > 4) { if (!(Math.hypot(s.x - b.jx, s.z - b.jz) < 3)) { b.jams = 0; b.jx = s.x; b.jz = s.z; } b.dodge = (this.luck() < 0.5 ? -1 : 1) * (b.jams++ < 2 ? 1.6 : 0.4 + this.luck() * 2.7);   // (still there after two tries: any way at all, as out of a hole in a stream bed)
+    this.loosen(p, now); if (b.moving && Math.hypot(s.x - b.px, s.z - b.pz) < 0.12) { if (++b.stuck > 4) { if (!(Math.hypot(s.x - b.jx, s.z - b.jz) < 3)) { b.jams = 0; b.jx = s.x; b.jz = s.z; } b.dodge = (this.luck() < 0.5 ? -1 : 1) * (b.jams++ < 2 ? 1.6 : 0.4 + this.luck() * 2.7);   // (still there after two tries: any way at all, as out of a hole in a stream bed)
       b.dodgeTill = now + 45; b.stuck = 0; b.hop = true; if (b.trip && b.jams > 3) { b.trip = null; b.noCar = now + 40 * TICK_RATE; } } } else b.stuck = 0; b.px = s.x; b.pz = s.z;
     // a grenade at someone who has gone behind something
     const hard = 272 * (s.prone ? LOW_ARM * LOW_ARM : 1);   // (how fast it leaves his hand, squared: blast.js)
@@ -425,9 +425,19 @@ export class Bots {
     if (s.swim === 1 ? hides && s.lung < 200 && now % 20 < 3 : hides && s.lung < 540 + b.off * 20 % 240) i.buttons |= BTN.CROUCH; b.hop = false; return i;
   }
   turn(b, yaw, pitch, most) { b.yaw = wrapAngle(b.yaw + clamp(wrapAngle(yaw - b.yaw) * 0.22, -most, most)); b.pitch += clamp((pitch - b.pitch) * 0.22, -most, most); }
+  // He has been walking for a while and is still where he was: round a corner and back again, for ever. Then he takes one clear way out and keeps to it until
+  // he is well clear, and only then asks again for the way
+  loosen(p, now) {
+    const { s } = p, b = p.bot, { map } = this.game.current; if (!b.moving || b.foe || !(Math.hypot(s.x - b.gx, s.z - b.gz) < 4)) { b.gx = s.x; b.gz = s.z; b.gAt = now; return; } if (b.loose || now - b.gAt < 8 * TICK_RATE) return;
+    let best = null, far = 1.5; const from = this.luck() * Math.PI * 2; for (let k = 0; k < 12; k++) {
+      const a = from + k * Math.PI / 6, u = Math.sin(a), v = Math.cos(a); let d = 0, y = s.y; for (let l = 0.7; l <= 11; l += 0.7) { const X = s.x + u * l, Z = s.z + v * l, w = waterAt(map, X, Z), bed = groundAt(map, X, Z, y + 0.5), deep = w !== null && w > bed + 1, g = deep && s.swim ? Math.max(bed, w - 1.35) : bed; if (Math.abs(g - y) > (s.swim ? 1.1 : 0.55) || (deep && !s.swim) || treeAt(map, X, Z, 0.42) || (map.houses && pushOut(map, X, Z, g + 0.4, g + 1.8, 0.35)[0] !== X) || (map.cars || []).some((c) => Math.hypot(c.x - X, c.z - Z) < 2.4 && Math.abs(c.y - s.y) < 3)) break; d = l; y = g; }
+      const worth = d * (0.6 + 0.4 * this.luck()); if (worth > far) { far = worth; best = { x: s.x + u * d, z: s.z + v * d, till: now + (d / 3 + 1) * TICK_RATE }; }
+    }
+    b.loose = best; b.gAt = now - 4 * TICK_RATE; b.dodgeTill = 0;
+  }
   // towards (x, z), round trunks, cars, fire and each other
   walk(p, i, [x, z], fast, now, map) {
-    const s = p.s, b = p.bot; let a = Math.atan2(x, z); if (now < b.dodgeTill) a += b.dodge; else if (fast && now < b.under && !b.trip) a += Math.sin(now * 0.085 + b.off) * 0.42; if ((now + b.think) % 5 === 0 || b.bend === undefined) {
+    const s = p.s, b = p.bot; let a = Math.atan2(x, z); const L = b.loose; if (L && (now > L.till || Math.hypot(L.x - s.x, L.z - s.z) < 1)) b.loose = null; if (b.loose) a = Math.atan2(L.x - s.x, L.z - s.z); if (now < b.dodgeTill) a += b.dodge; else if (fast && now < b.under && !b.trip) a += Math.sin(now * 0.085 + b.off) * 0.42; if ((now + b.think) % 5 === 0 || b.bend === undefined) {
       b.bend = 0; const sec = Math.floor(now / TICK_RATE) & 65535, free = (r) => { const u = Math.sin(a + r), v = Math.cos(a + r); for (const l of [0.9, 1.9]) { const X = s.x + u * l, Z = s.z + v * l; if (nearbyLights(map,X,Z)?.some(f => f.down == null && (X-f.px)**2+(Z-f.pz)**2 < .7**2) || treeAt(map, X, Z, 0.42) || (map.houses && pushOut(map, X, Z, s.y + 0.4, s.y + 1.8, 0.3)[0] !== X)) return false; for (const c of map.cars || []) if (c !== b.creep?.c && c !== b.mend?.c && Math.hypot(c.x - X, c.z - Z) < (c.kind === 2 ? 3.9 : 2.2) && Math.abs(c.y - CAR.cog - s.y) < 2) return false; } return b.run || !map.fire?.size || !burning(map, s.x + u * 3.2, heightAt(map, s.x + u * 3.2, s.z + v * 3.2), s.z + v * 3.2, sec); }; for (const r of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) if (free(r)) { b.bend = r; break; }
       b.ax = b.az = 0; for (const q of this.game.players.values()) { if (q === p || !q.alive || q.s.dead || q === b.aid) continue; const u = s.x - q.s.x, v = s.z - q.s.z, d2 = u * u + v * v; if (d2 < 4 && d2 > 1e-4) { b.ax += u / d2; b.az += v / d2; } } }
     a += b.bend; const u = Math.sin(a) + (b.ax || 0) * 0.5, v = Math.cos(a) + (b.az || 0) * 0.5, l = Math.hypot(u, v) || 1, S = Math.sin(i.yaw), C = Math.cos(i.yaw); i.mz = (u * S + v * C) / l; i.mx = (-u * C + v * S) / l; b.moving = true; if (fast && i.mz > 0.5) i.buttons = (i.buttons | BTN.SPRINT) & ~BTN.CROUCH & ~BTN.AIM;

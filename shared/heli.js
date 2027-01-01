@@ -1,11 +1,12 @@
 // The attack helicopter: one of the match's vehicles (map.cars, car.js) of another kind. How it flies, its two seats, what of
 // it is solid, and where its gun and rockets fire from. The server flies it from the pilot's inputs and the pilot's browser
 // predicts it with the same code, as with the car. Made to be easy before real: hands off, it hovers level where it is.
+import { describe, kindOf } from './vehicles.js';
 import { dry } from './fuel.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from './terrain.js';
 import { groundAt } from './sim.js';
-import { boxOf } from './car.js';
+import { block, boxOf } from './car.js';
 import { housesAt, partTop, toHouse, toWorld as inWorld } from './houses.js';
 import { KINDS, fell, near } from './trees.js';
 import { KIND as LIFT, LIFTER, REACH, ROUNDS as LIFT_ROUNDS, moveDoors } from './transport.js';
@@ -107,7 +108,7 @@ function against(map, c, yaw) {
     if (u + r < p.x0 || u - r > p.x1 || v + r < p.z0 || v - r > p.z1 || h.y + Math.min(p.b0, p.b1) > foot + b) continue; const U = clamp(u, p.x0, p.x1), V = clamp(v, p.z0, p.z1); if (h.y + partTop(p, U, V) < foot + a) continue; const e = Math.hypot(u - U, v - V); if (e >= r) continue;
     const [X, Z] = inWorld(h, U, V), dx = c.x + s * d - X, dz = c.z + k * d - Z, D = Math.hypot(dx, dz), nx = D > 1e-3 ? dx / D : -s, nz = D > 1e-3 ? dz / D : -k; bump(c, nx, nz, Math.min(r - e, 0.6), -(c.vx * nx + c.vz * nz), r > 5);
   } }
-  for (const o of map.cars || []) { const dy = o.y - c.y; if (o === c || Math.abs(dy) > 3) continue; const r = [3.6, 8, 5, 8][o.kind || 0] + (big ? 1 : 0), [ox, oz] = beside(o, c.x, c.z), [cx, cz] = beside(c, ox, oz), dx = cx - ox, dz = cz - oz, D = Math.hypot(dx, dz) || 1; if (D < r) { const nx = dx / D, nz = dz / D; bump(c, nx, nz, (r - D) * 0.2, -((c.vx - o.vx) * nx + (c.vz - o.vz) * nz), false); } }
+  for (const o of map.cars || []) { const dy = o.y - c.y; if (o === c || Math.abs(dy) > 3) continue; const r = kindOf(o).wide + (big ? 1 : 0), [ox, oz] = beside(o, c.x, c.z), [cx, cz] = beside(c, ox, oz), dx = cx - ox, dz = cz - oz, D = Math.hypot(dx, dz) || 1; if (D < r) { const nx = dx / D, nz = dz / D; bump(c, nx, nz, (r - D) * 0.2, -((c.vx - o.vx) * nx + (c.vz - o.vz) * nz), false); } }
 }
 // the point of its middle line nearest to (x, z): the transport helicopter is much longer than it is wide
 function beside(c, x, z) { if (c.kind !== LIFT) return [c.x, c.z]; const y = angles(c).yaw, s = Math.sin(y), k = Math.cos(y), d = clamp((x - c.x) * s + (z - c.z) * k, ...REACH); return [c.x + s * d, c.z + k * d]; }
@@ -133,3 +134,12 @@ export function muzzle(c, s, n) {
   if (s.weapon === NOSE) return [...spot(c, ...SIGHT), s.aimYaw, s.aimPitch]; const [x, y, z] = spot(c, ...TUBES[n & 3]), [X, Y, Z] = spot(c, 0, 1.55, 260), l = Math.hypot(X - x, Z - z); return [x, y, z, Math.atan2(X - x, Z - z), Math.atan2(Y - y, l)];
 }
 export const placeOn = (c, at) => spot(c, ...at);
+
+// ---- what it is (vehicles.js) ----
+let shut = null;
+describe(KIND, () => ({
+  name: 'attack helicopter', sign: 'heli', flies: true, spec: HELI, seats: SEATS, exact: EXACT, along: ALONG, room: 7.2, over: 1.9, bump: 24, under: 0.35, bullet: 90, shell: 90, wide: 8, slot: slotAt, ring: -1, board: 'cockpit', fill: [1, 0], crew: 2,
+  stand: land, drive: fly, knock: buffet, plates: () => [[0, PLATES]], closed: () => (shut ??= [[0, [...PLATES, ...GLASS].map((p) => block(...p))]]), muzzle,
+  tell: (w, c) => w.u8(Math.round(c.rev * 255)).i8(c.gy * 70).i8(c.gp * 100).u8(c.pods), hear: (r, c, f) => { c.doom = f & 8 ? 1 : 0; c.down = f & 16 ? 1 : 0; c.filling = !!(f & 32); c.rev = r.u8() / 255; c.gy = r.i8() / 70; c.gp = r.i8() / 100; c.pods = r.u8(); }, blend: ['rev', 'gy', 'gp'],
+  lasts: 300, call: 160, aim: 4, hunted: { first: 6, then: 18, more: 12, spared: 22, reach: 95 },
+}));

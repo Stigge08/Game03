@@ -47,6 +47,10 @@ Steady 60 (2026-12-29, 2018x1139). A match that ran at 60 fell to 29-57 after a 
 
 Tried and dropped: night light worked out at the corners of the blades (grass 2.1 -> 2.9 ms), leaving out what the torches don't reach (nothing gained), cheaper light on the land (0.2 ms).
 
+## Groundwork of 1 January 2027
+
+So that new things go faster and break less: bot battles with a referee on every official map and on new ones, a check before a map is made official, a short AGENTS.md with a page for each area, one description for each kind of vehicle. Still to come: the modes described the same way (together with Rush), and the largest files split when somebody works in them anyway.
+
 ## Next, in this order
 
 Decided by the owner on 2026-12-23. Each on its own branch.

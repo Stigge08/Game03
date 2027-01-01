@@ -25,8 +25,8 @@
 #choices .top, #found { display:flex; gap:10px; align-items:center } #choices .top p { flex:1; margin:0 } #choices .top button, #found button { width:auto } #choices[hidden], #found[hidden] { display:none } #dock.choosing #gallery, #dock.choosing #sculpt { display:none } #choices { flex:1; min-width:0 }
 #found { position:fixed; top:64px; left:50%; transform:translateX(-50%); z-index:6; padding:10px 14px } #promote ol { padding-left:20px; font-size:14px; line-height:1.5 } #promote .bad { color:#ff9a86 } #promote p:empty { display:none }
 #check { position:fixed; z-index:1; top:152px; left:auto; right:12px; width:292px; padding:8px; display:grid; gap:4px; max-height:calc(100vh - 430px); overflow:auto } #check p { margin:2px 4px 6px; font-size:12.5px; color:var(--dim) } #check > button { text-align:left; padding:7px 10px } #check [data-more]:not([hidden]) { padding:2px 2px 8px }
-#check [data-lamp]::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:8px; background:#8a9494 } #check [data-lamp=green]::before { background:#7be08a } #check [data-lamp=yellow]::before { background:#ffb43c } #check [data-lamp=red]::before { background:#ff5a45 }
-#check ul { list-style:none; margin:0 0 6px; padding:0; display:grid; gap:3px } #check ul[hidden] { display:none } #check li { display:flex; gap:4px } #check li button { flex:1; text-align:left; font-size:12.5px; line-height:1.35; padding:5px 8px; border-color:transparent } #check li button:disabled { opacity:1; cursor:default } #check li .fix { flex:0 0 auto; border-color:var(--line); white-space:nowrap }
+.checks [data-lamp]::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:8px; background:#8a9494 } .checks [data-lamp=green]::before { background:#7be08a } .checks [data-lamp=yellow]::before { background:#ffb43c } .checks [data-lamp=red]::before { background:#ff5a45 }
+.checks ul { list-style:none; margin:0 0 6px; padding:0; display:grid; gap:3px } .checks ul[hidden] { display:none } .checks li { display:flex; gap:4px } .checks li button { flex:1; text-align:left; font-size:12.5px; line-height:1.35; padding:5px 8px; border-color:transparent } .checks li button:disabled { opacity:1; cursor:default } .checks li .fix { flex:0 0 auto; border-color:var(--line); white-space:nowrap }
 #who { display:flex; flex-wrap:wrap; gap:4px; margin:4px 0 8px } #who button { padding:3px 9px; font-size:12px; border-radius:20px; width:auto } #who .yes { color:#9be36f } #who .no { color:#ff9a86 } #who [aria-pressed=true] { outline:2px solid #ffb43c }
 #measuring { position:fixed; inset:0; z-index:20; background:#0b0f10 } #measuring[hidden] { display:none } #measuring iframe { position:absolute; inset:0; width:100%; height:100%; border:0 } #measuring .panel { left:50%; top:20px; transform:translateX(-50%); width:280px; text-align:center }
 </style>
@@ -48,6 +48,7 @@
 <h1 id="promoteTitle">Make this map official</h1>
 <p>Official maps are the ones the Main battle plays, one after the other.</p>
 <ol><li><b>On this computer:</b> at once, in this copy of the game.</li><li><b>For everyone else:</b> when the map has been sent to main on GitHub and their game has been updated. Ask Claude to do that.</li></ol>
+<section class="checks" aria-live="polite"><h2>Is it ready?</h2><ul id="promoteChecks" class="spots"></ul><p id="promoteSay"></p></section>
 <p id="promoteNote" class="bad"></p>
 <label><span>It becomes</span><select id="promoteAs"></select><span></span></label>
 <p id="promoteKeeps"></p>
@@ -79,7 +80,7 @@
 <label><span>Map size</span><select id="size"><option value="512">512 m</option><option value="1024">1024 m</option></select><span></span></label>
 <p>A slider or seed here makes new land. Undo brings the old one back.</p>
 </div>
-<div id="check" class="panel" aria-label="How the map is doing">
+<div id="check" class="checks panel" aria-label="How the map is doing">
 <button data-check="speed" aria-expanded="false"><span>Speed: looking…</span></button>
 <div data-more="speed" hidden><p id="speedNote"></p><ul id="heavy" hidden></ul><button id="measure">Measure</button></div>
 <button data-check="ways" aria-expanded="false"><span>Ways: looking…</span></button>

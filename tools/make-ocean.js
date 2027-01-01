@@ -11,6 +11,7 @@ import { shipFits } from '../shared/ships.js';
 import { CONCRETE, K, M, DAMAGED, GONE, PLASTER, PROPS, STONE, WHOLE, WOOD, looseAt, raise, setHouses, snap, toHouse } from '../shared/houses.js';
 import { plant } from '../shared/trees.js';
 import { place } from '../shared/build.js';
+import { buildings } from '../shared/fort.js';
 import { modesOf } from '../shared/modes.js';
 import { MapStore, sharedMaps } from '../server/maps.js';
 

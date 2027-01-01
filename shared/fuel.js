@@ -1,15 +1,16 @@
 // Fuel, on maps with military bases: every vehicle there needs it. Each base has two depots (fort.js): one between the helipads,
 // for helicopters that have landed there, and one in the hangar's corner, for cars and tanks. How much there is, is the server's
 // (server/depots.js); an empty one is `dry` for everyone alike. c.fuel: 0 to 100, or nothing where no fuel is needed.
+import { kindOf } from './vehicles.js';
 import { fortsOf, inside } from './fort.js';
 import { GONE, K, M, toWorld } from './houses.js';
 import { shipAt } from './ships.js';
 
-// LASTS: seconds at full power, for each kind of vehicle (car.js); IDLE: what standing with the engine on takes of that; RESERVE:
+// (how many seconds a full tank lasts is `lasts` of each vehicle, vehicles.js)  IDLE: what standing with the engine on takes of full power; RESERVE:
 // seconds in a new one whose depot is gone; FILLS: seconds from empty to full; LOW: % where the warning comes
-export const LASTS = [420, 300, 480, 360], IDLE = 0.15, RESERVE = 60, FILLS = 15, LOW = 20;
-export const dry = (c) => c.fuel !== undefined && c.fuel <= 0, reserve = (kind) => RESERVE / LASTS[kind || 0] * 100;
-export const FLIERS = 0, WHEELS = 1, usedBy = (c) => (c.kind === 1 || c.kind === 3 ? FLIERS : WHEELS);
+export const IDLE = 0.15, RESERVE = 60, FILLS = 15, LOW = 20;
+export const dry = (c) => c.fuel !== undefined && c.fuel <= 0, reserve = (kind) => RESERVE / kindOf({ kind }).lasts * 100;
+export const FLIERS = 0, WHEELS = 1, usedBy = (c) => (kindOf(c).flies ? FLIERS : WHEELS);
 // the depots of a map: { base, kind, h: the house, x, z, near: how far off it still fills }
 export function depotsOf(map) {
   if (!map.meta?.forts?.length || !map.houses) return []; const known = map.depots; if (known?.of === map.houses.list) return known;

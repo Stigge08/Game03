@@ -3,6 +3,8 @@
 // server drives it from the driver's inputs and the driver's browser predicts it with the same code. It is the attack boat's way of
 // working (boat.js) with wheels under it: each of its four corners stands on the ground or, where that is deeper than its
 // waterline, on the water, so it goes in and out by itself. What stands on the roof is the attack boat's gun (roofgun.js).
+import { DECK, muzzle as roofMuzzle } from './roofgun.js';
+import { describe } from './vehicles.js';
 import { footing } from './hull.js';
 import { dry } from './fuel.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
@@ -100,3 +102,11 @@ export const worth = (B) => B.car * 0.45 + B.tank * 0.55, SOFT = 0.7;   // (thin
 export function rock(c, x, y, z, v) {
   const h = angles(c).yaw, dx = x - c.x, dz = z - c.z, l = Math.hypot(dx, dz) || 1, a = (dx * Math.cos(h) - dz * Math.sin(h)) / l, d = (dx * Math.sin(h) + dz * Math.cos(h)) / l; c.still = 0; v = Math.min(3.6, v * 1.8); c.vx -= dx / l * v; c.vz -= dz / l * v; c.vy += v * 0.5; c.wx += d * v * 0.3; c.wz += a * v * 0.6;
 }
+
+// ---- what it is (vehicles.js) ----
+describe(KIND, () => ({
+  name: 'amphibious transport', sign: 'wader', floats: true, smokes: true, spec: AMPHIB, seats: SEATS, exact: EXACT, body: BODY, along: ALONG, room: 7.2, over: 2.8, bump: 34, under: 0.35, bullet: 90, shell: 90, wide: 6, slot: slotAt, ring: 1, roof: DECK, board: 'rail', fill: [2, 3, 4, 5, 6, 7, 8, 9, 1, 0], crew: SEATS.length,
+  stand: rest, drive: wade, knock: (map, c, x, y, z, v) => rock(c, x, y, z, v), plates: (b) => [[0, plates(b)]], muzzle: roofMuzzle,
+  tell: (w, c) => w.u8(Math.round(c.ramp * 255)), hear: (r, c, f) => { c.down = f & 16 ? 1 : 0; c.open = f & 128 ? 1 : 0; c.ramp = r.u8() / 255; c.load = 0; }, blend: ['ramp'],
+  lasts: 0, call: 120, aim: 4.5, hunted: { first: 5, then: 12, more: 8, spared: 17, reach: 90 },
+}));

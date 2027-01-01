@@ -1,6 +1,7 @@
 // The machine gun on the patrol car's roof, worked by whoever stands in its ring: where it turns, how far, and where its bullets
 // begin. It is the same gun as the one in a tank's hatch, in the same slot (HATCH, tank.js; GUNS[15], weapons.js). The server
 // decides the shots, and the gunner's own browser works them out ahead with the same sums (sim.js, bullets.js).
+import { kindOf } from './vehicles.js';
 import { clamp } from '../fieldkit/core/math.js';
 import { cogOf } from './car.js';
 
@@ -9,7 +10,7 @@ const RAD = Math.PI / 180;
 // what the gun tips on, its end; and the line of the sights, so far over the gun's own
 // The attack boat has the very same ring and gun on its cabin (boat.js), further back and higher up, and the amphibious transport (amphib.js) in the same place
 export const SEAT = 4, ROOF = { ring: [0, -0.42], pivot: [0, 2.155, 0.17], muzzle: [0, 2.2, 1.405], up: 25 * RAD, down: 10 * RAD, over: 0.165, eye: -0.5 }, DECK = { ...ROOF, ring: [0, -1.55], pivot: [0, 3.065, -0.96], muzzle: [0, 3.11, 0.275] };
-export const roofOf = (c) => (c.kind ? DECK : ROOF), ringSeat = (c) => (!c.kind ? SEAT : c.kind === 4 ? 2 : c.kind === 6 ? 1 : -1), hasRing = (c) => ringSeat(c) > 0, atRing = (c, seat) => seat > 0 && seat === ringSeat(c);
+export const roofOf = (c) => kindOf(c).roof || DECK, ringSeat = (c) => kindOf(c).ring, hasRing = (c) => ringSeat(c) > 0, atRing = (c, seat) => seat > 0 && seat === ringSeat(c);
 const spun = (x, y, z, w, a, b, d) => { const p = 2 * (y * d - z * b), q = 2 * (z * a - x * d), r = 2 * (x * b - y * a); return [a + w * p + y * r - z * q, b + w * q + z * p - x * r, d + w * r + x * q - y * p]; };
 const out = (c, v) => spun(c.qx, c.qy, c.qz, c.qw, ...v), into = (c, v) => spun(-c.qx, -c.qy, -c.qz, c.qw, ...v);
 const way = (yaw, p) => { const k = Math.cos(p); return [Math.sin(yaw) * k, Math.sin(p), Math.cos(yaw) * k]; }, look = ([x, y, z]) => [Math.atan2(x, z), Math.asin(clamp(y, -1, 1))];

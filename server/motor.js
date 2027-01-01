@@ -1,6 +1,7 @@
 // Bots and cars: who gets in with whom, driving to a flag, getting out again. Like the rest of a bot it is only made-up
 // input. A bot joins a friend who waits at the wheel (the horn calls them from further off), or takes a car nobody
 // wants for a long way, waits a moment for the others, and stops short of the flag.
+import { kindOf } from '../shared/vehicles.js';
 import { dry } from '../shared/fuel.js';
 import { BTN, CMD, TICK_RATE } from '../shared/sim.js';
 import { clear } from '../shared/heli.js';
@@ -47,7 +48,7 @@ export class Motor {
       if (shut(map, c)) return; const with_ = c.kind && c.seats[0] && !players.get(c.seats[0])?.bot;   // (a person has it: they come along)
       if (c.kind && !with_) { const w = this.crews.worth(p, c, i, now, lead, beside, Math.hypot(c.x - s.x, c.z - s.z)); if (w < least) { least = w; best = i; } return; }
       if (c.kind === 1 && (!c.down || c.seats[1] || this.coming(i, p))) return;
-      if ((c.kind === 2 || c.kind === 4) && (c.seats[2] || this.coming(i, p) || !players.get(c.seats[0]) || players.get(c.seats[0]).bot)) return;   // (a person who drives has the main gun as well: they take only the machine gun)
+      if (kindOf(c).turret && (c.seats[2] || this.coming(i, p) || !players.get(c.seats[0]) || players.get(c.seats[0]).bot)) return;   // (a person who drives has the main gun as well: they take only the machine gun)
       if (c.kind === LIFT && (!c.down || !players.get(c.seats[0]) || players.get(c.seats[0]).bot)) return;   // (along with a person who flies: at its guns and in its hold)
       const d = Math.hypot(c.x - s.x, c.z - s.z); if (d > CALLED || c.hp < LEAST || c.fuel < 12 || !upright(c) || Math.abs(speedOf(c)) > 3.5 || Math.abs(c.y - s.y) > 7) return;
       const aboard = c.seats.map((id) => players.get(id)).filter(Boolean); if (aboard.some((q) => q.team !== p.team || (sent && q === lead))) return; const mine = aboard.some((q) => q === lead), kept = mine ? 0 : this.kept(aboard, c, p), free = seatsOf(c).length - aboard.length - (mine ? 0 : this.coming(i, p)) - kept; if (free <= 0 || (beside && !mine)) return;   // (his leader's before all others; on foot beside him he takes none)
@@ -62,7 +63,7 @@ export class Motor {
   // on foot, on the way to it: [x, z] to go, or true when he gets in
   approach(p, now) {
     const map = this.game.current.map, b = p.bot, s = p.s, c = map.cars[b.trip.car], at = seatFor(map, s); if (now > b.trip.till || !c || c.hp < LEAST || Math.abs(speedOf(c)) > 6) { b.trip = null; b.noCar = now + 6 * TICK_RATE; return null; }
-    if (at?.car === b.trip.car + 1 && (s.grounded || s.swim === 1)) return true; const round = c.kind && this.crews.walk(s, c); if (round) return round; let best = null, least = Infinity; seatsOf(c).forEach((q, k) => { if (c.seats[k] || ((c.kind === 2 || c.kind === 4) && k !== 2 && c.seats[0] && !this.game.players.get(c.seats[0])?.bot) || (c.kind === LIFT && (c.seats[0] ? k < CREW : k))) return; const w = toWorld(c, [q.door[0] * 1.35, 0, q.door[1]]), l = Math.hypot(w[0] - s.x, w[2] - s.z); if (l < least) { least = l; best = [w[0] - s.x, w[2] - s.z]; } });
+    if (at?.car === b.trip.car + 1 && (s.grounded || s.swim === 1)) return true; const round = c.kind && this.crews.walk(s, c); if (round) return round; let best = null, least = Infinity; seatsOf(c).forEach((q, k) => { if (c.seats[k] || (kindOf(c).turret && k !== 2 && c.seats[0] && !this.game.players.get(c.seats[0])?.bot) || (c.kind === LIFT && (c.seats[0] ? k < CREW : k))) return; const w = toWorld(c, [q.door[0] * 1.35, 0, q.door[1]]), l = Math.hypot(w[0] - s.x, w[2] - s.z); if (l < least) { least = l; best = [w[0] - s.x, w[2] - s.z]; } });
     if (c.kind === LIFT && c.seats[0] && slidOpen(c)) for (const k of [1, -1]) { const w = toWorld(c, [k * 2.5, 0, SIDE.mid]), l = Math.hypot(w[0] - s.x, w[2] - s.z); if (l < least) { least = l; best = [w[0] - s.x, w[2] - s.z]; } } return best;   // (in by a side door, if one is open and nearer)
   }
   // at the machine gun in a tank's hatch, at a helicopter's door or on a car's roof: whom he sees nearest, in short bursts
@@ -97,7 +98,7 @@ export class Motor {
     const out = () => { if (!s.act && Math.abs(v) < 7) i.cmd = CMD.USE; i.mz = s.seat || Math.abs(v) < 0.5 ? 0 : -Math.sign(v); if (!s.seat) i.buttons |= BTN.JUMP; b.noCar = now + 25 * TICK_RATE; return i; }, lead = this.battle.squads.guide(p), led = lead?.alive && lead.s.ride === s.ride && !lead.s.dead;
     if (this.battle.bots.engineers.leaves(p, c, I, now)) return out();   // (to mend it)
     if (c.kind === 6) return this.crews.ferries.aboard(p, i, c, I, now, out, led, driver);
-    if (c.kind && !s.hold && (!c.put || b.crew || s.seat) && (!s.seat || (s.seat === 1 && c.kind !== LIFT))) { if ((c.kind === 2 || c.kind === 4) && c.hp < BURNING) return out(); return this.crews.aboard(p, i, c, I, now); }
+    if (c.kind && !s.hold && (!c.put || b.crew || s.seat) && (!s.seat || (s.seat === 1 && c.kind !== LIFT))) { if (kindOf(c).turret && c.hp < BURNING) return out(); return this.crews.aboard(p, i, c, I, now); }
     if (c.kind === 2 && !s.seat) { if (c.hp < BURNING) return out(); i.buttons = BTN.JUMP; return i; }   // (put at its wheel for testing: he only sits there)
     if (c.kind === 4 && s.seat < 2) { i.buttons = BTN.JUMP; return i; }   // (put aboard for testing: it lies still)
     if (c.kind === 1 && !s.seat) return i;   // (put at its stick for testing: it hovers)

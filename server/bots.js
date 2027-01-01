@@ -428,7 +428,12 @@ export class Bots {
   // He has been walking for a while and is still where he was: round a corner and back again, for ever. Then he takes one clear way out and keeps to it until
   // he is well clear, and only then asks again for the way
   loosen(p, now) {
-    const { s } = p, b = p.bot, { map } = this.game.current; if (!b.moving || b.foe || !(Math.hypot(s.x - b.gx, s.z - b.gz) < 4)) { b.gx = s.x; b.gz = s.z; b.gAt = now; return; } if (b.loose || now - b.gAt < 8 * TICK_RATE) return;
+    const { s } = p, b = p.bot, { map } = this.game.current; if (!b.moving || b.foe || !(Math.hypot(s.x - b.gx, s.z - b.gz) < 4)) { b.gx = s.x; b.gz = s.z; b.gAt = now; b.tight = 0; return; } if (b.loose || now - b.gAt < 8 * TICK_RATE) return;
+    // (twice in vain: now he looks for the way round whatever is built there, to a place well clear of it)
+    if (++b.tight > 2 && map.houses && !s.swim) {
+      const { nav } = this.battle, way = nav.creep(s.x, s.z, (x, z) => Math.hypot(x - s.x, z - s.z) > 9 && nav.open(x, z), 6000); b.tight = 0;
+      if (way) { b.loose = { x: way.at(-1)[0], z: way.at(-1)[1], way, till: now + (way.length * 0.2 + 2) * TICK_RATE }; b.dodgeTill = 0; return; }
+    }
     let best = null, far = 1.5; const from = this.luck() * Math.PI * 2; for (let k = 0; k < 12; k++) {
       const a = from + k * Math.PI / 6, u = Math.sin(a), v = Math.cos(a); let d = 0, y = s.y; for (let l = 0.7; l <= 11; l += 0.7) { const X = s.x + u * l, Z = s.z + v * l, w = waterAt(map, X, Z), bed = groundAt(map, X, Z, y + 0.5), deep = w !== null && w > bed + 1, g = deep && s.swim ? Math.max(bed, w - 1.35) : bed; if (Math.abs(g - y) > (s.swim ? 1.1 : 0.55) || (deep && !s.swim) || treeAt(map, X, Z, 0.42) || (map.houses && pushOut(map, X, Z, g + 0.4, g + 1.8, 0.35)[0] !== X) || (map.cars || []).some((c) => Math.hypot(c.x - X, c.z - Z) < 2.4 && Math.abs(c.y - s.y) < 3)) break; d = l; y = g; }
       const worth = d * (0.6 + 0.4 * this.luck()); if (worth > far) { far = worth; best = { x: s.x + u * d, z: s.z + v * d, till: now + (d / 3 + 1) * TICK_RATE }; }
@@ -437,7 +442,11 @@ export class Bots {
   }
   // towards (x, z), round trunks, cars, fire and each other
   walk(p, i, [x, z], fast, now, map) {
-    const s = p.s, b = p.bot; let a = Math.atan2(x, z); const L = b.loose; if (L && (now > L.till || Math.hypot(L.x - s.x, L.z - s.z) < 1)) b.loose = null; if (b.loose) a = Math.atan2(L.x - s.x, L.z - s.z); if (now < b.dodgeTill) a += b.dodge; else if (fast && now < b.under && !b.trip) a += Math.sin(now * 0.085 + b.off) * 0.42; if ((now + b.think) % 5 === 0 || b.bend === undefined) {
+    const s = p.s, b = p.bot; let a = Math.atan2(x, z); const L = b.loose; if (L && (now > L.till || Math.hypot(L.x - s.x, L.z - s.z) < 1)) b.loose = null; if (b.loose) {
+      if (L.way && !(now < L.next)) { L.to = this.battle.nav.along(L.way, s.x, s.z); L.next = now + 12; }
+      const [X, Z] = L.to || [L.x, L.z]; a = Math.atan2(X - s.x, Z - s.z);
+    }
+    if (now < b.dodgeTill) a += b.dodge; else if (fast && now < b.under && !b.trip) a += Math.sin(now * 0.085 + b.off) * 0.42; if ((now + b.think) % 5 === 0 || b.bend === undefined) {
       b.bend = 0; const sec = Math.floor(now / TICK_RATE) & 65535, free = (r) => { const u = Math.sin(a + r), v = Math.cos(a + r); for (const l of [0.9, 1.9]) { const X = s.x + u * l, Z = s.z + v * l; if (nearbyLights(map,X,Z)?.some(f => f.down == null && (X-f.px)**2+(Z-f.pz)**2 < .7**2) || treeAt(map, X, Z, 0.42) || (map.houses && pushOut(map, X, Z, s.y + 0.4, s.y + 1.8, 0.3)[0] !== X)) return false; for (const c of map.cars || []) if (c !== b.creep?.c && c !== b.mend?.c && Math.hypot(c.x - X, c.z - Z) < (c.kind === 2 ? 3.9 : 2.2) && Math.abs(c.y - CAR.cog - s.y) < 2) return false; } return b.run || !map.fire?.size || !burning(map, s.x + u * 3.2, heightAt(map, s.x + u * 3.2, s.z + v * 3.2), s.z + v * 3.2, sec); }; for (const r of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) if (free(r)) { b.bend = r; break; }
       b.ax = b.az = 0; for (const q of this.game.players.values()) { if (q === p || !q.alive || q.s.dead || q === b.aid) continue; const u = s.x - q.s.x, v = s.z - q.s.z, d2 = u * u + v * v; if (d2 < 4 && d2 > 1e-4) { b.ax += u / d2; b.az += v / d2; } } }
     a += b.bend; const u = Math.sin(a) + (b.ax || 0) * 0.5, v = Math.cos(a) + (b.az || 0) * 0.5, l = Math.hypot(u, v) || 1, S = Math.sin(i.yaw), C = Math.cos(i.yaw); i.mz = (u * S + v * C) / l; i.mx = (-u * C + v * S) / l; b.moving = true; if (fast && i.mz > 0.5) i.buttons = (i.buttons | BTN.SPRINT) & ~BTN.CROUCH & ~BTN.AIM;

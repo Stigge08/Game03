@@ -11,7 +11,7 @@ Everything a player sees, hears or feels is held to the standard of a current bi
 - **Finish:** no sliding feet, clipping, snapping or placeholder art in anything called done. A rough first version is fine while building; list what is missing under "Known gaps" in [docs/PLAN.md](docs/PLAN.md).
 - **Compare:** before calling visible work done, look at it in the game beside a reference from a recent AAA game, and say plainly where it falls short.
 - Models, textures and animations that fall short are fixed in the workbench, not hidden here.
-- What is to come: [Maps.md](Maps.md) (the official maps) and [GameModes.md](GameModes.md) (the modes). On main now: one official map, Conquest and Breakthrough.
+- What is to come: [Maps.md](Maps.md) (the official maps) and [GameModes.md](GameModes.md) (the modes). On main now: two official maps (valley, archipelago), Conquest and Breakthrough.
 
 ### AAA on a MacBook Air M1, in a browser
 

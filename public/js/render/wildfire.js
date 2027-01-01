@@ -11,7 +11,7 @@ import { Q } from './quality.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), ease = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const FLAMES = 230, SMOKE = 46;   // a second, for all fires together, where there are no films; with them a ninth of the smoke, and
-const SPARKS = 26, GROUND = 6, UP = 5, MOST = 330, FULL = 0.6, SMOKY = 0.25, WIDE = 28, WIND = [0.83, 0.55];   // GROUND, UP: flames on the ground of a square, and up a tree
+const SPARKS = 26, GROUND = 5, UP = 3, MOST = 330, FULL = 0.6, SMOKY = 0.25, WIDE = 28, WIND = [0.83, 0.55];   // GROUND, UP: flames on the ground of a square, and up a tree
 const WAY = new THREE.Vector3();
 export class Wildfires {
   constructor(world) { this.world = world; this.near = null; }
@@ -48,11 +48,13 @@ export class Wildfires {
     const { map } = this, T = map.trees, out = []; let n = p.c * 7 + 3; const luck = () => { n = (Math.imul(n, 1103515245) + 12345) & 0x7fffffff; return (n >> 8) / 0x7fffff; }, r = (a, b) => a + luck() * (b - a);
     for (let i = 0; i < GROUND; i++) {
       const x = p.x + (i % 3 - 1) * 1.35 + r(-0.6, 0.6), z = p.z + (i < 3 ? -1 : 1) * 1 + r(-0.7, 0.7), on = ((x - p.x) * WIND[0] + (z - p.z) * WIND[1]) / 2.4; if (bare(map, x, z)) continue;
-      const s = Math.max(0, 2.6 + on * 2.4 + r(-0.5, 0.5)); out.push({ x, y: heightAt(map, x, z) - 0.06, z, s, d: p.wood ? r(15, 30) : r(5.5, 8), k: r(2.3, 4.4) * (p.wood ? 1.25 : 1), tall: r(0.75, 1.3), id: r(0, 9), tree: -1, r: 0 });
+      const s = Math.max(0, 2.6 + on * 2.4 + r(-0.5, 0.5)), line = i % 2 === 0;   // (every other one a piece of the line of fire, the rest single flames before and behind it)
+      const k = (line ? r(4, 5.8) : r(1.4, 2.4)) * (p.wood ? 1.2 : 1);
+      out.push({ film: line ? 'fire_front' : 'fire', high: line ? 0.5 : 1, x, y: heightAt(map, x, z) - 0.06, z, s, d: p.wood ? r(15, 30) : r(5.5, 8), k, tall: r(0.8, 1.35), id: r(0, 9), tree: -1, r: 0 });
     }
     for (const k of p.trees.slice(0, 2)) {
       const tall = KINDS[T.kind[k]].tall * T.scale[k], wide = KINDS[T.kind[k]].crown * T.scale[k], from = r(1.5, 4);
-      for (let i = 0; i < UP; i++) { const h = (i + r(0.1, 0.5)) / (UP + 0.6); out.push({ x: T.x[k], y: T.y[k] + h * tall, z: T.z[k], s: from + i * 1.7, d: r(11, 21), k: Math.max(2, wide * (2.3 - 1.5 * h)), tall: r(1.5, 2.2), id: r(0, 9), tree: k, r: wide * 0.5 * (1 - h), a: r(-0.9, 0.9) }); }
+      for (let i = 0; i < UP; i++) { const h = i * 0.27 + r(0.02, 0.1); out.push({ film: 'fire_tree', high: 2, x: T.x[k], y: T.y[k] + h * tall, z: T.z[k], s: from + i * 2.8, d: r(11, 21), k: Math.max(1.8, tall * 0.28, wide * 1.3) * (1.1 - 0.5 * h), tall: r(0.9, 1.15), id: r(0, 9), tree: k, r: wide * 0.5 * (1 - h), a: r(-0.9, 0.9) }); }
     }
     for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(luck() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; } return out;   // (any first few of them are spread over the whole square)
   }
@@ -67,12 +69,12 @@ export class Wildfires {
         const o = P[i], t = p.t - o.s; if (o.tree >= 0 && down.has(o.tree)) continue;
         let on = ease(0, 1.3, t) * (1 - ease(o.d * 0.55, o.d, t)); if (!i) on = Math.max(on, Math.min(1, p.power) * Math.min(1, p.far / 60)); on *= Math.min(1, some - i); if (on < 0.02) continue;
         let { x, z } = o; if (o.r) { const a = Math.atan2(e.x - x, e.z - z) + o.a; x += Math.sin(a) * o.r; z += Math.cos(a) * o.r; }   // (on the side of the crown that is seen)
-        const size = o.k * k * (0.4 + 0.6 * on), d2 = (x - e.x) ** 2 + (o.y - e.y) ** 2 + (z - e.z) ** 2;
+        const size = o.k * Math.min(k, o.tree >= 0 ? 1.25 : 2.2) * (0.4 + 0.6 * on), d2 = (x - e.x) ** 2 + (o.y - e.y) ** 2 + (z - e.z) ** 2;
         if (!this.world.second && on * ease(0.6, 0.6 + size * 0.8, Math.sqrt(d2)) < 0.25) continue;   // (right before the eye it is faded away in films.js, and would still be worked out for the whole screen)
-        const wide = Math.min(1, size * size * o.tall * 0.7 / (2.6 * Math.max(d2, 1))); if (seen) cover += wide;
+        const wide = Math.min(1, size * size * o.tall * o.high * 0.7 / (2.6 * Math.max(d2, 1))); if (seen) cover += wide;
         // the small ones far off cost next to nothing: they stay
         on *= Math.min(1, Math.max(0, some * (1 - (1 - thin) * Math.min(1, wide * 25)) - i)); if (on < 0.02 || n++ >= MOST) continue;
-        S.push(['fire', x, o.y, z, size, this.clock(o.id), Math.min(1, on * 1.7), null, 1, o.tall * (o.id > 4.5 ? -1 : 1)]);
+        S.push([o.film, x, o.y, z, size, this.clock(o.id), Math.min(1, on * 1.7), null, 1, o.tall * (o.id > 4.5 ? -1 : 1)]);
       }
     }
     this.thin += (Math.min(1, FULL * Q.effects / Math.max(cover, 0.01)) - this.thin) * Math.min(1, dt * 2);
@@ -94,7 +96,7 @@ export class Wildfires {
     let left = SMOKY * Q.effects; by.sort((a, b) => b.far - a.far); for (const c of by) {
       const { size } = c, g = 0.24 - 0.15 * c.dark, seen = !way || (c.x - eye.x) * way.x + (c.z - eye.z) * way.z > -size * 0.3, cover = Math.min(1.5, size * size * 0.55 / (2.6 * Math.max(c.far * c.far, 1)));
       const room = seen ? Math.min(1, Math.max(0, left / cover)) : 1; if (seen) left -= cover; c.on += (room - c.on) * Math.min(1, dt * 2); const on = Math.min(1, c.p / 4) * (0.5 + 0.3 * c.dark) * c.on;
-      if (on > 0.02 && (seen || this.world.second) && c.far > size * 0.15) F.stand.push(['smoke_column', c.x, c.y + 0.4, c.z, size, this.clock(c.id) * 0.5, on, [g, g * 0.96, g * 0.9], -Math.min(7, 1 + c.p * 0.5), c.id > 4.5 ? -1.15 : 1.15]);
+      if (on > 0.02 && (seen || this.world.second) && c.far > size * 0.15) F.stand.push(['smoke_wild', c.x, c.y + 0.4, c.z, size, this.clock(c.id) * 0.8, on, [g, g * 0.96, g * 0.9], -Math.min(7, 1 + c.p * 0.5), c.id > 4.5 ? -1.15 : 1.15]);
       if (c.far < 70) continue;   // (from below the clouds are hardly seen)
       for (c.due += Math.min(0.6, c.p * 0.05) * dt; c.due > 1; c.due--) {
         const h = size * 0.75, q = g * rnd(0.8, 1.15), at = (i) => wind[i] * h * 0.3 + rnd(-3, 3);

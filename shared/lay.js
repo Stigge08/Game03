@@ -147,10 +147,12 @@ function findHouses(map, flags, roads, forts, count, rnd) {
 }
 
 // ---- all of it ----
+// is it one of the buildings of a base? Concrete that stands anywhere else (the outposts of tools/make-ocean.js) is a house like any other
+const ofFort = (map, h) => army(h.m) && fortsOf(map).some((f) => beyond(f, h.x, h.z) < 4);
 // What stands on a map now: { bases, flags, houses (without the bases' own), roads (null: found by themselves) }. A base is
 // { x, z, t, walls } and with a hangar ship also ship: [x, z, t], and then x, z is its landing place
 export function thingsOf(map) {
-  const { battle, ships } = map.meta, forts = fortsOf(map); return { bases: battle ? battle.bases.map((b, i) => { const f = forts.find((f) => far(f, b) < 6), s = ships?.find((s) => s[3] === i + 1); return { ...b, t: f?.t ?? 0, walls: !!f, ...(s ? { ship: s.slice(0, 3) } : {}) }; }) : null, flags: battle ? battle.flags.map((f) => ({ ...f })) : null, houses: (map.houses?.list || []).filter((h) => !army(h.m)), lamps: (map.meta.lamps || []).map(([x, z, t]) => ({ x, z, t })), roads: map.meta.laid ? null : map.meta.roads || null };
+  const { battle, ships } = map.meta, forts = fortsOf(map); return { bases: battle ? battle.bases.map((b, i) => { const f = forts.find((f) => far(f, b) < 6), s = ships?.find((s) => s[3] === i + 1); return { ...b, t: f?.t ?? 0, walls: !!f, ...(s ? { ship: s.slice(0, 3) } : {}) }; }) : null, flags: battle ? battle.flags.map((f) => ({ ...f })) : null, houses: (map.houses?.list || []).filter((h) => !ofFort(map, h)), lamps: (map.meta.lamps || []).map(([x, z, t]) => ({ x, z, t })), roads: map.meta.laid ? null : map.meta.roads || null };
 }
 // Puts them on the land `bare` (heights): the ground is made ready, roads are found (roads null) or left as they are, houses set
 // down on the ground as it is now. What has no room any more is left out: gives how many houses were.
@@ -172,7 +174,7 @@ function clearings({ meta }, T, houses) {
 // Only houses, streetlights or flags are others: the land, the roads and everything else stay as they are
 export function furnish(map, T) {
   const { meta } = map; if (T.lamps?.length) meta.lamps = T.lamps.map(({ x, z, t }) => [x, z, t]); else delete meta.lamps; if (T.flags) meta.battle = { ...meta.battle, flags: T.flags.map(({ x, z }) => ({ x, z })) }; if (T.houses === undefined) return 0;
-  const yards = map.houses?.list.filter((h) => army(h.m)) || [], houses = T.houses.slice(0, MOST_HOUSES - yards.length); clearings(map, T, houses); map.trees = plant(map); setHouses(map, [...houses, ...yards]); return T.houses.length - houses.length;
+  const yards = map.houses?.list.filter((h) => ofFort(map, h)) || [], houses = T.houses.slice(0, MOST_HOUSES - yards.length); clearings(map, T, houses); map.trees = plant(map); setHouses(map, [...houses, ...yards]); return T.houses.length - houses.length;
 }
 // Finds places for everything on a map without any, or for what `keep` doesn't hold: { bases (null for one that is to be found),
 // flags, houses }; more: flags are added to those that stay until there are so many. P: seedPlace, base1 and base2 (0 either kind, 1 on land, 2 a hangar ship), flags (how many), villages (how

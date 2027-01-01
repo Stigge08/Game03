@@ -58,7 +58,7 @@ test('a boat lies in its place, drives out astern, and may go round the ship but
 test('a helicopter stands level on its pad', () => { const m = sea(), h = m.houses.hulls[1], q = berth(h, 'place_pad_1'), c = newHeli(m, q.x, q.z, q.yaw); m.cars.push(c); for (let i = 0; i < 200; i++) drive(m, c, null); near(Math.hypot(c.x - q.x, c.z - q.z), 0, 0.3, 'stays'); assert.ok(c.y > h.y + DECK && c.y < h.y + DECK + 4, `at ${c.y - h.y}`); });
 test('in a battle a person drops in aboard, helicopters and a boat wait there, cars ashore', () => {
   let n = 5; const map = sea(), g = new Game({ hash: 'x', map }, { battle: 16, luck: () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return n / 0x7fffffff; } }); for (let i = 0; i < 60; i++) g.update(); g.battle.start(1, 0);
-  for (const h of map.houses.hulls) { const on = map.cars.filter((c) => shipAt(map, c.x, c.z) === h); assert.deepEqual(on.map((c) => c.kind || 0).sort(), [1, 3, 4], 'on board'); }
+  for (const h of map.houses.hulls) { const on = map.cars.filter((c) => shipAt(map, c.x, c.z) === h); assert.deepEqual(on.map((c) => c.kind || 0).sort(), [1, 3, 4, 6], 'on board'); }
   for (const c of map.cars) if (!c.kind || c.kind === 2) assert.ok(!shipAt(map, c.x, c.z) && heightAt(map, c.x, c.z) > map.meta.sea.level, 'on land');
   const h = shipBy(map, g.battle.bases[0]), at = g.battle.where({ id: 99, team: 1, s: newSoldier(1) }, { ...g.battle.bases[0], base: true }); assert.equal(shipAt(map, at.x, at.z), h); assert.ok(wakes(true).concat(wakes(false)).some((k) => { const q = berth(h, k); return Math.hypot(q.x - at.x, q.z - at.z) < 0.1; }));
 });

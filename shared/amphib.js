@@ -3,6 +3,7 @@
 // server drives it from the driver's inputs and the driver's browser predicts it with the same code. It is the attack boat's way of
 // working (boat.js) with wheels under it: each of its four corners stands on the ground or, where that is deeper than its
 // waterline, on the water, so it goes in and out by itself. What stands on the roof is the attack boat's gun (roofgun.js).
+import { footing } from './hull.js';
 import { dry } from './fuel.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { heightAt, waterAt } from './terrain.js';
@@ -26,20 +27,21 @@ export const EXACT = ['x', 'y', 'z', 'qx', 'qy', 'qz', 'qw', 'vx', 'vy', 'vz', '
 const settle = (c) => { for (const k of EXACT) c[k] = Math.fround(c[k]); return c; }, smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const BODY = { mass: AMPHIB.mass, cog: AMPHIB.cog, box: { side: 1.68, front: 4.5, back: -4.7, top: 2.86 }, round: [3.1, 1.2, -0.8, -3.2], wide: 1.65, spin: AMPHIB.mass / 12 * (3.3 ** 2 + 9.2 ** 2), tall: 2.9 };
 
-export const newAmphib = (map, x, z, yaw) => rest(map, { kind: KIND, seats: Array(10).fill(0), home: { x, z, yaw }, hand: false, horn: false, hp: 100, hit: 0 }, x, z, yaw);
+export const newAmphib = (map, x, z, yaw, y) => rest(map, { kind: KIND, seats: Array(10).fill(0), home: y === undefined ? { x, z, yaw } : { x, z, yaw, y }, hand: false, horn: false, hp: 100, hit: 0 }, x, z, yaw);
 // ---- what carries it ----
 const lie = { y: 0, nose: 0, lean: 0, a: 0, b: 0, ground: 0, front: false, jets: false, wade: 0 };   // ground: the share of its wheels on the ground; front: is one of the front ones? jets: do they have water? wade: m of water it stands in
 const wheel = (map, x, z, s, k, y) => Math.max(groundAt(map, x, z, y), groundAt(map, x + s * 0.4, z + k * 0.4, y) - 0.14, groundAt(map, x - s * 0.4, z - k * 0.4, y) - 0.14);   // (rolled over the ground, so a step lifts it early)
 function under(map, x, z, yaw, from, sunk) {
+  from = footing(map, x, z, from);
   const s = Math.sin(yaw), k = Math.cos(yaw); let m = 0, a = 0, b = 0, on = 0; lie.front = false; WHEELS.forEach(([e, d], i) => {
     const X = x + k * e + s * d, Z = z - s * e + k * d, g = wheel(map, X, Z, s, k, from), w = waterAt(map, X, Z), f = w === null ? -1e9 : w - AMPHIB.line - sunk; let h = f; if (g >= f) { h = g; on++; if (i < 2) lie.front = true; } m += h / 4; a += h * e; b += h * (d - MID);
   });
   a /= 4 * 1.38 ** 2; b /= 4 * (AMPHIB.base / 2) ** 2; const belly = groundAt(map, x, z, from) - 0.45, w = waterAt(map, x, z), S = waterAt(map, x - s * 4.3, z - k * 4.3); lie.a = a; lie.b = b; lie.nose = Math.atan(b); lie.lean = Math.atan(a); lie.y = Math.max(m - b * MID, belly); lie.ground = on / 4; lie.wade = w === null ? 0 : Math.max(0, w - lie.y); lie.jets = S !== null && S - (lie.y - b * 4.3) > 0.75; return lie;
 }
-export function rest(map, c, x, z, yaw) {   // put down, on land or on the water
-  const g = under(map, x, z, yaw, heightAt(map, x, z) + 1, 0); turned(c, yaw, g.nose, g.lean); Object.assign(c, { x, y: g.y + AMPHIB.cog, z, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, still: 0, down: 1, steer: 0, open: 0, ramp: 0, sea: g.ground < 0.5 ? 1 : 0, sunk: 0, load: 0 }); settle(c); c.box = boxOf(c); return c;
+export function rest(map, c, x, z, yaw) {   // put down, on land or on the water, or where its home is on the floor of a ship (home.y)
+  const g = under(map, x, z, yaw, c.home?.y !== undefined && c.home.x === x && c.home.z === z ? c.home.y + 0.5 : heightAt(map, x, z) + 1, 0); turned(c, yaw, g.nose, g.lean); Object.assign(c, { x, y: g.y + AMPHIB.cog, z, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, still: 0, down: 1, steer: 0, open: 0, ramp: 0, sea: g.ground < 0.5 ? 1 : 0, sunk: 0, load: 0 }); settle(c); c.box = boxOf(c); return c;
 }
-export const afloat = (map, c) => { const w = waterAt(map, c.x, c.z); return w !== null && w - heightAt(map, c.x, c.z) > AMPHIB.line; };
+export const afloat = (map, c) => { const w = waterAt(map, c.x, c.z); return w !== null && w - heightAt(map, c.x, c.z) > AMPHIB.line && c.y - AMPHIB.cog < w + 0.4; };   // (not on the floor of a ship)
 
 // ---- one tick ----
 // i: { mx, mz } as walking; hand: brakes, and full astern in the water; ramp: he works it; null: nobody drives

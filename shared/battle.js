@@ -5,7 +5,7 @@ export const MODES = ['Conquest', 'Breakthrough'], BREAKTHROUGH = 1;
 // Breakthrough. tickets: the attackers' at the start; gain: more for each sector they take (after: where their base is the first of four); opens: s before the next sector can
 // be taken, so that the defenders can fall back; lands: the same for the first, until those from the plane are down; turn: s between the two rounds; late: s the last fight at a flag may go on
 // without tickets
-export const PUSH = { tickets: 55, gain: 25, after: 16, lands: 24, opens: 10, turn: 15, late: 60 };
+export const PUSH = { tickets: 55, gain: 25, after: 16, beach: 32, lands: 24, opens: 10, turn: 15, late: 60 };
 // The flags in the order one meets them from one base to the other: so they are lettered, A first, and so Breakthrough takes them
 export const inOrder = (flags, from, to) => { const v = (f) => Math.hypot(f.x - from.x, f.z - from.z) - Math.hypot(f.x - to.x, f.z - to.z); return [...flags].sort((a, b) => v(a) - v(b)); };
 // The sector of each flag in Breakthrough: two flags at a time, in their order; with an odd number the first is alone. null: too few flags

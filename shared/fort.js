@@ -54,7 +54,7 @@ export function posts(f) {
 
 // ---- its buildings ----
 // a room: floor, walls, roof (over `high` storeys), posts. face(i, j, s, f): the block of an outer side, or '' for none; from: the storey it begins on
-function room(b, i0, j0, w, d, high, face, { roof = true, floor = true, from = 0, without = null } = {}) {   // without(x, z): no post there
+export function room(b, i0, j0, w, d, high, face, { roof = true, floor = true, from = 0, without = null } = {}) {   // without(x, z): no post there
   for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) { if (floor) b.push(block('floor', i0 + i, j0 + j, from)); if (roof) b.push(block('floor', i0 + i, j0 + j, from + high)); }
   const sides = []; for (let i = 0; i < w; i++) sides.push([i, 0, 2], [i, d - 1, 0]); for (let j = 0; j < d; j++) sides.push([0, j, 3], [w - 1, j, 1]);
   for (const [i, j, s] of sides) for (let f = 0; f < high; f++) { const k = face(i, j, s, f); if (k) b.push(block(k, i0 + i, j0 + j, from + f, s)); if (k || f === high - 1) b.push(block('band', i0 + i, j0 + j, from + f + 1, s)); }

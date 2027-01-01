@@ -2,6 +2,7 @@
 // then go in by a high window of a house at a flag the enemy holds, or up after a person who leads them. As everywhere a bot only makes up
 // input: whether the hook holds is `hookFor`, what a player's marker asks too. The places are looked for once, a little in each tick, and
 // again for a house that has changed. Down again he steps over the edge where he came up, or takes the stairs (fieldcraft.js).
+import { heightAt } from '../shared/terrain.js';
 import { BTN, CMD, TICK_RATE, groundAt, hookFor, newSoldier } from '../shared/sim.js';
 import { HANGS, WALL, beside, openings } from '../shared/grapple.js';
 import { inZone } from '../shared/battle.js';
@@ -37,7 +38,7 @@ export class Climbers {
   }
   up(p) { const c = p.bot.climb; return !!c && c.phase !== 'to'; }
   // on a roof, however he came there
-  roof(map, s) { return s.grounded ? housesAt(map, s.x, s.z).find((h) => !army(h.m) && s.y > h.y + h.n * 3 - 0.35 && !indoors(map, s.x, s.y, s.z)) || null : null; }
+  roof(map, s) { return s.grounded && s.y > heightAt(map, s.x, s.z) + 1.5 ? housesAt(map, s.x, s.z).find((h) => !army(h.m) && s.y > h.y + h.n * 3 - 0.35 && !indoors(map, s.x, s.y, s.z)) || null : null; }
   free(p) { const b = p.bot; return !(b.house || b.watch || b.run || b.aid || b.cover || b.trip || b.mend || b.post || b.hunt || b.creep || b.raid || b.lay || b.lie || b.throwing || b.shell || b.calling || b.leaves || b.foe) && p.s.weapon === 1 && p.s.grounded && !p.s.act; }
   // ---- b.climb: { at: the spot, why: 'watch', 'window' or 'lead', phase: 'to', 'aim', 'rope', 'on', 'down', till } ----  a few times a second (fieldcraft.js, look)
   look(p, f, flag, now) {

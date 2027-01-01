@@ -46,6 +46,9 @@ export function weatherAt(t, kind) {
   o.lying = 0; for (let i = 0; i < 16; i++) { const s = t - i * 20; if (s >= 0) o.lying = Math.max(o.lying, smooth(0.1, 0.7, kindAt(s).snow) * (1 - Math.max(0, i - 6) / 10)); } o.wet = Math.max(o.wet, o.lying * (1 - o.lying) * 2.4);   // (snow stays longer, and leaves the ground wet)
   o.hour = hourAt(t); return o;
 }
+// the same weather where it is never cold (meta.look 'tropical'): what falls as snow elsewhere is rain there
+export function warmed(w) { return { ...w, rain: Math.max(w.rain, w.snow * 0.7), wet: Math.max(w.wet, w.lying, Math.min(1, w.snow * 1.5)), haze: Math.min(w.haze, 6), snow: 0, lying: 0 }; }
+export const weatherOn = (map, w) => map?.meta.look === 'tropical' ? warmed(w) : w;
 // towards the sun, and towards the moon, which crosses the sky while the sun is down. Below the ground: y under 0.
 const arc = (a, s) => { const y = Math.sin(a) * 0.85, x = Math.cos(a), z = Math.sin(a) * s + 0.12, l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; };
 export function sunAt(hour) { return arc((hour - RISE) / (SET - RISE) * Math.PI, 0.62); }

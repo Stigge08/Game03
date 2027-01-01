@@ -121,7 +121,7 @@ export function partsOf(b, mat = 0) {
 export const outOf = (g, st, m) => (m | g.none | (st === GONE ? g.low : 0)) >>> 0;
 export const KINDS = Object.keys(KIT), K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
 export const PROPS = new Set(KINDS.filter((k) => KIT[k].prop).map((k) => K[k])), sixteenth = (v) => Math.min(15, Math.max(0, Math.round((v + 1.4) / 0.1875))), looseAt = (x, z) => (sixteenth(x) | sixteenth(z) << 4) / 32;   // looseAt: so far from the middle of its cell, as `h` of a block
-export const WHOLE = 0, DAMAGED = 1, GONE = 2, MOST_BLOCKS = 255, MOST_HOUSES = 120;
+export const WHOLE = 0, DAMAGED = 1, GONE = 2, MOST_BLOCKS = 255, MOST_HOUSES = 180;
 
 // sixteen ways to turn a house, written out so that everyone has the same numbers: [cos, sin]
 const A = 0.9238795325112867, B = 0.7071067811865476, E = 0.3826834323650898;

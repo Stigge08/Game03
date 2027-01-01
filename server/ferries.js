@@ -10,6 +10,8 @@ import { heightAt, waterAt } from '../shared/terrain.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { Nav } from './nav.js';
 import { harbour } from './boats.js';
+import { shipAt } from '../shared/ships.js';
+import { toHouse, toWorld } from '../shared/houses.js';
 
 const SHARE = 700, BURNING = 15;           // squares worked out in one tick; %: so little left that everyone gets out
 const WAITS = [6, 30, 90], LEAST = 3;      // s by the shore: with LEAST in the well, with anyone, and with nobody (then he leaves it)
@@ -56,10 +58,15 @@ export class Ferries {
     const { crews } = this, { motor, battle, game } = crews, { map } = game.current, v = speedOf(c), h = heading(c), wet = afloat(map, c), s = (t) => (now - t) / TICK_RATE, well = c.seats.slice(WELL).filter(Boolean).length; I.phase ??= c.put ? 'go' : 'load'; I.at ??= now;
     const stop = () => { i.buttons |= BTN.JUMP; i.mz = i.mx = 0; return i; }, turn = (phase) => { I.phase = phase; I.at = now; I.done = false; I.slow = I.tries = 0; return stop(); }, ramp = () => { stop(); if (!c.open && !wet && Math.abs(v) < 0.5 && now % 20 === 0) i.cmd = CMD.GADGET; return i; };
     if (I.phase === 'load') {
-      if (Math.hypot(c.x - c.home.x, c.z - c.home.z) > 60) return turn('go'); const t = s(I.at), coming = motor.coming(p.s.ride - 1); if (t < WAITS[0] || well < c.seats.length - WELL && (coming && t < WAITS[1] || (well < LEAST && t < WAITS[1]) || (!well && t < WAITS[2]))) return ramp(); return well ? turn('go') : crews.out(p, i, now);
+      if (Math.hypot(c.x - c.home.x, c.z - c.home.z) > 60) return turn('go'); const t = s(I.at), coming = motor.coming(p.s.ride - 1); if (t < WAITS[0] || well < c.seats.length - WELL && (coming && t < WAITS[1] || (well < LEAST && t < (c.home.y === undefined ? WAITS[1] : 14)) || (!well && t < WAITS[2]))) return ramp(); return well ? turn('go') : crews.out(p, i, now);
     }
     if (I.phase === 'drop') {
-      if (c.ramp > 0.9) { I.done = true; I.open ??= now; } else I.open = undefined; if (I.open !== undefined && s(I.open) > (well ? DOWN : 4)) { I.open = undefined; I.last = I.flag2; return turn('back'); } if (s(I.at) > 25) return turn('back'); return ramp();
+      if (c.ramp > 0.9) { I.done = true; I.open ??= now; } else I.open = undefined; if (I.open !== undefined && s(I.open) > (well ? DOWN : 4)) { I.open = undefined; I.last = I.flag2; return c.home.y === undefined ? turn('back') : crews.out(p, i, now); } if (s(I.at) > 25) return c.home.y === undefined ? turn('back') : crews.out(p, i, now); return ramp();
+    }
+    // out of a ship: down its ramp and astern, on the side where no boat lies, one behind the other
+    const h0 = shipAt(map, c.x, c.z); if (h0 && c.home.y !== undefined) {
+      const [a, b] = toHouse(h0, c.x, c.z), to = toWorld(h0, a + clamp(4 - a, -2, 2), b - 9), off = wrapAngle(Math.atan2(to[0] - c.x, to[1] - c.z) - h), first = map.cars.some((o) => { if (o === c || shipAt(map, o.x, o.z) !== h0 || Math.abs(o.y - c.y) > 4) return false; const [u, w] = toHouse(h0, o.x, o.z); return w < b && w > b - 16 && Math.abs(u - a - clamp(4 - a, -2, 2)) < 3.2; }); if (first) return stop();
+      i.mx = clamp(-off * 2, -1, 1); i.mz = v > 7 ? 0 : 0.7; return i;
     }
     let to, pace, near; if (I.phase === 'go') {
       if (I.flag2 === undefined || now > I.till || !inPlay(battle, battle.flags[I.flag2])) { const f = this.choose(p, c, I); if (f === undefined) return stop(); if (f === null) return crews.out(p, i, now); I.flag2 = f; I.till = now + 150 * TICK_RATE; } const f = battle.flags[I.flag2]; to = this.way(f.x, f.z); near = wet ? 9 : AT;

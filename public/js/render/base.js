@@ -7,8 +7,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { headOf } from '/shared/lights.js';
 import { lit } from './light.js';
 import { box, dyed, rod, tube } from './sentry.js';
-import { FORT, PADS_AT, buildings, fortsOf, fromFort, things } from '/shared/fort.js';
-import { GONE, K, M, PROPS, spot, toWorld } from '/shared/houses.js';
+import { FORT, PADS_AT, beyond, buildings, fortsOf, fromFort, things } from '/shared/fort.js';
+import { CONCRETE, GONE, K, KINDS, M, PROPS, spot, toWorld } from '/shared/houses.js';
 import { heightAt } from '/shared/terrain.js';
 
 const OLIVE = 0x4b5138, LEAF = 0x5d6b38, DARK = 0x23251f, STEEL = 0x6a6d66, GREY = 0x8b897f, PALE = 0xb5b2a4, SAND = 0xa8946a, WOOD = 0x86693f, YELLOW = 0xc79a1c, RED = 0x8f2418, WHITE = 0xd6d3c6, LAMP = 0xf4efd8, SCREEN = 0x8ff5e0, GLOW = 0xd8f3d2, BEACON = 0xff1008, ASPHALT = 0x423f39, WORN = 0x6d5c40, INDOORS = 75;
@@ -102,7 +102,7 @@ function make() {
 export class BaseView {
   constructor(scene) { this.scene = scene; this.all = []; this.of = null; this.t = 0; }
   open(map) {
-    for (const b of this.all) for (const o of b.meshes) { this.scene.remove(o); o.geometry.dispose(); } this.all = []; this.of = map.houses?.list; const forts = fortsOf(map); if (!forts.length) return; const { mats, lots } = make();
+    for (const b of this.all) for (const o of b.meshes) { this.scene.remove(o); o.geometry.dispose(); } this.all = []; this.of = map.houses?.list; const forts = fortsOf(map); this.outposts(map, forts); if (!forts.length) return; const { mats, lots } = make();
     for (const f of forts) {
       const y = heightAt(map, f.x, f.z) + 0.0625, meshes = ['out', 'in', 'paint'].map((name) => { const { g } = lots[name], own = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) own.setAttribute(k, a); own.setIndex(new THREE.BufferAttribute(g.index.array.slice(), 1)); own.boundingSphere = g.boundingSphere; const o = new THREE.Mesh(own, mats[name]); o.name = name; o.position.set(f.x, y, f.z); o.rotation.y = f.t * Math.PI / 8; o.castShadow = name === 'out'; o.receiveShadow = true; this.scene.add(o); return o; });
       // the block each hangs on: the nearest one of a building with that name
@@ -110,8 +110,24 @@ export class BaseView {
       this.all.push({ f, meshes, hangs });
     }
   }
+  // Towers, command buildings and loose things that stand by themselves, outside any base (tools/make-ocean.js): one mesh for each square of 60 m
+  outposts(map, forts) {
+    const like = buildings().filter((b, i, l) => (b.name === 'tower' || b.name === 'command building') && l.findIndex((q) => q.name === b.name) === i), m = new THREE.Matrix4();
+    const squares = new Map(); for (const h of map.houses?.list || []) {
+      if (h.m !== CONCRETE || forts.some((f) => beyond(f, h.x, h.z) < 4)) continue; const own = [], add = (g, b) => own.push({ g, b });
+      for (const b of h.b) if (PROPS.has(b.k)) { const shape = SHAPES[KINDS[b.k]]; if (!shape) continue; const [x, y, z] = spot(h, b), g = mergeGeometries(shape().map((o) => { o.deleteAttribute('uv'); return o; })); add(g.index ? g.toNonIndexed() : g, b); own.at(-1).g.applyMatrix4(m.makeRotationY(b.s * Math.PI / 2).setPosition(x, y, z)); }
+      const B = like.find((b) => b.w === h.w && b.d === h.d && b.n === h.n); if (B) for (const name of ['out', 'in']) { const { g, parts } = make().lots[name]; for (const p of parts) {
+        if (p.on !== B.name || Math.hypot(p.x - B.x, p.z - B.z) > 14) continue; const q = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) q.setAttribute(k, new THREE.BufferAttribute(a.array.slice(p.from * a.itemSize, (p.from + p.n) * a.itemSize), a.itemSize, a.normalized)); q.applyMatrix4(m.makeTranslation(-B.x, 0, -B.z));
+        let best = null, d = 99; for (const b of h.b) { const [u, v, w] = spot(h, b), l = Math.hypot(u - p.x + B.x, w - p.z + B.z, (v - p.y) * 0.8); if (l < d) { d = l; best = b; } } add(q, best);
+      } }
+      if (!own.length) continue; const key = `${Math.floor(h.x / 60)},${Math.floor(h.z / 60)}`; m.makeRotationY(h.t * Math.PI / 8).setPosition(h.x, h.y, h.z); for (const o of own) o.g.applyMatrix4(m); if (!squares.has(key)) squares.set(key, []); squares.get(key).push(...own);
+    }
+    for (const own of squares.values()) { let at = 0; const parts = own.map(({ g, b }) => { const n = g.attributes.position.count, p = { from: at, n }; at += n; return { mesh: 0, p, b, gone: false }; }), g = mergeGeometries(own.map((o) => o.g)); g.setIndex(Array.from({ length: at }, (_, i) => i)); g.computeBoundingSphere();
+      const o = new THREE.Mesh(g, make().mats.out); o.name = 'outpost'; o.castShadow = o.receiveShadow = true; this.scene.add(o); this.all.push({ f: null, meshes: [o], hangs: parts });
+    }
+  }
   update(map, dt, eye, second = null) {
-    if (map.houses?.list !== this.of) this.open(map); for (const b of this.all) b.meshes[1].visible = Math.hypot(eye.x - b.f.x, eye.z - b.f.z) < INDOORS || !!second && Math.hypot(second.x - b.f.x, second.z - b.f.z) < INDOORS; if ((this.t -= dt) > 0) return; this.t = 0.2;
-    for (const b of this.all) for (const h of b.hangs) { const gone = h.b.st === GONE; if (gone === h.gone) continue; h.gone = gone; const o = b.meshes[h.mesh].geometry.index, whole = make().lots[b.meshes[h.mesh].name].g.index.array; for (let i = h.p.from; i < h.p.from + h.p.n; i++) o.array[i] = gone ? 0 : whole[i]; o.needsUpdate = true; }
+    if (map.houses?.list !== this.of) this.open(map); for (const b of this.all) if (b.meshes[1]) b.meshes[1].visible = Math.hypot(eye.x - b.f.x, eye.z - b.f.z) < INDOORS || !!second && Math.hypot(second.x - b.f.x, second.z - b.f.z) < INDOORS; if ((this.t -= dt) > 0) return; this.t = 0.2;
+    for (const b of this.all) for (const h of b.hangs) { const gone = h.b.st === GONE; if (gone === h.gone) continue; h.gone = gone; const o = b.meshes[h.mesh].geometry.index; for (let i = h.p.from; i < h.p.from + h.p.n; i++) o.array[i] = gone ? 0 : i; o.needsUpdate = true; }
   }
 }

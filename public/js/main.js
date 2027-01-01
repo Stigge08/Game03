@@ -435,7 +435,7 @@ function steady(dt) {
   if (sighted) { const k = 1 / Math.max(1, sights.fov) * 180 / Math.PI * 9, u = clamp(wrapAngle(input.yaw - sights.yaw) * k, -7, 7), v = clamp((input.pitch - sights.pitch) * k, -7, 7), q = 1 - Math.exp(-dt * 11); sights.x += (u - sights.x) * q; sights.y += (v - sights.y) * q; } else sights.x = sights.y = 0; sights.yaw = input.yaw; sights.pitch = input.pitch;
 }
 // whoever starts a match says how good the enemy's bots are: chosen on the launch page (menu.js)
-const level = Number(localStorage.getItem('game03.level') ?? 1), playMode = Number(localStorage.getItem('game03.mode') ?? 0), chosen = new URLSearchParams(location.search).get('match') || '';   // (the match picked on the launch page; none: the server picks)
+const level = Number(localStorage.getItem('game03.level') ?? 1), playMode = Number(localStorage.getItem('game03.mode2') ?? 1), chosen = new URLSearchParams(location.search).get('match') || '';   // (the match picked on the launch page; none: the server picks)
 const helps = (o) => o.act === ID.revive_other_enter || o.act === ID.revive_other_loop; let kneeling = [];   // who is down on one knee beside someone
 let mapSide = 0;   // the side the open map was last shown for
 let fresh = false;   // just dropped in: nothing carries over from where the soldier was

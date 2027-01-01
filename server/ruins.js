@@ -127,7 +127,7 @@ export class Ruins {
     for (const [p, v] of caught) { const over = Math.max(0, h.n - Math.floor(v / M.storey + 0.2)); if (!p.s.dead && game.tick >= p.safeTill) game.combat.harm(p, this.whose(h, p), 40 + over * 45, p.s.yaw, 16, { x: h.x, z: h.z }); }
     for (const [{ s }] of caught) { const y = topAt(map, s.x, s.z, h.y + 1.4, heightAt(map, s.x, s.z)); if (s.y < y) { s.y = Math.fround(y); s.vy = 0; } } for (const c of cars) game.garage.hurt(c, c.kind === 2 ? 9 : 70, h.by);
   }
-  // as it was built
-  mend(h) { const list = h.b.flatMap((b, n) => (b.st !== WHOLE || b.m ? [[n, WHOLE, 0]] : [])); this.hurt.delete(h); this.rammed.delete(h); this.due.delete(h); this.falls.delete(h); this.parts = this.parts.filter((o) => o.h !== h); if (list.length) this.tell(h, list, 4); return list.length > 0; }
+  // as it was built, or as broken as the map has it (h.built, terrain.js)
+  mend(h) { const list = h.b.flatMap((b, n) => { const [st, m] = h.built?.[n] || [WHOLE, 0]; return b.st !== st || b.m !== m ? [[n, st, m]] : []; }); this.hurt.delete(h); this.rammed.delete(h); this.due.delete(h); this.falls.delete(h); this.parts = this.parts.filter((o) => o.h !== h); if (list.length) this.tell(h, list, 4); return list.length > 0; }
   mendAll() { for (const h of this.map.houses?.list || []) this.mend(h); }
 }

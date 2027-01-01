@@ -49,7 +49,7 @@ test('both ends work out the same, and everyone is told', () => {
   }
 });
 test('the ways of the official maps go through water, and "open" stays dry', () => {
-  const b = readFileSync(new URL('../maps/official/valley.g3map', import.meta.url)), map = decodeMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), nav = new Nav(map), f = map.meta.battle.flags[0], way = nav.field(f.x ?? f[0], f.z ?? f[1]); nav.rescue(way); let wet = 0, lost = 0;
+  const b = readFileSync(new URL('./maps/valley.g3map', import.meta.url)), map = decodeMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), nav = new Nav(map), f = map.meta.battle.flags[0], way = nav.field(f.x ?? f[0], f.z ?? f[1]); nav.rescue(way); let wet = 0, lost = 0;
   for (let k = 0; k < nav.cost.length; k++) if (nav.cost[k] < 0) { wet++; const [x, z] = nav.mid(k); assert.ok(!nav.open(x, z)); if (!(way[k] < Infinity) && nav.out[k] < 0) lost++; } assert.ok(wet > 1000, `${wet}`); assert.ok(lost < wet * 0.01, `${lost} of ${wet} without a way out`);
 });
 test('a mate stays quietly beside a leader who floats, follows him through the water, and one sent ashore gets there', () => {

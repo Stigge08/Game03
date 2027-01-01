@@ -10,7 +10,7 @@ import { parked } from '../shared/car.js';
 import { Nav } from '../server/nav.js';
 import { BATTLE, HOUSES, ROADS, village } from '../tools/make-village.js';
 
-const old = decodeMap(readFileSync(new URL('../maps/official/valley.g3map', import.meta.url))), missing = village(old), bytes = encodeMap(old), map = decodeMap(bytes), T = map.trees, list = map.houses.list;
+const old = decodeMap(readFileSync(new URL('./maps/valley.g3map', import.meta.url))), missing = village(old), bytes = encodeMap(old), map = decodeMap(bytes), T = map.trees, list = map.houses.list;
 const inside = (x, z, r) => list.some((h) => { const [u, v] = toHouse(h, x, z); return Math.abs(u) < h.w * 1.5 + r && Math.abs(v) < h.d * 1.5 + r; });
 test('every house has room, and the file keeps them, the flags and the roads', () => {
   assert.deepEqual(missing, []); assert.equal(list.length, HOUSES.length); assert.deepEqual(map.meta.battle, BATTLE); assert.equal(map.meta.course, null); assert.deepEqual(map.meta.roads, old.meta.roads);

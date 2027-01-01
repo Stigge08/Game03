@@ -10,7 +10,7 @@ import { lights, powered, readDark, switchAt, tellDark, wiring, writeDark } from
 import { CMD, step } from '../shared/sim.js';
 import { decodeMap } from '../shared/terrain.js';
 
-const file = readFileSync(new URL('../maps/official/valley.g3map', import.meta.url)), load = () => decodeMap(new Uint8Array(file));
+const file = readFileSync(new URL('./maps/valley.g3map', import.meta.url)), load = () => decodeMap(new Uint8Array(file));
 const begun = () => { const g = new Game({ hash: 'x', map: load() }, { battle: 8 }); for (let k = 0; k < 60; k++) g.update(); return g; }, by = (h, w, m = 0.8) => { const [x, z] = toWorld(h, w.x + w.nx * m, w.z + w.nz * m); return { x, z, y: h.y + w.y - 1.2, hp: 100, ride: 0, air: 0 }; };
 test('every house one can go into has light, and a switch by each door that can be reached from inside, not from outside', () => {
   const map = load(), all = map.houses.list.filter(wiring); assert.equal(all.length, 33);

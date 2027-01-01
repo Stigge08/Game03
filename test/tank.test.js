@@ -18,7 +18,7 @@ import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { Game } from '../server/game.js';
 
 const RAD = Math.PI / 180, near = (a, b, e, what) => assert.ok(Math.abs(a - b) <= e, `${what}: ${a}, not ${b}`);
-const flat = () => { const m = blankMap(1024); m.meta.course = null; m.meta.spawn = { x: 0, z: 0 }; m.cars = []; return m; }, valley = () => { const m = decodeMap(readFileSync(new URL('../maps/official/valley.g3map', import.meta.url))); m.cars = []; if (!m.trees) plant(m); return m; };
+const flat = () => { const m = blankMap(1024); m.meta.course = null; m.meta.spawn = { x: 0, z: 0 }; m.cars = []; return m; }, valley = () => { const m = decodeMap(readFileSync(new URL('./maps/valley.g3map', import.meta.url))); m.cars = []; if (!m.trees) plant(m); return m; };
 const go = (m, c, n, i, each) => { for (let t = 0; t < n; t++) { drive(m, c, i); each?.(t); } return c; }, idle = { seq: 0, mx: 0, mz: 0, yaw: 0, pitch: 0, buttons: 0, cmd: 0 };
 const man = (id, team = 0) => { const s = newSoldier(); s.id = id; s.team = team; return s; };
 

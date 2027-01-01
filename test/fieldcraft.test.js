@@ -11,7 +11,7 @@ import { newTank } from '../shared/tank.js';
 import { Game } from '../server/game.js';
 import { Rooms } from '../server/rooms.js';
 
-const dice = (n = 11) => () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return n / 0x7fffffff; }, RECON = 3, SUPPORT = 2, raw = readFileSync(new URL('../maps/official/valley.g3map', import.meta.url));
+const dice = (n = 11) => () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return n / 0x7fffffff; }, RECON = 3, SUPPORT = 2, raw = readFileSync(new URL('./maps/valley.g3map', import.meta.url));
 // the real map with nobody on it but those a test puts there
 function valley(seed = 5) {
   const map = decodeMap(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), g = new Game({ hash: 'x', map }, { battle: 2, cars: false, luck: dice(seed) }), { bots } = g.battle; g.battle.fill = () => {}; for (const p of [...bots.all()]) bots.leave(p); map.cars.length = 0; g.battle.rest = 'still';

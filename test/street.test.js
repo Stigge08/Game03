@@ -13,7 +13,7 @@ import { BLASTS, BOOM } from '../shared/blast.js';
 import { Game } from '../server/game.js';
 import { Testing } from '../server/testing.js';
 
-const file = readFileSync(new URL('../maps/official/valley.g3map',import.meta.url));
+const file = readFileSync(new URL('./maps/valley.g3map',import.meta.url));
 const load = () => decodeMap(new Uint8Array(file));
 
 test('Valley streetlights are deterministic, beside roads and at both bases and every flag', () => {

@@ -8,7 +8,7 @@ import { decodeMap } from '../shared/terrain.js';
 import { army, packHouses } from '../shared/houses.js';
 
 test('village benchmark replays all the server collapses and leaves both forts intact', () => {
-  const data = readFileSync(new URL('../maps/official/valley.g3map', import.meta.url));
+  const data = readFileSync(new URL('./maps/valley.g3map', import.meta.url));
   const map = decodeMap(data), { events, houses } = demolition(map);
   const warnings = new Set(), falls = new Set();
   const client = new Client({ onBroke(o) {

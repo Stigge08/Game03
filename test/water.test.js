@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CELL, DRY, blankMap, dab, heightAt, quantize, waterAt } from '../shared/terrain.js';
 import { Nav } from '../shared/nav.js';
-import { fill, lake, levelAt, newLevel, river, settle, shift } from '../shared/water.js';
+import { Lake, fill, lake, levelAt, newLevel, river, settle, shift } from '../shared/water.js';
 
 const land = (f) => { const m = blankMap(512), { n, half } = m; for (let k = 0; k < m.h.length; k++) m.h[k] = f((k % n) * CELL - half, Math.floor(k / n) * CELL - half); return m; }, flat = () => land(() => 5), wet = (m) => { let c = 0; for (let k = 0; k < m.h.length; k++) if (m.w[k] > m.h[k]) c++; return c; };
 // no water stands beside land that is lower than it
@@ -41,3 +41,11 @@ test('a river from lake to lake is a way for a boat from end to end, also aslant
   for (const [a, b] of [[[-180, -60], [180, 60]], [[-170, -150], [170, 150]], [[-180, 0], [180, 0]]]) { const m = flat(); lake(m, ...a, 50, 4.5); lake(m, ...b, 50, 4.2); assert.equal(river(m, [a.map((v) => v * 0.78), b.map((v) => v * 0.78)], 7, 1, 2.8), ''); quantize(m); assert.equal(leaks(m), 0); const nav = new Nav(m, false, true), d = nav.field(...a)[nav.at(...b)]; assert.ok(d < 1e4, `no way from ${a} to ${b}`); }
   const m = flat(); lake(m, 0, 0, 40, 4.5); const was = m.h.slice(); assert.equal(river(m, [[-30, 0], [30, 0]], 7, 1, 9), ''); assert.ok(heightAt(m, 24, 0) < -3, 'drawn in water it is dug deeper there'); assert.ok(m.h.every((h, k) => h <= was[k]));
 });
+test('a lake painted over a river takes the river in, from any end and across', () => {
+  for (const [name, pts] of Object.entries({ down: [-50, -35, -20, -5, 10, 25, 40].map((x) => [x, 0]), up: [40, 25, 10, -5, -20, -35, -50].map((x) => [x, 0]), across: [-45, -30, -15, 0, 15, 30].map((z) => [0, z]) })) {
+    const m = land((x) => 30 - (x + 256) * 0.05); assert.equal(river(m, [[-200, 0], [200, 0]], 6, 1, 2), ''); quantize(m); const far = levelAt(m, -150, 0), end = levelAt(m, 150, 0), L = new Lake(m, ...pts[0], 24, 3); for (const p of pts) L.dab(...p); L.done(); quantize(m); assert.ok(L.ran, name); assert.equal(leaks(m), 0, `${name} leaks`);
+    for (const [x, z] of pts) for (const [a, b] of [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]]) { const y = waterAt(m, x + a, z + b); assert.ok(Math.abs(y - L.level) < 0.03 && heightAt(m, x + a, z + b) < y - 0.3, `${name}: at ${x + a} ${z + b} the water is at ${y}, the lake at ${L.level}`); }
+    let was = Infinity; for (let x = -190; x < 180; x += 2) { const y = levelAt(m, x, 0, 5); assert.ok(y !== null && y < was + 0.06, `${name}: it climbs at ${x}: ${was} to ${y}`); was = Math.min(was, y); } assert.ok(Math.abs(levelAt(m, -150, 0) - far) < 0.03 && Math.abs(levelAt(m, 150, 0) - end) < 0.03, 'further off the river is as it was');
+  }
+});
+test('a lake made larger beside another lake still leaves that one alone', () => { const m = flat(); lake(m, 60, 0, 20, 1); const L = new Lake(m, 0, 0, 20); for (let x = 0; x <= 40; x += 6) L.dab(x, 0); L.done(); assert.equal(leaks(m), 0); assert.ok(Math.abs(levelAt(m, 62, 0) - 1) < 0.03 && L.level > 4); });

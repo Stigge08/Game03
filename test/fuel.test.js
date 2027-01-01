@@ -15,7 +15,7 @@ import { GONE } from '../shared/houses.js';
 import { readCars, writeCars } from '../shared/protocol.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 
-const load = (dir = 'official/valley') => decodeMap(new Uint8Array(readFileSync(new URL(`../maps/${dir}.g3map`, import.meta.url))));
+const load = (dir = '../test/maps/valley') => decodeMap(new Uint8Array(readFileSync(new URL(`../maps/${dir}.g3map`, import.meta.url))));
 const begun = () => { let n = 99; const luck = () => { n = (n * 16807) % 2147483647; return n / 2147483647; }, g = new Game({ hash: 'x', map: load() }, { battle: 32, luck }); for (let k = 0; k < 60; k++) g.update(); return g; };
 const man = (g, team) => [...g.players.values()].find((p) => p.team === team && p.alive && !p.s.ride), of = (g, base, kind) => depotsOf(g.current.map).find((d) => d.base === base && d.kind === kind), ruin = (g, d) => g.ruins.tell(d.h, d.h.b.map((_, n) => [n, GONE, 0]), 0, [d.x, d.h.y, d.z]);
 test('two depots for each base; vehicles begin full, and a map without bases needs no fuel', () => {

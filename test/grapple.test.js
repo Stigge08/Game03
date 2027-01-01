@@ -53,7 +53,7 @@ test('every building of the official maps can be climbed, and he stands on its r
   for (const f of readdirSync(new URL('../maps/official/', import.meta.url)).filter((n) => n.endsWith('.g3map'))) {
     const b = readFileSync(new URL(`../maps/official/${f}`, import.meta.url)), map = decodeMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), done = new Set(), none = []; let n = 0;
     for (const h of map.houses?.list || []) {
-      if (h.b.every((q) => PROPS.has(q.k) || [K.rampart, K.pave, K.helipad, K.fuel].includes(q.k))) continue; n++; let at = null;   // (what stands about, walls and paving are no buildings)
+      if (h.works || h.b.every((q) => PROPS.has(q.k) || [K.rampart, K.pave, K.helipad, K.fuel].includes(q.k))) continue; n++; let at = null;   // (what stands about, walls, paving, jetties, bridges and fences are no buildings)
       for (const o of H.openings(h)) { if (at || !o.roof) continue; for (const off of [4, 6, 8, 3]) { const [x, z] = H.beside(o, 0, H.WALL + off), s = Object.assign(newSoldier(0), { x, z, y: groundAt(map, x, z, h.y + 1.5), yaw: o.yaw, aimYaw: o.yaw, grounded: true }); s.aimPitch = Math.atan2(o.y - s.y - 1.58, H.WALL + off - o.out); if (hookFor(map, s)?.h === map.houses.list.indexOf(h)) { at = { map, s, o, h }; break; } } }
       if (!at) { none.push(`${h.b.length} blocks at ${h.x.toFixed()}, ${h.z.toFixed()}`); continue; } const kind = `${h.m} ${h.b.length}`; if (done.has(kind)) continue; done.add(kind);
       hang(at); const k = run(at, 900, { mz: 1 }, (s) => !s.grap); assert.ok(k < 900, `${kind}: over the edge`); const { s } = at, x = s.x, z = s.z; run(at, 90, {}); assert.ok(s.grounded && s.y > at.o.y - 0.3, `${kind}: stands on it (${(s.y - at.o.y).toFixed(2)} over the edge)`); assert.ok(Math.hypot(s.x - x, s.z - z) < 0.1, `${kind}: stays there`);
@@ -62,7 +62,7 @@ test('every building of the official maps can be climbed, and he stands on its r
   }
 });
 test('bots: a Recon watches from a roof and comes down, another goes in by a high window and out again', () => {
-  const b = readFileSync(new URL('../maps/official/valley.g3map', import.meta.url)); let n = 3; const luck = () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return n / 0x7fffffff; }, g = new Game({ hash: 'x', map: decodeMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)) }, { battle: 2, luck }), K = g.battle.bots.craft.climbers, { map } = g.current;
+  const b = readFileSync(new URL('./maps/valley.g3map', import.meta.url)); let n = 3; const luck = () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return n / 0x7fffffff; }, g = new Game({ hash: 'x', map: decodeMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)) }, { battle: 2, luck }), K = g.battle.bots.craft.climbers, { map } = g.current;
   for (let i = 0; i < 400; i++) g.update(); for (let i = 0; i < 9000; i++) K.update(); const spots = [...K.of.values()].flatMap((q) => q.list), [p, ...rest] = [...g.battle.bots.all()]; assert.ok(spots.some((s) => s.sees) && spots.some((s) => !s.o.roof), 'there are places');
   for (const [why, at] of [['watch', spots.find((s) => s.sees)], ['window', spots.find((s) => !s.o.roof)]]) {
     spawnSoldier(p.s, map, [0, 0], { x: at.x + at.o.ox * 3, z: at.z + at.o.oz * 3 }); p.alive = true; p.s.y = groundAt(map, p.s.x, p.s.z, at.y + 1); for (const o of rest) { o.bot.free = true; o.bot.hold = Infinity; o.s.x = o.s.z = 400; } Object.assign(p.bot, { climb: null, house: null, watch: null, foe: null, seen: null, trip: null, run: null });
@@ -73,7 +73,7 @@ test('bots: a Recon watches from a roof and comes down, another goes in by a hig
 // is there a doorway or a gate under it
 const overDoor = (h, o) => { const b = h.b[o.n]; return h.b.some((q) => (q.k === K.door || q.k === K.gate) && q.st !== GONE && q.i === b.i && q.j === b.j && q.s === b.s && q.f <= b.f); };
 test('never up through the air before a doorway or the open gate of a hangar', () => {
-  const b = readFileSync(new URL('../maps/official/valley.g3map', import.meta.url)), map = decodeMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); let doors = 0, gates = 0;
+  const b = readFileSync(new URL('./maps/valley.g3map', import.meta.url)), map = decodeMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); let doors = 0, gates = 0;
   for (const h of map.houses.list) for (const d of h.b) {
     if ((d.k !== K.door && d.k !== K.gate) || d.st === GONE || d.f) continue; const o = H.openings(h).find((q) => { const e = h.b[q.n]; return e.s === d.s && (e.i === d.i && e.j === d.j); }); if (!o) continue; if (d.k === K.gate) gates++; else doors++;
     for (const off of [1.5, 4, 7]) for (const side of [-0.3, 0, 0.3]) { const [x, z] = H.beside(o, side, H.WALL + off), s = Object.assign(newSoldier(0), { x, z, y: groundAt(map, x, z, h.y + 1.5), grounded: true, aimYaw: o.yaw, side: 0 });

@@ -11,7 +11,7 @@ import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { Game } from '../server/game.js';
 
 const dice = (n = 11) => () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return n / 0x7fffffff; };
-const valley = () => { const raw = readFileSync(new URL('../maps/official/valley.g3map', import.meta.url)); return decodeMap(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)); };
+const valley = () => { const raw = readFileSync(new URL('./maps/valley.g3map', import.meta.url)); return decodeMap(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)); };
 // base: with the military bases, so that the attack begins with the attackers' own (its HQ flag); otherwise as on a map without any
 const match = (base = false) => {
   const map = valley(); if (!base) map.meta = { ...map.meta, forts: [] }; const g = new Game({ hash: 'x', map }, { cars: false, battle: 32, luck: dice() }), b = g.battle; b.fill = () => {}; b.start(1, 1);

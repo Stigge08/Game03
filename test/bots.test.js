@@ -63,7 +63,7 @@ test('bots reckon with how long it takes: the medic goes, or takes over; nobody 
   for (const kit of [0, 1]) { const { g, map, bot, person, run } = field(), a = bot(1, 0, 0), foe = bot(2, 0, 90), q = person(1, 1.4, 1); g.players.get(foe.id).bot.skill = 0; a.s.kit = a.kit = kit; lie(g, map, q); run(1.5); assert.ok(a.s.aid, 'at it'); a.safeTill = 0; g.combat.harm(a, foe, 5, 0); foe.s.x = 400; run(0.5); assert.equal(!!a.s.aid, kit === 1, `class ${kit}`); }
 });
 test('on the real map each side has a car at its base, from which a flag can be driven to', () => {
-  const raw = readFileSync(new URL('../maps/official/valley.g3map', import.meta.url)), map = decodeMap(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), g = new Game({ hash: 'x', map }, { battle: 2, luck: dice() }), M = g.battle.bots.motor;
+  const raw = readFileSync(new URL('./maps/valley.g3map', import.meta.url)), map = decodeMap(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), g = new Game({ hash: 'x', map }, { battle: 2, luck: dice() }), M = g.battle.bots.motor;
   const check = () => g.battle.bases.forEach((q, i) => { const c = map.cars[2 + i]; assert.ok(Math.hypot(c.x - q.x, c.z - q.z) < 60, `${c.x} ${c.z}`); assert.ok(M.ways.some((w, k) => M.left(k, c.x, c.z) < 600)); }); check(); g.battle.again(); check();
 });
 

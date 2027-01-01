@@ -9,7 +9,7 @@ import { BTN, CMD, groundAt, newSoldier, step, windowFor } from '../shared/sim.j
 import { BREAK, IN, RUN_IN, goesIn } from '../shared/windows.js';
 import { Rooms } from '../server/rooms.js';
 import { Game } from '../server/game.js';
-const valley = () => { const b = readFileSync(new URL('../maps/official/valley.g3map', import.meta.url)); return decodeMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
+const valley = () => { const b = readFileSync(new URL('./maps/valley.g3map', import.meta.url)); return decodeMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
 const m = JSON.parse(readFileSync(new URL('../assets/animations/male_operator/manifest.json', import.meta.url)));
 function* windows(map, floor = 0) { for (const h of map.houses.list) if (!army(h.m)) for (const [n, b] of h.b.entries()) if (b.k === K.window && b.st !== GONE && b.f === floor) { const [sx, sy, sz] = spot(h, b); yield { h, n, b, y: h.y + sy, at: (w) => { const [u, v] = quarter(b.s, 0, w); return toWorld(h, sx + u, sz + v); } }; } }
 const beyond = (q, s) => { const [a, c] = toHouse(q.h, s.x, s.z), [sx, , sz] = spot(q.h, q.b); return quarter((4 - q.b.s) & 3, a - sx, c - sz)[1] - 1.5; };

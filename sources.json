@@ -8,7 +8,7 @@
   "assets": {
     "repo": "https://github.com/Stigge08/Game-Asset-Workbench",
     "branch": "main",
-    "commit": "245b1a8d77667dd754a63c6ed5e0a88b56f988c8",
+    "commit": "e263c88e9f332b1923ffb20236aa464af614b32b",
     "packages": {
       "art/characters/rugged_operator/export": "assets/characters/rugged_operator",
       "art/characters/iron_medic/export": "assets/characters/iron_medic",
@@ -61,6 +61,9 @@
       "art/effects/water_burst/export": "assets/effects/water_burst",
       "art/effects/fire/export": "assets/effects/fire",
       "art/effects/smoke_column/export": "assets/effects/smoke_column",
+      "art/effects/fire_front/export": "assets/effects/fire_front",
+      "art/effects/fire_tree/export": "assets/effects/fire_tree",
+      "art/effects/smoke_wild/export": "assets/effects/smoke_wild",
       "art/sounds/combat/export": "assets/sounds/combat",
       "art/sounds/handling/export": "assets/sounds/handling",
       "art/sounds/car/export": "assets/sounds/car",

@@ -100,4 +100,5 @@ The whole way from wish to main, and how to hand over: [docs/WORKFLOW.md](docs/W
 - A change you can see needs looking at in the game: tests do not catch a sliding foot. Say plainly what was not tested.
 - Behaviour changed: update the page for its area in the same commit. Something left undone: "Known gaps".
 - Branch from `main`; never commit straight to it. Commit, push or merge only when the owner asks.
+- **After a merge, clean up after yourself:** once it is pushed, `npm run clean -- <your branch>` from the main copy takes away that branch and its copy. Only your own.
 - **The maintainer** ([.claude/agents/maintainer.md](.claude/agents/maintainer.md)) looks after the repo itself: before a merge, before a release, and after every few features.

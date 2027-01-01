@@ -69,7 +69,7 @@ function escapeText(value) {
 }
 // What is planned (Maps.md, GameModes.md) and what the server can't do yet: shown, but not to be chosen
 const upcoming = {
-  Map: ['Ravine / Narrow Valley', 'Beach Assault', 'Air Assault', 'Archipelago', 'Open Hills & Villages', 'Compact City'],
+  Map: ['Ravine / Narrow Valley', 'Beach Assault', 'Air Assault', 'Open Hills & Villages', 'Compact City'],
   Mode: ['Set Pieces', 'Base Destruction', 'Convoy Protection'],
   Players: ['8', '16', '24', 'Humans only', 'Bots only']
 };
@@ -119,11 +119,44 @@ function home() {
   $('#goal').textContent = battle && how === 'Breakthrough' ? `${SIDES[1]} against ${SIDES[2]}. One side attacks sector by sector, the other holds. Then they swap.` : battle ? `${SIDES[1]} against ${SIDES[2]}. Capture and hold the flags to drain enemy tickets.` : 'Drop in anywhere and try things out.';
   $('[data-action=create]').disabled = lost || !battle || !!status?.full;
   $('#hint').textContent = lost ? 'The server can’t be reached. Trying again…' : !match ? '' :
-    `Play first match joins ${match.name}: ${how}, ${match.people ? some(match.people) : 'no people yet'}${match.battle ? match.bots ? `, ${LEVELS[match.level].toLowerCase()} enemy bots` : ', bots off' : ''}.` +
-    (status.full ? ' No room for another match right now.' : '');
+    status.full ? 'No room for another match right now.' : '';
+  joining();
   icons();
 }
+// ---- what Play takes one into: its details under the button, and its scoreboard while one points at either ----
+const skies = { clear:'Clear', cloudy:'Cloudy', rain:'Rain', snow:'Snow', storm:'Storm' };
+function joining() {
+  const box = $('#joining'); box.hidden = !match; if (!match) return look(false);
+  const lines = [['Battle', `${modeOf(match)} · ${title(match.map)}`], ['Now', howFar(match)], ['Players', `${some(match.people)} · ${match.size-match.people} bots`]];
+  if (match.battle) lines.push(['Enemy bots', match.bots ? LEVELS[match.level] : 'Off']);
+  if (match.weather) lines.push(['Weather', `${skies[match.weather]}, ${String(match.hour).padStart(2, '0')}:00`]);
+  lines.push(['Ping', `${ping} ms`]);
+  box.innerHTML = `<strong>${escapeText(match.name)}</strong>` + lines.map(([k, v]) => `<span><em>${k}</em>${escapeText(v)}</span>`).join('');
+}
+let looks = false, asked = 0, timer = 0;   // (asked for only while it is seen)
+function look(on) {
+  on &&= !!match?.battle && !dialog.open; if (on === looks) return; looks = on; clearInterval(timer);
+  $('#joining').setAttribute('aria-expanded', String(on)); if (!on) { asked++; $('#scores').hidden = true; document.body.classList.remove('looks'); return; }
+  scores(); timer = setInterval(() => { if (!document.hidden) scores(); }, 3000);
+}
+async function scores() {
+  const mine = ++asked; let sides; try { const r = await fetch('/api/scoreboard?match=' + encodeURIComponent(match.id), { cache:'no-store' }); if (r.ok) ({ sides } = await r.json()); } catch { /* (the menu says so itself) */ }
+  if (mine !== asked || !looks || !sides || !match) return;
+  const role = n => !match.push ? `${match.tickets[n]} tickets` : match.push.side === n + 1 ? 'Attacks' : 'Defends';
+  $('#scores').innerHTML = sides.map((side, n) => `<table><caption>${SIDES[n+1]} <em>${role(n)}</em></caption>
+    <thead><tr><th>Name</th><th>Class</th><th>Kills</th><th>Deaths</th><th>Score</th></tr></thead><tbody>` +
+    side.map(p => `<tr${p.bot ? '' : ' class="person"'}><td>${escapeText(p.name)}</td><td>${escapeText(p.kit)}</td><td>${p.kills}</td><td>${p.deaths}</td><td>${p.score}</td></tr>`).join('') + '</tbody></table>').join('');
+  $('#scores').hidden = false; document.body.classList.add('looks');
+}
+let pinned = false; const point = { play:false, box:false, focus:false }, sees = () => look(pinned || point.play || point.box || point.focus);
+for (const [key, what] of [['play', '[data-action=play]'], ['box', '#joining']]) {
+  $(what).addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') { point[key] = true; sees(); } });
+  $(what).addEventListener('pointerleave', () => { point[key] = false; sees(); });
+}
+$('#joining').addEventListener('focus', e => { point.focus = e.target.matches(':focus-visible'); sees(); });
+$('#joining').addEventListener('blur', () => { point.focus = pinned = false; sees(); });
 function modal(title, content, wide=false) {
+  look(false);
   if (!dialog.open) returnTo = document.activeElement===document.body ? $('[data-action=play]') : document.activeElement;
   dialog.classList.toggle('wide',wide);
   dialog.innerHTML = `<div class="bar"><h2 id="title">${title}</h2>
@@ -264,6 +297,7 @@ function act(action, id) {
     return;
   }
   if (action==='play') return play();
+  if (action==='scores') { pinned = !pinned; return sees(); }   // (a finger has nothing to point with)
   if (action==='join') return play(id);
   if (action==='start') {
     level = LEVELS.indexOf(draft.Difficulty);

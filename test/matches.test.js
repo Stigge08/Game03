@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from '../server/index.js';
-import { CLOSES, MAIN, draw, matchName } from '../server/matches.js';
+import { CLOSES, MAIN, Matches, draw, matchName } from '../server/matches.js';
+import { MapStore } from '../server/maps.js';
 import { TICK_RATE } from '../shared/sim.js';
 import { decodeMap } from '../shared/terrain.js';
 import { Client } from '../public/js/net.js';
@@ -28,6 +29,21 @@ test('the main battle runs without anybody, goes on when somebody comes, and dra
     const { game } = t.M.main, b = game.battle; await until(() => game.tick > 30); assert.equal((await t.stats()).matches[0].name, MAIN); b.tickets[1] = 77; const round = b.roundId, a = await t.come('Ada'); assert.equal(a.match, MAIN); assert.equal(b.roundId, round, 'nothing starts anew'); assert.ok(b.tickets[1] <= 77);
     t.M.lot = () => ({ map: 'valley', mode: b.mode ? 0 : 1 }); const was = b.mode; b.end(1); b.left = 1; await until(() => b.roundId !== round); assert.notEqual(b.mode, was); assert.equal(!!b.push, b.mode === 1); await until(() => a.alive && !!a.battle?.push === !!b.push);
     t.M.lot = () => ({ map: 'valley', mode: 0 }); const cur = game.current; t.M.fresh = () => ({ ...cur, map: decodeMap(cur.bytes) }); game.next = () => ({ mode: 0, current: t.M.fresh() }); b.end(1); b.left = 1; await until(() => game.current !== cur); await until(() => a.alive); assert.equal(b.push, null);
+  } finally { await t.end(); }
+});
+test('the very first battle is drawn by lot too, unless a map is asked for', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'g3m-')); mkdirSync(join(dir, 'official')); for (const n of ['one', 'two']) cpSync(fileURLToPath(new URL('./maps/valley.g3map', import.meta.url)), join(dir, `official/${n}.g3map`));
+  try {
+    const store = new MapStore(dir), first = (luck, map = null) => { const read = []; store.read = (n) => { read.push(n); return MapStore.prototype.read.call(store, n); }; const m = new Matches(store, { map, keeps: true, luck: () => luck, battle: 32 }); assert.equal(m.main.game.battle.mode, 1); return read[0]; };
+    assert.equal(first(0), 'one'); assert.equal(first(0.99), 'two'); assert.equal(first(0.99, 'one'), 'one');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+test('the scoreboard of a match, for the menu: both sides, the best first, nothing secret', async () => {
+  const t = await setup(); try {
+    const ada = await t.come('Ada'), { port } = t.srv, ask = (id) => fetch(`http://127.0.0.1:${port}/api/scoreboard?match=${id}`), p = [...t.M.main.game.players.values()].find((q) => q.name === 'Ada'); p.score = 900; p.kills = 4;
+    const { sides } = await (await ask('main')).json(), own = sides[p.team - 1]; assert.equal(sides.length, 2); assert.equal(own[0].name, 'Ada'); assert.equal(own[0].bot, false); assert.equal(own[0].kills, 4);
+    assert.deepEqual(Object.keys(own[0]).sort(), ['bot', 'deaths', 'kills', 'kit', 'name', 'score']); assert.ok(own.every((q, i) => !i || own[i - 1].score >= q.score)); assert.equal((await ask('nowhere')).status, 404);
+    const m = (await t.stats()).matches[0]; assert.ok(m.hour >= 0 && m.hour < 24); assert.ok(m.weather); ada.leave(() => {});
   } finally { await t.end(); }
 });
 test('a match of one’s own: its name, from scratch, commanded by who opened it, then by the next; it closes when empty', async () => {

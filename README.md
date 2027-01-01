@@ -13,7 +13,7 @@ npm start       # for others to join: prints the addresses on your network; no e
 npm test
 ```
 
-`MAP=<name>` picks the map (from `maps/official/` or `maps/custom/`; `MAP=valley-old` is the map before it got its military bases, kept to compare with), `PORT` the port, and `BOTS` how many soldiers fight in all, people and bots together (32; `BOTS=0` turns the battle off). The first `npm start` takes longer: it compresses the files once.
+The first map is drawn by lot among the official ones; `MAP=<name>` picks it (from `maps/official/` or `maps/custom/`; `MAP=valley-old` is the map before it got its military bases, kept to compare with), `PORT` the port, and `BOTS` how many soldiers fight in all, people and bots together (32; `BOTS=0` turns the battle off). The first `npm start` takes longer: it compresses the files once.
 
 ## Make a map
 

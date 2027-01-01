@@ -26,7 +26,7 @@ export function farMountains(compact = false) {
       float c = (rib((a + bend) * .011) * w.x + rib((b + bend) * .011) * w.y) * .5 + (rib(a * .031 + 5.) * w.x + rib(b * .031 + 5.) * w.y) * .32 + (rib(a * .083) * w.x + rib(b * .083) * w.y) * .18, slope = 1. - N.y;
       vec3 sx = dFdx(vW), sy = dFdy(vW), r1 = cross(sy, N), r2 = cross(N, sx); float det = dot(sx, r1), h = c * 26.; N = normalize(abs(det) * N - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * smoothstep(.04, .2, slope));
       float n = vn(vW.xz * .006), alt = vW.y + (n - .5) * 110., rocky = smoothstep(.1, .26, slope + (c - .5) * .2 + smoothstep(170., 330., alt) * .2), white = max(smoothstep(230., 350., alt) * (1. - smoothstep(.3, .6, slope + (c - .5) * .5)), smoothstep(0., .5, lying) * (1. - smoothstep(.25, .5, slope + (c - .5) * .3)));
-      vec3 col = mix(mix(vec3(.055, .085, .035), vec3(.12, .13, .06), n), mix(vec3(.13, .125, .12), vec3(.3, .285, .26), c), rocky); col = mix(col, vec3(.8, .83, .88), white);
+      alt += 90. * season.y; white = max(white, smoothstep(230., 350., alt) * (1. - smoothstep(.3, .6, slope + (c - .5) * .5)) * season.y); vec3 col = mix(mix(mix(vec3(.055, .085, .035), vec3(.12, .13, .06), n), mix(vec3(.15, .095, .03), vec3(.2, .145, .06), n), season.x), mix(vec3(.13, .125, .12), vec3(.3, .285, .26), c), rocky); col = mix(col, vec3(.8, .83, .88), white);
       col *= lampCol * 1.1 * max(dot(N, lamp), 0.) * (1. - .8 * cloudAt(vW.xz + lamp.xz / max(lamp.y, .2) * 1000.)) + skyCol * 1.5 * (.5 + .5 * N.y) + flash; gl_FragColor = vec4(haze(col, vW - cameraPosition, thick * 1.35), 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

@@ -12,7 +12,7 @@ export const isOpen = (sea, x, z) => !!sea && !!((x > 0 ? sea.open & 1 : sea.ope
 // Where the land is: metres in from the shore, below 0 out at sea (roughly; the shore is measured anew after the weathering)
 function outline(m, P, { noise2, fbm }) {
   const { n, half } = m, S = P.size / 1024, rnd = mulberry32(P.seedSea ^ 0x51ab3c77), a = noise2(P.seedSea ^ 0x2f6b1d), b = noise2(P.seedSea ^ 0x7c03e5), one = new Float32Array(n * n), two = new Float32Array(n * n).fill(-1e6);
-  let open = 15, spots = null, dir = null;
+  let open = 15, spots = null, dir = null; const wide = P.kind === 'island' ? 1 + 0.45 * P.long : 1;   // (one island may be long, from -z to +z: the way a fight goes in Breakthrough)
   if (P.kind === 'coast') { const k = Math.floor(rnd() * 4); open = 1 << k; dir = [[1, 0], [-1, 0], [0, 1], [0, -1]][k]; }
   else if (P.kind === 'island') spots = [[(rnd() - 0.5) * 0.16 * half, (rnd() - 0.5) * 0.16 * half, 0.6 * half]];
   else {   // the first two are the largest and lie across from each other: that is where bases go; the others where there is most room
@@ -22,7 +22,7 @@ function outline(m, P, { noise2, fbm }) {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = i * CELL - half, z = j * CELL - half, k = j * n + i, u = x + 70 * S * a(x / (210 * S), z / (210 * S)), v = z + 70 * S * a(x / (210 * S) + 9, z / (210 * S) + 4), rough = 26 * fbm(b, x / 95, z / 95, 4);
     if (dir) one[k] = -(u * dir[0] + v * dir[1]) + 130 * S * fbm(b, x / (420 * S) + 3, z / (420 * S), 2) + rough;
-    else { let p = -1e6, q = -1e6; for (const [sx, sz, r] of spots) { const d = r - Math.hypot(u - sx, v - sz); if (d > p) { q = p; p = d; } else if (d > q) q = d; } one[k] = p + rough; if (spots.length > 1) two[k] = q + rough; }
+    else { let p = -1e6, q = -1e6; for (const [sx, sz, r] of spots) { const d = r - Math.hypot((u - sx) * wide, (v - sz) / wide); if (d > p) { q = p; p = d; } else if (d > q) q = d; } one[k] = p + rough; if (spots.length > 1) two[k] = q + rough; }
   }
   // the shore is moved until as much is sea as was asked for. Between two islands a channel always stays, and so does the sea at the open sides
   const at = (k, o) => { const x = (k % n) * CELL - half, z = Math.floor(k / n) * CELL - half, rim = (dir ? half - x * dir[0] - z * dir[1] : half - Math.sqrt(Math.sqrt(x ** 4 + z ** 4))) - 0.1 * half - 34 * S * (1 + 1.6 * a(x / (150 * S) + 20, z / (150 * S))); return Math.min(one[k] + o, (one[k] - two[k]) * 0.55 - 30, rim); };

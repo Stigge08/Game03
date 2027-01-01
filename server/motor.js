@@ -21,8 +21,15 @@ export class Motor {
   constructor(game, battle, luck) { this.game = game; this.battle = battle; this.luck = luck; this.crews = new Crews(this); }
   // the way to each flag for something as wide as a car, worked out once like the soldiers' (nav.js)
   open() {
-    const map = this.game.current.map; this.map = map; this.ways = null; this.crews.open(); if (!map.cars?.length) return;
-    this.nav = new Nav(map, true); this.ways = this.battle.all.map((f) => { let at = null, least = Infinity; for (let b = -28; b <= 28; b += 4) for (let a = -28; a <= 28; a += 4) { const d = Math.hypot(a, b); if (d < least && this.nav.open(f.x + a, f.z + b)) { least = d; at = [f.x + a, f.z + b]; } } return at && this.nav.field(...at); });
+    const map = this.game.current.map; this.map = map; this.ways = this.known = null; this.crews.open(); if (!map.cars?.length) return;
+    this.nav = new Nav(map, true); this.known = new Map(); this.relist();
+  }
+  // the ways to the flags, in the order of their letters (another one in every battle: turnRound in battle.js)
+  relist() {
+    if (!this.ways && !this.known) return; this.ways = this.battle.all.map((f) => { const key = `${f.x} ${f.z}`; if (!this.known.has(key)) this.known.set(key, this.wayTo(f)); return this.known.get(key); });
+  }
+  wayTo(f) {
+    let at = null, least = Infinity; for (let b = -28; b <= 28; b += 4) for (let a = -28; a <= 28; a += 4) { const d = Math.hypot(a, b); if (d < least && this.nav.open(f.x + a, f.z + b)) { least = d; at = [f.x + a, f.z + b]; } } return at && this.nav.field(...at);
   }
   // metres left to drive; a car may have a wheel in a square with no way through it, so the ones round it count too
   left(flag, x, z) { const w = this.ways?.[flag]; if (!w) return Infinity; let best = w[this.nav.at(x, z)] ?? Infinity; if (best < Infinity) return best; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) best = Math.min(best, w[this.nav.at(x + a * 4, z + b * 4)] ?? Infinity); return best; }

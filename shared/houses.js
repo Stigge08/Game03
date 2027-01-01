@@ -26,6 +26,9 @@ const treads = Array.from({ length: S.n }, (_, i) => box(SX0, SX1, S0 + (i + 0.5
 const foot = S0 + S.under / RISE * S.going;   // (from here on the underside leaves the floor)
 // name: { parts, at, high }. at: where it goes besides its cell (spot, below). high: drawn and felt h metres high
 const SLOT = [1.05, 2.3], BROAD = [0.85, 2.35], HUT_UP = 2.6, vault = () => Array.from({ length: 10 }, (_, i) => { const at = (k) => 4.2 * (1 - (k / 5 - 1) * (k / 5 - 1)), x = (k) => (k / 5 - 1) * 22.8; return slope('x', x(i), x(i + 1), -C, C, at(i), at(i) + 0.2, at(i + 1), at(i + 1) + 0.2, F); });
+const climbs = (up, side) => { const at = (x0, x1, y0, y1, more) => slope('z', Math.min(side * x0, side * x1), Math.max(side * x0, side * x1), -C, C, y0, y1, y0 + up, y1 + up, more), leg = (z) => { const y = (z / M.cell + 0.5) * up; return box(Math.min(side * (C - 0.22), side * (C - 0.08)), Math.max(side * (C - 0.22), side * (C - 0.08)), z - 0.07, z + 0.07, y - 0.5, y + 1); };
+  return { at: 'lift', up, parts: [slope('z', -C, C, -C, C, -M.slab, 0, up - M.slab, up, F), at(C - 0.08, C - 0.03, 0.31, 0.45), at(C - 0.08, C - 0.03, 0.73, 0.87), leg(-C + 0.07), leg(0)] }; };
+const post = (long, half) => { const parts = [box(-half, half, C - 0.1 - half * 2, C - 0.1, -long, -0.02)], a = C - 0.2, b = a - 2 * M.cell + 0.4; for (let y = -0.5; y > -long + 3; y -= 3.6) parts.push(box(-0.1, 0.1, a - M.cell + 0.2, a, y - 0.2, y, { show: true }), slope('z', -0.05, 0.05, b, a, y - 3.5, y - 3.34, y - 0.36, y - 0.2, { show: true })); return { at: 'lift', long, parts }; };
 export const KIT = {
   wall: { parts: [wall(-IN, IN, 0, TOP)] },
   window: { parts: [wall(-IN, IN, 0, M.window.y0), wall(-IN, IN, M.window.y1, TOP), wall(-IN, -N, M.window.y0, M.window.y1), wall(N, IN, M.window.y0, M.window.y1)] },
@@ -69,6 +72,19 @@ export const KIT = {
     water: [...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => [a * 1.6 - 0.15, a * 1.6 + 0.15, b * 1.6 - 0.15, b * 1.6 + 0.15, 0, 7]), [-1.9, 1.9, -1.9, 1.9, 7, 10]],
   }).map(([k, l]) => [k, { at: 'loose', prop: true, parts: l.map((p) => box(...p)) }])),
   wide: { parts: [wall(-IN, IN, 0, BROAD[0]), wall(-IN, IN, BROAD[1], TOP)] },   // a window from post to post, all round the command building's upper floor
+  // built of planks out in the open (works.js): a jetty's or bridge's deck, what it stands on, what boats lie against, the ramp up to it (h m high), a post to
+  // tie up to, and 3 m of fence (h: so much over the foot of the whole)
+  deck: { at: 'lift', parts: [box(-C, C, -C, C, -M.slab, 0, F)] },
+  pile: { high: true, parts: [box(-0.17, 0.17, C - 0.36, C - 0.02, -1, -0.02)] },
+  fender: { parts: [box(-C, C, C - 0.1, C + 0.05, -0.5, -0.03, { show: true }), box(-C, C, C - 0.1, C + 0.05, -1.5, -0.03, { solid: true })] },
+  ramp: { high: true, parts: [slope('z', -C, C, -C, C, -0.3, 0, -1.3, -1, F)] },
+  mooring: { parts: [box(-0.13, 0.13, C - 0.5, C - 0.24, 0, 0.5)] },
+  fence: { at: 'lift', parts: [box(-C, -C + 0.14, C - 0.22, C - 0.08, -0.5, 1), box(-0.07, 0.07, C - 0.22, C - 0.08, -0.5, 1), ...[0.38, 0.8].map((y) => box(-C, C, C - 0.08, C - 0.03, y - 0.07, y + 0.07))] },
+  // ...and of a bridge that climbs: 3 m of deck that rises by half a metre or a whole one, with its railing on one side or the other, and what
+  // carries it, longer than it has to be (the rest is in the ground): legs, with beams and braces across to the other side
+  deck_rise_l: climbs(0.5, -1), deck_rise_r: climbs(0.5, 1), deck_climb_l: climbs(1, -1), deck_climb_r: climbs(1, 1),
+  post_6: post(6, 0.17), post_14: post(14, 0.2), post_24: post(24, 0.24),
+  girder: { at: 'lift', parts: [box(-C, C, C - 0.3, C - 0.1, -0.6, -M.slab, { show: true })] },   // (where its legs stand wide apart, for boats)
 };
 // ---- what breaks ----
 // Whatever is flat breaks piece by piece where it is hit. Its face is a grid of at most 32 pieces, and a block remembers
@@ -90,6 +106,7 @@ function gridFor(name, mat) {
   if (name === 'corner') return { face: 'wall', half: W, xs: [IN, C + W], ys: [0, 0.35, 1, 1.7, 2.4, H], part: (x0, x1, y0, y1) => box(x0, x1, IN, C + W, y0, y1) };
   if (name === 'band') return { face: 'wall', half: W, xs: even(-IN, IN, 6), ys: [-M.slab, 0], part: (x0, x1, y0, y1) => wall(x0, x1, y0, y1) };
   if (name === 'floor') return { face: 'floor', xs: mirror([C, 0.9, 0.45]), ys: [-C, -0.81, -0.27, 0.27, 0.81, C], part: (x0, x1, z0, z1) => box(x0, x1, z0, z1, -M.slab, 0, F) };
+  if (name === 'deck') return { face: 'floor', xs: even(-C, C, 4), ys: even(-C, C, 6), part: (x0, x1, z0, z1) => box(x0, x1, z0, z1, -M.slab, 0, F) };
   if (name === 'roof') return { face: 'roof', xs: even(-C, C, 6), ys: even(C - ROW, C, 3), part: (x0, x1, z0, z1) => slope('z', x0, x1, z0, z1, (C - z0) * TILT, (C - z0) * TILT + T, (C - z1) * TILT, (C - z1) * TILT + T, F) };
   if (name === 'gable_fill') return { face: 'wall', wood, half: W, xs: wood ? even(-ROW / 2, ROW / 2, 5) : even(-ROW / 2, ROW / 2, 3), ys: [0, 0.35, 0.7, UP], part: (x0, x1, y0, y1) => box(x0, x1, IN, C + W, y0, y1) };
   return null;
@@ -120,8 +137,9 @@ export function partsOf(b, mat = 0) {
 // the pieces that are out of a block in that state (with the openings, which never were there)
 export const outOf = (g, st, m) => (m | g.none | (st === GONE ? g.low : 0)) >>> 0;
 export const KINDS = Object.keys(KIT), K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
+export const WORKS = new Set(['deck', 'pile', 'fender', 'ramp', 'mooring', 'fence', 'deck_rise_l', 'deck_rise_r', 'deck_climb_l', 'deck_climb_r', 'girder', 'post_6', 'post_14', 'post_24'].map((k) => K[k])), RISES = KINDS.map((k) => KIT[k].up || 0), POSTS = new Set(KINDS.filter((k) => KIT[k].long || k === 'pile').map((k) => K[k]));   // RISES: m a length of deck goes up, by its kind; POSTS: what a deck stands on   // (works.js)
 export const PROPS = new Set(KINDS.filter((k) => KIT[k].prop).map((k) => K[k])), sixteenth = (v) => Math.min(15, Math.max(0, Math.round((v + 1.4) / 0.1875))), looseAt = (x, z) => (sixteenth(x) | sixteenth(z) << 4) / 32;   // looseAt: so far from the middle of its cell, as `h` of a block
-export const WHOLE = 0, DAMAGED = 1, GONE = 2, MOST_BLOCKS = 255, MOST_HOUSES = 120;
+export const WHOLE = 0, DAMAGED = 1, GONE = 2, MOST_BLOCKS = 255, MOST_HOUSES = 180;
 
 // sixteen ways to turn a house, written out so that everyone has the same numbers: [cos, sin]
 const A = 0.9238795325112867, B = 0.7071067811865476, E = 0.3826834323650898;
@@ -136,7 +154,7 @@ export const cellAt = (h, b) => [(b.i + 0.5) * M.cell - h.w * C, (b.j + 0.5) * M
 // in a gable the column from the left + the row / 8 (both 1.5 m wide and 1.05 m high)
 export function spot(h, b) {
   const [x, z] = cellAt(h, b), y = b.f * H, at = KIT[KINDS[b.k]].at; if (!at) return [x, y, z]; if (at === 'loose') { const n = Math.round(b.h * 32); return [x + (n & 15) * 0.1875 - 1.4, y, z + (n >> 4) * 0.1875 - 1.4]; }
-  if (at === 'crest') return [x, y + h.d * UP, 0]; if (at === 'row') { const [a, c] = quarter(b.s, 0, -b.h * ROW); return [x + a, y + b.h * UP, z + c]; }
+  if (at === 'lift') return [x, y + b.h, z]; if (at === 'crest') return [x, y + h.d * UP, 0]; if (at === 'row') { const [a, c] = quarter(b.s, 0, -b.h * ROW); return [x + a, y + b.h * UP, z + c]; }
   const col = Math.floor(b.h), [a, c] = quarter(b.s, (col + 0.5) * ROW - h.d * C, 0); return [x + a, y + (b.h - col) * 8 * UP, c];
 }
 
@@ -151,7 +169,7 @@ export const piecesOf = (h, b, st, m = 0) => partsOf({ ...b, st, m }, h.m).filte
 // Everything a house is asked for, worked out once. solids: its parts; cols: which of them stand in each cell, with a ring
 // of cells round the house for what sticks out (eaves, steps); flights: its stairs
 export function raise(o) {
-  const [c, s] = TURNS[o.t], h = { ...o, c, s, made: [], again: 0 }; h.nw = h.w + 2; h.nd = h.d + 2; h.on = bearers(h); h.hx = h.w * C + M.cell; h.hz = h.d * C + M.cell; h.r = Math.sqrt(h.hx * h.hx + h.hz * h.hz); return work(h);
+  const [c, s] = TURNS[o.t], h = { ...o, c, s, made: [], again: 0, works: o.b.length > 0 && WORKS.has(o.b[0].k) }; h.nw = h.w + 2; h.nd = h.d + 2; h.on = bearers(h); h.hx = h.w * C + M.cell; h.hz = h.d * C + M.cell; h.r = Math.sqrt(h.hx * h.hx + h.hz * h.hz); return work(h);
 }
 // ...and once more when some of its blocks were broken: the parts of the others stay the same objects. What is taken away is marked (off)
 export function work(h) {

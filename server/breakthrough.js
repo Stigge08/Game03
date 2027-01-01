@@ -1,7 +1,7 @@
 // Breakthrough: one side attacks, the other holds. The flags lie in three sectors, after the attackers' own base if it is a military one (its HQ flag), taken one after another; what is taken stays
 // taken. Only the attackers have tickets. After one round the sides change ends and jobs, on the same ground, and whoever got
 // furthest has won. battle.js counts and lays out, this says when a sector falls and a round is over (PUSH in shared/battle.js).
-import { PUSH, REACH, SIDES, decides, other, sectorsIn, sectorsOf, waveOf } from '../shared/battle.js';
+import { PUSH, REACH, SIDES, decides, other, sectorsIn, sectorsOf, waveOf, parksOf } from '../shared/battle.js';
 import { TICK_RATE } from '../shared/sim.js';
 import { shutOf } from '../shared/fort.js';
 import { planeAt } from '../shared/plane.js';
@@ -29,6 +29,8 @@ export class Push {
   }
   // A ship's deck is small and has no cover: every other squad of the defenders' bots waits at the next sector instead, or nobody gets down on it alive
   ashore(p) { return !!this.battle.places.at(-1).deck && !!p.bot && p.squad % 2 === 1 && [...this.battle.squads.members(p)].every((q) => q.bot); }
+  // The first flag ashore after a ship is taken by whoever comes over the water, a few at a time: half of the defenders' bots wait at the next sector meanwhile (the owner found it too hard)
+  back(p) { return this.hq && this.sector === 2 && p.team !== this.side && this.ashore(p); }
   // still at the start of a round fought for the base: the defenders begin there, whatever place they asked for
   gathers(p) { return this.hq && this.sector === 1 && this.opens > 0 && !!p && p.team !== this.side && !this.ashore(p); }
   // A person who defends and hasn't been in this round yet: they always start in the base that is attacked, and are given nothing else to choose, also when the fight there is on
@@ -37,7 +39,7 @@ export class Push {
   post(p, luck) { const { team } = p; if (team === this.side || this.sector > 1 || (this.hq && !this.opens && !this.starts(p))) return null; const list = this.battle.flags.filter((f) => f.sector === (this.ashore(p) ? 2 : this.hq || !p.bot || luck < 0.8 ? 1 : 2)); return list[Math.floor(luck * 997) % list.length]; }
   // Is flag f one a squad of bots may be for? Where all is about a single flag one squad of the defenders in four waits at the next
   // sector, or all sixteen stand round it and nobody gets in
-  serves(f, p) { const { team, squad } = p; if (this.sector === 1 && team !== this.side && this.ashore(p)) return f.sector === 2; return f.sector === this.sector || (team !== this.side && squad % 4 === 3 && f.sector === this.sector + 1 && this.fought.length === 1 && !this.fought[0].hq); }
+  serves(f, p) { const { team, squad } = p; if (this.sector === 1 && team !== this.side && this.ashore(p)) return f.sector === 2; if (this.back(p)) return f.sector === 3; return f.sector === this.sector || (team !== this.side && squad % 4 === 3 && f.sector === this.sector + 1 && this.fought.length === 1 && !this.fought[0].hq); }
   // may this flag be taken now?
   open(f) { return f.sector === this.sector && !this.opens && !this.turn; }
   get fought() { return this.battle.flags.filter((f) => f.sector === this.sector); }
@@ -59,7 +61,7 @@ export class Push {
     const { battle, side } = this; for (const f of this.fought) this.give(f, side);
     battle.game.log(`[game] ${SIDES[side]} took sector ${this.sector}, ${battle.tickets[side]} tickets left, ${Math.round(this.took / TICK_RATE)} s`);
     this.reach = Math.round(this.sector * this.part); this.late = 0; if (this.sector === this.last) return this.over();
-    this.sector++; const { map } = battle.game.current; if (map.shut) { map.shut = null; battle.game.guns?.sides(); battle.game.packs.sides(); } this.opens = PUSH.opens; battle.tickets[side] += this.hq ? PUSH.after : PUSH.gain;
+    this.sector++; if (this.sector === parksOf(battle) + 1) battle.forward(side); const { map } = battle.game.current; if (map.shut) { map.shut = null; battle.game.guns?.sides(); battle.game.packs.sides(); } this.opens = PUSH.opens; battle.tickets[side] += !this.hq ? PUSH.gain : this.sector === 2 && this.battle.places.at(-1).deck ? PUSH.beach : PUSH.after;
   }
   // both rounds for the careers, by side: how far (of REACH), the tickets left, the seconds
   told() { return this.results.slice(1).map((r) => r && { reach: r.reach, tickets: r.tickets, secs: Math.round(r.took / TICK_RATE) }); }

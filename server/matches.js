@@ -23,18 +23,19 @@ export class Matches {
   // options: for each Game; keeps: the first match goes on as it is when somebody comes, and is drawn by lot (otherwise the first person there starts it);
   // pauses: it stands still while nobody is in it (npm run dev)
   constructor(store, { map, dev = false, most = MOST, keeps = false, pauses = false, profiles = null, luck = Math.random, log = () => {}, ...options }) {
-    Object.assign(this, { store, dev, most, keeps, pauses, profiles, luck, log, options }); this.list = []; this.last = [];
+    Object.assign(this, { store, dev, most, keeps, pauses, profiles, luck, log, options }); this.list = []; this.last = []; this.ends = new Map();
     this.main = this.open(MAIN, prepare(store.read(map)), true);
     if (keeps && this.main.game.battle) { this.main.game.keeps = true; this.main.game.next = () => this.next(); const q = this.lot(); this.main.game.battle.start(1, q.mode); }
   }
   open(name, current, main = false) {
-    const game = new Game(current, { ...this.options, log: main ? this.log : (text, ...more) => this.log(`${name}: ${text}`, ...more) }); if (this.profiles) game.profiles = this.profiles;
+    const game = new Game(current, { ...this.options, ends: this.ends, log: main ? this.log : (text, ...more) => this.log(`${name}: ${text}`, ...more) }); if (this.profiles) game.profiles = this.profiles;
     const m = { id: main ? 'main' : randomBytes(4).toString('hex'), name, main, game, empty: 0, testing: this.dev ? new Testing(game) : null }; this.list.push(m); return m;
   }
   // the same map for a match of its own: what is packed is shared, what breaks is not
   fresh(name) { const bytes = this.store.read(name), had = this.list.find((m) => Buffer.compare(m.game.current.bytes, bytes) === 0)?.game.current; return had ? { ...had, map: decodeMap(bytes) } : prepare(bytes); }
   // (none that is ready: the map that is being played goes on)
-  lot() { const { store } = this, q = draw(store.names('official'), this.last, this.luck, (n) => store.modes(n)) || draw([this.main.game.current.map.meta.name], this.last, this.luck); this.last = [...this.last.slice(-1), q]; return q; }
+  // (the first match plays Breakthrough, the main mode, on every map that is ready for it; Conquest is for matches one starts oneself)
+  lot() { const { store } = this, q = draw(store.names('official'), this.last, this.luck, (n) => { const m = store.modes(n); return m.includes(BREAKTHROUGH) ? [BREAKTHROUGH] : m; }) || draw([this.main.game.current.map.meta.name], this.last, this.luck); this.last = [...this.last.slice(-1), q]; return q; }
   // the first match's battle is over (called by battle.js): gives the mode, and the map if it is another one
   next() { const { map, mode } = this.lot(); this.log(`[game] next: ${MODES[mode]} on ${map}`); return { mode, current: map === this.main.game.current.map.meta.name ? null : this.fresh(map) }; }
   get full() { return this.list.length >= this.most; }

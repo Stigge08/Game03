@@ -7,7 +7,7 @@ import { decodeMap, encodeMap } from '../shared/terrain.js';
 import { plant } from '../shared/trees.js';
 import { setHouses, PLASTER, STONE, WOOD } from '../shared/houses.js';
 import { place } from '../shared/build.js';
-import { MapStore } from '../server/maps.js';
+import { MapStore, sharedMaps } from '../server/maps.js';
 
 // The flags lie in a ring round the village, each with a house or two of its own; the bases behind them
 export const BATTLE = { bases: [{ x: 91, z: 190 }, { x: 30, z: -230 }], flags: [{ x: 1, z: 118 }, { x: 121, z: 4 }, { x: -60, z: -8 }, { x: 74, z: -97 }, { x: -13, z: -142 }] };
@@ -43,7 +43,7 @@ export function village(map) {
   meta.clear = [...CLEAR, ...put.map((h) => flat([h.x, h.z, Math.hypot(h.w, h.d) * 1.5 + 2.6]))]; map.trees = plant(map); setHouses(map, put); return missing;
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [out, from = 'valley'] = process.argv.slice(2), store = new MapStore(join(dirname(fileURLToPath(import.meta.url)), '..', 'maps'));
+  const [out, from = 'valley'] = process.argv.slice(2), store = new MapStore(join(dirname(fileURLToPath(import.meta.url)), '..', 'maps'), undefined, sharedMaps(join(dirname(fileURLToPath(import.meta.url)), '..')));
   const map = decodeMap(store.read(from)), missing = village(map); if (missing.length) throw new Error(`no room for ${JSON.stringify(missing)}`);
   store.save(out, encodeMap(map)); console.log(`maps/custom/${out}.g3map: ${map.houses.list.length} houses, ${map.trees.n} trees`);
 }

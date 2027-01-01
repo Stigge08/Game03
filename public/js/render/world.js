@@ -61,19 +61,19 @@ function landMaterial(cover, soft = null) {   // cover: 1 where grass stands on 
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vWet; varying vec3 vW; varying vec3 vN; uniform sampler2D atFeet; uniform float cover, nearer; uniform vec4 pad; float pool; vec2 trod, sinks; ${soft ? 'varying float vDeep;' : ''}float crag, coals, stony; vec3 bend, form; ${NOISE}${STONE}${NATURE}${SKY}${RAINED}${PRESSED}${SOFT}${CRAGS}`)
       .replace('#include <color_fragment>', `
       vec3 N0 = normalize(vN); float slope = 1. - N0.y, big = fb(vW.xz * .021), mid = fb(vW.xz * .19), fine = fb(vW.xz * 1.7), grit = vn(vW.xz * 9.), craggy = smoothstep(.13, .3, slope); crag = craggy > 0. ? mix(.5, cragAt(vW, N0, length(vViewPosition)), craggy) : .5; float by = length(vViewPosition), grain = 1., straw = 0.; if (by < 26. && lying < .8) { vec2 L = texture(atFeet, vW.xz * .25).rg; straw = L.g; grain = 1. + (L.r * 2. - 1.) * (1. - smoothstep(9., 26., by)); }   // (grains and small stones, near by)
-      float off = roadAt(vW.xz); vec3 grass = meadow(big, mid) * (.72 + .38 * fine + .2 * grit); float under = cover * grows(vW.y, slope, vWet, big, mid) * smoothstep(.1, .9, length(max(max(pad.xy - vW.xz, vW.xz - pad.zw), 0.))) * smoothstep(-.35, 1.3, off + (mid - .5) * 1.1) * (1. - smoothstep(8., 52., distance(cameraPosition.xz, vW.xz) * nearer)); grass *= mix(1., .42, under);
-      float crowns = woodsAt(vW.xz), litter = smoothstep(.12, .75, crowns + (mid - .5) * .5 + (fine - .5) * .3); under *= 1. - .8 * smoothstep(.1, .6, crowns); if (litter > 0.) grass = mix(grass, mix(vec3(.052, .036, .02), vec3(.115, .078, .042), fine * .6 + grit * .4) * grain, litter * .85);   // (needles under the spruces)
+      float off = roadAt(vW.xz); vec3 grass = meadow(big, mid) * (.72 + .38 * fine + .2 * grit); float under = cover * grows(vW.y, slope, vWet, big, mid) * smoothstep(.1, .9, length(max(max(pad.xy - vW.xz, vW.xz - pad.zw), 0.))) * smoothstep(-.35, 1.3, off + (mid - .5) * 1.1) * (1. - smoothstep(8., 52., distance(cameraPosition.xz, vW.xz) * nearer)); grass *= mix(1., .42 + .16 * tropic, under);
+      float crowns = woodsAt(vW.xz), litter = smoothstep(.12, .75, crowns + (mid - .5) * .5 + (fine - .5) * .3); under *= 1. - .8 * smoothstep(.1, .6, crowns); if (litter > 0.) grass = mix(grass, mix(vec3(.052, .036, .02), vec3(.115, .078, .042), fine * .6 + grit * .4) * grain * mix(vec3(1.), vec3(2.1, 1.45, .55), season.x), litter * .85);   // (needles under the spruces)
       float close = under * (1. - smoothstep(5., 22., length(vViewPosition)));
       if (close > .01 && lying < .8) {
-        grass = mix(grass, mix(vec3(.026, .024, .012), mix(vec3(.075, .095, .028), vec3(.15, .125, .062), vn(vW.xz * 6.)), smoothstep(.08, .5, straw)) * (.55 + .7 * fine), close * .85);
+        grass = mix(grass, mix(vec3(.026, .024, .012), mix(vec3(.075, .095, .028), vec3(.15, .125, .062), vn(vW.xz * 6.)), smoothstep(.08, .5, straw)) * (.55 + .7 * fine) * mix(vec3(1.), vec3(.62, .8, .5), tropic) * mix(vec3(1.), vec3(1.5, 1., .6), season.x), close * mix(.85, .6, tropic));
       }   // (old leaves and soil between the blades)
       vec2 burn = ashAt(vW.xz); float ashy = smoothstep(.22, .55, burn.r + (mid - .5) * .5 + (fine - .5) * .3) * smoothstep(.02, .2, burn.r); if (ashy > 0.) grass = mix(grass, mix(vec3(.012, .011, .01), vec3(.085, .08, .075), smoothstep(.55, .85, fine * .6 + grit * .5)) * grain, ashy * .94); coals = burn.g * smoothstep(.45, .8, fine * .55 + grit * .55) * (.55 + .45 * sin(clock * 3. + fine * 30.) * sin(clock * 1.7 + vW.x)) * ashy;   // (burnt: black, flecked with ash, and still glowing here and there)
       vec3 rock = vec3(.2), tint = vec3(1.), dx = dFdx(vW), dy = dFdy(vW); bend = vec3(0.); form = vec3(1., 1., .5); if (slope > .17) { stone(vW, N0, dx, dy, by, tint, form, bend); float band = vn(vec2(vW.y * .55 + fb(vW.xz * .06) * 7., vW.x * .02)), side = fb(vec2(vW.x + vW.z, vW.y * 1.6) * .33);
       rock = mix(vec3(.17, .16, .15), vec3(.36, .34, .31), band * .35 + side * .3 + crag * .35) * tint; rock = mix(rock, rock * vec3(1.16, .98, .78), smoothstep(.45, .75, big * .6 + band * .4)); rock = mix(rock, rock * vec3(.72, .8, .62), smoothstep(.5, .8, mid) * .6); rock *= mix(.42, 1.22, smoothstep(.2, .72, crag)); }   // (rust in some bands, lichen in patches, dark in the cracks)
-      vec3 scree = vec3(.29, .265, .23) * (.7 + .5 * grit * fine + .2 * mid) * grain * mix(vec3(1.), tint, smoothstep(.17, .3, slope) * .8), sand = vec3(.36, .31, .22) * (.75 + .3 * fine + .12 * grit) * grain, snow = vec3(.8, .83, .88) * (.9 + .07 * fine + .05 * grit);
+      vec3 scree = vec3(.29, .265, .23) * (.7 + .5 * grit * fine + .2 * mid) * grain * mix(vec3(1.), tint, smoothstep(.17, .3, slope) * .8), sand = mix(vec3(.36, .31, .22), vec3(.6, .53, .4), tropic) * (.75 + .3 * fine + .12 * grit) * grain, snow = vec3(.8, .83, .88) * (.9 + .07 * fine + .05 * grit) * mix(1., .78 + .14 * mid, season.z);
       float alt = vW.y + (big - .5) * 46. + (mid - .5) * 14.;
-      vec3 col = mix(grass, scree, smoothstep(62., 98., alt)); col = mix(col, scree, smoothstep(.13, .24, slope + (mid - .5) * .12 - (.5 - crag) * .22)); stony = smoothstep(.22, .36, slope + (form.b - .5) * .16 + (crag - .5) * .3); col = mix(col, rock, stony);
-      col = mix(col, snow, smoothstep(98., 130., alt + (.5 - crag) * 46.) * (1. - smoothstep(.3, .52, slope + (mid - .5) * .12 + (crag - .5) * .55)));
+      vec3 col = mix(grass, scree, smoothstep(62., 98., alt + 26. * season.y)); col = mix(col, scree, smoothstep(.13, .24, slope + (mid - .5) * .12 - (.5 - crag) * .22)); stony = smoothstep(.22, .36, slope + (form.b - .5) * .16 + (crag - .5) * .3); col = mix(col, rock, stony);
+      col = mix(col, snow, smoothstep(98., 130., alt + 34. * season.y + (.5 - crag) * 46.) * (1. - smoothstep(.3, .52, slope + (mid - .5) * .12 + (crag - .5) * .55)));
       float steep = smoothstep(.12, .3, slope + (fine - .5) * .1), shore = mix(vWet + (mid - .5) * .9, 4., steep); col = mix(sand, col, smoothstep(.35, 1.1, shore));
       // a road: packed gravel, two tracks worn by wheels, some grass left between them and a worn verge
       if (off < 3.) { float rim = off + (mid - .5) * .9 + (fine - .5) * .7, way = 1. - smoothstep(-.45, .4, rim), track = smoothstep(.75, .15, abs(off + 1.55 + (mid - .5) * .3)), middle = smoothstep(-2.1, -2.6, off) * smoothstep(-3.6, -3.1, off) * smoothstep(.4, .62, fine * .6 + mid * .4);
@@ -81,7 +81,8 @@ function landMaterial(cover, soft = null) {   // cover: 1 where grass stands on 
         col = mix(col, mix(col, gravel, .3), (1. - smoothstep(.2, 1.7, rim)) * (1. - way)); col = mix(col, gravel, way * (1. - smoothstep(.3, .5, slope))); }
       float damp = (1. - smoothstep(.12, .5, vWet + (fine - .5) * .2)) * (1. - steep); col *= mix(1., .45, damp);
       // snow on the ground, and what feet have done to it and to mud
-      float white = snowAt(vW.xz, vW.y, slope, vWet); sinks = softOf(white, slope, vWet); float prints = 1. - smoothstep(22., 30., distance(vW.xz, cameraPosition.xz)); trod = prints > 0. && sinks.x + sinks.y > .002 ? pressed(vW.xz) * prints : vec2(0.); col = mix(col, snow, white);
+      float white = snowAt(vW.xz, vW.y, slope, vWet); if (season.z > .5) white *= 1. - (1. - smoothstep(-.7, .6, off + (mid - .5) * .9 + (fine - .5) * .7)) * mix(.5, .86, smoothstep(.75, .15, abs(off + 1.55 + (mid - .5) * .3)));   // (where winter never ends the roads are driven clear, or nobody would see them)
+      sinks = softOf(white, slope, vWet); float prints = 1. - smoothstep(22., 30., distance(vW.xz, cameraPosition.xz)); trod = prints > 0. && sinks.x + sinks.y > .002 ? pressed(vW.xz) * prints : vec2(0.); col = mix(col, snow, white);
       float mud = smoothstep(.004, .03, sinks.y) * (1. - smoothstep(.02, .1, sinks.x)); col = mix(col, vec3(.095, .07, .045) * (.7 + .5 * fine), mud * smoothstep(.1, .7, trod.x) * mix(.85, .3, (1. - wet) * smoothstep(.2, .6, vWet))); col = mix(col, col * vec3(.42, .52, .7), smoothstep(.02, .1, sinks.x) * smoothstep(.05, 1., trod.x) * .85);
       // after rain: darker, and water standing in the hollows of flat ground
       pool = wet > .01 ? smoothstep(.02, .1, max(wet * .42 - 1. + fb(vW.xz * .16 + 7.) * 1.05 + (fine - .5) * .13, (trod.x - .6) * wet * .5)) * (1. - white) * (1. - smoothstep(.012, .05, slope)) * (1. - under * .8) * (1. - smoothstep(90., 150., length(vViewPosition))) : 0.; col *= 1. - wet * mix(.42, .06, smoothstep(.4, .7, col.b)) * (1. - damp * .6) - pool * .25;
@@ -98,7 +99,7 @@ function landMaterial(cover, soft = null) {   // cover: 1 where grass stands on 
 }
 // how deep the ground gives way: x snow, y mud (metres); snowAt: how white it is
 const SOFT = `
-float snowAt(vec2 p, float y, float slope, float w){ if (y < 84. && lying < .01) return 0.; float n = vn(p * .31) * .6 + vn(p * 1.9) * .4; return max(smoothstep(104., 128., y + (n - .5) * 40.) * (1. - smoothstep(.3, .5, slope)), smoothstep(0., .35, lying * 1.5 - .1 - n * .5) * (1. - smoothstep(.2, .42, slope + (n - .5) * .16)) * smoothstep(.02, .22, w)); }
+float snowAt(vec2 p, float y, float slope, float w){ y += 34. * season.y; if (y < 84. && lying < .01) return 0.; float n = vn(p * .31) * .6 + vn(p * 1.9) * .4; return max(smoothstep(104., 128., y + (n - .5) * 40.) * (1. - smoothstep(.3, .5, slope)), smoothstep(0., .35, lying * 1.5 - .1 - n * .5) * (1. - smoothstep(.2, .42, slope + (n - .5) * .16)) * smoothstep(.02, .22, w)); }
 vec2 softOf(float s, float slope, float w){ float flat_ = 1. - smoothstep(.06, .2, slope); return vec2(s * .17 * (1. - smoothstep(.2, .4, slope)), max(wet * .05, .045 * (1. - smoothstep(.65, 1.15, w))) * flat_ * (1. - s) * smoothstep(-.35, -.1, w)); }
 vec2 softAt(vec2 p, float y, float slope, float w){ return softOf(snowAt(p, y, slope, w), slope, w); }`;
 export class Land {
@@ -125,7 +126,7 @@ export class Land {
       const k = j * n + i, t = Math.min(1, Math.max(0, (hi - lo - 1.5) / 2)); this.wet[k] = this.near[k] + (sum / c - this.near[k]) * t;
     }
     // a beach is sand as high as it reaches (SAND in shared/sea.js), not only at the water's edge
-    const sea = this.map.meta.sea; if (sea) for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) { const k = j * n + i, up = h[k] - sea.level; if (up > 0.4 && up < 4) this.wet[k] = Math.min(this.wet[k], 0.4 + (up - 0.4) * 0.22 + 3 * Math.max(0, up - SAND)); }
+    const sea = this.map.meta.sea; if (sea) for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) { const k = j * n + i, up = h[k] - sea.level; if (up > -1 && up < 4) this.wet[k] = Math.min(this.wet[k], 0.4 + Math.max(0, up - 0.4) * 0.22 + 3 * Math.max(0, up - SAND)); }
     // the yard of a military base is trodden ground, bare and sandy like a shore, with a little grass left here and there
     for (const f of fortsOf(this.map)) for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) { const x = i * CELL - this.map.half, z = j * CELL - this.map.half, off = beyond(f, x, z), k = j * n + i; if (off > 2.5) continue; const bare = ROAD + 0.35 * Math.max(0, Math.sin(x * 0.31 + z * 0.17) * Math.sin(z * 0.27 - x * 0.11)); if (off <= 0 && this.map.meta.sea) this.wet[k] = bare; else if (this.wet[k] > bare) this.wet[k] = bare + (this.wet[k] - bare) * Math.max(0, off / 2.5) ** 2; }
   }
@@ -237,7 +238,7 @@ function patches(geometry, size, material) {
 // map's heights: far cheaper than drawing the scene twice. Where a river runs down a cliff it breaks up and turns white.
 const WATER_VS = `attribute float depth; attribute vec2 flow; attribute float fall; varying float vD; varying float vFall; varying vec2 vF; varying vec3 vW;
 void main(){ vD = depth; vF = flow; vFall = fall; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const WATER_FS = `uniform float time, thick, sunk; uniform vec2 ocean; uniform vec3 sun; uniform highp sampler2D coarse; uniform vec2 span; varying float vD; varying float vFall; varying vec2 vF; varying vec3 vW;${NOISE}${NATURE}${HAZE}${SHADED}${SKY}${RING_GLSL}${RAINED}
+const WATER_FS = `uniform float time, thick, sunk; uniform vec2 ocean; uniform vec3 sun; uniform highp sampler2D coarse; uniform vec2 span; varying float vD; varying float vFall; varying vec2 vF; varying vec3 vW;${NOISE}${HAZE}${SHADED}${NATURE}${SKY}${RING_GLSL}${RAINED}
 float fine0(vec2 p){ return vn(p * 1.7 + time * .15) * .55 + vn(p * 4.3 - time * .2) * .45; }
 vec2 grad(vec2 p){ float e = .12, a = fb(p); return vec2(fb(p + vec2(e, 0.)) - a, fb(p + vec2(0., e)) - a) / e; }
 vec4 landAt(vec2 p){ vec4 L = textureLod(coarse, (p + span.x) * span.y, 0.); L.x += 13. * smoothstep(.15, .6, woodsAt(p)); return L; }   // (a wood counts as higher ground, and is dark green below)
@@ -248,9 +249,9 @@ vec4 mirrored(vec3 o, vec3 d, float sea){   // (sea: longer steps, since waves b
   if (!hit) { a = 1. - smoothstep(0., .035, close); if (a <= 0.) return vec4(0.); t = best; }   // (a near miss counts a little, so outlines are soft)
   else for (int i = 0; i < 5; i++) { float m = (was + t) * .5; vec3 p = o + d * m; if (p.y < landAt(p.xz).x) t = m; else was = m; }
   vec3 p = o + d * t; L = landAt(p.xz); vec3 n = normalize(vec3(L.y, sqrt(max(.02, 1. - L.y * L.y - L.z * L.z)), L.z)); float slope = 1. - n.y, big = fbNear(p.xz * .021), alt = p.y + (big - .5) * 46.;
-  vec3 c = mix(meadow(big, .5), vec3(.29, .265, .23), max(smoothstep(62., 98., alt), smoothstep(.13, .24, slope))); c = mix(c, vec3(.27, .255, .235), smoothstep(.22, .36, slope)); c = mix(c, vec3(.86, .89, .94), smoothstep(104., 128., alt) * (1. - smoothstep(.3, .52, slope)));
-  c = mix(vec3(.36, .31, .22), c, max(smoothstep(.35, 1.1, L.w), smoothstep(.15, .35, slope)));
-  c = mix(c, vec3(.03, .052, .026), smoothstep(.1, .4, woodsAt(p.xz))); c = mix(c, vec3(.84, .87, .92), smoothstep(.2, .6, lying) * (1. - smoothstep(.2, .42, slope))); vec2 l = lightAt(p.xz); c *= lampCol * max(dot(n, sun), 0.) * l.x + (skyCol + flash * .5) * l.y; return vec4(haze(c, p - o, thick), a);
+  vec3 c = mix(meadow(big, .5), vec3(.29, .265, .23), max(smoothstep(62., 98., alt + 26. * season.y), smoothstep(.13, .24, slope))); c = mix(c, vec3(.27, .255, .235), smoothstep(.22, .36, slope)); c = mix(c, vec3(.86, .89, .94), smoothstep(104., 128., alt + 34. * season.y) * (1. - smoothstep(.3, .52, slope)));
+  c = mix(mix(vec3(.36, .31, .22), vec3(.6, .53, .4), tropic), c, max(smoothstep(.35, 1.1, L.w), smoothstep(.15, .35, slope)));
+  c = mix(c, mix(vec3(.03, .052, .026), vec3(.11, .07, .022), season.x), smoothstep(.1, .4, woodsAt(p.xz))); c = mix(c, vec3(.84, .87, .92), smoothstep(.2, .6, lying) * (1. - smoothstep(.2, .42, slope))); vec2 l = lightAt(p.xz); c *= lampCol * max(dot(n, sun), 0.) * l.x + (skyCol + flash * .5) * l.y; return vec4(haze(c, p - o, thick), a);
 }
 void main(){
   // seen from below: the sky through a round window overhead, broken by the ripples, and beyond it the dark water mirrored
@@ -274,7 +275,7 @@ void main(){
   float nv = dot(N, V), F = .02 + .98 * pow(1. - mix(max(nv, 0.), .5 * (nv + sqrt(nv * nv + .035)), sea), 5.); F = mix(F, F * .35, white);
   vec3 sky = skyAt(R); if (sea > .5) sky = mix(sky, mix(airCol, topCol, .5), .7 * smoothstep(120., 1400., dist));   // (so many waves in one point of the picture: no single cloud shows in them)
   if (white < .95 && (sea < .5 || dist < 300.)) { vec4 m = mirrored(vW + vec3(0., .05, 0.), R, sea); sky = mix(sky, m.rgb, m.a * (1. - sea * smoothstep(170., 300., dist))); }
-  float path = max(vD, 0.) / max(.3, V.y); vec2 light = lightAt(vW.xz); vec3 body = mix(mix(vec3(.085, .135, .095), vec3(.05, .2, .19), sea), mix(vec3(.010, .042, .05), vec3(.007, .045, .075), sea), 1. - exp(-path * mix(.55, .2, sea))) * (.45 + .55 * light.x) * bright;
+  float path = max(vD, 0.) / max(.3, V.y); vec2 light = lightAt(vW.xz); vec3 body = mix(mix(vec3(.085, .135, .095), mix(vec3(.05, .2, .19), vec3(.06, .42, .4), tropic), sea), mix(vec3(.010, .042, .05), mix(vec3(.007, .045, .075), vec3(.004, .075, .13), tropic), sea), 1. - exp(-path * mix(.55, .2 - .1 * tropic, sea))) * (.45 + .55 * light.x) * bright;
   vec3 col = mix(body, sky, F) + lampCol * .85 * pow(max(dot(normalize(R + vec3(grad(vW.xz * 7. + time * .6), 0.).xzy * .05), sun), 0.), 900.) * 6. * (1. - white) * light.x;
   // foam: streaks where it runs fast, a broken edge that laps at a still shore
   float nearby = 1. - smoothstep(60., 260., dist), s = 0., fine = .5;
@@ -342,7 +343,9 @@ export class World {
     this.sky = makeSky(); this.far = farMountains(compact); this.scene.add(this.far); this.open = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); this.scene.add(this.sun, this.sun.target, this.open, this.sky);
     this.land = new Land(map, compact); this.water = new Water(map, this.land); this.scene.add(this.land.group, this.land.cast.mesh, this.water.mesh); this.spray = new Spray(this.water); this.scene.add(this.spray.group); this.rain = new Rain(this.land); this.sparks = new Sparks(); this.scene.add(this.rain.group, this.sparks.group); this.grass = grass ? new Grass(compact) : null; if (grass) { this.scene.add(this.grass.group); this.land.cover.cover.value = 1; this.land.cover.pad = this.grass.uniforms.pad; this.land.cover.nearer = this.grass.uniforms.nearer; this.land.soften(); this.scene.add(this.land.soft); this.front = new Front(this.sparks, (x, z) => (Math.hypot(x, z) > 1400 ? Math.max(this.far.lowered(x, z, farAt(x, z)), (this.map || map).meta.sea ? 0 : -1e9) : edgeAt(this.map || map, x, z))); this.life = new Life(this.sparks); this.scene.add(this.front.group, this.life.mesh); } this.setMap(map, true); this.air.update(0, 0);
   }
-  setMap(map, first) { this.wild.setMap(map); this.life?.setMap(map); this.fight?.clear(); this.far.open(seaward(map)); if (!first) { this.land.setMap(map); this.water.setMap(map); } this.map = map; this.houses.set(map); this.ruins.clear(); this.ruins.first(); this.spray.setMap(map); this.grass?.setMap(map, this.land); this.trees?.setMap(map); }
+  // what the map looks like: colours of ground, trees and light (meta.look). season: x autumn, y northern, z winter
+  look(look) { this.air.look = look; SHADE.tropic.value = look === 'tropical' ? 1 : 0; SHADE.season.value.set(...['autumn', 'northern', 'winter'].map((q) => (q === look ? 1 : 0))); }
+  setMap(map, first) { this.look(map.meta.look); this.wild.setMap(map); this.life?.setMap(map); this.fight?.clear(); this.far.open(seaward(map)); if (!first) { this.land.setMap(map); this.water.setMap(map); } this.map = map; this.houses.set(map); this.ruins.clear(); this.ruins.first(); this.spray.setMap(map); this.grass?.setMap(map, this.land); this.trees?.setMap(map); }
   // houses were put up or taken away
   built(some = false) { this.houses.set(this.map, some); this.ruins.clear(); this.ruins.first(); this.land.built(); }
   // blocks of a house were broken (net.js, onBroke)

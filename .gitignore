@@ -3,5 +3,6 @@ node_modules/
 *.log
 vendor/
 maps/backups/
+maps/drafts/
 
 .profiles/

@@ -1,4 +1,10 @@
 import { AUTO_TIME, ENV_FADE, WEATHER, matchWeatherAt } from '../shared/commander.js';
+import { Skies } from '../server/skies.js';
+import { Game } from '../server/game.js';
+import { Client } from '../public/js/net.js';
+import { Reader } from '../fieldkit/wire/codec.js';
+import { S } from '../shared/protocol.js';
+import { blankMap } from '../shared/terrain.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DAYS, KINDS, hourAt, kindAt, lagFor, moonAt, recent, spell, sunAt, weatherAt } from '../shared/weather.js';
@@ -37,4 +43,23 @@ test('match weather and time blend across midnight and can be retargeted mid-fad
   const redirected = { at: changedAt, from: mid, weather: 0, minute: AUTO_TIME };
   assert.deepEqual(matchWeatherAt(changedAt, redirected), mid);
   assert.deepEqual(matchWeatherAt(changedAt + ENV_FADE, redirected), weatherAt(changedAt + ENV_FADE));
+});
+
+// ---- what a battle begins with (server/skies.js) ----
+const run = (skies, look, n) => Array.from({ length: n }, (_, i) => skies.next(look, i * 900, 24));
+test('every kind of weather comes up before any comes again, by day and by night, and it is that kind and that hour the battle begins with', () => {
+  let k = 1; const all = run(new Skies(() => (k = (k * 16807) % 2147483647) / 2147483647), undefined, 14); assert.equal(new Set(all.map((s) => s.first)).size, Object.keys(KINDS).length); assert.ok(all.filter((s) => s.cold).length >= 4);
+  for (const s of all) { const w = weatherAt(s.since, '', s); assert.equal(w.snow, KINDS[s.first].snow); assert.equal(w.rain, KINDS[s.first].rain); assert.equal(w.lying >= 0.9, s.cold); const h = hourAt(s.since, 24, s.lag); assert.ok(Math.abs((h - s.hour + 36) % 24 - 12) < 1e-6, `${h}, ${s.hour}`); }
+  const hours = all.slice(0, 9).map((s) => (s.hour + 24) % 24); assert.ok(hours.some((h) => h < 5 || h > 21) && hours.some((h) => h > 11 && h < 14) && hours.some((h) => h > 18 && h < 21));
+});
+test('it goes on changing during a battle, slowly, but never from snow to summer: nor does it snow where it is never cold', () => {
+  const changed = []; for (const look of [undefined, 'winter', 'tropical', 'autumn', 'northern']) for (const s of run(new Skies(), look, 30)) {
+    if (look === 'winter') assert.ok(s.cold); if (look === 'tropical' || look === 'autumn') assert.ok(!s.cold); const kinds = new Set(); let was = weatherAt(s.since, '', s);
+    for (let t = s.since; t < s.since + 1500; t += 5) { const w = weatherAt(t, '', s); kinds.add(spell(Math.floor((t - s.since) / 240), s)); assert.ok(Math.abs(w.cloud - was.cloud) < 0.2); if (s.cold) assert.ok(w.lying >= 0.9 && !w.rain); else assert.ok(!w.snow && !w.lying); was = w; } changed.push(kinds.size);
+  } assert.ok(changed.every((n) => n >= 2));
+});
+test('every new battle of a server that draws them has its own, everyone is told, and the commander still decides', () => {
+  const game = new Game({ hash: 'x', map: blankMap(512) }, { battle: 8, cars: false, skies: new Skies() }), who = game.commander; game.battle.start(1, 0); const first = who.sky; assert.ok(first); for (let i = 0; i < 60; i++) game.update(); game.battle.again(); assert.notEqual(who.sky, first); assert.ok(who.sky.since > 0.9);
+  const sent = [], state = {}, net = new Client({ onCommander: (s) => Object.assign(state, s) }); who.people.add({ id: 1, name: 'Ada', conn: { send: (m) => sent.push(m) } }); who.tell(); const r = new Reader(sent.at(-1)); assert.equal(r.u8(), S.COMMANDER); net.net.h.commander(r); for (const t of [2, 300, 700]) assert.deepEqual(matchWeatherAt(t, state), matchWeatherAt(t, who));
+  who.weather = WEATHER.indexOf('rain'); who.minute = 720; game.battle.again(); const w = matchWeatherAt(game.tick / 60, who); assert.equal(w.rain, 0.6); assert.equal(w.hour, 12);
 });

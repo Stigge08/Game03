@@ -4,7 +4,7 @@ import { showProfile } from './profile.js';
 // The launch page: who you are, your settings, the match that runs on this server and starting one. Play opens the game
 // itself (play.html, main.js), which reads the name, the settings and the difficulty from what is kept here.
 import { LEVELS } from '/shared/squad.js';
-import { MODES, SIDES } from '/shared/battle.js';
+import { BREAKTHROUGH, MODES, SIDES } from '/shared/battle.js';
 import { readChoice } from './render/quality.js';
 import { mobileProfile } from './mobile.js';
 import { worker } from './app.js';
@@ -36,8 +36,8 @@ fetch('/api/version', { cache:'no-store' }).then(response => response.json()).th
 let status = null, lost = false, match = null, matches = [], ping = 0, seen = '';
 let level = Number(localStorage.getItem('game03.level') ?? 1);
 if (!LEVELS[level]) level = 1;
-let mode = Number(localStorage.getItem('game03.mode') ?? 0);
-if (!MODES[mode]) mode = 0;
+let mode = Number(localStorage.getItem('game03.mode2') ?? BREAKTHROUGH);   // (mode2: what was kept before Breakthrough became the main mode doesn't count)
+if (!MODES[mode]) mode = BREAKTHROUGH;
 async function refresh() {
   try {
     const from = performance.now(), response = await fetch('/api/stats', { cache:'no-store' });
@@ -268,7 +268,7 @@ function act(action, id) {
   if (action==='start') {
     level = LEVELS.indexOf(draft.Difficulty);
     mode = Math.max(0, MODES.indexOf(draft.Mode));
-    localStorage.setItem('game03.mode', String(mode));
+    localStorage.setItem('game03.mode2', String(mode));
     localStorage.setItem('game03.level', String(level));
     return start();
   }
@@ -292,7 +292,7 @@ function act(action, id) {
     draft = { Map:maps[0], Mode:MODES[mode], Players:players, Difficulty:LEVELS[level] };
     modal('Start a match','<p>It starts from scratch and you command it. If you leave, the next player takes over.</p>' +
       '<fieldset><legend>Name</legend><input id="matchTitle" aria-label="Match name" maxlength="28" autocomplete="off"></fieldset>' +
-      choices('Mode',MODES) + choices('Difficulty',LEVELS) + '<p>How good the enemy’s bots are. It holds for everyone who joins.</p>' +
+      choices('Mode',[MODES[BREAKTHROUGH], ...MODES.filter((_, i) => i !== BREAKTHROUGH)]) + choices('Difficulty',LEVELS) + '<p>How good the enemy’s bots are. It holds for everyone who joins.</p>' +
       choices('Map',maps) + choices('Players',[players]) +
       '<p id="startNote" role="status"></p><button class="primary" data-action="start">Start match</button>');
     dialog.querySelector('#matchTitle').value = `${$('#name').textContent.trim() || 'Soldier'}’s match`;

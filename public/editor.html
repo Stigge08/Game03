@@ -5,7 +5,7 @@
 #editor-tabs button { border:0; border-bottom:3px solid transparent; border-radius:0; background:none; padding:0 clamp(8px,2vw,22px); font-size:12px; text-transform:uppercase; font-weight:750; letter-spacing:.13em; }
 #editor-tabs button:hover { background:#ffffff20 }
 #editor-tabs [aria-current] { color:var(--act); border-bottom-color:currentColor }
-#edit { top:94px }
+#edit { top:94px } #edit label select { max-width:100%; min-width:0 } #edit label > * { min-width:0 } #edit label:has(select) { grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) }
 #status { top:94px }
 #modes { display:flex; gap:6px; flex-wrap:wrap } #modes span { padding:3px 9px; border:1px solid var(--line); border-radius:20px; font-size:13px } #modes .yes { color:#9be36f; border-color:#9be36f88 } #modes .no { color:#ff9a86; border-color:#ff9a8688 }
 #lacks { margin:7px 0; padding-left:17px; font-size:13px; color:var(--dim) } #lacks li { margin:2px 0 } #mend { width:100% }
@@ -13,14 +13,22 @@
 #file { position:fixed; z-index:2; top:0; right:12px; height:82px; display:flex; gap:6px; align-items:center } #file input { width:150px } #file select { width:150px } #file i { width:1px; height:30px; background:var(--line); margin:0 6px } #file button { white-space:nowrap }
 #dock { position:fixed; bottom:12px; left:310px; right:12px; display:flex; gap:8px; justify-content:center; align-items:stretch; pointer-events:none } #dock > * { pointer-events:auto }
 #gallery { padding:8px 10px 10px; min-width:0; flex:0 1 auto; display:flex; flex-direction:column } #gallery .top { display:flex; gap:10px; align-items:center; min-height:30px; margin-bottom:6px } #galleryHint { flex:1 } #picked { flex:1 } #roads { padding:4px 10px; font-size:13px; white-space:nowrap }
-#sculpt { flex:0 0 206px; padding:8px 10px } #sculpt p { margin:4px 0 8px; font-size:12.5px; color:var(--dim) } #tools { display:grid; grid-template-columns:1fr 1fr; gap:4px } #tools button { padding:4px 6px; font-size:12.5px } #sculpt label { display:grid; grid-template-columns:54px 1fr 38px; gap:6px; align-items:center; font-size:12px; margin-top:4px } #sculpt input { width:100%; padding:0; accent-color:var(--act) } #sculpt label span:last-child { text-align:right; color:var(--dim) }
+#sculpt { flex:0 0 400px; padding:8px 10px; display:grid; grid-template-columns:1fr 1fr; gap:0 14px; align-content:start } #sculpt > div > p:first-child { margin-top:0 } #sculpt p { margin:4px 0 8px; font-size:12.5px; color:var(--dim) } #tools, #wet, #ways, #grow { display:grid; grid-template-columns:1fr 1fr; gap:4px } #ways { grid-template-columns:1fr 1fr 1fr } #tools button, #wet button, #ways button, #grow button { padding:4px 6px; font-size:12.5px } #sculpt label { display:grid; grid-template-columns:54px 1fr 38px; gap:6px; align-items:center; font-size:12px; margin-top:4px } #sculpt input { width:100%; padding:0; accent-color:var(--act) } #sculpt label span:last-child { text-align:right; color:var(--dim) }
 @media (max-width:1180px) { #file input, #file select { width:104px } #file button { padding:6px 7px; font-size:12.5px } #editor-tabs button { font-size:11px; padding:0 8px } }
 #gallery p { margin:0; font-size:12.5px; color:var(--dim); text-align:left }
 #gallery p.bad { color:#ff9a86 }
 #picked { display:flex; gap:10px; align-items:center; margin:0 } #picked[hidden], #picked [hidden], #gallery p[hidden] { display:none } #picked button { width:auto; display:block; padding:4px 10px } #picked label { font-size:13px; display:flex; gap:5px; align-items:center }
-#gallery .cards { display:flex; gap:6px; flex:1 } #ready { margin-top:10px }
-#gallery .cards button { flex:0 1 86px; min-width:0; align-content:center; padding:4px 4px 6px; display:grid; gap:3px; font-size:12px; line-height:1.15; justify-items:center }
+#gallery .cards { display:grid; grid-template-columns:repeat(6, minmax(0, 104px)); gap:6px; flex:1 } #ready { margin-top:10px }
+#gallery .cards button { min-width:0; align-content:center; padding:4px 4px 6px; display:grid; gap:3px; font-size:12px; line-height:1.15; justify-items:center }
 #gallery canvas { width:100%; max-width:76px; height:auto; aspect-ratio:76/52; display:block }
+#choices .six { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:8px } #choices .six button { display:grid; gap:4px; padding:5px; font-size:12px; line-height:1.2; justify-items:center } #choices .six button.on { outline:2px solid #ffb43c } #choices .six button.poor canvas { opacity:.55 } #choices canvas { width:100%; height:auto; aspect-ratio:1; display:block; border-radius:4px; background:#0006 }
+#choices .top, #found { display:flex; gap:10px; align-items:center } #choices .top p { flex:1; margin:0 } #choices .top button, #found button { width:auto } #choices[hidden], #found[hidden] { display:none } #dock.choosing #gallery, #dock.choosing #sculpt { display:none } #choices { flex:1; min-width:0 }
+#found { position:fixed; top:64px; left:50%; transform:translateX(-50%); z-index:6; padding:10px 14px } #promote ol { padding-left:20px; font-size:14px; line-height:1.5 } #promote .bad { color:#ff9a86 } #promote p:empty { display:none }
+#check { position:fixed; z-index:1; top:152px; left:auto; right:12px; width:292px; padding:8px; display:grid; gap:4px; max-height:calc(100vh - 430px); overflow:auto } #check p { margin:2px 4px 6px; font-size:12.5px; color:var(--dim) } #check > button { text-align:left; padding:7px 10px } #check [data-more]:not([hidden]) { padding:2px 2px 8px }
+#check [data-lamp]::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:8px; background:#8a9494 } #check [data-lamp=green]::before { background:#7be08a } #check [data-lamp=yellow]::before { background:#ffb43c } #check [data-lamp=red]::before { background:#ff5a45 }
+#check ul { list-style:none; margin:0 0 6px; padding:0; display:grid; gap:3px } #check ul[hidden] { display:none } #check li { display:flex; gap:4px } #check li button { flex:1; text-align:left; font-size:12.5px; line-height:1.35; padding:5px 8px; border-color:transparent } #check li button:disabled { opacity:1; cursor:default } #check li .fix { flex:0 0 auto; border-color:var(--line); white-space:nowrap }
+#who { display:flex; flex-wrap:wrap; gap:4px; margin:4px 0 8px } #who button { padding:3px 9px; font-size:12px; border-radius:20px; width:auto } #who .yes { color:#9be36f } #who .no { color:#ff9a86 } #who [aria-pressed=true] { outline:2px solid #ffb43c }
+#measuring { position:fixed; inset:0; z-index:20; background:#0b0f10 } #measuring[hidden] { display:none } #measuring iframe { position:absolute; inset:0; width:100%; height:100%; border:0 } #measuring .panel { left:50%; top:20px; transform:translateX(-50%); width:280px; text-align:center }
 </style>
 <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/jsm/" } }</script></head>
 <body><canvas id="view"></canvas>
@@ -28,19 +36,32 @@
 <button type="button" data-menu="">Main menu</button>
 <button type="button" aria-current="page">Map editor</button>
 </nav>
-<div id="file" role="group" aria-label="File"><input id="name" placeholder="name-of-map" aria-label="Map name" maxlength="40"><button id="save">Save</button><button class="main" id="play">Save and play</button><button id="official" title="Moves this map to the maps everyone plays">Make official</button><i></i><select id="maps" aria-label="Saved maps"></select><button id="load">Open</button></div>
+<div id="file" role="group" aria-label="File"><input id="name" placeholder="name-of-map" aria-label="Map name" maxlength="40"><select id="state" aria-label="How far this map is" title="Only a label for your own list"><option value="">Work in progress</option><option value="1">Ready</option></select><button id="save">Save</button><button class="main" id="play">Save and play</button><button id="official" title="Puts this map among those the Main battle plays">Make official…</button><i></i><select id="maps" aria-label="Saved maps"></select><button id="load">Open</button><button id="erase" title="Takes the map in the list away. It stays under Earlier versions">Delete</button></div>
+<div id="found" class="panel" role="status" hidden><span></span><button class="main" id="bring">Bring it back</button><button id="forget">Throw it away</button></div>
 <div id="edit" class="panel">
 <dialog id="leave" class="panel" aria-labelledby="leaveTitle">
 <h1 id="leaveTitle">Save before leaving?</h1>
 <p id="leaveNote" role="status"></p>
 <div class="row"><button id="stay" autofocus>Keep editing</button><button id="discard">Discard</button><button class="main" id="saveLeave">Save and leave</button></div>
 </dialog>
+<dialog id="promote" class="panel" aria-labelledby="promoteTitle">
+<h1 id="promoteTitle">Make this map official</h1>
+<p>Official maps are the ones the Main battle plays, one after the other.</p>
+<ol><li><b>On this computer:</b> at once, in this copy of the game.</li><li><b>For everyone else:</b> when the map has been sent to main on GitHub and their game has been updated. Ask Claude to do that.</li></ol>
+<p id="promoteNote" class="bad"></p>
+<label><span>It becomes</span><select id="promoteAs"></select><span></span></label>
+<p id="promoteKeeps"></p>
+<div class="row"><button id="promoteNo" autofocus>Not now</button><button class="main" id="promoteYes">Make official</button></div>
+</dialog>
 <h1>Map editor</h1>
 <div class="row"><button class="main" id="random">Randomize</button><button id="undo" disabled>Undo</button></div>
 <div class="lock"><input type="checkbox" id="night"><span>Look at it by night</span></div>
 <section id="ready" aria-live="polite"><h2>Ready to play</h2><div id="modes"></div><ul id="lacks"></ul><button class="main" id="mend">Add what is missing</button></section>
+<label><span>The fight</span><select id="layout"><option value="1">Close together</option><option value="0">Spread out</option></select><span></span></label>
 <label><span>Kind of land</span><select id="kind"><option value="inland">Inland</option><option value="coast">Coast</option><option value="island">One island</option><option value="islands">Archipelago</option></select><span></span></label>
+<label><span>Look</span><select id="look"><option value="">Green</option><option value="northern">Northern</option><option value="autumn">Autumn</option><option value="winter">Winter</option><option value="tropical">Tropical</option></select><span></span></label>
 <h2>Keep when randomizing</h2>
+<div class="lock"><input type="checkbox" id="lockLook"><span>Look</span></div>
 <div class="lock"><input type="checkbox" id="lockKind"><span>Kind of land</span></div>
 <div class="lock"><input type="checkbox" id="lockLand"><span>Land</span><input type="number" id="seedLand" min="0" aria-label="Land seed"></div>
 <div class="lock"><input type="checkbox" id="lockMountains"><span>Mountains</span><input type="number" id="seedMountains" min="0" aria-label="Mountain seed"></div>
@@ -51,16 +72,26 @@
 <div class="lock"><input type="checkbox" id="lockVillages"><span>Villages</span></div>
 <div class="lock"><input type="checkbox" id="lockWoods"><span>Woods</span></div>
 <h2>On the land</h2>
-<label><span>Side 1 starts from</span><select id="base1"><option value="0">Either</option><option value="1">Base on land</option><option value="2">Hangar ship</option></select><span></span></label>
-<label><span>Side 2 starts from</span><select id="base2"><option value="0">Either</option><option value="1">Base on land</option><option value="2">Hangar ship</option></select><span></span></label>
+<label><span>Side 1 starts from</span><select id="base1"><option value="0">Base on land</option><option value="2">Hangar ship</option></select><span></span></label>
+<label><span>Side 2 starts from</span><select id="base2"><option value="0">Base on land</option><option value="2">Hangar ship</option></select><span></span></label>
 <div id="places"></div>
 <h2>Shape</h2><div id="sliders"></div>
 <label><span>Map size</span><select id="size"><option value="512">512 m</option><option value="1024">1024 m</option></select><span></span></label>
 <p>A slider or seed here makes new land. Undo brings the old one back.</p>
 </div>
+<div id="check" class="panel" aria-label="How the map is doing">
+<button data-check="speed" aria-expanded="false"><span>Speed: looking…</span></button>
+<div data-more="speed" hidden><p id="speedNote"></p><ul id="heavy" hidden></ul><button id="measure">Measure</button></div>
+<button data-check="ways" aria-expanded="false"><span>Ways: looking…</span></button>
+<div data-more="ways" hidden><div id="who"></div><ul id="blocked" hidden></ul></div>
+<button data-check="fun" aria-expanded="false"><span>Fun: not tried yet</span></button>
+<div data-more="fun" hidden><p id="funNote"></p><ul id="funList"></ul><div class="row"><button id="trial">Let bots play</button><button id="heat" hidden></button></div></div>
+</div>
+<div id="measuring" hidden><div class="panel"><b>Measuring</b><p></p><button>Stop</button></div></div>
 <div id="dock">
+<div id="choices" class="panel" hidden><div class="top"><p></p><button data-more>Six others</button><button class="main" data-done>Done</button></div><div class="six"></div></div>
 <div id="gallery" class="panel" role="toolbar" aria-label="Things to put on the map"><div class="top"><p id="galleryHint">Pick something to put on the map, or click something on it</p><div id="picked" hidden><b id="pickedName"></b><button id="pickLeft" title="Shift + R">⟲ Turn left</button><button id="pickRight" title="R">Turn right ⟳</button><button id="remove" title="Delete">Take away</button><label><input type="checkbox" id="together"> The whole village</label></div><button id="roads" hidden>Remap roads</button></div><div class="cards"></div></div>
-<div id="sculpt" class="panel"><p>Shape the land</p><div id="tools"><button data-t="raise">Raise</button><button data-t="lower">Lower</button><button data-t="smooth">Smooth</button><button data-t="flatten">Flatten</button></div><label><span>Size</span><input type="range" id="brush" min="6" max="90" value="28"><span></span></label><label><span>Strength</span><input type="range" id="power" min="1" max="100" value="40"><span></span></label></div>
+<div id="sculpt" class="panel"><div><p>Shape the land</p><div id="tools"><button data-t="raise">Raise</button><button data-t="lower">Lower</button><button data-t="smooth">Smooth</button><button data-t="flatten">Flatten</button></div><p>Water</p><div id="wet"><button data-t="lake" title="Paint a new lake, or start in one to make it larger">Lake</button><button data-t="river" title="Draw its way. Start in a river or lake to make it longer">River</button><button data-t="level" title="Pull up or down on a lake to change how high it lies">Level</button><button data-t="fill" title="Fills water up with earth">Fill up</button></div></div><div><p>Roads</p><div id="ways"><button data-t="road" title="Draw its way. It joins roads, gates and flags it comes near">Draw</button><button data-t="bend" title="Take hold of a road and pull it">Bend</button><button data-t="unroad" title="Wipe over a road to take it away">Remove</button></div><p>Trees</p><div id="grow"><button data-t="grow" title="Strength says how thick the wood gets">Plant</button><button data-t="clear" title="Take the trees away">Clear</button></div><label><span>Size</span><input type="range" id="brush" min="3" max="90" value="28"><span></span></label><label><span id="powerName">Strength</span><input type="range" id="power" min="1" max="100" value="40"><span></span></label></div></div>
 </div>
 <div id="status" class="panel">Starting…</div>
 <script type="module" src="/js/editor.js"></script></body></html>

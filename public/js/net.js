@@ -15,7 +15,7 @@ import { outside, planeAt } from '../../shared/plane.js';
 import { waveOf } from '../../shared/battle.js';
 import { shutOf } from '../../shared/fort.js';
 import { decked } from '../../shared/ships.js';
-import { ENV_FIELDS } from '../../shared/commander.js';
+import { ENV_FIELDS, WEATHER } from '../../shared/commander.js';
 import { alter, change, setHouses, unpackHouses } from '../../shared/houses.js';
 import { readDark, tellDark, readFixtures, tellFixtures } from '../../shared/lights.js';
 import { LEFT, VERSION, SNAPSHOT_EVERY, C, S, quantizeInput, writeInput, writePlace, readSelf, readPlayers, readCars, readDown, readFire, readBattle, readPacks, readEvent } from '../../shared/protocol.js';
@@ -52,6 +52,7 @@ export class Client {
       commander: (r) => {
         const state = { leader: r.u8(), weather: r.u8(), minute: r.u16(), level: r.u8(),
           bots: !!r.u8(), capacity: r.u8(), occupied: r.u8(), battle: !!r.u8(), day: r.u8(), lag: r.f64() };
+        const first = r.u8(), seed = r.u32(), since = r.f64(); state.sky = first ? { first: WEATHER[first & 127], cold: first > 127, seed, since } : null;
         if (r.u8()) {
           state.at = r.f64();
           state.from = Object.fromEntries(ENV_FIELDS.map((field) => [field, r.f32()]));

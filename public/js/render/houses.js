@@ -2,7 +2,7 @@
 // simpler one further off, so it costs one draw call however many blocks it has; the simple one also throws the shadow of both.
 // A block that breaks is wiped out of the two (its corners are all set to the same one), and breaks.js draws what is left of it.
 import * as THREE from 'three';
-import { K, KINDS, M, RUBBLE, bit, gridOf, houseHit, toHouse, yawOf } from '/shared/houses.js';
+import { K, KINDS, M, PROPS, RUBBLE, bit, gridOf, houseHit, toHouse, yawOf } from '/shared/houses.js';
 import { CELL } from '/shared/terrain.js';
 import { Breaks } from './breaks.js';
 import { Openings } from './windows.js';
@@ -155,6 +155,6 @@ export class Houses {
 }
 // where a house stands nothing grows and no snow lies: the land's own texture says how far each point is from water, and 0 is bare
 export function clearing(map, wet, data) {
-  const { n, half } = map; for (const h of map.houses?.list || []) { const X = h.w * M.cell / 2 + 1.6, Z = h.d * M.cell / 2 + 1.6, r = Math.sqrt(X * X + Z * Z), i0 = Math.max(0, Math.floor((h.x - r + half) / CELL)), i1 = Math.min(n - 1, Math.ceil((h.x + r + half) / CELL)), j0 = Math.max(0, Math.floor((h.z - r + half) / CELL)), j1 = Math.min(n - 1, Math.ceil((h.z + r + half) / CELL));
+  const { n, half } = map; for (const h of map.houses?.list || []) { if (h.works || h.b.every((b) => PROPS.has(b.k))) continue; /* (heaps of loose things: it grows between them) */ const X = h.w * M.cell / 2 + 1.6, Z = h.d * M.cell / 2 + 1.6, r = Math.sqrt(X * X + Z * Z), i0 = Math.max(0, Math.floor((h.x - r + half) / CELL)), i1 = Math.min(n - 1, Math.ceil((h.x + r + half) / CELL)), j0 = Math.max(0, Math.floor((h.z - r + half) / CELL)), j1 = Math.min(n - 1, Math.ceil((h.z + r + half) / CELL));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const a = i * CELL - half - h.x, b = j * CELL - half - h.z, u = a * h.c - b * h.s, v = a * h.s + b * h.c; if (Math.abs(u) < X && Math.abs(v) < Z) data[(j * n + i) * 4 + 3] = 0; } }
 }

@@ -27,7 +27,7 @@ export class Engineers {
   // somebody is at vehicle c, or nearly there: a bot who drives it stands still for him (crews.js, motor.js)
   at(c, now) { return now - (this.waits.get(c) ?? -999) < 30; }
   // a rider gets out to mend what he sits in: it stands, it is quiet, and nobody else is doing it
-  leaves(p, c, I, now) { return this.is(p) && !p.s.hold && !(c.kind > 3) && !(c.kind && !p.s.seat) && c.hp > 0 && c.hp < WORST && (!flies(c) || c.down) && I.still > 1.5 * TICK_RATE && now - (c.shotAt ?? -999) > 4 * TICK_RATE && now - p.hurtAt > 4 * TICK_RATE && !this.busy(p, c); }
+  leaves(p, c, I, now) { return this.is(p) && !p.s.hold && !(c.kind > 3) && !(c.kind && !p.s.seat) && c.hp > 0 && c.hp < WORST && (!flies(c) || c.down) && I.still > 1.5 * TICK_RATE && now - (c.shotAt ?? -999) > 4 * TICK_RATE && now - p.hurtAt > 4 * TICK_RATE && now >= (this.later.get(c) || 0) && !this.busy(p, c); }
   busy(p, c) { for (const q of this.bots.all()) if (q !== p && q.bot.mend?.c === c && q.alive && q.s.hp > 0) return true; return false; }
   // ---- a few times a second (bots.js, consider) ----
   look(p, now) {
@@ -53,7 +53,7 @@ export class Engineers {
   wall(p, now) {
     const b = p.bot, s = p.s, { map } = this.game.current, { nav } = this.battle, { ruins, repairs } = this.game; if (!b.spot || b.foe || (b.seen && now - b.seen.at < QUIET * TICK_RATE) || this.luck() > 0.15) return null; let best = null, least = WALL;
     for (const h of map.houses?.list || []) {
-      if (Math.hypot(h.x - s.x, h.z - s.z) > h.r + WALL || !h.b.some((q) => q.st || q.m) || ruins.falls.has(h) || now < (this.later.get(h) || 0) || this.taken(p, h)) continue; let looks = 0;
+      if (h.built || Math.hypot(h.x - s.x, h.z - s.z) > h.r + WALL || !h.b.some((q) => q.st || q.m) || ruins.falls.has(h) || now < (this.later.get(h) || 0) || this.taken(p, h)) continue; let looks = 0;
       h.b.forEach((q, n) => { if (q.f || (!q.st && !q.m) || looks > 5) return; for (const c of missing(h, n)) { const B = pieceBox(h, n, c), X = (B.x0 + B.x1) / 2, Z = (B.z0 + B.z1) / 2, [x, z] = fromHouse(h, X, Z), d = Math.hypot(x - s.x, z - s.z); if (d >= least || !repairs.touches(h, n, c)) continue; looks++;
         const side = B.x1 - B.x0 < B.z1 - B.z0 ? [[1, 0], [-1, 0]] : [[0, 1], [0, -1]]; for (const [u, v] of side) for (const r of [1.8, 2.6]) { const S = fromHouse(h, X + u * r, Z + v * r); if (nav.open(...S)) { least = d; best = { h, at: [x, h.y + (B.y0 + B.y1) / 2, z], stand: S }; return; } } return; } });
     } return best && this.way(p, best);

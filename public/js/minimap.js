@@ -24,7 +24,7 @@ export class Minimap {
   }
   room() { const shown = this.px && this.shown ? `${this.px + 8}px` : '0px'; if (this.told !== shown) document.body.style.setProperty('--mini', (this.told = shown)); }
   // another map, or other houses on it
-  open(map) { this.map = map; paint(this.under, { ...map, trees: null, houses: null, meta: {} }); this.marks.clear(); this.build(); }
+  open(map) { this.map = map; paint(this.under, { ...map, trees: null, houses: null, meta: { look: map.meta?.look } }); this.marks.clear(); this.build(); }
   build() {
     const { map, land } = this; if (!map) return; const k = FINE / map.size, U = (v) => (map.half - v) * k, T = map.trees; land.width = land.height = FINE; const c = land.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(this.under, 0, 0, FINE, FINE); c.lineJoin = c.lineCap = 'round';
     // roads are [half width, x, z, x, z, …] (map.meta.roads): a dark edge under a light middle, never so thin that it can't be seen

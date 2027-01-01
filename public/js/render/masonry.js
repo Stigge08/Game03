@@ -4,7 +4,7 @@
 // The look, the colours and the shader's sums are the workbench's own (workbench/src/houses.ts, docs/village-houses.md); its
 // computed noise, which cost more than the textures, is one look-up in a small block of baked noise here.
 import * as THREE from 'three';
-import { CONCRETE, KINDS, KIT, army, spot } from '/shared/houses.js';
+import { CONCRETE, K, KINDS, KIT, WORKS, army, spot } from '/shared/houses.js';
 import { lit } from './light.js';
 import { json, models } from './load.js';
 
@@ -155,7 +155,7 @@ function alone(name, fitted = false) { const N = kit.nodes[name], pile = new Pil
 const Y = new THREE.Vector3(0, 1, 0), RISER = 0.17647058823529413, ONE = new THREE.Vector3();
 // the nodes that draw block b of house h, each with its place in the house's frame (table.json; after the workbench's house-table.ts)
 export function nodesOf(h, b, name = KINDS[b.k]) {
-  if (army(h.m)) return [{ node: grey(name, b.f), at: new THREE.Matrix4().makeRotationAxis(Y, b.s * Math.PI / 2).setPosition(...spot(h, b)) }];
+  if (army(h.m) || WORKS.has(b.k)) return [{ node: grey(name, b.f), at: new THREE.Matrix4().makeRotationAxis(Y, b.s * Math.PI / 2).setPosition(...spot(h, b)) }];
   const { table } = kit, east = b.i + (b.s < 2 ? 1 : 0), south = b.j + (b.s === 0 || b.s === 3 ? 1 : 0), ew = east === 0 || east === h.w, ns = south === 0 || south === h.d, side = ns ? (south ? 0 : 2) : east ? 1 : 3;
   const is = { end: ew && ns, along: ew !== ns, inside: !ew && !ns, deep: b.h > 1.5, left: b.s === 0 ? b.i === 0 : b.i === h.w - 1, right: b.s === 0 ? b.i === h.w - 1 : b.i === 0 }, own = new THREE.Matrix4().makeRotationAxis(Y, b.s * Math.PI / 2).setPosition(...spot(h, b));
   const list = table.blocks[name].filter((e) => (!e.when || is[e.when]) && (!e.looks || e.looks.includes(table.looks.names[h.m]))); if (stackOn(h, b)) list.push({ node: 'chimney', ...table.extras.chimney });
@@ -168,11 +168,11 @@ const ROOF = KINDS.indexOf('roof'), stackOn = (h, b) => b.k === ROOF && h.m !== 
 
 // (Of a fuel tank only its foot: the tank is in depots.js.) Blocks of concrete have no models of their own yet: they are drawn as their solid parts, and look the same near and far. (What stands about in a base is in base.js)
 function grey(name, f) {
-  const slab = /^(floor|pave)/.test(name), key = `grey_${name}${slab && f ? '_up' : ''}`; if (kit.nodes[`${key}_whole`]) return key; const o = { p: [], n: [], t: [], c: [], s: [], i: [], glass: [] };
+  const planks = WORKS.has(K[name]), slab = /^(floor|pave)/.test(name), key = `grey_${name}${slab && f ? '_up' : ''}`; if (kit.nodes[`${key}_whole`]) return key; const o = { p: [], n: [], t: [], c: [], s: [], i: [], glass: [] };
   if (!KIT[name].prop) for (const q of name === 'fuel' ? KIT[name].parts.map((p) => ({ ...p, t0: 0.18, t1: 0.18 })) : KIT[name].parts.filter((p) => !p.solid)) for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
-    if (y < 0 && !(slab && f) && Math.max(q.b0, q.b1 ?? q.b0) < 0.1) continue; if (slab && !y) continue;   // (never seen: what lies on the ground, and the edges between slabs)
+    if (y < 0 && !(slab && f) && !planks && Math.max(q.b0, q.b1 ?? q.b0) < 0.1) continue; if (slab && !y) continue;   // (never seen: what lies on the ground, and the edges between slabs)
     const at = (u, v) => { const X = x ? (x > 0 ? q.x1 : q.x0) : u ? q.x1 : q.x0, Z = z ? (z > 0 ? q.z1 : q.z0) : x ? (u ? q.z1 : q.z0) : v ? q.z1 : q.z0, far = !!q.axis && (q.axis === 'z' ? Z === q.z1 : X === q.x1); return [X, (y ? y > 0 : v) ? (far ? q.t1 : q.t0) : far ? q.b1 : q.b0, Z]; }, tilt = !q.axis || !y ? 0 : ((y > 0 ? q.t1 - q.t0 : q.b1 - q.b0) / (q.axis === 'z' ? q.z1 - q.z0 : q.x1 - q.x0)), len = Math.hypot(1, tilt), way = tilt ? (q.axis === 'z' ? [0, y / len, -tilt * y / len] : [-tilt * y / len, y / len, 0]) : [x, y, z], base = o.s.length, room = (y < 0 && (slab || /^(vault|hut)/.test(name))) || (z < 0 && /^(wall|door|window|gate)$/.test(name)) ? 255 : 0;
-    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const a = at(u, v); o.p.push(...a); o.n.push(...way); o.t.push((x ? a[2] : a[0]) / 3 + 0.5, (y ? a[2] : a[1]) / 3); o.c.push(255, room, 40, 255); o.s.push(name === 'helipad' ? S.sill : /^(vault|hut_roof)/.test(name) && y ? S.roof : S.outer); }
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const a = at(u, v); o.p.push(...a); o.n.push(...way); o.t.push((x ? a[2] : a[0]) / 3 + 0.5, (y ? a[2] : a[1]) / 3); o.c.push(255, room, 40, 255); o.s.push(planks ? S.planks : name === 'helipad' ? S.sill : /^(vault|hut_roof)/.test(name) && y ? S.roof : S.outer); }
     const P = (k) => o.p.slice((base + k) * 3, (base + k) * 3 + 3), [a, b, c] = [P(0), P(1), P(2)], u = b.map((v, k) => v - a[k]), v = c.map((w, k) => w - a[k]), out = (u[1] * v[2] - u[2] * v[1]) * x + (u[2] * v[0] - u[0] * v[2]) * y + (u[0] * v[1] - u[1] * v[0]) * z > 0;
     o.i.push(...(out ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((k) => base + k));
   }
@@ -214,6 +214,6 @@ export function loose(name, c) {
 }
 
 // what the crumbs of a block are of: [look, surface]
-export function crumbOf(name, m) { if (army(m)) return [m, m === CONCRETE ? S.core : S.outer]; return [m || 0, /^(roof|eaves|ridge)/.test(name) ? S.roof : m === 2 && !/^(inner|base|doorstep|gatestep)/.test(name) || /^(band|floor|stairs|rail)/.test(name) ? S.wood : /^(base|doorstep|gatestep)/.test(name) ? S.stone : S.core]; }
+export function crumbOf(name, m) { if (army(m)) return [m, m === CONCRETE ? S.core : S.outer]; return [m || 0, /^(roof|eaves|ridge)/.test(name) ? S.roof : m === 2 && !/^(inner|base|doorstep|gatestep)/.test(name) || /^(band|floor|stairs|rail|deck|fence)/.test(name) ? S.wood : /^(base|doorstep|gatestep)/.test(name) ? S.stone : S.core]; }
 // their one shape
 export function crumb() { let s = 7; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647), L = lumpOf(1, 1, 1, r), n = L.p.length / 3, mark = new Uint8Array(n * 4); for (let k = 0; k < n; k++) mark[k * 4] = S.core; return shapeFrom({ p: L.p, n: Int8Array.from(L.n, (v) => v * 127), t: new Float32Array(L.t), c: Uint8Array.from({ length: n * 4 }, (_, k) => [235, 0, 77, 255][k % 4]), k: mark }); }

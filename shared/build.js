@@ -56,6 +56,12 @@ export function site(map, x, z, t, w, d, room = 1.2) {
   return high - low > STEEP ? null : { y: high + LIFT, low };
 }
 // do two houses (x, z, t, w, d) come closer than `gap`? Looked at along the walls of both
+// a flag's pole beside a house, not in it: where it goes if it would stand in one, or nearer than `gap` m to its walls
+export const covers = (h, p, gap = 1.5) => { if (h.works) return false; const a = p.x - h.x, b = p.z - h.z, [c, s] = TURNS[h.t]; return Math.abs(a * c - b * s) < h.w * C + gap && Math.abs(a * s + b * c) < h.d * C + gap; };
+export function beside(h, p, others = [], gap = 3) {
+  if (!covers(h, p)) return p; const [c, s] = TURNS[h.t], dx = p.x - h.x, dz = p.z - h.z, a = dx * c - dz * s, b = dx * s + dz * c, A = h.w * C + gap, B = h.d * C + gap, to = [[A, b], [-A, b], [a, B], [a, -B]].map(([u, v]) => ({ ...p, x: Math.round((h.x + u * c + v * s) * 2) / 2, z: Math.round((h.z - u * s + v * c) * 2) / 2 })).sort((q, r) => Math.hypot(q.x - p.x, q.z - p.z) - Math.hypot(r.x - p.x, r.z - p.z));
+  return to.find((q) => !others.some((o) => o !== h && covers(o, q))) || to[0];
+}
 export function apart(p, q, gap) {
   for (const o of [p, q]) for (const [ax, az] of [[TURNS[o.t][0], -TURNS[o.t][1]], [TURNS[o.t][1], TURNS[o.t][0]]]) { let far = Math.abs((p.x - q.x) * ax + (p.z - q.z) * az) - gap; for (const h of [p, q]) { const [c, s] = TURNS[h.t]; far -= (h.w * C + W) * Math.abs(c * ax - s * az) + (h.d * C + W) * Math.abs(s * ax + c * az); } if (far > 0) return true; } return false;
 }

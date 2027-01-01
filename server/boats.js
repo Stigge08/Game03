@@ -2,31 +2,18 @@
 // a bot only makes up the input a player could send. Who takes one is crews.js, which calls this; the machine gun on its roof is
 // `gun` in motor.js. A boat goes along the shore by a flag and fires from there: nobody leaves it to walk to the flag.
 import { BTN, TICK_RATE } from '../shared/sim.js';
-import { BOAT, KIND, TWIN_GUN, floats, trunnion } from '../shared/boat.js';
+import { BOAT, KIND, TWIN_GUN, trunnion } from '../shared/boat.js';
 import { toHit } from '../shared/tank.js';
 import { heading, speedOf } from '../shared/car.js';
 import { inPlay } from '../shared/battle.js';
 import { meet } from '../shared/bullets.js';
 import { GUNS } from '../shared/weapons.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
-import { Nav } from './nav.js';
+import { harbour, waters } from '../shared/harbour.js';
+export { harbour, waters };
 
 const FROM = 120;          // a flag further than this from open water is not a boat's business (m)
-const LEAST = 500;         // squares of water that hang together: less than that is a pond, and no boat is put on it
 const STAY = 45 * TICK_RATE, SHARE = 700;   // how long it lies by one flag; squares worked out in one tick
-// Where a boat can go on this map. It takes some 100 ms, so it is made once, when the boats are put out, never in the middle of a battle
-const known = new WeakMap();
-export const waters = (map) => { let nav = known.get(map); if (!nav) known.set(map, (nav = new Nav(map, false, true))); return nav; };
-// The water a base's boat lies on: the nearest to it with room, from which one gets somewhere. { x, z, yaw }, or null
-export function harbour(map, b, but = []) {
-  const nav = waters(map), done = new Map(); for (let r = 8; r < 230; r += 6) for (let k = 0; k < 24; k++) {
-    const x = Math.round(b.x + Math.sin(k * 0.2618) * r), z = Math.round(b.z + Math.cos(k * 0.2618) * r), at = nav.at(x, z); if (at < 0 || !nav.cost[at] || but.some((q) => q && Math.hypot(q.x - x, q.z - z) < 30)) continue; let yaw = null; for (let a = 0; a < 8 && yaw === null; a++) if (floats(map, x, z, a * Math.PI / 4)) yaw = a * Math.PI / 4; if (yaw === null) continue;
-    let wide = done.get(at); if (wide === undefined) { const f = nav.field(x, z); wide = 0; for (const v of f) if (v < Infinity) wide++; for (let i = 0; i < f.length; i++) if (f[i] < Infinity) done.set(i, wide); } if (wide < LEAST) continue;
-    const out = [0, 1, 2, 3, 4, 5, 6, 7].map((a) => a * Math.PI / 4).filter((a) => floats(map, x, z, a)).sort((p, q) => room(nav, x, z, q) - room(nav, x, z, p))[0]; return { x, z, yaw: out };   // (its bow to the open water)
-  } return null;
-}
-const room = (nav, x, z, a) => { let d = 0; while (d < 120 && nav.open(x + Math.sin(a) * d, z + Math.cos(a) * d)) d += 4; return d; };
-
 export class Boats {
   constructor(crews) { this.crews = crews; this.open(); }
   open() { this.nav = null; this.map = null; this.to = new Map(); this.busy = -1; }
@@ -37,7 +24,7 @@ export class Boats {
     if (w.d === undefined && this.busy !== crews.game.tick) { this.busy = crews.game.tick; w.d = w.run.next().value || undefined; } return w.d;   // (one slice a tick, whoever asks)
   }
   // the open water nearest to a flag
-  near(f) { let at = null, least = FROM; for (let b = -FROM; b <= FROM; b += 4) for (let a = -FROM; a <= FROM; a += 4) { const k = this.nav.at(f.x + a, f.z + b), d = Math.hypot(a, b) + (k >= 0 && this.nav.cost[k] > 1 ? 14 : 0); if (d < least && this.nav.open(f.x + a, f.z + b)) { least = d; at = [f.x + a, f.z + b]; } } return at; }
+  near(f) { let at = null, least = FROM; for (let b = -FROM; b <= FROM; b += 4) for (let a = -FROM; a <= FROM; a += 4) { const k = this.nav.at(f.x + a, f.z + b), d = Math.hypot(a, b) + (k >= 0 && this.nav.cost[k] > 1 ? 14 : 0); if (d < least && k >= 0 && this.nav.cost[k]) { least = d; at = [f.x + a, f.z + b]; } } return at; }
   left(way, c) { const { nav } = this; let best = way[nav.at(c.x, c.z)] ?? Infinity; for (let b = -2; b <= 2 && best === Infinity; b++) for (let a = -2; a <= 2; a++) best = Math.min(best, way[nav.at(c.x + a * 4, c.z + b * 4)] ?? Infinity); return best; }
   // which flag to go to: his own if there is water by it, else the nearest of the others that isn't ours; never the one it was at just now
   choose(p, c, I) {

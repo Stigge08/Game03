@@ -44,7 +44,7 @@ function glide(map, s, input, I, dead) {
   s.ox += (clamp(-I.mx + fast * clamp(wrapAngle(input.yaw - s.yaw) * 1.4, -1, 1), -1, 1) - s.ox) * 0.05; s.yaw = wrapAngle(s.yaw + s.ox * 0.019 * w); const k = 0.008 + 0.045 * w; s.vx += (Math.sin(s.yaw) * on - s.vx) * k; s.vz += (Math.cos(s.yaw) * on - s.vz) * k; s.vy += (-sink * (1 + Math.abs(s.ox) * 0.25) - s.vy) * (0.012 + 0.05 * w);
 }
 function down(map, s, dead) {   // moves him, and ends it when there is something to stand on
-  const sank = s.vy, H = map.half - MOVE.margin; let x = clamp(s.x + s.vx * DT, -H, H), z = clamp(s.z + s.vz * DT, -H, H); const was = s.y; s.y += s.vy * DT; if (s.y - heightAt(map, x, z) < 14) [x, z] = collide(map, s, x, z, MOVE.tall); s.x = clamp(x, -H, H); s.z = clamp(z, -H, H);
+  const sank = s.vy, H = map.half - MOVE.margin; let x = clamp(s.x + s.vx * DT, -H, H), z = clamp(s.z + s.vz * DT, -H, H); const was = s.y; s.y += s.vy * DT; if (s.y - heightAt(map, x, z) < 14 || map.houses?.hulls?.length) [x, z] = collide(map, s, x, z, MOVE.tall); s.x = clamp(x, -H, H); s.z = clamp(z, -H, H);
   const g = groundAt(map, s.x, s.z, Math.max(s.y + 0.3, was)), w = waterAt(map, s.x, s.z), deep = w !== null && w - g > STARTS;
   if (deep && s.y < w - CHEST) {   // into deep water: he swims (and hits it less hard than the ground)
     if (s.ey && !dead) s.fell = -sank * 0.55; Object.assign(s, { air: 0, up: 0, ox: 0, oz: 0, vx: s.vx * 0.4, vz: s.vz * 0.4 }); return intoWater(s);

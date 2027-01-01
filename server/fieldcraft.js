@@ -24,7 +24,7 @@ export class Fieldcraft {
   fresh() { this.rooms = new Rooms(); this.lookouts = new Lookouts(this); this.climbers = new Climbers(this); this.later = new WeakMap(); this.shot = new WeakMap(); }
   update() { this.rooms.update(); this.lookouts.update(); this.climbers.update(); }
   // at a window or a lookout, where he has time to aim
-  windows(flag) { return !!this.game.current.map.houses?.list.some((h) => !army(h.m) && Math.hypot(h.x - flag.x, h.z - flag.z) < HOUSE + 60); }
+  windows(flag) { return !!this.game.current.map.houses?.list.some((h) => !army(h.m) && !h.works && Math.hypot(h.x - flag.x, h.z - flag.z) < HOUSE + 60); }
   posted(p) { const b = p.bot; return b.house?.phase === 'at' || !!b.watch?.there; }
   inside(p) { const H = p.bot.house; return (!!H && H.phase !== 'to') || this.climbers.up(p); }
   // ---- a few times a second (bots.js, consider) ----  f: the flag he is for
@@ -61,7 +61,7 @@ export class Fieldcraft {
     let n = 0; const busy = new Map(); for (const q of this.bots.all()) if (q !== p && q.alive && q.bot.house && q.team === p.team) { busy.set(q.bot.house.h, (busy.get(q.bot.house.h) || 0) + 1); if (q.bot.house.f === f) n++; } if (n >= BY_FLAG) return;
     const to = (seeks && b.wants?.to) || b.seen || this.towards(p, flag), wide = seeks ? 60 : 0; let looks = 3, best = null, most = -Infinity;
     for (const h of map.houses.list) {
-      if (army(h.m) || Math.hypot(h.x - flag.x, h.z - flag.z) > HOUSE + wide || (busy.get(h) || 0) >= IN_HOUSE || now < (this.later.get(h) || 0) || this.game.ruins.falls.has(h)) continue; const plan = this.rooms.of(map, h, now); if (!plan || plan.again !== h.again) continue;
+      if (army(h.m) || h.works || Math.hypot(h.x - flag.x, h.z - flag.z) > HOUSE + wide || (busy.get(h) || 0) >= IN_HOUSE || now < (this.later.get(h) || 0) || this.game.ruins.falls.has(h)) continue; const plan = this.rooms.of(map, h, now); if (!plan || plan.again !== h.again) continue;
       for (const q of plan.posts) { const d = Math.hypot(q.x - flag.x, q.z - flag.z), v = (q.floor ? 5 : 0) + 12 * Math.cos(wrapAngle(Math.atan2((d > 18 && !b.wants?.to ? flag : to).x - q.x, (d > 18 && !b.wants?.to ? flag : to).z - q.z) - q.yaw)) - Math.max(0, d - 13 - wide) * 0.8 + this.luck() * 5; if (v > most && v > 0) { if (d > HOUSE) { const S = (q.sees ??= new Map()); if (!S.has(flag)) { if (!looks) continue; looks--; S.set(flag, this.lookouts.view(map, q.x, q.y + 1.58, q.z, flag)); } if (S.get(flag) < 0.4) continue; } most = v; best = { h, plan, post: q }; } }
     }
     if (!best) return; const path = this.rooms.by(best.plan, best.post.n, s, b.climbs ? -40 : 2); b.house = { ...best, again: best.h.again, f, path, k: 0, phase: 'to', seeks, till: now + (seeks ? 30 + Math.hypot(best.post.x - s.x, best.post.z - s.z) / 2 : 14) * TICK_RATE, moved: now, best: Infinity, field: null };

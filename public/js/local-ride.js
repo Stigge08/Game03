@@ -1,6 +1,6 @@
 // Merge the guest's prediction into the render list only. The driver owns
 // movement, while another local player may independently control the turret.
-import { kindOf } from '/shared/vehicles.js';
+import { kindOf } from '../../shared/vehicles.js';
 import { travels } from '../../shared/car.js';
 import { ahead as flyAhead } from '../../shared/heli.js';
 import { KIND as TANK, CANNON, ahead as rollAhead, aimsAt, mans } from '../../shared/tank.js';

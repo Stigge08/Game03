@@ -51,6 +51,14 @@ Tried and dropped: night light worked out at the corners of the blades (grass 2.
 
 So that new things go faster and break less: bot battles with a referee on every official map and on new ones, a check before a map is made official, a short AGENTS.md with a page for each area, one description for each kind of vehicle. Still to come: the modes described the same way (together with Rush), and the largest files split when somebody works in them anyway.
 
+## Repo log
+
+One line from the maintainer for each look at the repo, so that growth is seen.
+
+| Date | Code | Assets | Largest files | Benchmark: triangles, draw calls, server's slowest 1% | Notes |
+|---|---|---|---|---|---|
+| 2027-01-01 | shared 0.7, server 0.7, public 9.3 MB | 223 MB | testing.js 164 KB, main.js 117, soldier.js 103 | 1,446,793 / 439 / 8.6 ms | Checks begun. To decide: 128 old branches and 35 copies of the project (5.3 GB) |
+
 ## Next, in this order
 
 Decided by the owner on 2026-12-23. Each on its own branch.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CELL, blankMap, heightAt, waterAt, decodeMap, encodeMap } from '../shared/terrain.js';
+import { CELL, blankMap, heightAt, decodeMap, encodeMap } from '../shared/terrain.js';
 import { K, KINDS, WOOD, packHouses, setHouses, unpackHouses } from '../shared/houses.js';
 import { bridgeFrom, endsOf, moorings, onDeck, partsOfBridge, rework, work, workOf } from '../shared/works.js';
 import { clearBy, findRoads, setDown } from '../shared/lay.js';

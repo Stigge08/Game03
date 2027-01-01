@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generate, encodeMap, decodeMap, heightAt, waterAt, dab, DRY, CELL } from '../shared/terrain.js';
+import { generate, encodeMap, decodeMap, heightAt, waterAt, dab, DRY } from '../shared/terrain.js';
 const maps = [1, 2, 3, 4].map((s) => generate({ size: 512, seedLand: s, seedMountains: s * 7, seedWater: s * 13, lakes: 4, rivers: 3 }));
 test('no lake or river leaks: the land beside water is never under its surface', () => {
   for (const m of maps) for (let j = 1; j < m.n - 1; j++) for (let i = 1; i < m.n - 1; i++) { const k = j * m.n + i; if (m.w[k] > m.h[k]) for (const q of [k - 1, k + 1, k - m.n, k + m.n]) assert.ok(m.w[q] > DRY || m.h[q] >= m.w[k], `leak at ${i},${j}`); }

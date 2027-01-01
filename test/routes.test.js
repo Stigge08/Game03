@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CELL, DRY, blankMap } from '../shared/terrain.js';
+import { CELL, blankMap } from '../shared/terrain.js';
 import { setDown } from '../shared/lay.js';
 import { yard } from '../shared/fort.js';
 import { Nav } from '../shared/nav.js';

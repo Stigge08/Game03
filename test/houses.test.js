@@ -5,8 +5,8 @@ import { blankMap } from '../shared/terrain.js';
 import { BTN, collide, groundAt, newSoldier, step } from '../shared/sim.js';
 import { drive, newCar } from '../shared/car.js';
 import { meet } from '../shared/bullets.js';
-import { K, KINDS, M, flightsBy, houseHit, packHouses, setHouses, snap, spot, toHouse, toWorld, topAt, unpackHouses } from '../shared/houses.js';
-import { TYPES, apart, design, place, village } from '../shared/build.js';
+import { K, KINDS, M, houseHit, packHouses, setHouses, spot, toHouse, toWorld, unpackHouses } from '../shared/houses.js';
+import { TYPES, apart, place, village } from '../shared/build.js';
 
 const land = (slope = 0) => { const m = blankMap(256); for (let j = 0; j < m.n; j++) for (let i = 0; i < m.n; i++) m.h[j * m.n + i] = 20 + slope * (i - j * 0.5); m.meta.spawn = { x: 100, z: 100 }; return m; };
 const put = (type, seed, slope = 0, t = seed & 15) => { const map = land(slope), h = place(map, { type, seed, x: 3.3, z: -4.1, t }); if (h) setHouses(map, [h]); return [map, h]; };

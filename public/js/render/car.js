@@ -4,7 +4,7 @@
 import { Q } from './quality.js';
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { BOX, CAR, SEATS, TYRE, skids, toWorld, tyre } from '/shared/car.js';
+import { CAR, TYRE, skids, toWorld, tyre } from '/shared/car.js';
 import { heightAt, waterAt } from '/shared/terrain.js';
 import { ROOF, onRoof } from '/shared/roofgun.js';
 import { json, models } from './load.js';

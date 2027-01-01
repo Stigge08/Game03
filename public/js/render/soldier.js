@@ -6,7 +6,7 @@ import { REPAIRS } from '/shared/repair.js';
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { lean, swims } from './swimmer.js';
-import { CLIPS, ID, clipOf, AIM, CARRY, DRAW, STOW, LOW_DRAW, LOW_STOW, counts, sticks, shells, throws, DOWNED, HOOKED, JUMPED, ROPED, SEEN, SWUM, THIGH_DRAW, fromThigh, thighClip, smokes, tosses } from '/shared/clips.js';
+import { CLIPS, ID, clipOf, AIM, CARRY, DRAW, STOW, LOW_DRAW, LOW_STOW, sticks, shells, throws, DOWNED, HOOKED, JUMPED, ROPED, SEEN, SWUM, THIGH_DRAW, fromThigh, thighClip, smokes, tosses } from '/shared/clips.js';
 import { DOORSTEP, HOP, SEATS, hopDoor, hopPath } from '/shared/car.js';
 import { mirrored } from './mirror.js';
 import * as grapple from '/shared/grapple.js';

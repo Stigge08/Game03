@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BTN, CMD, groundAt, newSoldier, perish, step } from '../shared/sim.js';
-import { blankMap, decodeMap, heightAt, waterAt } from '../shared/terrain.js';
+import { blankMap, decodeMap, heightAt } from '../shared/terrain.js';
 import { Game } from '../server/game.js';
 import { Nav } from '../server/nav.js';
 import * as W from '../shared/swim.js';

@@ -5,7 +5,7 @@ import { ID } from './clips.js';
 import { heightAt, waterAt } from './terrain.js';
 import { topAt as floorAt } from './houses.js';
 import { CABIN, SHOVE, outside, planeAt, soonest, standAt } from './plane.js';
-import { BTN, CMD, MOVE, collide, groundAt, intoWater, landing, newSoldier, settle } from './sim.js';
+import { BTN, CMD, MOVE, collide, groundAt, intoWater, newSoldier, settle } from './sim.js';
 import { STARTS } from './swim.js';
 
 export const AIR = { RIDE: 1, FALL: 2, CHUTE: 3 };

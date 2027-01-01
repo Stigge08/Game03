@@ -17,7 +17,6 @@ import { RECON } from '../shared/strike.js';
 import { shoulder, meet } from '../shared/bullets.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
 import { upright } from '../shared/car.js';
-import { CREW } from '../shared/transport.js';
 import { BURNS } from './garage.js';
 import { CALM } from './combat.js';
 

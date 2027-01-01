@@ -4,7 +4,7 @@
 import { describe, kindOf } from './vehicles.js';
 import { dry } from './fuel.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
-import { heightAt, waterAt } from './terrain.js';
+import { waterAt } from './terrain.js';
 import { groundAt } from './sim.js';
 import { block, boxOf } from './car.js';
 import { housesAt, partTop, toHouse, toWorld as inWorld } from './houses.js';

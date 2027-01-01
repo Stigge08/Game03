@@ -7,7 +7,7 @@ import { knock } from '../shared/sim.js';
 import { drops, facing, toFace } from '../shared/battle.js';
 import { meet } from '../shared/bullets.js';
 import { wrapAngle } from '../fieldkit/core/math.js';
-import { newCar, sit, toWorld } from '../shared/car.js';
+import { newCar, sit } from '../shared/car.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
 import { Game } from '../server/game.js';
 import { Testing } from '../server/testing.js';

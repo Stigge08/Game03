@@ -6,7 +6,7 @@ import { BTN, CMD, newSoldier, step } from '../shared/sim.js';
 import { blankMap, heightAt } from '../shared/terrain.js';
 import { aloft, clear, headingOf, HELI, newHeli, placeOn, slump } from '../shared/heli.js';
 import { boxOf, carHit, change, drive, seatFor, seatsOf, shellHit, sit } from '../shared/car.js';
-import { CHUTE, CREW, HOLD, KIND, LIFTER, PIVOT, PLACES, SAFE, SEATS, SIDE, END, HOOK, OUT, SWUNG, swing, below, dangles, hooks, ROPES, onRope, ropeOf, takeRope, under, atHand, floorAt, isOpen, muzzle, ROPE, SHUTS, slidOpen } from '../shared/transport.js';
+import { CHUTE, CREW, HOLD, KIND, LIFTER, PIVOT, PLACES, SAFE, SEATS, SIDE, END, OUT, SWUNG, swing, below, dangles, hooks, onRope, ropeOf, under, atHand, floorAt, isOpen, muzzle, ROPE, SHUTS, slidOpen } from '../shared/transport.js';
 import { strike } from '../shared/bullets.js';
 import { AIR } from '../shared/sky.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';

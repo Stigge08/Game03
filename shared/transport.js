@@ -3,7 +3,7 @@
 // door on either side to board by and to jump from. The measures are those of the model (assets/vehicles/transport_heli_generic).
 import { describe } from './vehicles.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
-import { CMD, BTN, groundAt } from './sim.js';
+import { BTN, groundAt } from './sim.js';
 import { block } from './car.js';
 import { buffet, clear, fly, headingOf, land, placeOn, LIFT_EXACT } from './heli.js';
 import { waterAt } from './terrain.js';

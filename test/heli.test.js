@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { blankMap, decodeMap, heightAt } from '../shared/terrain.js';
 import { alongOf, asTold, boxOf, drive, heading, newCar, seatFor, shove, sit, toWorld } from '../shared/car.js';
-import { ALONG, EXACT, GLASS, HELI, NOSE, PLATES, PODS, SEATS, ahead, aloft, buffet, clear, fly, gunAim, newHeli, placeOn, rattle } from '../shared/heli.js';
+import { ALONG, EXACT, GLASS, HELI, NOSE, PLATES, PODS, ahead, aloft, clear, fly, gunAim, newHeli, placeOn, rattle } from '../shared/heli.js';
 import { BTN, CMD, newSoldier, spawnSoldier, step } from '../shared/sim.js';
 import { carHit, shellHit } from '../shared/car.js';
 import { plant } from '../shared/trees.js';

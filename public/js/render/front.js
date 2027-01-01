@@ -4,7 +4,6 @@
 // a backdrop, never nearer than 1.3 km, and cannot hurt anyone. level, 0..1, is how much of it there is: each player's own
 // choice. What can be heard is told once, when it happens (on).
 import { Q } from './quality.js';
-import * as THREE from 'three';
 import { hash, recent } from '/shared/weather.js';
 import { Fleet } from './fleet.js';
 import { CLOUDS, SHADE, WIND } from './light.js';

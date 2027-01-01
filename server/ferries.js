@@ -3,7 +3,7 @@
 // come, takes them over the water to a flag, lets them out over the ramp, and goes back for more. As everywhere, a bot only makes up
 // the input a player could send. Who takes a seat in one is crews.js, which calls this.
 import { BTN, CMD, TICK_RATE } from '../shared/sim.js';
-import { AMPHIB, GUNNER, KIND, WELL, afloat } from '../shared/amphib.js';
+import { AMPHIB, GUNNER, WELL, afloat } from '../shared/amphib.js';
 import { heading, speedOf } from '../shared/car.js';
 import { inPlay } from '../shared/battle.js';
 import { heightAt, waterAt } from '../shared/terrain.js';

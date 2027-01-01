@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { toWorld } from '/shared/car.js';
-import { HELI, NOSE } from '/shared/heli.js';
+import { NOSE } from '/shared/heli.js';
 import { groundAt } from '/shared/sim.js';
 import { waterAt } from '/shared/terrain.js';
 import { glass } from './car.js';

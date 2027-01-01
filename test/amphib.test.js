@@ -3,13 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { blankMap } from '../shared/terrain.js';
-import { CMD, newSoldier, spawnSoldier, step } from '../shared/sim.js';
-import { AMPHIB, EXACT, GUNNER, KIND, SEATS, WELL, WHEELS, newAmphib, wade } from '../shared/amphib.js';
+import { newSoldier } from '../shared/sim.js';
+import { AMPHIB, EXACT, KIND, SEATS, WELL, WHEELS, newAmphib, wade } from '../shared/amphib.js';
 import { carHit, change, drive, leave, seatFor, shove, sit } from '../shared/car.js';
 import { angles } from '../shared/tank.js';
 import { DECK, hasRing, sightLine } from '../shared/roofgun.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
-import { readCars, readPlayers, writeCars, writePlayer } from '../shared/protocol.js';
+import { readCars, writeCars } from '../shared/protocol.js';
 
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m || ''} ${a} is not ${b}`);
 // flat at 0 behind z = 0, a beach of `slope` down to `deep`, and the sea at -0.5

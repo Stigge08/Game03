@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { blankMap, decodeMap } from '../shared/terrain.js';
 import { CELL_TREES } from './trees-at.js';
-import { heading } from '../shared/car.js';
 import { aloft, clear, newHeli } from '../shared/heli.js';
 import { newTank } from '../shared/tank.js';
 import { CREW, KIND as LIFT } from '../shared/transport.js';

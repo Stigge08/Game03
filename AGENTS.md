@@ -11,8 +11,7 @@ Everything a player sees, hears or feels is held to the standard of a current bi
 - **Finish:** no sliding feet, clipping, snapping or placeholder art in anything called done. A rough first version is fine while building; list what is missing under "Known gaps" in [docs/PLAN.md](docs/PLAN.md).
 - **Compare:** before calling visible work done, look at it in the game beside a reference from a recent AAA game, and say plainly where it falls short.
 - Models, textures and animations that fall short are fixed in the workbench, not hidden here.
-- Maps.md: are the official maps needed to be creeated. At the moment only one map exists.
-- GameModes.md: Are the modes we are going to establish At the moment only conquest exists
+- What is to come: [Maps.md](Maps.md) (the official maps) and [GameModes.md](GameModes.md) (the modes). On main now: one official map, Conquest and Breakthrough.
 
 ### AAA on a MacBook Air M1, in a browser
 
@@ -39,14 +38,7 @@ The target computer does not change: AAA quality at 60 fps in Chrome on a MacBoo
 - Something the engine lacks but only this game needs goes in `shared/`, `server/` or `public/`.
 - We do not fork or copy [Gridline](https://github.com/sittzon/gridline), the other game built on fieldkit. It is a good reference; if a piece of it is reused, say where it came from in the file.
 
-### Updating
-
-1. Make a branch.
-2. `npm run update-engine` or `npm run update-assets` (add `-- <commit>` for a certain version). It lists what changed.
-3. `npm test`, and for the engine also `npm run test:engine`. A changed animation fails `test/clips.test.js`: update `shared/clips.js` to match.
-4. Play it, then commit the files and `sources.json` together. To go back, revert that commit.
-
-A new asset needs a line under `assets.packages` in `sources.json`.
+How to update either: [docs/WORKFLOW.md](docs/WORKFLOW.md).
 
 ## Where things go
 
@@ -97,7 +89,15 @@ Each area has its own page of rules, most of them learnt from something that bro
 
 ## Working here
 
-- Branch from `main`; never commit straight to it. Commit or push only when the owner asks.
-- Run `npm test` before saying something works, and say plainly what was not tested. After a change to bots, vehicles, rules or land also `npm run battles`.
-- A change you can see needs looking at in a browser: tests do not catch a sliding foot.
-- Update this file and `docs/PLAN.md` when the structure or the plan changes.
+The whole way from wish to main, and how to hand over: [docs/WORKFLOW.md](docs/WORKFLOW.md). In short:
+
+- **Read first:** the page for your area above, and the top of each file you change. Search before you build: most things exist already (`kindOf`, `CLASSES`, `NEEDS`, `BLASTS`, `SAYS`, `ACTIONS`). Use or extend what is there; never a second version beside it.
+- **Only what was asked.** No tidying, renaming or moving of anything else in the same branch. What you notice goes under "Known gaps" in [docs/PLAN.md](docs/PLAN.md), or to the maintainer.
+- **Others work here too.** One branch and one copy (worktree) for each job. Never undo, reformat or commit what you did not write, and never delete a file, branch or copy whose use is unclear: ask.
+- **New code in lines of at most about 160 letters,** one thing a line, so that two agents can change it without a conflict. Leave old long lines as they are until you change what they do.
+- **A new file** has a clear name in lower case with dashes, a first line that says what it is for, and a line in [docs/rules/files.md](docs/rules/files.md).
+- **Check:** `npm run check` after every change (3 s), the tests of what you touched while working, and `npm run check:all` before a merge (5 min; takes the lock for heavy runs itself).
+- A change you can see needs looking at in the game: tests do not catch a sliding foot. Say plainly what was not tested.
+- Behaviour changed: update the page for its area in the same commit. Something left undone: "Known gaps".
+- Branch from `main`; never commit straight to it. Commit, push or merge only when the owner asks.
+- **The maintainer** ([.claude/agents/maintainer.md](.claude/agents/maintainer.md)) looks after the repo itself: before a merge, before a release, and after every few features.

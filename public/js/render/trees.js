@@ -5,6 +5,7 @@ import { advanceFall } from './falling.js';
 // map lie on the graphics chip once and for all, and it works out itself which to show. What woods do to the ground
 // (needles in place of grass, and shade beyond the reach of the real shadows) is in SHADE.woods, see light.js.
 // The leaf, bark and card shaders follow the workbench's reference (its workbench/src/env.ts).
+import { aground } from '../../../shared/roads.js';
 import * as THREE from 'three';
 import { heightAt } from '/shared/terrain.js';
 import { KINDS, fellTo } from '/shared/trees.js';
@@ -79,7 +80,7 @@ let one = null;
 // Beside the woods, in the same picture (the land has no room for another): how far each metre is from the edge of the nearest
 // road, 6 m either way. A distance lies evenly between two points, so a road drawn from it has a smooth edge at any slant
 function ways(map, W, n, C) {
-  const H = map.half, R = 6; for (const r of map.meta.roads || []) for (let s = 1; s + 3 < r.length; s += 2) {
+  const H = map.half, R = 6; for (const r of aground(map.meta.roads, map.houses?.list)) for (let s = 1; s + 3 < r.length; s += 2) {
     const [ax, az, bx, bz] = r.slice(s, s + 4), dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz, m = r[0] + R, at = (v) => Math.min(n - 1, Math.max(0, Math.round((v + H) / C)));
     for (let j = at(Math.min(az, bz) - m); j <= at(Math.max(az, bz) + m); j++) for (let i = at(Math.min(ax, bx) - m); i <= at(Math.max(ax, bx) + m); i++) { const x = i * C - H - ax, z = j * C - H - az, t = l ? Math.min(1, Math.max(0, (x * dx + z * dz) / l)) : 0, off = Math.hypot(x - dx * t, z - dz * t) - r[0], v = 255 * (0.5 - off / (2 * R)), q = (j * n + i) * 2 + 1; if (v > W[q]) W[q] = Math.min(255, v); }
   }

@@ -15,6 +15,17 @@ export function nearest(roads, x, z) { let best = null; roads.forEach((q, r) => 
 // where roads lead over a bridge they keep to the middle of it
 export const overBridges = (houses, p) => { const B = (houses || []).filter((h) => workOf(h) === 'bridge'); return !B.length ? p : p.map(([x, z]) => { for (const h of B) { const [a, b] = toHouse(h, x, z); if (Math.abs(a) < 8 && Math.abs(b) < h.d * 1.5 + 2) return toWorld(h, 0, b); } return [x, z]; }); };
 
+// The roads as they lie on the ground: without the stretches that lead over a bridge, where nothing is levelled, filled up or painted under it
+export function aground(roads, houses) {
+  const B = (houses || []).filter((h) => workOf(h) === 'bridge'); if (!B.length || !roads) return roads || []; const out = [];
+  for (const q of roads) {
+    const p = pointsOf(q), near = B.filter((h) => nearest([q], h.x, h.z)?.d < h.d * 1.5 + 4); if (!near.length) { out.push(q); continue; } let run = [p[0]]; const end = () => { if (run.length > 1) out.push([q[0], ...run.flat().map(r1)]); run = []; };
+    for (let i = 1; i < p.length; i++) {
+      const [a, b] = [p[i - 1], p[i]], l = len(a, b) || 1, along = near.filter((h) => Math.abs((b[0] - a[0]) * h.s + (b[1] - a[1]) * h.c) / l > 0.75), n = along.length ? Math.ceil(l) : 1;   // (one that only crosses beneath is on the ground)
+      for (let k = 1; k <= n; k++) { const at = (t) => [a[0] + (b[0] - a[0]) * t / n, a[1] + (b[1] - a[1]) * t / n], mid = at(k - 0.5), o = at(k); if (along.some((h) => { const [u, v] = toHouse(h, ...mid); return Math.abs(u) < 3.6 && Math.abs(v) < h.d * 1.5; })) { if (run.length && k > 1) run.push(at(k - 1)); end(); } else { if (!run.length) run.push(at(k - 1)); if (k === n) run.push(o); } }
+    } end();
+  } return out;
+}
 // A road along the line that was drawn; its ends join the roads and places (gates, flags) they come near to
 export function draw(line, roads, places = [], houses = []) {
   let p = soft(even(line, 7), 3); if (p.length < 2 || line.reduce((n, q, i) => n + (i ? len(q, line[i - 1]) : 0), 0) < 14) return null;

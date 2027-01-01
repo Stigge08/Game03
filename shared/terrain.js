@@ -254,7 +254,7 @@ export function hem(m) {
   }
   m.w.set(level);
 }
-export function cheapest(gn, start, isGoal, blocked, cost) {   // Dijkstra with a binary heap
+export function cheapest(gn, start, isGoal, blocked, cost, links) {   // Dijkstra with a binary heap. links: Map of square => [[another one far off, cost], …] (a bridge)
   const dist = new Float64Array(gn * gn).fill(Infinity), prev = new Int32Array(gn * gn).fill(-1), done = new Uint8Array(gn * gn), heap = [[0, start]];
   const push = (e) => { let i = heap.push(e) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= e[0]) break; heap[i] = heap[p]; i = p; } heap[i] = e; };
   const pop = () => { const top = heap[0], e = heap.pop(); if (heap.length) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= e[0]) break; heap[i] = heap[c]; i = c; } heap[i] = e; } return top; };
@@ -262,6 +262,7 @@ export function cheapest(gn, start, isGoal, blocked, cost) {   // Dijkstra with 
   while (heap.length) {
     const [, q] = pop(); if (done[q]) continue; done[q] = 1;
     if (isGoal(q)) { const o = []; for (let p = q; p >= 0; p = prev[p]) o.push(p); return o.reverse(); }
+    for (const [t, c] of links?.get(q) || []) if (!done[t] && !blocked(t) && dist[q] + c < dist[t]) { dist[t] = dist[q] + c; prev[t] = q; push([dist[t], t]); }
     const i = q % gn, j = Math.floor(q / gn);
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
       if ((!a && !b) || i + a < 0 || j + b < 0 || i + a >= gn || j + b >= gn) continue;

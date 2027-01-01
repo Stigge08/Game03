@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blankMap } from '../shared/terrain.js';
-import { ASH, GRASS, HEAT, MOST_FIRE, WOOD, aged, burning, fuel, midOf, plotOf } from '../shared/fire.js';
+import { ASH, GRASS, HEAT, MOST_FIRE, WOOD, aged, bare, burning, fuel, midOf, plotOf } from '../shared/fire.js';
 import { plant } from '../shared/trees.js';
 import { newCar } from '../shared/car.js';
 import { readFire, writeFire } from '../shared/protocol.js';
@@ -35,4 +35,8 @@ test('trees burn longer, and thin ones fall', () => {
 test('over the wire', () => { const m = new Map([[65535, 65535], [3, 0]]), w = new Writer(64); writeFire(w, m); assert.deepEqual(readFire(new Reader(w.bytes())), m); assert.equal(aged(65530, 4), 10); assert.equal(aged(5, 4), 0); });
 test('a rocket lights the grass it strikes, not one bursting high above it, nor in the benchmark', () => {
   const lit = (y, harmless) => { const { g, f, map } = match(); g.combat.harmless = harmless; f.luck = () => 0; g.combat.blast(0, 60, y, 60, null); return map.fire.size; }; assert.equal(lit(0.2, false), 1); assert.equal(lit(8, false), 0); assert.equal(lit(0.2, true), 0);
+});
+test('nobody is burnt on a road that leads through the fire', () => {
+  const { f, map } = match(); map.meta.roads = [[1.2, 2, -40, 2, 40]]; f.light(plotOf(map, 2, 2), 0, null); const at = f.now + 5;
+  assert.ok(bare(map, 2, 2)); assert.ok(!burning(map, 2, 0, 2, at)); assert.ok(!bare(map, 3.7, 2)); assert.ok(burning(map, 3.7, 0, 2, at));
 });

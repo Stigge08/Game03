@@ -67,7 +67,12 @@ function landMaterial(cover, soft = null) {   // cover: 1 where grass stands on 
       if (close > .01 && lying < .8) {
         grass = mix(grass, mix(vec3(.026, .024, .012), mix(vec3(.075, .095, .028), vec3(.15, .125, .062), vn(vW.xz * 6.)), smoothstep(.08, .5, straw)) * (.55 + .7 * fine) * mix(vec3(1.), vec3(.62, .8, .5), tropic) * mix(vec3(1.), vec3(1.5, 1., .6), season.x), close * mix(.85, .6, tropic));
       }   // (old leaves and soil between the blades)
-      vec2 burn = ashAt(vW.xz); float ashy = smoothstep(.22, .55, burn.r + (mid - .5) * .5 + (fine - .5) * .3) * smoothstep(.02, .2, burn.r); if (ashy > 0.) grass = mix(grass, mix(vec3(.012, .011, .01), vec3(.085, .08, .075), smoothstep(.55, .85, fine * .6 + grit * .5)) * grain, ashy * .94); coals = burn.g * smoothstep(.45, .8, fine * .55 + grit * .55) * (.55 + .45 * sin(clock * 3. + fine * 30.) * sin(clock * 1.7 + vW.x)) * ashy;   // (burnt: black, flecked with ash, and still glowing here and there)
+      vec2 burn = ashAt(vW.xz); float charred = burn.r + (mid - .5) * .5 + (fine - .5) * .3, ashy = smoothstep(.22, .55, charred) * smoothstep(.02, .2, burn.r);
+      if (ashy > 0.) {   // (burnt: black at first, grey with ash once it is cold; a thin line of embers where it eats on, and a few that glow on behind it)
+        float cold = 1. - burn.g, flecks = smoothstep(.5, .95, fine * .45 + vn(vW.xz * 17.) * .35 + mid * .3); grass = mix(grass, mix(vec3(.012, .011, .01), vec3(.1, .097, .092), flecks * (.3 + .55 * cold)) * grain, ashy * .95);
+        float line = smoothstep(.2, .34, charred) * (1. - smoothstep(.4, .62, charred)) * smoothstep(.35, .7, grit * .7 + fine * .4), last = smoothstep(.7, .92, vn(vW.xz * 21.) * .62 + fine * .42);
+        coals = burn.g * (line * .9 + last * .8) * (.6 + .4 * sin(clock * 2.3 + fine * 40.)) * smoothstep(-.3, .5, off);
+      }
       vec3 rock = vec3(.2), tint = vec3(1.), dx = dFdx(vW), dy = dFdy(vW); bend = vec3(0.); form = vec3(1., 1., .5); if (slope > .17) { stone(vW, N0, dx, dy, by, tint, form, bend); float band = vn(vec2(vW.y * .55 + fb(vW.xz * .06) * 7., vW.x * .02)), side = fb(vec2(vW.x + vW.z, vW.y * 1.6) * .33);
       rock = mix(vec3(.17, .16, .15), vec3(.36, .34, .31), band * .35 + side * .3 + crag * .35) * tint; rock = mix(rock, rock * vec3(1.16, .98, .78), smoothstep(.45, .75, big * .6 + band * .4)); rock = mix(rock, rock * vec3(.72, .8, .62), smoothstep(.5, .8, mid) * .6); rock *= mix(.42, 1.22, smoothstep(.2, .72, crag)); }   // (rust in some bands, lichen in patches, dark in the cracks)
       vec3 scree = vec3(.29, .265, .23) * (.7 + .5 * grit * fine + .2 * mid) * grain * mix(vec3(1.), tint, smoothstep(.17, .3, slope) * .8), sand = mix(vec3(.36, .31, .22), vec3(.6, .53, .4), tropic) * (.75 + .3 * fine + .12 * grit) * grain, snow = vec3(.8, .83, .88) * (.9 + .07 * fine + .05 * grit) * mix(1., .78 + .14 * mid, season.z);
@@ -87,7 +92,7 @@ function landMaterial(cover, soft = null) {   // cover: 1 where grass stands on 
       // after rain: darker, and water standing in the hollows of flat ground
       pool = wet > .01 ? smoothstep(.02, .1, max(wet * .42 - 1. + fb(vW.xz * .16 + 7.) * 1.05 + (fine - .5) * .13, (trod.x - .6) * wet * .5)) * (1. - white) * (1. - smoothstep(.012, .05, slope)) * (1. - under * .8) * (1. - smoothstep(90., 150., length(vViewPosition))) : 0.; col *= 1. - wet * mix(.42, .06, smoothstep(.4, .7, col.b)) * (1. - damp * .6) - pool * .25;
       diffuseColor.rgb = col;`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(1., form.g, stony), .62, wet);')
-      .replace('#include <opaque_fragment>', `outgoingLight += vec3(1.5, .3, .035) * coals * (.35 + .65 * night);
+      .replace('#include <opaque_fragment>', `outgoingLight += vec3(1.5, .3, .035) * coals * (.13 + .45 * night);
       if (pool > .01) { vec3 V = normalize(vRay); vec2 g = rainAt(vW.xz, clock, length(vRay)) + (vec2(vn(vW.xz * 6. + blown * 2.), vn(vW.xz * 6. - blown * 2. + 9.)) - .5) * .03 * gale; vec3 R = reflect(V, normalize(vec3(-g.x, 1., -g.y))); R.y = abs(R.y); float F = .03 + .97 * pow(1. - saturate(-V.y), 5.); outgoingLight = mix(outgoingLight, outgoingLight * (1. - F) + skyAt(R) * mix(.4, 1., smoothstep(0., .3, R.y)) * F, pool); }
       #include <opaque_fragment>`)
       .replace('#include <normal_fragment_maps>', `
@@ -361,7 +366,7 @@ export class World {
   // the battle's flags; team: ours
   raise(battle, team, dt) { if (battle || this.flags) (this.flags ??= new Flags(this.scene)).update(battle?.flags || [], team, this.map, dt); }
   // what burns (shared/fire.js); now: the match's clock
-  burn(fire, now, dt, eye) { this.wild.update(Q.off.wildfire ? null : fire, now, dt, eye); }
+  burn(fire, now, dt, eye, camera) { this.wild.update(Q.off.wildfire ? null : fire, now, dt, eye, camera); }
   // the real shadows: how many points across, and how many metres round the soldier
   shadows([points, reach]) {
     const s = this.sun.shadow; if (s.mapSize.x === points && this.reach === reach) return; this.reach = reach; Object.assign(s.camera, { left: -reach, right: reach, top: reach, bottom: -reach }); s.camera.updateProjectionMatrix();

@@ -26,7 +26,7 @@ import { CHARGE, NEAR, chargeOf } from '../shared/charges.js';
 import { MATE, SQUAD } from '../shared/squad.js';
 import { gunIn } from '../shared/weapons.js';
 import { fits } from '../shared/prone.js';
-import { midOf, plotOf } from '../shared/fire.js';
+import { MOST_FIRE, PLOT, fuel, midOf, plotOf } from '../shared/fire.js';
 import { bulletOf, meet } from '../shared/bullets.js';
 import { treeAt } from '../shared/trees.js';
 import { CONCRETE, GONE, K, WHOLE, M, MOST_HOUSES, STONE, WOOD, army, setHouses, raise, snap, houseHit, quarter, spot, toHouse, toWorld } from '../shared/houses.js';
@@ -214,6 +214,9 @@ const THINGS = {
   inside: { group: 'Breaking and effects', name: 'Soldiers in this house', does: (t, p, l) => t.this(p, l, (h) => t.inside(p, h)) },
   rain: { group: 'Breaking and effects', name: 'Rain, or dry again', does: () => ({ ...YES('Weather'), rain: true }) },
   fire: { group: 'Breaking and effects', name: 'Fire where I look', does: (t, p, l) => t.at(p, l, (x, y, z) => { const { fire } = t.game; if (fire.dry() <= 0) return NO('Too wet to burn'); return fire.light(plotOf(t.map, x, z), BLASTS[BOOM.car].heat, p) ? YES('Fire') : NO('Nothing burns there'); }) },
+  blaze_grass: { group: 'Fires', name: 'The ground where I look, on fire for 25 s', does: (t, p, l) => t.at(p, l, (x, y, z) => t.blaze(p, x, z, 25)) },
+  blaze_wood: { group: 'Fires', name: 'The nearest wood, on fire for 35 s', does: (t, p) => t.woodland(p) },
+  blaze_out: { group: 'Fires', name: 'All fires out, grass and trees as before', does: (t) => { t.map.fire.clear(); t.game.fire.by.clear(); return YES('Fires out'); } },
   ...Object.fromEntries(CLASSES.map((c, kit) => [`class_${kit}`, { group: 'Classes', name: c.name, air: true, does: (t, p) => { if (p.s.hp <= 0) return NO('Not while you are down'); p.kit = kit; outfit(p.s, kit); return { ...YES(`${c.name}, ${c.gunName.toLowerCase()}`), kit }; } }])),   // (at once, where he stands; in a match a class waits for the next drop)
   lineup: { group: 'Clothes and guns', name: 'Every class of both sides', does: (t, p, l) => t.lineup(p, l, 'hold') },
   aiming: { group: 'Clothes and guns', name: 'The same, aiming', does: (t, p, l) => t.lineup(p, l, 'aim') },
@@ -702,6 +705,21 @@ export class Testing {
     const see = at, yaw = Math.atan2(see.x - stand.x, see.z - stand.z); this.stand(p, landing(map, stand.x, stand.z), 1e4, yaw); return { ...YES(window ? `${q.name} is on the way to a window` : ours ? `${q.name} watches flag ${letter(f)}` : `${q.name} is over there, ${Math.round(l)} m off`), yaw, pitch: 0 };
   }
   // lying down: an enemy with a machine gun some way off, or a mate who does as he does
+  // a fire as it would be so many seconds after it was lit at (x, z): it runs with the wind, slower against it
+  blaze(p, x, z, secs) {
+    const { map, game } = this, { fire } = game; if (fire.dry() <= 0) return NO('Too wet to burn'); const now = fire.now, list = [], R = secs * 1.6;
+    for (let j = -R; j <= R; j += PLOT) for (let i = -R; i <= R; i += PLOT) {
+      const c = plotOf(map, x + i, z + j), d = Math.hypot(i, j), age = secs - d / (0.55 * (1 + 0.8 * (d ? (i * 0.83 + j * 0.55) / d : 0))); if (age > 0 && fuel(map, c)) list.push([c, Math.round(age + Math.random() * 2)]);
+    }
+    if (!list.length) return NO('Nothing burns there'); map.fire.clear(); fire.by.clear();
+    for (const [c, age] of list.sort((a, b) => b[1] - a[1]).slice(0, MOST_FIRE - 60)) { map.fire.set(c, (now - age) & 65535); fire.by.set(c, { heat: 3, by: p.id }); } return YES(`${map.fire.size} squares on fire`);
+  }
+  woodland(p) {
+    const { map } = this, { s } = p; let best = null, most = -Infinity; for (let j = -140; j <= 140; j += 10) for (let i = -140; i <= 140; i += 10) {
+      const d = Math.hypot(i, j); if (d < 35) continue; let n = 0; for (const a of [-8, -4, 0, 4, 8]) for (const b of [-8, -4, 0, 4, 8]) if (fuel(map, plotOf(map, s.x + i + a, s.z + j + b)) === 2) n++; const v = n - d * 0.08; if (n > 5 && v > most) { most = v; best = [s.x + i, s.z + j]; }
+    }
+    if (!best) return NO('No wood near you'); const a = this.blaze(p, ...best, 35); return a.ok ? { ...a, yaw: Math.atan2(best[0] - s.x, best[1] - s.z), pitch: 0 } : a;
+  }
   lowly(p, l, mate, fire = false) {
     const { map, game } = this, { s } = p, b = game.battle; if (!b) return NO('Only in a battle'); if (s.ride || s.hp <= 0 || s.air) return NO('On your feet, please'); this.afield(p); const q = mate ? this.handy(p) : (this.bring(p, false), [...b.bots.all()].find((o) => this.fit(o) && !o.s.ride && o.team !== p.team)); if (!q) return NO(`No ${mate ? 'bot of ours' : 'enemy'} is free: Match, Bots back`);
     for (const d of mate ? [4, 6] : [62, 54, 46, 38]) for (let k = 0; k < 16; k++) { const a = l.yaw + (k & 1 ? -1 : 1) * Math.ceil(k / 2) * 0.4, x = s.x + Math.sin(a) * d, z = s.z + Math.cos(a) * d; if (!b.nav.open(x, z)) continue; const y = heightAt(map, x, z), yaw = Math.atan2(s.x - x, s.z - z); if (!mate && (meet(map, s.x, s.y + 1.3, s.z, x, y + 0.5, z) || b.bots.clear(map, { x, y, z }, s, d, y + 0.55, s.y + 1.3) < 0.6 || !fits(map, { x, y, z, id: q.id }, x, z, yaw))) continue;

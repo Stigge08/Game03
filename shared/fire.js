@@ -4,6 +4,7 @@
 import { heightAt, waterAt } from './terrain.js';
 import { fortsOf, inside } from './fort.js';
 import { M, army, housesAt, toHouse } from './houses.js';
+import { nearest } from './roads.js';
 
 export const PLOT = 4, MOST_FIRE = 220;                                       // metres; squares on fire or in ash at once
 export const GRASS = 14, WOOD = 42, ASH = 300, GREEN = 60, HEAT = 5;          // seconds: how long each burns, until the grass is back, how long that takes; HEAT: hurt every half second
@@ -23,7 +24,12 @@ export function fuel(map, c) {
   for (const [a, b] of [[0, 0], [2, 2], [-2, 2], [2, -2], [-2, -2]]) { const w = waterAt(map, x + a, z + b); if (w !== null && heightAt(map, x + a, z + b) < w + 0.6) n = 0; }
   if (k && x > k.x - 10 && x < k.x + 12 && z > k.z - 6 && z < k.z + 24) n = 0; known[c] = n + 1; return n;
 }
+// nothing burns on a road or under the floor of a house, though the square round it does: no flames there, and no harm
+export function bare(map, x, z) {
+  const road = map.meta.roads?.length ? nearest(map.meta.roads, x, z) : null; if (road && road.d < map.meta.roads[road.r][0]) return true;
+  return housesAt(map, x, z).some((h) => { const [u, v] = toHouse(h, x, z); return Math.abs(u) < h.w * M.cell / 2 && Math.abs(v) < h.d * M.cell / 2; });
+}
 export const lasts = (map, c) => (fuel(map, c) === 2 ? WOOD : GRASS);
 export const aged = (from, now) => { const d = (((now - from) % 65536) + 65536) % 65536; return d > 65000 ? 0 : d; };   // seconds since it caught
 // is it hot enough at (x, z) to hurt? Not above it, and not once it only glows
-export function burning(map, x, y, z, now) { if (!map.fire?.size) return false; const c = plotOf(map, x, z), from = map.fire.get(c); if (from === undefined) return false; const t = aged(from, now); return t >= 1 && t < lasts(map, c) - 1 && y - heightAt(map, x, z) < 1.3; }
+export function burning(map, x, y, z, now) { if (!map.fire?.size) return false; const c = plotOf(map, x, z), from = map.fire.get(c); if (from === undefined) return false; const t = aged(from, now); return t >= 1 && t < lasts(map, c) - 1 && y - heightAt(map, x, z) < 1.3 && !bare(map, x, z); }

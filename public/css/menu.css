@@ -234,3 +234,28 @@ dialog .foot { position:sticky; bottom:-24px; z-index:2; margin:16px -24px -24px
 #opening:not([hidden]) { position:fixed; inset:0; z-index:9999; display:grid; place-items:center; background:black; transition:opacity .8s ease-in-out }
 #opening.fade { opacity:0 }
 #opening button { color:var(--ink); letter-spacing:.25em; text-transform:uppercase; padding:16px 32px; border:1px solid var(--act) }
+
+/* what Play takes one into, and its scoreboard */
+.hero { position:relative }
+.actions #joining { display:grid; gap:3px; height:auto; padding:12px 18px; font-size:14px; font-weight:500; text-align:left; justify-content:stretch; background:#0f1613b8 }
+.actions #joining[hidden] { display:none }
+.actions #joining:hover { background:#1b2620 }
+#joining strong { font-size:16px; margin-bottom:3px }
+#joining span { display:grid; grid-template-columns:92px 1fr; font-variant-numeric:tabular-nums }
+#joining em { color:var(--dim); font-style:normal }
+#scores { position:absolute; right:0; top:50%; transform:translateY(-50%); width:min(900px,calc(100% - min(340px,42vw) - 40px)); display:grid; grid-template-columns:1fr 1fr; gap:22px;
+  padding:16px 20px; background:#0f1613ec; border:1px solid var(--line); border-radius:5px; pointer-events:none }
+#scores[hidden] { display:none }
+.looks .map { visibility:hidden }
+#scores table { border-collapse:collapse; width:100%; font-size:13px; line-height:1.2; font-variant-numeric:tabular-nums; align-self:start; table-layout:fixed }
+#scores caption { text-align:left; font-weight:800; font-size:16px; padding-bottom:8px }
+#scores caption em { font-style:normal; font-weight:500; font-size:13px; color:var(--act); margin-left:8px }
+#scores th { color:var(--dim); font-size:11px; font-weight:600 }
+#scores th,#scores td { padding:4px 3px; text-align:right; border-top:1px solid #eef0e614; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#cdd4c9 }
+#scores :is(th,td):nth-child(-n+2) { text-align:left }
+#scores :is(th,td):first-child { width:28% }
+#scores :is(th,td):nth-child(2) { width:25% }
+#scores .person td { color:var(--act); font-weight:700 }
+@media(max-width:1050px) { #scores { grid-template-columns:1fr; max-height:100%; overflow:auto; pointer-events:auto } }
+@media(max-width:740px) { #scores { position:static; transform:none; width:auto } .looks .map { visibility:visible } }
+@media(min-width:741px) { .actions button:not(.primary,#joining) { height:50px } }

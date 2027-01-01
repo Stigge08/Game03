@@ -18,6 +18,7 @@
 //   ?draft=name    a map the editor keeps that is not saved yet, in place of the one that is played (only on this computer)
 //   ?tour          for tools/bench/map.js: waits for window.tour(places), which draws the fight at each and looks all round
 //   ?frames=40     the workload only, for CI (no graphics card there): 40 frames spread over the fight, then window.BENCH
+import { villageOf } from '/shared/places.js';
 import * as THREE from 'three';
 import { mobileProfile } from './mobile.js';
 import { renderPair } from './render/split.js';
@@ -235,7 +236,7 @@ async function run(seconds) {
 for (const b of document.querySelectorAll('[data-s]')) b.onclick = () => run(Number(b.dataset.s));
 $('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#out').textContent); $('#copy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('#out')); $('#msg').textContent = 'Press Ctrl or Cmd + C to copy the selected result.'; } };
 try {
-  const r = query.has('draft') ? await fetch(`/api/editor/drafts/${query.get('draft')}`, { headers: { 'x-game03-editor': '1' } }) : await fetch('/map/current'); if (!r.ok) throw new Error('no map'); map = decodeMap(await r.arrayBuffer()); const at = query.get('at')?.split(',').map(Number); if (at) map.meta.spawn = { x: at[0], z: at[1] };
+  const r = query.has('draft') ? await fetch(`/api/editor/drafts/${query.get('draft')}`, { headers: { 'x-game03-editor': '1' } }) : await fetch('/map/current'); if (!r.ok) throw new Error('no map'); map = decodeMap(await r.arrayBuffer()); const v = query.get('at') === 'village' && villageOf(map), at = v ? [v.x, v.z] : query.get('at')?.split(',').map(Number); if (at?.every(Number.isFinite)) map.meta.spawn = { x: at[0], z: at[1] };
   if (base) {
     const fort = map.meta.forts?.[base - 1];
     if (!fort || ['cars', 'tanks', 'new'].some((k) => query.get(k) === '0')) throw new Error('Base fight needs a fort and all vehicles enabled');

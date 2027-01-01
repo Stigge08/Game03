@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { decodeMap, heightAt, waterAt } from '../shared/terrain.js';
 import { readyFor } from '../shared/modes.js';
-import { routes } from '../shared/routes.js';
+import { routes, uneven } from '../shared/routes.js';
 import { fixtures, lights, switchAt, wiring } from '../shared/lights.js';
 import { toHouse, toWorld } from '../shared/houses.js';
 import { FORT, fortsOf, inside } from '../shared/fort.js';
@@ -17,7 +17,7 @@ test('there is an official map', () => assert.ok(names.length));
 for (const n of names) {
   test(`${n}: ready for both ways to play, and everybody gets where they should`, () => {
     const map = load(n); assert.deepEqual(readyFor(map), [0, 1]); const { out } = routes(map); assert.ok(out.length); assert.deepEqual(out.filter((q) => !q.ok).map((q) => q.text), []);
-    for (const who of ['foot', 'car']) { const near = [1, 2].map((side) => Math.min(...out.filter((q) => q.who === who && q.side === side).map((q) => q.length))); assert.ok(Math.abs(near[0] - near[1]) < 60, `${who}: nearest flag ${near}`); }
+    assert.deepEqual(uneven(out), {});
   });
   test(`${n}: bases are level and dry, lamps stand beside the roads and at every flag, switches can be reached`, () => {
     const map = load(n), { streets } = fixtures(map), { battle, roads } = map.meta;

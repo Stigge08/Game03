@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { encodeMap, heightAt, waterAt } from '/shared/terrain.js';
 import { LIMIT, colour } from '/shared/weight.js';
-import { NAMES, WHO } from '/shared/routes.js';
+import { NAMES, WHO, uneven } from '/shared/routes.js';
 import { placesOf } from '/shared/places.js';
 
 const $ = (s) => document.querySelector(s), RED = 0xff5a45, AMBER = 0xffb43c, GREEN = 0x7be08a, BLUE = 0x6fc3ff, INK = { foot: GREEN, car: 0xffe08a, tank: 0xd9b25a, boat: BLUE, heli: 0xffffff };
@@ -17,8 +17,8 @@ export class Check {
   }
   show(what) { this.shown = what; for (const b of document.querySelectorAll('[data-check]')) b.setAttribute('aria-expanded', String(b.dataset.check === what)); for (const d of document.querySelectorAll('[data-more]')) if (d.dataset.more) d.hidden = d.dataset.more !== what; this.mark(); }
   // the map is another than before
-  changed() { clearTimeout(this.timer); this.old = true; if (this.measured) { this.measured = null; } this.fresh = false; this.timer = setTimeout(() => this.look(), 900); this.paint(); this.tell(); }
-  look() { if (this.ctx.busy()) return void (this.timer = setTimeout(() => this.look(), 900)); const id = ++this.job; this.worker ||= Object.assign(new Worker('/js/check-worker.js', { type: 'module' }), { onmessage: ({ data }) => { if (data.id !== this.job) return; if (data.weight) this.weight = data.weight; else { this.ways = data.routes; this.old = false; } this.tell(); this.mark(); } }); this.worker.postMessage({ id, bytes: encodeMap(this.ctx.map()) }); }
+  changed() { clearTimeout(this.timer); this.old = this.late = true; if (this.measured) { this.measured = null; } this.fresh = false; this.timer = setTimeout(() => this.look(), 900); this.paint(); this.tell(); }
+  look() { if (this.ctx.busy()) return void (this.timer = setTimeout(() => this.look(), 900)); const id = ++this.job; this.worker ||= Object.assign(new Worker('/js/check-worker.js', { type: 'module' }), { onmessage: ({ data }) => { if (data.id !== this.job) return; if (data.weight) { this.weight = data.weight; this.late = false; } else { this.ways = data.routes; this.old = false; } this.tell(); this.mark(); } }); this.worker.postMessage({ id, bytes: encodeMap(this.ctx.map()) }); }
   lamp(what, colour, text) { const b = $(`[data-check=${what}]`); b.dataset.lamp = colour; b.querySelector('span').textContent = text; }
   // ---- what the panel says ----
   tell() {
@@ -33,6 +33,17 @@ export class Check {
       $('#who').replaceChildren(...WHO.map((k) => { const all = r.out.filter((q) => q.who === k), n = all.filter((q) => !q.ok).length, s = el('button', `${NAMES[k]} ${r.none.includes(k) ? '–' : n ? '✗' : '✓'}`, { onclick: () => { this.only = this.only === k ? null : k; this.tell(); this.mark(); }, title: r.none.includes(k) ? 'None on this map' : n ? `${n} of ${all.length} ways are blocked` : `All ${all.length} ways are open. Click to see them` }); s.className = r.none.includes(k) ? '' : n ? 'no' : 'yes'; s.setAttribute('aria-pressed', String(this.only === k)); return s; }));
     }
     this.funny();
+  }
+  // All of it in a few lines, for whoever is about to make the map official: [{ c: 'green', 'yellow', 'red' or '' while it is being looked at, text, x, z }]
+  verdict() {
+    const all = [], add = (c, text, at) => all.push({ c, text, ...at }), { ways: r, weight: w } = this;
+    if (this.old || !r) add('', 'Looking whether everybody gets to every flag…'); else {
+      const groups = new Map(); for (const q of r.out) if (!q.ok) { const k = `${q.who}${q.side}`, o = groups.get(k); if (o) o.to.add(q.to); else groups.set(k, { q, to: new Set([q.to]) }); } const bad = [...groups.values()].map(({ q, to }) => ({ text: to.size < 2 ? q.text : q.text.replace(q.to, `${to.size} places (${[...to].map((t) => t.replace('the water by ', '').replace('flag ', '')).join(', ')})`), block: q.block })), far = Object.entries(uneven(r.out)); if (bad.length) for (const q of bad.slice(0, 4)) add('red', q.text, q.block); else add('green', 'Everybody gets to every flag'); if (bad.length > 4) add('red', `and ${bad.length - 4} more of the kind`);
+      for (const [who, [a, b]] of far) add('yellow', `Not fair: the nearest flag is ${a} m from base 1 and ${b} m from base 2 (${NAMES[who].toLowerCase()})`); if (!far.length && !bad.length) add('green', 'The way to the nearest flag is about as far for both sides');
+    }
+    if (this.late || !w) add('', 'Looking whether it is fast enough…'); else { const c = colour(w.share), at = w.spots.find((o) => colour(o.share) !== 'green'); add(c, c === 'green' ? 'Fast enough, by our estimate' : c === 'yellow' ? 'It is getting heavy here' : 'Too heavy here: it will run slowly', c === 'green' ? {} : at); }
+    if (this.trying) add('', `Bots are trying it, ${Math.round((this.share || 0) * 100)}%`); else if (this.fun && this.fresh) { const poor = this.fun.says.filter((q) => q.c && q.c !== 'green'); if (poor.length) for (const q of poor.slice(0, 5)) add(q.c, q.text, q); else add('green', 'Bots have fun on it, and nothing odd happened'); } else add('yellow', 'Bots have not tried it');
+    return all;
   }
   // what would make a heavy place lighter
   fixOf(o) { return o.trees === undefined || o.trees > 24 ? ['Thin the wood', () => this.ctx.mend('wood', o)] : null; }
@@ -61,6 +72,7 @@ export class Check {
   }
   async stop() { this.trying = false; await this.ctx.api('trial', { method: 'DELETE' }).catch(() => {}); this.funny(); }
   funny(share) {
+    if (share !== undefined) this.share = share; queueMicrotask(() => this.ctx.news?.());
     const q = this.fun, n = $('#funNote'), L = $('#funList'); $('#trial').textContent = this.trying ? 'Stop' : q ? 'Let them play again' : 'Let bots play'; $('#heat').hidden = !q; $('#heat').textContent = this.hot === 'where' ? 'Map: where they fall' : this.hot === 'visits' ? 'Map: where they go' : 'Map: nothing'; if (this.trying) { if (share !== undefined) { this.lamp('fun', '', `Fun: bots play, ${Math.round(share * 100)}%`); n.textContent = 'Two battles at once, 8 minutes each, as fast as this computer can. It takes about a minute; you can go on building.'; L.replaceChildren(); } return; }
     if (!q) { this.lamp('fun', '', 'Fun: not tried yet'); n.textContent = 'Bots play the map, and you see how soon they fight, where, and where nobody goes.'; L.replaceChildren(); return; }
     this.lamp('fun', q.colour, `Fun: ${q.colour === 'green' ? 'lively, like Valley' : q.colour === 'yellow' ? 'could be livelier' : 'too quiet'}${this.fresh ? '' : ' (before your last change)'}`); n.textContent = ''; L.replaceChildren(...q.says.map(({ text, x, z, c }) => { const li = el('li', ''), b = el('button', text); b.dataset.lamp = c || ''; if (x !== undefined) b.onclick = () => this.ctx.go(x, z); else b.disabled = true; li.append(b); return li; }));
@@ -79,6 +91,6 @@ export function sumUp(runs, map) {
   const a = grade(first, 50, 90), b = grade(falls, 19, 12), c = grade(fighting, 36, 24); say(`The first one falls after ${Math.round(first)} s (Valley: ${VALLEY.first.join(' to ')})`, a); say(`${Math.round(fighting)}% of the time an enemy is near (Valley: ${VALLEY.fighting.join(' to ')}%)`, c); say(`${Math.round(falls)} fall each minute (Valley: ${VALLEY.falls.join(' to ')})`, b);
   const quiet = open.flags.filter((f) => f.visits < 3), most = Math.max(...open.flags.map((f) => f.visits)); for (const f of quiet) say(`Hardly anybody goes to flag ${f.letter}`, 'yellow', f); for (const f of open.flags) if (f.visits === most && most > 3 * open.flags.reduce((n, q) => n + q.visits, 0) / open.flags.length * 0.72 && open.flags.length > 2) say(`Most of the fight is at flag ${f.letter}`, 'yellow', f);
   const calm = mean('calm'); if (calm > 60) say(`Once nobody fell for ${Math.round(calm)} s`, 'yellow'); const both = runs.length > 1 ? runs[0].lonely.filter((q) => runs[1].lonely.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 20)) : main.lonely; for (const q of both) say(`Nobody visits the ${q.houses} houses here`, 'yellow', q);
-  if (push) { const s = push.rounds > 1 ? 'all of it' : `sector ${push.sector + 1}`; say(push.rounds > 1 ? 'Breakthrough: the attackers took the whole map in 8 minutes' : push.sector ? `Breakthrough: the attackers got to ${s} in 8 minutes` : 'Breakthrough: the attackers never took the first sector', push.sector || push.rounds > 1 ? 'green' : 'yellow'); } for (const r of runs) for (const f of r.faults) say(`A fault: ${f}`, 'red');
+  if (push) { const s = push.rounds > 1 ? 'all of it' : `sector ${push.sector + 1}`; say(push.rounds > 1 ? 'Breakthrough: the attackers took the whole map in 8 minutes' : push.sector ? `Breakthrough: the attackers got to ${s} in 8 minutes` : 'Breakthrough: the attackers never took the first sector', push.sector || push.rounds > 1 ? 'green' : 'yellow'); } for (const r of runs) for (const f of r.faults) say(`A fault: ${f}`, 'red'); const odd = new Map(); for (const r of runs) for (const f of r.found || []) { const o = odd.get(f.what); if (o) o.n++; else odd.set(f.what, { f, n: 1 }); } for (const { f, n } of odd.values()) say(`${f.what[0].toUpperCase()}${f.what.slice(1)}${n > 1 ? `, ${n} times` : ''}${f.more ? ` (${f.more})` : ''}`, 'yellow', f.x || f.z ? f : {});
   const all = [a, b, c]; return { colour: all.includes('red') ? 'red' : all.filter((v) => v === 'yellow').length + (quiet.length ? 1 : 0) > 1 ? 'yellow' : all.includes('yellow') ? 'yellow' : 'green', says, where: add('where'), visits: add('visits'), wide: main.wide, cell: main.cell };
 }

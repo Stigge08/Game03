@@ -18,6 +18,7 @@
     "update-engine": "node tools/sources.js engine",
     "update-assets": "node tools/sources.js assets",
     "check-engine": "node tools/sources.js check",
+    "battles": "node tools/battles.js",
     "bench": "node tools/bench/run.js",
     "bench:bases": "node tools/bench/stress.js",
     "bench:village": "node tools/bench/stress.js 30 village",

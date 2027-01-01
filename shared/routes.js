@@ -57,3 +57,7 @@ export function routes(map, say = () => {}) {
   for (const f of B.flags) { const at = landsBy(map, f); out.push({ who: 'heli', side: 0, to: flagAt(map, f), ok: !!at, line: [], length: 0, swims: 0, bad: at ? [] : [[f.x, f.z]], block: at ? null : { x: f.x, z: f.z, why: 'there is no level, open place within 60 m' }, text: at ? '' : `${NAMES.heli}: no place to land within 60 m of ${flagAt(map, f)}` }); }
   return { out, none };
 }
+
+// Is it about as far to the nearest flag for both sides? { who: [m, m] } for the kinds where it isn't; out: what `routes` gave
+export const UNEVEN = 60;
+export function uneven(out) { const bad = {}; for (const who of ['foot', 'car']) { const near = [1, 2].map((side) => Math.min(...out.filter((q) => q.who === who && q.side === side && q.ok).map((q) => q.length))); if (near.every(Number.isFinite) && Math.abs(near[0] - near[1]) >= UNEVEN) bad[who] = near; } return bad; }

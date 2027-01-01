@@ -1,6 +1,7 @@
 import { Score } from './score.js';
 import { keep, volume } from './volumes.js';
 
+const theme = 'the-last-stand';
 const curtain = document.querySelector('#opening');
 const start = curtain.querySelector('button');
 const level = () => volume('all') * volume('music');
@@ -11,14 +12,14 @@ sessionStorage.removeItem('game03.music.position');
 
 function remember() {
   const voice = score?.voice;
-  if (voice?.file === 'last-stand-v3') position = (context.currentTime - voice.now + voice.offset) % voice.source.buffer.duration;
+  if (voice?.file === theme) position = (context.currentTime - voice.now + voice.offset) % voice.source.buffer.duration;
 }
 
 export function browseMusic(on) {
   if (!score || browsing === on || (on && !level())) return;
   browsing = on;
   if (on) remember();
-  score.play(on ? 'menu_ambient' : 'last-stand-v3', { loop:true, offset:on ? 0 : position, fade:1.2 });
+  score.play(on ? 'menu_ambient' : theme, { loop:true, offset:on ? 0 : position, fade:1.2 });
 }
 
 export function joinMusic() {
@@ -48,7 +49,7 @@ function begin() {
       clearTimeout(timeout);
       context.resume().catch(reveal);
     }
-    score.play('last-stand-v3', { loop:true, offset:position, fade:position ? 0.6 : 0 }).then(at => {
+    score.play(theme, { loop:true, offset:position, fade:position ? 0.6 : 0 }).then(at => {
       if (at === undefined || position) return reveal();
       if (curtain.hidden) return;
       function frame() {

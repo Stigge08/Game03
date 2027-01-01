@@ -26,6 +26,10 @@ const WAKES = rows([7, 12], BEDS), DROPS = rows([-13, -9.5, -6, -2.5], [25, 28.5
 const CARS = [[-24.2, 15, -1], [-10.7, 15, -1], [-19.8, 15, -1], [-6.3, 15, -1], [-37, -34, 1], [-31, -34, 1]], TANK = [-35.5, 16];   // [x, z, nose to +z or -z]
 const PACKS = [[1, 7.2, 33.5], [2, 11.8, 33.5], [1, 33.5, -21], [2, 42.5, -21]];   // [kind (packs.js), x, z]
 
+// its asphalt: [x0, x1, z0, z1], from both gates to the hangar. Nothing grows there and the ground under it is firm (world.js)
+export const ASPHALT = [[6, 15, -Z - 13, -0.5], [-X - 13, 6, -18, -9], [-44.5, 6, -9, -0.5]];
+export const onAsphalt = (f, x, z, more = 0) => { const [a, b] = back(f, x, z); return ASPHALT.some(([x0, x1, z0, z1]) => a > x0 - more && a < x1 + more && b > z0 - more && b < z1 + more); };
+
 // from the base's frame into the world's, and back
 const turn = (f, x, z) => { const [c, s] = TURNS[f.t]; return [f.x + x * c + z * s, f.z - x * s + z * c]; };
 const back = (f, x, z) => { const [c, s] = TURNS[f.t], a = x - f.x, b = z - f.z; return [a * c - b * s, a * s + b * c]; };

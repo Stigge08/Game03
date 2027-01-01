@@ -5,6 +5,7 @@ import { encodeMap, heightAt, waterAt } from '/shared/terrain.js';
 import { LIMIT, colour } from '/shared/weight.js';
 import { NAMES, WHO, uneven } from '/shared/routes.js';
 import { placesOf } from '/shared/places.js';
+import { reportOf } from './editor-report.js';
 
 const $ = (s) => document.querySelector(s), RED = 0xff5a45, AMBER = 0xffb43c, GREEN = 0x7be08a, BLUE = 0x6fc3ff, INK = { foot: GREEN, car: 0xffe08a, tank: 0xd9b25a, boat: BLUE, heli: 0xffffff };
 // what valley, the map we like best, gives in the same trial
@@ -13,7 +14,7 @@ const el = (tag, text, o = {}) => Object.assign(document.createElement(tag), { t
 export class Check {
   constructor(ctx) {   // ctx: { map(), scene, api(path, o), go(x, z), say(text, bad), mend(what, at), busy() }
     this.ctx = ctx; this.job = 0; this.group = new THREE.Group(); this.lines = new THREE.Group(); this.heat = null; this.group.add(this.lines); this.weight = this.ways = this.fun = null; this.shown = ''; this.fresh = false;
-    for (const b of document.querySelectorAll('[data-check]')) b.onclick = () => this.show(this.shown === b.dataset.check ? '' : b.dataset.check); $('#measure').onclick = () => this.measure(); $('#trial').onclick = () => (this.trying ? this.stop() : this.trial()); $('#heat').onclick = () => { this.hot = this.hot === 'where' ? 'visits' : this.hot === 'visits' ? '' : 'where'; this.paint(); };
+    for (const b of document.querySelectorAll('[data-check]')) b.onclick = () => this.show(this.shown === b.dataset.check ? '' : b.dataset.check); $('#measure').onclick = () => this.measure(); for (const b of document.querySelectorAll('[data-report]')) b.onclick = () => this.report(); $('#trial').onclick = () => (this.trying ? this.stop() : this.trial()); $('#heat').onclick = () => { this.hot = this.hot === 'where' ? 'visits' : this.hot === 'visits' ? '' : 'where'; this.paint(); };
   }
   show(what) { this.shown = what; for (const b of document.querySelectorAll('[data-check]')) b.setAttribute('aria-expanded', String(b.dataset.check === what)); for (const d of document.querySelectorAll('[data-more]')) if (d.dataset.more) d.hidden = d.dataset.more !== what; this.mark(); }
   // the map is another than before
@@ -45,6 +46,12 @@ export class Check {
     if (this.trying) add('', `Bots are trying it, ${Math.round((this.share || 0) * 100)}%`); else if (this.fun && this.fresh) { const poor = this.fun.says.filter((q) => q.c && q.c !== 'green'); if (poor.length) for (const q of poor.slice(0, 5)) add(q.c, q.text, q); else add('green', 'Bots have fun on it, and nothing odd happened'); } else add('yellow', 'Bots have not tried it');
     return all;
   }
+  // all of it in a file, for whoever is to put the map right
+  report() {
+    const map = this.ctx.map(), text = reportOf(map, { verdict: this.verdict(), says: this.fun?.says || [], fresh: this.fresh, runs: this.runs || [], ways: this.ways, weight: this.weight, measured: this.measured });
+    const a = el('a', '', { href: URL.createObjectURL(new Blob([text], { type: 'text/plain' })), download: `${map.meta.name || 'map'}-report.txt` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    this.ctx.say(`${a.download} is in your downloads. Save the map too, then give the file to Claude.`);
+  }
   // what would make a heavy place lighter
   fixOf(o) { return o.trees === undefined || o.trees > 24 ? ['Thin the wood', () => this.ctx.mend('wood', o)] : null; }
   // ---- marks on the land ----
@@ -68,7 +75,7 @@ export class Check {
   // ---- bots play it ----
   async trial() {
     try { await this.ctx.api('trial', { method: 'POST', body: encodeMap(this.ctx.map()) }); } catch (e) { return this.ctx.say(e.message, true); } this.trying = true; this.fun = null; this.hot = ''; this.paint(); this.show('fun'); this.funny(0);
-    while (this.trying) { await new Promise((r) => setTimeout(r, 1000)); let q; try { q = await (await this.ctx.api('trial')).json(); } catch { continue; } if (!this.trying) return; if (q.error) { this.trying = false; this.funny(); return this.ctx.say(`The bots could not play it: ${q.error}`, true); } if (q.result) { this.trying = false; this.fun = sumUp(q.result, this.ctx.map()); this.fresh = true; this.hot = 'where'; this.paint(); this.funny(); this.ctx.say(this.fun.says[0]?.text || 'The bots have played.'); } else this.funny(q.share || 0); }
+    while (this.trying) { await new Promise((r) => setTimeout(r, 1000)); let q; try { q = await (await this.ctx.api('trial')).json(); } catch { continue; } if (!this.trying) return; if (q.error) { this.trying = false; this.funny(); return this.ctx.say(`The bots could not play it: ${q.error}`, true); } if (q.result) { this.trying = false; this.fun = sumUp(q.result, this.ctx.map()); this.runs = q.result; this.fresh = true; this.hot = 'where'; this.paint(); this.funny(); this.ctx.say(this.fun.says[0]?.text || 'The bots have played.'); } else this.funny(q.share || 0); }
   }
   async stop() { this.trying = false; await this.ctx.api('trial', { method: 'DELETE' }).catch(() => {}); this.funny(); }
   funny(share) {
@@ -91,6 +98,6 @@ export function sumUp(runs, map) {
   const a = grade(first, 50, 90), b = grade(falls, 19, 12), c = grade(fighting, 36, 24); say(`The first one falls after ${Math.round(first)} s (Valley: ${VALLEY.first.join(' to ')})`, a); say(`${Math.round(fighting)}% of the time an enemy is near (Valley: ${VALLEY.fighting.join(' to ')}%)`, c); say(`${Math.round(falls)} fall each minute (Valley: ${VALLEY.falls.join(' to ')})`, b);
   const quiet = open.flags.filter((f) => f.visits < 3), most = Math.max(...open.flags.map((f) => f.visits)); for (const f of quiet) say(`Hardly anybody goes to flag ${f.letter}`, 'yellow', f); for (const f of open.flags) if (f.visits === most && most > 3 * open.flags.reduce((n, q) => n + q.visits, 0) / open.flags.length * 0.72 && open.flags.length > 2) say(`Most of the fight is at flag ${f.letter}`, 'yellow', f);
   const calm = mean('calm'); if (calm > 60) say(`Once nobody fell for ${Math.round(calm)} s`, 'yellow'); const both = runs.length > 1 ? runs[0].lonely.filter((q) => runs[1].lonely.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 20)) : main.lonely; for (const q of both) say(`Nobody visits the ${q.houses} houses here`, 'yellow', q);
-  if (push) { const s = push.rounds > 1 ? 'all of it' : `sector ${push.sector + 1}`; say(push.rounds > 1 ? 'Breakthrough: the attackers took the whole map in 8 minutes' : push.sector ? `Breakthrough: the attackers got to ${s} in 8 minutes` : 'Breakthrough: the attackers never took the first sector', push.sector || push.rounds > 1 ? 'green' : 'yellow'); } for (const r of runs) for (const f of r.faults) say(`A fault: ${f}`, 'red'); const odd = new Map(); for (const r of runs) for (const f of r.found || []) { const o = odd.get(f.what); if (o) o.n++; else odd.set(f.what, { f, n: 1 }); } for (const { f, n } of odd.values()) say(`${f.what[0].toUpperCase()}${f.what.slice(1)}${n > 1 ? `, ${n} times` : ''}${f.more ? ` (${f.more})` : ''}`, 'yellow', f.x || f.z ? f : {});
+  if (push) { const s = push.rounds > 1 ? 'all of it' : `sector ${push.sector + 1}`; say(push.rounds > 1 ? 'Breakthrough: the attackers took the whole map in 8 minutes' : push.sector ? `Breakthrough: the attackers got to ${s} in 8 minutes` : 'Breakthrough: the attackers never took the first sector', push.sector || push.rounds > 1 ? 'green' : 'yellow'); } const wrong = runs.flatMap((r) => r.faults); if (wrong.length) say('A fault in the game itself, not in your map: save the report and give it to Claude', 'red'); const odd = new Map(); for (const r of runs) for (const f of r.found || []) { const o = odd.get(f.what); if (o) o.n++; else odd.set(f.what, { f, n: 1 }); } for (const { f, n } of odd.values()) say(`${f.what[0].toUpperCase()}${f.what.slice(1)}${n > 1 ? `, ${n} times` : ''}${f.more ? ` (${f.more})` : ''}`, 'yellow', f.x || f.z ? f : {});
   const all = [a, b, c]; return { colour: all.includes('red') ? 'red' : all.filter((v) => v === 'yellow').length + (quiet.length ? 1 : 0) > 1 ? 'yellow' : all.includes('yellow') ? 'yellow' : 'green', says, where: add('where'), visits: add('visits'), wide: main.wide, cell: main.cell };
 }

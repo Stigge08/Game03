@@ -77,7 +77,7 @@ public/     index.html + js/menu.js + css/menu.css the launch page: name, settin
   js/sides.js    choosing one's side on that map, and why not
   js/spawns.js   going from place to place on the map to drop in on, and mates drawn aside of a place (no DOM)
   js/mapview.js  the map to drop in on: zoom, places, squad mates, signs of fighting. The land in it is the game's own, drawn from straight above by `drawOverhead` in main.js
-  js/editor-things.js marks over what stands on the map, moving and turning it · js/editor-check.js fast enough, all ways open, fun? (its worker: js/check-worker.js) · js/editor-random.js six maps to choose from (made in js/generate-worker.js, drawn by js/sketch.js)
+  js/editor-things.js marks over what stands on the map, moving and turning it · js/editor-check.js fast enough, all ways open, fun? (its worker: js/check-worker.js) · js/editor-report.js all it found as a text file to hand on · js/editor-random.js six maps to choose from (made in js/generate-worker.js, drawn by js/sketch.js)
   js/local-pair.js the second player of a split screen: client and controls · js/local-seats.js which gamepad is whose · js/local-deploy.js class and place for each half · js/local-combat.js crosshair, marks and messages for each half · js/local-ride.js the guest driving and firing · js/local-vehicles.js the vehicles' instruments for each half
   js/vehicle-camera.js the view from and behind vehicles · js/sky-camera.js the view in the plane, falling, under the parachute · js/teamwork.js orders and squad mates, for both players
   js/commander.js the commander's panel · js/profile.js the career page · js/medals.js how medals and ribbons look (from Gridline) · js/podium-kit.js what the best hold on the podium

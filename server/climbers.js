@@ -60,8 +60,8 @@ export class Climbers {
     const high = why.window >= EACH ? [] : all.filter((q) => !q.o.roof && Math.hypot(q.h.x - flag.x, q.h.z - flag.z) < HOUSE && !this.taken(q.h, p)); if (!high.length) return; asked(); if (this.luck() > WINDOWS) return;
     const at = this.best(p, high, 70, (q) => ((flag.x - q.o.x) * q.o.ox + (flag.z - q.o.z) * q.o.oz < 0 ? 12 : 0)); if (at) this.send(p, at, 'window', now, f);
   }
-  taken(h, p) { return this.game.ruins?.falls.has(h) || this.bots.all().some((q) => q !== p && q.alive && q.team === p.team && (q.bot.house?.h === h || q.bot.climb?.at.h === h)); }
-  best(p, list, most, worth = () => 0) { let best = null, top = -Infinity; for (const q of list || []) { const d = Math.hypot(q.x - p.s.x, q.z - p.s.z); if (d > most || this.bots.all().some((o) => o !== p && o.alive && o.bot.climb?.at === q)) continue; const v = worth(q) - d * 0.25 + this.luck() * 6; if (v > top) { top = v; best = q; } } return best; }
+  taken(h, p) { return this.game.ruins?.falls.has(h) || [...this.bots.all()].some((q) => q !== p && q.alive && q.team === p.team && (q.bot.house?.h === h || q.bot.climb?.at.h === h)); }
+  best(p, list, most, worth = () => 0) { let best = null, top = -Infinity; for (const q of list || []) { const d = Math.hypot(q.x - p.s.x, q.z - p.s.z); if (d > most || [...this.bots.all()].some((o) => o !== p && o.alive && o.bot.climb?.at === q)) continue; const v = worth(q) - d * 0.25 + this.luck() * 6; if (v > top) { top = v; best = q; } } return best; }
   send(p, at, why, now, f = 0) { p.bot.climb = { at, why, f }; this.phase(p.bot.climb, 'to', now, 25 + Math.hypot(at.x - p.s.x, at.z - p.s.z) / 1.6); }
   phase(C, phase, now, s) { C.phase = phase; C.since = now; C.till = now + s * TICK_RATE; }
   end(p, now, s = AGAIN) { p.bot.climb = null; p.bot.climbAt = now + s * TICK_RATE; }

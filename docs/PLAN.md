@@ -134,7 +134,7 @@ The Testing tab opens on Quick access. The shooting range supports single or gro
 
 ## Known gaps
 
-- The 3:30 menu score combines the approved opening and earlier orchestral recordings. Map, deployment and result cues use edits of V3. Workbench release packaging and physical device checks remain.
+- The 1:45 menu score combines the approved opening and earlier orchestral recordings. Map, deployment and result cues use edits of V3. Workbench release packaging and physical device checks remain.
 
 - The sea (2026-12-31, step 1 of the editor and the Ocean map): waves are only in the light, the surface itself is flat; surf is thin and has no sound; the sand is as dark as by a river; no palms, so spruces stand on every island; the sea is not in the scripted benchmark; at full sharpness on the M1 an archipelago takes 17 ms a picture.
 - The mode check (2026-12-31, step 3) looks at bases and flags only: it doesn't say that a flag on another island can be reached only by swimming or from the air, or that a place has little cover. A 512 m map without a sea seldom has room for two bases, so it is ready for no mode.

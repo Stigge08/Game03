@@ -2,7 +2,7 @@
 // blast near by, and all three go up, and with them whatever stands close, other barrels too. New ones are there two minutes
 // later, once nobody is near to see them come.
 import { BLASTS, BOOM, fades } from '../shared/blast.js';
-import { GONE, K, WHOLE, quarter, spot, toHouse, toWorld } from '../shared/houses.js';
+import { GONE, K, WHOLE, quarter, spot, toWorld } from '../shared/houses.js';
 import { TICK_RATE } from '../shared/sim.js';
 
 const HITS = 3, RED = [-0.75, -0.2, 0.5], BACK = 120 * TICK_RATE, ALONE = 40, FELT = 0.12;   // RED: where it stands in its block, and how far from its middle a bullet may strike; FELT: how strong a blast has to be there

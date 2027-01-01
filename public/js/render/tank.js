@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { toWorld } from '/shared/car.js';
 import { wrapAngle } from '/fieldkit/core/math.js';
-import { CANNON, TANK, aimsAt } from '/shared/tank.js';
+import { CANNON, aimsAt } from '/shared/tank.js';
 import { groundAt } from '/shared/sim.js';
 import { waterAt } from '/shared/terrain.js';
 import { json, models } from './load.js';

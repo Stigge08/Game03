@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { BTN, CMD, groundAt, hookFor, knock, newSoldier, spawnSoldier, step } from '../shared/sim.js';
-import { blankMap, decodeMap, heightAt } from '../shared/terrain.js';
+import { blankMap, decodeMap } from '../shared/terrain.js';
 import { GONE, K, PROPS, toWorld, change, indoors, setHouses } from '../shared/houses.js';
 import { place } from '../shared/build.js';
 import { Game } from '../server/game.js';

@@ -1,7 +1,6 @@
 // The Engineer's sentry guns (shared/sentry.js) and what he sees of his repairs (shared/repair.js). The
 // model is the workbench's (guns.js). Put down, it swings its legs out; shot down, its wreck lies there for a while.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Battery } from './guns.js';
 import { SENTRY, sentryBullet } from '/shared/sentry.js';
 import { AT, pieceBox, standing } from '/shared/repair.js';

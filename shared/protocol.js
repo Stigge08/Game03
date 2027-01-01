@@ -10,7 +10,7 @@ import { glassUp } from './glint.js';
 import { CHARGES, onThigh } from './charges.js';
 import { gadgetOf } from './classes.js';
 import { readSquad, writeSquad } from './squad.js';
-import { exactOf, fromTold, seatsOf, travels } from './car.js';
+import { exactOf, fromTold, seatsOf } from './car.js';
 
 export const VERSION = 96, SNAPSHOT_EVERY = 3;
 export const LEFT = 4010;   // the code a player who leaves for good closes the connection with

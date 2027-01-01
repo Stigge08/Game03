@@ -2,7 +2,7 @@
 // the black ground they leave (SHADE.ash, which the land and the grass read), charred trees, light and crackling.
 import * as THREE from 'three';
 import { wraps } from './edge.js';
-import { ASH, GREEN, PLOT, aged, fuel, lasts, midOf, rooted } from '/shared/fire.js';
+import { ASH, GREEN, PLOT, aged, lasts, midOf, rooted } from '/shared/fire.js';
 import { heightAt } from '/shared/terrain.js';
 import { KINDS } from '/shared/trees.js';
 import { SHADE } from './light.js';

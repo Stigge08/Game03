@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { heightAt } from '/shared/terrain.js';
 import { json, models } from './load.js';
-import { SHADE, lit } from './light.js';
+import { lit } from './light.js';
 import { NOISE, RANDOM } from './noise.js';
 import { ROCK, STONE } from './rock.js';
 import { FAR, BAND, dress, dressCard, loadTrees, many, shadowOf } from './trees.js';

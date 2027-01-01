@@ -3,7 +3,7 @@
 // how hot it is; sun, sky, haze and the glow of the fire are worked out here, so one film serves noon, storm and night.
 // All cards together are two draw calls: flames lie over the smoke, the rest under it. One card does what dozens of puffs (sparks.js) did, and costs a fraction.
 import * as THREE from 'three';
-import { HAZE, SHADE, SHADED } from './light.js';
+import { HAZE, SHADED } from './light.js';
 import { RANDOM } from './noise.js';
 import { json, models } from './load.js';
 

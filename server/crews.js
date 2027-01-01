@@ -13,7 +13,7 @@ import { shipAt, shipBy } from '../shared/ships.js';
 import { farBelow, toBoats, toDeck } from './shipways.js';
 import { M, housesAt, toHouse } from '../shared/houses.js';
 import { veiled } from '../shared/smoke.js';
-import { TANK, breech, muzzle, toHit } from '../shared/tank.js';
+import { breech, muzzle, toHit } from '../shared/tank.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
 import { CREW, KIND as LIFT, LIFTER, ROPE } from '../shared/transport.js';
 import { KINDS, near } from '../shared/trees.js';

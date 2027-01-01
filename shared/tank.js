@@ -10,7 +10,7 @@ import { groundAt } from './sim.js';
 import { GUNS } from './weapons.js';
 import { against, boxOf } from './car.js';
 import { yields } from './car.js';
-import { M, army, housesAt, partTop, partsBy, toHouse, toWorld as inWorld } from './houses.js';
+import { M, army, housesAt, partTop, partsBy, toHouse } from './houses.js';
 
 export const KIND = 2;
 const DT = 1 / 60, G = 9.81, RAD = Math.PI / 180;

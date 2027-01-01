@@ -4,8 +4,7 @@ import { kindOf } from '../../shared/vehicles.js';
 import { travels } from '../../shared/car.js';
 import { ahead as flyAhead } from '../../shared/heli.js';
 import { KIND as TANK, CANNON, ahead as rollAhead, aimsAt, mans } from '../../shared/tank.js';
-import { KIND as BOAT, TWIN } from '../../shared/boat.js';
-import { KIND as WADER } from '../../shared/amphib.js';
+import { TWIN } from '../../shared/boat.js';
 
 export function guestRide(cars, guest, acc) {
   const { s, map } = guest, i = s.ride - 1;

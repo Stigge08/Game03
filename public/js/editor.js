@@ -12,7 +12,7 @@ import { Lamps } from './render/lamps.js';
 import { offRoad, plant } from '/shared/trees.js';
 import { packHouses } from '/shared/houses.js';
 import { clearBy, setDown, thingsOf } from '/shared/lay.js';
-import { CELL, DRY, decodeMap, encodeMap, quantize, dab, heightAt, waterAt, DEFAULTS } from '/shared/terrain.js';
+import { CELL, DRY, decodeMap, encodeMap, quantize, dab, heightAt, DEFAULTS } from '/shared/terrain.js';
 import { KINDS, flood } from '/shared/sea.js';
 import { FLAGS, badFlag, modesOf } from '/shared/modes.js';
 import { clamp } from '/fieldkit/core/math.js';

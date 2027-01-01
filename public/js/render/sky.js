@@ -2,7 +2,7 @@
 // they are painted onto a round map of the whole sky, a small tile a frame, and the last two finished maps are mixed:
 // the sky, the water and the puddles only look it up. Each map is slid along with the wind while it is shown.
 import * as THREE from 'three';
-import { AIR, CLOUDS, HAZE, SHADE, SHADED } from './light.js';
+import { CLOUDS, HAZE, SHADE, SHADED } from './light.js';
 import { RANDOM } from './noise.js';
 
 const GUNS = 4;   // how many far flashes may light the sky at once

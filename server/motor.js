@@ -11,7 +11,7 @@ import { SEAT as ROOF, atRing, muzzle as roofMuzzle, onRoof } from '../shared/ro
 import { friends, inPlay } from '../shared/battle.js';
 import { meet } from '../shared/bullets.js';
 import { GUNS, gunIn } from '../shared/weapons.js';
-import { seatsOf, SEATS, heading, seatFor, shut, speedOf, toWorld, upright } from '../shared/car.js';
+import { seatsOf, heading, seatFor, shut, speedOf, toWorld, upright } from '../shared/car.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { Nav } from './nav.js';
 import { Crews } from './crews.js';

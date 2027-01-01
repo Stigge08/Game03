@@ -1,8 +1,9 @@
 node_modules/
 .static-cache/
 *.log
-vendor/
+vendor
 maps/backups/
 maps/drafts/
 
 .profiles/
+.DS_Store

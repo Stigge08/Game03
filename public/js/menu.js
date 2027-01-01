@@ -62,7 +62,7 @@ function again(draw) {
   if (which) { const same = [...dialog.querySelectorAll('[data-match]:enabled')].find(b => b.dataset.match === which); if (same) { same.focus(); dialog.scrollTop = top; return; } }
   if (had && !document.activeElement?.dataset?.action) (dialog.open ? dialog : document).querySelector(`[data-action=${had}]:enabled`)?.focus();
 }
-const title = name => { const text = String(name ?? 'valley'); return text[0].toUpperCase() + text.slice(1); };
+const title = name => { const text = String(name ?? ''); return text.charAt(0).toUpperCase() + text.slice(1); };
 const some = n => n===1 ? '1 person' : n + ' people';
 function escapeText(value) {
   return String(value).replace(/[&<>"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]));
@@ -175,7 +175,7 @@ async function start() {
   }
 }
 // the maps, or those that are ready for a mode (shared/modes.js, asked by the server)
-const mapNames = (mode) => { const all = status?.maps?.length ? status.maps : [status?.map ?? 'valley']; return mode === undefined || !status?.ready ? all : all.filter(m => status.ready[m]?.includes(mode)); };
+const mapNames = (mode) => { const all = status?.maps?.length ? status.maps : [status?.map ?? '']; return mode === undefined || !status?.ready ? all : all.filter(m => status.ready[m]?.includes(mode)); };
 function fitMaps() {
   const fits = mapNames(MODES.indexOf(draft.Mode)).map(title), items = [...dialog.querySelectorAll('[data-choice=Map]')];
   for (const item of items) item.disabled = !fits.includes(item.textContent);

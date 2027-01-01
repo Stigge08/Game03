@@ -14,8 +14,8 @@ import { M, housesAt, toHouse } from '../shared/houses.js';
 import { veiled } from '../shared/smoke.js';
 import { TANK, breech, muzzle, toHit } from '../shared/tank.js';
 import { heightAt, waterAt } from '../shared/terrain.js';
-import { CREW, KIND as LIFT, LIFTER } from '../shared/transport.js';
-import { near } from '../shared/trees.js';
+import { CREW, KIND as LIFT, LIFTER, ROPE } from '../shared/transport.js';
+import { KINDS, near } from '../shared/trees.js';
 import { GUNS } from '../shared/weapons.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { Yards } from './yards.js';
@@ -28,8 +28,9 @@ const HELICOPTER = 1, ARMOUR = 2;
 const AFOOT = 110, SEATED = 70;          // how far one walks to an empty one, and to one with a free seat (m)
 const THEIRS = 25 * TICK_RATE;           // so long an empty one is left to the people of that side
 const BURNING = 15;                      // %: so little left that nobody should be asked to get in
-const LOW_FUEL = 18, WORN = 35;          // %: home for fuel; a helicopter so broken goes home
-const FLY = 38, HOVER = 13, SHY = 30;    // m over the ground on the way; over the drop; how far round an enemy gun's reach
+const LOW_FUEL = 18, WORN = 35, FLIES = 45;          // %: home for fuel; a helicopter so broken goes home; a transport this whole still sets off
+const FLY = 38, LOWERS = 16, SHY = 30;    // m over the ground on the way; over the drop, as high as the ropes safely reach; how far round an enemy gun's reach
+const SOON = 260;                        // m: on its way home, so near that whoever comes back to life goes there to meet it
 const SALVO = 5;                         // rockets at a vehicle in one run
 const LOOK = 12;                         // ticks between two looks for something to shoot at
 const flying = (c) => c.kind === HELICOPTER || c.kind === LIFT;
@@ -42,7 +43,7 @@ export class Crews {
   worth(p, c, i, now, lead, beside, d) {
     const { map } = this.game.current, s = p.s, { players } = this.game; if ((c.put && !p.bot.crew) || shut(map, c)) return Infinity; if (lead && !lead.bot && !p.bot.crew) return Infinity;   // (one of a person's squad stays with them)
     const pilot = players.get(c.seats[0]); if (pilot && (pilot.team !== p.team || !pilot.bot || (flying(c) && !c.down))) return Infinity; if (c.seats.some((id) => id && players.get(id)?.team !== p.team)) return Infinity;
-    if (d > (pilot ? SEATED : AFOOT) || c.hp < 60 || c.doom || !upright(c) || Math.abs(speedOf(c)) > 1.5 || (c.fuel ?? 100) < (pilot ? 5 : 40) || p.bot.foe) return Infinity; const deck = shipAt(map, c.x, c.z), way = this.way(map, c), left = deck && deck === shipAt(map, s.x, s.z) ? (Math.abs(s.y - c.y) < 5 ? d : shores(c) ? d * 0.3 + farBelow(map, deck, s) : Infinity) : shores(c) ? (this.shore(c, s) ?? Infinity) : way ? this.yards.left(way, s.x, s.z) : d < 25 ? d : Infinity; if (!(left < (c.kind === AMPHIB ? 255 : AFOOT * 1.6))) return Infinity;   // (round the wall of a base it is far to the shore)
+    if (d > (pilot && c.kind !== LIFT ? SEATED : AFOOT) || c.hp < (c.kind === LIFT ? FLIES : 60) || c.doom || !upright(c) || Math.abs(speedOf(c)) > 1.5 || (c.fuel ?? 100) < (pilot ? 5 : 40) || p.bot.foe) return Infinity; const deck = shipAt(map, c.x, c.z), way = this.way(map, c), left = deck && deck === shipAt(map, s.x, s.z) ? (Math.abs(s.y - c.y) < 5 ? d : shores(c) ? d * 0.3 + farBelow(map, deck, s) : Infinity) : shores(c) ? (this.shore(c, s) ?? Infinity) : way ? this.yards.left(way, s.x, s.z) : d < 25 ? d : Infinity; if (!(left < (c.kind === AMPHIB ? 255 : AFOOT * 1.6))) return Infinity;   // (round the wall of a base it is far to the shore)
     const coming = this.motor.coming(i, p); if (!pilot) {
       if ((shores(c) || deck && c.kind === LIFT ? coming > (c.kind === BOAT ? 2 : deck ? 7 : 6) : coming) || (this.game.garage.people(p.team) && (c.alone || 0) < THEIRS && !p.bot.crew)) return Infinity; for (const q of players.values()) if (!q.bot && q.team === p.team && q.alive && !q.s.dead && !q.s.ride && Math.hypot(q.s.x - c.x, q.s.z - c.z) < 30) return Infinity;   // (people first)
       return left - 60;
@@ -51,7 +52,7 @@ export class Crews {
   }
   // does one stand at his base that nobody is on his way to? Then he drops in there rather than at a flag, one for each
   waits(p, now) {
-    const { map } = this.game.current, { garage } = this.game, B = this.battle.bases[p.team - 1], home = shipBy(map, B), lot = garage.bases?.[p.team - 1] || B; /* (where its tank comes: not always the base, in Breakthrough) */ this.sent ??= new Map(); for (const c of map.cars || []) { if (c.kind === AMPHIB && home) continue; /* (those begin on the ship, for the way over; whoever comes later starts ashore) */ const ship = c.kind === ARMOUR ? null : home, at = c.kind === ARMOUR ? lot : B, load = (c.kind === LIFT || c.kind === AMPHIB) && c.down && this.game.players.get(c.seats[0])?.bot?.in?.phase === 'load' && c.seats.filter(Boolean).length < 7; if (!c.kind || c.put || shut(map, c) || (!load && c.seats.some(Boolean)) || c.hp < 90 || (!load && (c.alone || 0) < (garage.people(p.team) ? THEIRS : 2 * TICK_RATE)) || (ship ? shipAt(map, c.home.x, c.home.z) !== ship || shipAt(map, c.x, c.z) !== ship : Math.hypot(c.home.x - at.x, c.home.z - at.z) > (shores(c) ? 200 : 130) || (!shores(c) && !this.way(map, c))) || now < (this.sent.get(c) || 0)) continue; this.sent.set(c, now + (c.kind === LIFT || c.kind === AMPHIB ? 3 : 20) * TICK_RATE); return ship ? { ship, deck: c.kind !== BOAT } : { x: at.x, z: at.z }; } return null;
+    const { map } = this.game.current, { garage } = this.game, B = this.battle.bases[p.team - 1], home = shipBy(map, B), lot = garage.bases?.[p.team - 1] || B; /* (where its tank comes: not always the base, in Breakthrough) */ this.sent ??= new Map(); for (const c of map.cars || []) { if (c.kind === AMPHIB && home) continue; /* (those begin on the ship, for the way over; whoever comes later starts ashore) */ const ship = c.kind === ARMOUR ? null : home, at = c.kind === ARMOUR ? lot : B, phase = this.game.players.get(c.seats[0])?.team === p.team && this.game.players.get(c.seats[0]).bot?.in?.phase, soon = c.kind === LIFT && !ship && !c.down && phase === 'home' && c.hp > WORN && Math.hypot(c.x - c.home.x, c.z - c.home.z) < SOON; /* (it comes back: they wait for it) */ const load = (soon || ((c.kind === LIFT || c.kind === AMPHIB) && c.down && phase === 'load')) && c.seats.filter(Boolean).length < 7; if (!c.kind || c.put || shut(map, c) || (!load && c.seats.some(Boolean)) || c.hp < (c.kind === LIFT ? FLIES : 90) || (!load && (c.alone || 0) < (garage.people(p.team) ? THEIRS : 2 * TICK_RATE)) || (ship ? shipAt(map, c.home.x, c.home.z) !== ship || shipAt(map, c.x, c.z) !== ship : Math.hypot(c.home.x - at.x, c.home.z - at.z) > (shores(c) ? 200 : 130) || (!shores(c) && !soon && !this.way(map, c))) || now < (this.sent.get(c) || 0)) continue; this.sent.set(c, now + (c.kind === LIFT ? 1 : c.kind === AMPHIB ? 3 : 20) * TICK_RATE); return ship ? { ship, deck: c.kind !== BOAT } : { x: at.x, z: at.z }; } return null;
   }
   // is there still something on ship h that would take him ashore? Then nobody jumps into the water yet (bots.js, leaves)
   rides(h, now) { const { map } = this.game.current; if (this.asked?.h !== h || now - this.asked.at > 30) this.asked = { h, at: now, yes: (map.cars || []).some((c, i) => c.kind && c.hp >= 60 && !c.doom && !shut(map, c) && shipAt(map, c.x, c.z) === h && (c.down || shores(c)) && c.seats.slice(0, c.kind === BOAT ? 3 : c.seats.length).filter(Boolean).length + this.motor.coming(i) < (c.kind === BOAT ? 3 : seatsOf(c).length)) }; return this.asked.yes; }
@@ -206,23 +207,30 @@ export class Crews {
   // ---- the transport helicopter ----  waits for the others, flies them to a flag that isn't ours, hangs over it until they are down their ropes, and comes home for more
   ferry(p, i, c, I, now) {
     const { map } = this.game.current, s = p.s, h = heading(c); if (c.doom) return i; if (dry(c)) return c.down ? this.out(p, i, now) : (this.steer(c, i, c.x, c.z, 0, 0, h), i); if (c.hp < 24) return this.bail(p, i, c, now); const riders = c.seats.slice(CREW).filter(Boolean).length; I.phase ??= c.down ? 'load' : 'go';
-    if ((c.fuel !== undefined && c.fuel < LOW_FUEL) || c.hp < WORN) I.phase = 'home'; I.from ??= now;
-    if (I.phase === 'load') { i.yaw = h; i.buttons |= BTN.CROUCH; const t = (now - I.from) / TICK_RATE; if (c.hp < WORN) return this.out(p, i, now); if (!((c.fuel ?? 100) > 60 && ((riders + !!c.seats[1] + !!c.seats[2] >= 5 && t > 4) || (riders >= 2 && t > 16) || (riders && t > 28)))) return t > 45 && !riders ? this.out(p, i, now) : i; I.phase = 'go'; I.drop = null; I.sure = false; I.from = now; }
-    if (I.phase === 'go') {
-      if (!I.drop) { I.drop = this.spot(p); if (!I.drop) { I.phase = 'home'; return i; } } const { x, z } = I.drop, d = Math.hypot(x - c.x, z - c.z); if (d < 130 && !I.sure) { I.sure = true; I.drop = this.spot(p) || I.drop; return i; } if (d > 45) { this.steer(c, i, ...this.round(c, p.team, x, z), FLY, 34); return i; }
-      this.steer(c, i, x, z, HOVER, 34, d < 16 ? h : undefined); if (d < 6 && Math.hypot(c.vx, c.vy, c.vz) < 3 && clear(map, c) < 20) { I.phase = 'drop'; I.from = now; } return i;
+    if ((c.fuel !== undefined && c.fuel < LOW_FUEL) || (c.hp < WORN && !(riders && (I.phase === 'drop' || (I.phase === 'go' && I.drop && Math.hypot(I.drop.x - c.x, I.drop.z - c.z) < 220))))) I.phase = 'home'; I.from ??= now;   // (badly hit, he still lets them down if it isn't far)
+    if (I.phase === 'load') {   // (not while somebody is still on his way to it)
+      i.yaw = h; i.buttons |= BTN.CROUCH; const t = (now - I.from) / TICK_RATE; if (c.hp < WORN) return this.out(p, i, now); if (!((c.fuel ?? 100) > 60 && (riders >= 5 || (riders && t > 30) || (!this.motor.coming(s.ride - 1) && ((riders >= 3 && t > 6) || (riders >= 2 && t > 14) || (riders && t > 24)))))) return t > 45 && !riders ? this.out(p, i, now) : i; I.phase = 'go'; I.drop = null; I.sure = false; I.from = now;
     }
-    if (I.phase === 'drop') { this.steer(c, i, I.drop.x, I.drop.z, HOVER, 6, h); if (!c.sides && now % 30 === 0) i.cmd = CMD.DOORS; const t = (now - I.from) / TICK_RATE; if ((!riders && t > 1.5) || (t > 26 && !c.hung)) { I.phase = 'home'; I.from = now; } return i; }
+    if (I.phase === 'go') {
+      if (!I.drop) { I.drop = this.spot(p); if (!I.drop) { I.phase = 'home'; return i; } } const { x, z } = I.drop, d = Math.hypot(x - c.x, z - c.z); if (d < 130 && !I.sure) { I.sure = true; I.drop = this.spot(p) || I.drop; return i; } if (d > 70) { this.steer(c, i, ...this.round(c, p.team, x, z), FLY, 34); return i; }
+      this.steer(c, i, x, z, LOWERS, 34, d < 16 ? h : undefined); if (d < 7 && Math.hypot(c.vx, c.vy, c.vz) < 4 && clear(map, c) < ROPE) { I.phase = 'drop'; I.from = now; } return i;
+    }
+    if (I.phase === 'drop') { this.steer(c, i, I.drop.x, I.drop.z, LOWERS, 6, h); const t = (now - I.from) / TICK_RATE; if ((!riders && !c.hung && t > 0.5) || (t > 26 && !c.hung)) { I.phase = 'home'; I.from = now; } return i; }
     if (this.home(c, i, p.team)) { if (c.hp < WORN) return this.out(p, i, now); I.phase = 'load'; I.from = now; } return i;
   }
-  // Where to let them down: open ground by a flag that isn't ours, where the ropes hang free of trees and houses, with as few of the
-  // enemy near as there is, and out of sight of their tanks
+  // Where to let them down: as near as can be to a flag that isn't ours, or to one of ours they are taking, where the ropes hang free of
+  // trees and houses (over low ones the rotor may turn), not right among the enemy, and out of sight of their tanks
   spot(p) {
     const { map } = this.game.current, { flags } = this.battle, goal = flags[this.battle.bots.goal(p)], tanks = map.cars.filter((o) => o.kind === ARMOUR && o.hp > 0 && this.game.players.get(o.seats[0])?.team === other(p.team)), foes = [...this.game.players.values()].filter((q) => q.alive && !q.s.dead && !q.s.air && !q.target && q.team === other(p.team)); let best = null, least = Infinity;
-    for (const f of flags) { if ((f.owner === p.team && f !== goal) || !inPlay(this.battle, f)) continue; for (let r = 0; r <= 120; r += 15) for (let k = 0; k < (r ? 8 : 1); k++) {
-      const a = k * 0.785 + r, x = f.x + Math.sin(a) * r, z = f.z + Math.cos(a) * r; let v = r * 0.35 + (f === goal ? 0 : 35); if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 40 || this.covered(p.team, x, z, SHY) || !this.battle.nav.open(x, z)) continue; for (const q of foes) { const d = Math.hypot(q.s.x - x, q.s.z - z); if (d < 125) v += d < 60 ? 30 : 16; } if (v >= least) continue;
-      for (const o of tanks) { const d = Math.hypot(o.x - x, o.z - z); if (d < 230 && (d < 60 || !meet(map, o.x, o.y + 1.5, o.z, x, heightAt(map, x, z) + HOVER, z))) v += 90; } if (v >= least || !this.free(map, x, z)) continue; least = v; best = { x, z }; } }
+    for (const f of flags) { const ours = f.owner === p.team && f !== goal; if ((ours && !f.here?.[other(p.team)]) || !inPlay(this.battle, f)) continue; for (let r = 0; r <= 150; r += 10) for (let k = 0; k < (r ? 8 : 1); k++) {
+      const a = k * 0.785 + r, x = f.x + Math.sin(a) * r, z = f.z + Math.cos(a) * r; let v = r + (f === goal ? 0 : 30); if (Math.max(Math.abs(x), Math.abs(z)) > map.half - 40 || this.covered(p.team, x, z, SHY) || !this.battle.nav.open(x, z)) continue; for (const q of foes) { const d = Math.hypot(q.s.x - x, q.s.z - z); if (d < 90) v += d < 20 ? 25 : d < 45 ? 9 : 4; } if (v >= least) continue;
+      for (const o of tanks) { const d = Math.hypot(o.x - x, o.z - z); if (d < 230 && (d < 60 || !meet(map, o.x, o.y + 1.5, o.z, x, heightAt(map, x, z) + LOWERS, z))) v += 60; } if (v >= least || !this.hangs(map, x, z)) continue; least = v; best = { x, z }; } }
     return best;
+  }
+  // can one hover there on LOWERS with the ropes out? Rotors clear of whatever is that high, and nothing at all under the doors
+  hangs(map, x, z) {
+    const w = waterAt(map, x, z), y = heightAt(map, x, z), T = map.trees; if (w !== null && w > y) return false; for (const n of near(map, x, z, 15)) { if (T.down.has(n)) continue; const d = Math.hypot(T.x[n] - x, T.z[n] - z); if (d < 5 || (d < 15 && T.y[n] + KINDS[T.kind[n]].tall * T.scale[n] > y + LOWERS - 1)) return false; }
+    for (const h of map.houses?.list || []) { const [u, v] = toHouse(h, x, z), by = h.y + h.top > y + LOWERS - 2 ? 12 : 5; if (Math.abs(u) < h.w * M.cell / 2 + by && Math.abs(v) < h.d * M.cell / 2 + by) return false; } return true;
   }
   free(map, x, z) {
     const w = waterAt(map, x, z); if (w !== null && w > heightAt(map, x, z)) return false; for (const n of near(map, x, z, 15)) if (Math.hypot(map.trees.x[n] - x, map.trees.z[n] - z) < 14 && !map.trees.down.has(n)) return false;

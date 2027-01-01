@@ -11,8 +11,8 @@ import { army, housesAt, indoors } from '../shared/houses.js';
 import { wrapAngle } from '../fieldkit/core/math.js';
 
 const NEAR = 110, HOUSE = 30, HIGH = 3, REACH = 170, COMES = 130;       // m: roofs looked at round a flag; houses that are gone into by a window; how high up is worth it; how far the way there is known; from where he sets out
-const A_SIDE = 2, AGAIN = 50, ASKS = 12, ROOFS = 0.55, WINDOWS = 0.3;   // bots of a side at it at once; s until the next time; s between two thoughts of it; how likely it then is
-const UNSEEN = 5, TOO_NEAR = 45, STAYS = [45, 45], EYE = 1.05;          // s since he saw an enemy nearer than TOO_NEAR; s up there, and up to so many more
+const A_SIDE = 5, EACH = 3, AGAIN = 25, SOON = 6, ASKS = 6, ROOFS = 0.9, WINDOWS = 0.5, OTHERS = 0.25;   // bots of a side at it at once, and for the same reason; s until the next time, and if something came between; s until the next time; s between two thoughts of it; how likely it then is: Recon onto a roof, anybody in by a high window, anybody else onto a roof close to the flag
+const UNSEEN = 3, TOO_NEAR = 30, FIGHTS = 25, WAITS = 25, CLOSE = 60, STAYS = [45, 45], EYE = 1.05;          // s since he saw an enemy nearer than TOO_NEAR; m: an enemy so near ends it, one further off only holds him up, for WAITS s at most; how near the flag the roof is for those who are no Recon; s up there, and up to so many more
 export class Climbers {
   constructor(craft) { this.craft = craft; this.bots = craft.bots; this.game = craft.game; this.battle = craft.battle; this.luck = craft.luck; this.of = new Map(); this.run = null; this.map = null; }
   update() { const { map } = this.game.current; if (this.map !== map) { this.map = map; this.of = new Map(); this.run = null; } if (!map.houses) return; this.run ??= this.search(map); for (let k = 0; k < 3 && this.run; k++) if (this.run.next().done) this.run = null; }
@@ -44,31 +44,33 @@ export class Climbers {
   look(p, f, flag, now) {
     const b = p.bot, s = p.s, { map } = this, C = b.climb, lead = b.with && this.battle.squads.guide(p); if (!map?.houses) return;
     if (C) {
-      if (b.watch?.at.roof && C.phase !== 'on') b.watch = null; if (C.phase === 'to' && (b.aid || b.run || b.trip || b.house || b.foe || (C.why !== 'lead' && b.with) || C.at.h.again !== C.at.again || now > C.till)) return this.end(p, now);
+      if (b.watch?.at.roof && C.phase !== 'on') b.watch = null; if (C.phase === 'to' && (b.trip || b.house || (b.foe && b.far < FIGHTS) || (C.why !== 'lead' && b.with) || C.at.h.again !== C.at.again || now > C.till)) return this.end(p, now, SOON);
       if (C.phase === 'on') { if (!this.roof(map, s)) { b.watch = null; return this.end(p, now); } if (C.why === 'watch' ? !b.watch : !lead || lead.s.y < s.y - 2.5) { b.watch = null; this.phase(C, 'down', now, 12); } }
       if (C.phase !== 'to') b.aid = b.trip = b.cover = b.spot = b.house = null; return;
     }
     if (b.watch?.at.roof) b.watch = null; const on = this.roof(map, s); if (on && !b.house) { const o = openings(on).filter((q) => q.roof).sort((m, n) => Math.hypot(m.x - s.x, m.z - s.z) - Math.hypot(n.x - s.x, n.z - s.z))[0]; if (o) { b.climb = { at: { h: on, again: on.again, o }, why: 'down' }; this.phase(b.climb, 'down', now, 12); } return; }
-    if (s.grapC || now < (b.climbAt || 0) || !this.free(p) || (b.seen && now - b.seen.at < UNSEEN * TICK_RATE && Math.hypot(b.seen.x - s.x, b.seen.z - s.z) < TOO_NEAR)) return;
+    if (s.grapC || now < (b.climbAt || 0) || now < b.under || !this.free(p) || (b.seen && now - b.seen.at < UNSEEN * TICK_RATE && Math.hypot(b.seen.x - s.x, b.seen.z - s.z) < TOO_NEAR)) return;
     // up after a person who leads
     if (lead && !lead.bot && lead.alive && !lead.s.ride && !lead.s.air) { const h = lead.s.grap >= HANGS ? map.houses.list[lead.s.grapH - 1] : this.roof(map, lead.s); if (h && Math.hypot(h.x - s.x, h.z - s.z) < 40) { const at = this.best(p, this.of.get(h)?.list.filter((q) => q.o.roof), 60); if (at) return this.send(p, at, 'lead', now); } }
-    if (b.with || this.battle.squads.party(p)) return; const far = Math.hypot(flag.x - s.x, flag.z - s.z); if (far > COMES) return; let n = 0; for (const q of this.bots.all()) if (q !== p && q.alive && q.team === p.team && q.bot.climb) n++; if (n >= A_SIDE) return;
+    if (b.with || this.battle.squads.party(p)) return; const far = Math.hypot(flag.x - s.x, flag.z - s.z); if (far > COMES) return; let n = 0; const why = {}; for (const q of this.bots.all()) if (q !== p && q.alive && q.team === p.team && q.bot.climb) { n++; why[q.bot.climb.why] = (why[q.bot.climb.why] || 0) + 1; } if (n >= A_SIDE) return;
     const all = [...this.of.values()].filter((q) => q.list.length && q.list[0].h.again === q.again).flatMap((q) => q.list);
     const asked = () => { b.climbAt = now + (ASKS + this.luck() * ASKS) * TICK_RATE; };   // (only once there is something to choose)
-    if (classOf(s).bot.watches) { const roofs = all.filter((q) => q.sees?.[f]); if (!roofs.length || (inZone(flag, s) && flag.owner !== p.team)) return; asked(); if (this.luck() > ROOFS) return; const at = this.best(p, roofs, REACH, (q) => q.sees[f] * 20); if (at) this.send(p, at, 'watch', now, f); return; }
-    if (flag.owner === p.team) return; const high = all.filter((q) => !q.o.roof && Math.hypot(q.h.x - flag.x, q.h.z - flag.z) < HOUSE && !this.taken(q.h, p)); if (!high.length) return; asked(); if (this.luck() > WINDOWS) return;
+    if (classOf(s).bot.watches) { if (b.wants?.window && b.wants.f === f && now < b.wants.till) return; const roofs = all.filter((q) => q.sees?.[f]); if (!roofs.length || why.watch >= EACH || (inZone(flag, s) && flag.owner !== p.team)) return; asked(); if (this.luck() > ROOFS) return; const at = this.best(p, roofs, REACH, (q) => q.sees[f] * 20); if (at) this.send(p, at, 'watch', now, f); return; }
+    const near = why.watch >= EACH || far > CLOSE + 20 ? [] : all.filter((q) => q.sees?.[f] && Math.hypot(q.post.x - flag.x, q.post.z - flag.z) < CLOSE); if (near.length && this.luck() < OTHERS) { asked(); const at = this.best(p, near, 70, (q) => q.sees[f] * 20); if (at) return this.send(p, at, 'watch', now, f); }
+    const high = why.window >= EACH ? [] : all.filter((q) => !q.o.roof && Math.hypot(q.h.x - flag.x, q.h.z - flag.z) < HOUSE && !this.taken(q.h, p)); if (!high.length) return; asked(); if (this.luck() > WINDOWS) return;
     const at = this.best(p, high, 70, (q) => ((flag.x - q.o.x) * q.o.ox + (flag.z - q.o.z) * q.o.oz < 0 ? 12 : 0)); if (at) this.send(p, at, 'window', now, f);
   }
   taken(h, p) { return this.game.ruins?.falls.has(h) || this.bots.all().some((q) => q !== p && q.alive && q.team === p.team && (q.bot.house?.h === h || q.bot.climb?.at.h === h)); }
   best(p, list, most, worth = () => 0) { let best = null, top = -Infinity; for (const q of list || []) { const d = Math.hypot(q.x - p.s.x, q.z - p.s.z); if (d > most || this.bots.all().some((o) => o !== p && o.alive && o.bot.climb?.at === q)) continue; const v = worth(q) - d * 0.25 + this.luck() * 6; if (v > top) { top = v; best = q; } } return best; }
   send(p, at, why, now, f = 0) { p.bot.climb = { at, why, f }; this.phase(p.bot.climb, 'to', now, 25 + Math.hypot(at.x - p.s.x, at.z - p.s.z) / 1.6); }
   phase(C, phase, now, s) { C.phase = phase; C.since = now; C.till = now + s * TICK_RATE; }
-  end(p, now) { p.bot.climb = null; p.bot.climbAt = now + AGAIN * TICK_RATE; }
+  end(p, now, s = AGAIN) { p.bot.climb = null; p.bot.climbAt = now + s * TICK_RATE; }
   // every tick (bots.js, act). True: this is all he does now
   act(p, i, now) {
     const b = p.bot, s = p.s, C = b.climb, { at } = C, { o } = at, { map } = this, look = (yaw, pitch) => { this.bots.turn(b, yaw, pitch, 0.09); i.yaw = b.yaw; i.pitch = b.pitch; }, step = (x, z, most) => this.craft.tread(i, [x - s.x, z - s.z], most);
     if (C.phase === 'on') return this.post(p, i, now);
     if (C.phase === 'to') {
+      if (b.foe || b.aid || b.run || b.cover) { if ((C.held = (C.held || 0) + 1) < WAITS * TICK_RATE) C.till++; return false; }   // (first that, as he would anyway; then on)
       const d = Math.hypot(at.x - s.x, at.z - s.z); if (d < 0.5) { this.phase(C, 'aim', now, 5); return true; } let to = [at.x, at.z];
       if (d > 2.2 && !(now % 15 && C.straight) && !(C.straight = d < 12 && this.bots.engineers.straight(s, at.x, at.z))) { const { nav } = this.battle; if (!at.field) { at.flood ??= nav.flood(at.x, at.z, REACH, 300); at.field = at.flood.next().value || null; if (at.field) at.flood = null; else return false; } const w = nav.next(at.field, s.x, s.z, 3); if (!w) { this.end(p, now); return false; } to = w; }
       const go = [to[0] - s.x, to[1] - s.z]; look(Math.atan2(...go), 0); if (d < 2.2) step(...to); else this.bots.walk(p, i, go, d > 6, now, map); return true;
@@ -81,8 +83,8 @@ export class Climbers {
     }
     if (C.phase === 'rope') {
       if (s.grap) { look(o.yaw, 0.5); i.mz = 1; if (now > C.till) i.buttons |= BTN.CROUCH; return true; }
-      if (!s.grounded) return true; if (o.roof && this.roof(map, s)) { this.phase(C, 'on', now, STAYS[0] + this.luck() * STAYS[1]); return true; }
-      const plan = !o.roof && s.y > at.h.y + 1.5 && this.craft.rooms.of(map, at.h, now); this.end(p, now); if (plan && plan.posts.length) { const post = plan.posts.filter((q) => q.floor).sort((m, n) => Math.hypot(m.x - s.x, m.z - s.z) - Math.hypot(n.x - s.x, n.z - s.z))[0] || plan.posts[0], H = { h: at.h, again: at.h.again, f: C.f, plan, post, path: this.craft.rooms.way(plan, post.n), k: 0, phase: 'in', till: now + (STAYS[0] * 0.4 + this.luck() * STAYS[1] * 0.4) * TICK_RATE, moved: now, best: Infinity }; H.k = this.craft.close(s, H); b.house = H; } return false;   // (inside he takes a window, and later the stairs: fieldcraft.js)
+      if (!s.grounded) return true; if (o.roof && this.roof(map, s)) { this.phase(C, 'on', now, (STAYS[0] + this.luck() * STAYS[1]) * (classOf(s).bot.watches ? 1 : 0.5)); return true; }
+      const plan = !o.roof && s.y > at.h.y + 1.5 && this.craft.rooms.of(map, at.h, now); this.end(p, now); if (plan && plan.posts.length) { const post = plan.posts.filter((q) => q.floor).sort((m, n) => Math.hypot(m.x - s.x, m.z - s.z) - Math.hypot(n.x - s.x, n.z - s.z))[0] || plan.posts[0], H = { h: at.h, again: at.h.again, f: C.f, plan, post, path: this.craft.rooms.way(plan, post.n), k: 0, phase: 'in', till: now + (STAYS[0] + this.luck() * STAYS[1]) * 0.4 * TICK_RATE, moved: now, best: Infinity }; H.k = this.craft.close(s, H); b.house = H; } return false;   // (inside he takes a window, and later the stairs: fieldcraft.js)
     }
     // over the edge again: straight out from the wall, from wherever he is
     if (!this.roof(map, s) && s.grounded) { this.end(p, now); return false; } if (now > C.till) { C.turn = (C.turn || 0) + 1; this.phase(C, 'down', now, 6); } const a = Math.atan2(o.ox, o.oz) + (C.turn || 0) * Math.PI / 2; look(a, -0.3); step(s.x + Math.sin(a) * 2, s.z + Math.cos(a) * 2, C.turn ? 1 : 0.8); return true;

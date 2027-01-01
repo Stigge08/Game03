@@ -81,8 +81,9 @@ export class Motor {
     // on a rope he slides by himself, and lets go at its end only near the ground. The ropes are for him when the pilot has hovered low
     // for a while, the doors open, well away from the base; along with a passenger only after him
     if (s.hang > 0) { p.bot.noCar = now + 25 * TICK_RATE; if (!dangles(s)) { i.yaw = wrapAngle(s.ex); return i; } this.gun(p, i, c, now); i.yaw = wrapAngle(i.yaw - heading(c)); if (i.buttons & BTN.FIRE) i.buttons |= BTN.AIM; else if (!s.act && s.weapon && s[s.weapon === 2 ? 'mag2' : 'mag'] === 0) i.cmd = CMD.RELOAD; if (ropeGap(map, c, s) < 3.5 && now % 20 === 0) i.buttons = BTN.JUMP; return i; }
+    if (this.driver(c)?.bot?.in?.phase === 'drop' && !c.sides && !c.hung && (now + p.id * 7) % 45 === 0) { i.cmd = CMD.DOORS; return i; }   // (somebody has shut them: they belong to whoever is aboard)
     const lead = this.battle.squads.guide(p), low = roped(c, clear(map, c), 0) && Math.hypot(c.vx, c.vy, c.vz) < 2.5 && (c.put || Math.hypot(c.x - c.home.x, c.z - c.home.z) > 70); I.low = low ? (I.low || 0) + 1 : 0;
-    const drop = I.low > (this.driver(c)?.bot?.in?.phase === 'drop' ? 20 : 150) && (!led || !lead.s.seat || lead.s.hang > 0);
+    const drop = I.low > (this.driver(c)?.bot?.in?.phase === 'drop' ? 3 : 150) && (!led || !lead.s.seat || lead.s.hang > 0);
     if (!drop && !((here && (c.hp < BURNING || near || !c.seats[0] || (I.with && !led))) || (!led && I.with && green(map, c)))) { const gun = (led || (this.driver(c)?.bot && c.down && c.seats.slice(CREW).filter(Boolean).length > 3)) && (now + p.id) % 40 === 0 ? [1, 2].find((k) => !c.seats[k]) : 0; if (gun) i.cmd = CMD.SEAT + gun; return i; }   // (a free gun is taken from in here)
     const k = s.ox < 0 ? -1 : 1, by = slidOpen(c) && (drop || !isOpen(c) || Math.abs(s.oz - SIDE.mid) < s.oz - HOLD.edge);
     if (by) { p.bot.noCar = now + 25 * TICK_RATE; i.yaw = Math.abs(s.oz - SIDE.mid) < 0.75 ? k * Math.PI / 2 : Math.atan2(k * 0.3 - s.ox, SIDE.mid - s.oz); i.mz = 1; return i; }

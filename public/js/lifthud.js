@@ -1,10 +1,12 @@
 // In the transport helicopter: how it is doing, how its ramp and side doors stand and whether one can jump; at a gun how hot it is. How fast
 // stands in the panel all vehicles have (main.js), how high on the meter (height.js).
-import { CHUTE, ROPE, SAFE, STEP, atHand, dangles, hooks, isOpen, slidOpen } from '../../shared/transport.js';
+import { CHUTE, CREW, ROPE, SAFE, STEP, atHand, dangles, hooks, isOpen, slidOpen } from '../../shared/transport.js';
 
 const el = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; };
 // what the light says about a jump from so high up: [text, how it looks]
-export const verdict = (high, go = high >= SAFE, sides = false) => (high < STEP ? ['Low enough to step out', 'go'] : sides && high <= ROPE + 1 ? ['Green light: out by a side door, down the rope', 'go'] : go ? ['Green light: jump', 'go'] : high >= CHUTE ? [`Safe to jump; green from ${SAFE} m`, 'near'] : [sides ? 'Red light: no rope, no parachute' : `Too low: ${CHUTE} m to jump`, 'stop']);
+export const verdict = (high, go = high >= SAFE, sides = false) => (high < STEP ? ['Low enough to step out', 'go'] : sides && high <= ROPE + 1 ? ['Green light: out by a side door, down the rope', 'go'] : go ? ['Green light: jump', 'go'] : high >= CHUTE ? [`Safe to jump; green from ${SAFE} m`, 'near'] : [sides ? 'Red light: no rope, no parachute; the door shuts again' : `Too low: ${CHUTE} m to jump`, 'stop']);
+// what Use would do for him here, in words
+const doing = (at, s, c, keys) => { const say = !s.seat || !keys.use ? '' : s.seat < CREW ? 'back into the hold' : at === 'rope' ? 'down the rope' : at === 'doors' ? `${c.sides ? 'close' : 'open'} the side doors` : at === 'ramp' ? `${c.open ? 'close' : 'open'} the ramp` : at === 0 ? 'take the pilot’s seat' : at ? 'take the gun' : ''; return say && `${keys.use}: ${say}`; };
 export class LiftHud {
   constructor(root) {
     this.root = root; this.sight = el('gunner', '<svg viewBox="-100 -60 200 120" aria-hidden="true"><path d="M-30 0h20M10 0h20M0 10v18"/><circle class="dot" r="1.4"/></svg>');
@@ -20,7 +22,7 @@ export class LiftHud {
     this.once('hull', Math.max(0, c.hp), (v) => { q('.hull b').textContent = v; q('.hull i').style.width = `${v}%`; q('.hull').classList.toggle('stop', v < 30); });
     this.once('ramp', isOpen(c) ? 'Open' : c.open ? 'Opening' : c.ramp > 0.02 ? 'Closing' : 'Closed', (v) => { q('.light b').textContent = v; }); this.once('slid', slidOpen(c) && c.sides ? 'Open' : c.sides ? 'Opening' : c.slid > 0.02 ? 'Closing' : 'Closed', (v) => { q('.slide b').textContent = v; }); if (high > SAFE + 1) this.go = true; else if (high < SAFE - 1) this.go = false;
     const [say, look] = (c.open || c.sides) && !c.down && !gun ? (s.hang > 0 ? this.rope(s, high) : verdict(high, this.go, slidOpen(c) && !!s.seat || !!c.sides)) : ['', '']; this.once('say', say, (v) => { const p = q('.jump'); p.hidden = !v; p.textContent = v; }); this.once('look', look, (v) => { const p = q('.jump'); p.classList.toggle('go', v === 'go'); p.classList.toggle('no', v === 'stop'); });
-    const at = s.hold && !(s.hang > 0) ? atHand(c, s, high) : null, tip = s.hang > 0 ? (dangles(s) && keys.jump ? `${keys.jump}: let go` : '') : !s.seat ? [keys.ramp && `${keys.ramp}: ${c.open ? 'close' : 'open'} the ramp`, keys.doors && `${keys.doors}: ${c.sides ? 'close' : 'open'} the side doors`].filter(Boolean).join(' · ') : !keys.use ? '' : gun ? `${keys.use}: back into the hold` : at === 'rope' ? `${keys.use}: down the rope` : at === 'ramp' ? `${keys.use}: ${c.open ? 'close' : 'open'} the ramp` : at === 0 ? `${keys.use}: take the pilot’s seat` : at ? `${keys.use}: take the gun` : ''; this.once('tip', tip, (v) => { q('.tip').hidden = !v; q('.tip').textContent = v; });
+    const at = s.seat >= CREW && !(s.hang > 0) ? atHand(c, s, high) : null, tip = s.hang > 0 ? (dangles(s) && keys.jump ? `${keys.jump}: let go` : '') : [doing(at, s, c, keys), keys.ramp && at !== 'ramp' && `${keys.ramp}: ${c.open ? 'close' : 'open'} the ramp`, s.seat && keys.doors && at !== 'doors' && `${keys.doors}: ${c.sides ? 'close' : 'open'} the side doors`].filter(Boolean).join(' · '); this.once('tip', tip, (v) => { q('.tip').hidden = !v; q('.tip').textContent = v; });
     const alarm = c.doom ? 'Shot down' : c.hp < 30 ? 'Badly hit: land it' : !c.seats[0] && !c.down ? `Nobody is flying${c.vy < -0.3 ? ': it comes down by itself' : ''}` : c.rev < 0.75 && c.seats[0] && !s.seat ? 'Starting up' : ''; this.once('alarm', alarm, (v) => { const p = q('.alarm'); p.hidden = !v; p.textContent = v; p.classList.toggle('bad', !!c.doom || c.hp < 30); });
   }
 }

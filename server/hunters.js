@@ -22,7 +22,7 @@ export const PACE = [
   { first: 4, then: 13, more: 8, spared: 18, reach: 85 },
   { first: 6, then: 18, more: 12, spared: 22, reach: 95 },
   { first: 4, then: 9, more: 6, spared: 13, reach: 95 },
-  { first: 6, then: 18, more: 12, spared: 22, reach: 95 },
+  { first: 14, then: 26, more: 14, spared: 36, reach: 95 },   // (time enough to come in, let everybody down and be gone)
   { first: 5, then: 10, more: 7, spared: 14, reach: 95 },
   null,
   { first: 5, then: 12, more: 8, spared: 17, reach: 90 },

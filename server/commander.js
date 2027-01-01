@@ -15,6 +15,7 @@ export class Commander {
     this.minute = AUTO_TIME;
     this.day = DAY;   // minutes a day and night take, and what is put on the clock so that a change makes no jump
     this.lag = 0;
+    this.sky = null;   // what this battle began with (skies.js)
     this.capacity = game.battle?.size ?? LIMIT;
     this.bots = !!game.battle;
     this.vote = null;
@@ -37,12 +38,18 @@ export class Commander {
     this.resolve();
     this.tell();
   }
+  // a battle begins: another hour and other weather, if this server draws them (game.skies). What the commander has chosen stays
+  begins(skies = this.game.skies) {
+    const { game } = this; if (!skies) return;
+    this.sky = skies.next(game.current.map.meta.look, game.tick / TICK_RATE, this.day); this.lag = this.sky.lag; this.from = null; if (game.fire) game.fire.weather = null; this.tell();
+    game.log(`[game] begins with ${this.sky.first}${this.sky.cold ? ', snow on the ground' : ''}, at ${Math.floor((this.sky.hour + 24) % 24)} o'clock`);
+  }
   // the last one has left for good: whoever comes next finds everything as it is without a commander
   reset() {
     this.weather = 0;
     this.minute = AUTO_TIME;
+    this.lag = this.sky ? lagFor(this.game.tick / TICK_RATE, this.day, this.lag, DAY) : 0;
     this.day = DAY;
-    this.lag = 0;
     this.from = null;
     this.at = 0;
     this.capacity = this.game.battle?.full ?? LIMIT;
@@ -134,6 +141,7 @@ export class Commander {
     const { battle } = this.game, v = this.vote;
     const w = new Writer(128).u8(S.COMMANDER).u8(this.leader?.id || 0).u8(this.weather)
       .u16(this.minute).u8(battle?.level ?? 1).u8(this.bots).u8(this.capacity).u8(this.occupied).u8(!!battle).u8(this.day).f64(this.lag)
+      .u8(this.sky ? WEATHER.indexOf(this.sky.first) | (this.sky.cold ? 128 : 0) : 0).u32(this.sky?.seed || 0).f64(this.sky?.since || 0)
       .u8(!!this.from);
     if (this.from) {
       w.f64(this.at);

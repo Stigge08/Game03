@@ -10,7 +10,7 @@ export const ENV_FIELDS = [...Object.keys(KINDS.clear), 'wet', 'lying', 'hour'];
 
 export function matchWeatherAt(seconds, state, preview = {}) {
   const minute = state?.minute ?? AUTO_TIME;
-  const target = weatherAt(seconds, WEATHER[state?.weather] || preview.kind);
+  const target = weatherAt(seconds, WEATHER[state?.weather] || preview.kind, state?.sky);
   const clock = (t) => hourAt(t, state?.day, state?.lag);
   target.hour = minute === AUTO_TIME ? preview.hour ?? clock(seconds) : minute / 60;
   if (!state?.from || seconds >= state.at + ENV_FADE) return target;

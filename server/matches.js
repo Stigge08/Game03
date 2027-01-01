@@ -23,12 +23,12 @@ export class Matches {
   // options: for each Game; keeps: the first match goes on as it is when somebody comes, and is drawn by lot (otherwise the first person there starts it);
   // pauses: it stands still while nobody is in it (npm run dev)
   constructor(store, { map, dev = false, most = MOST, keeps = false, pauses = false, profiles = null, luck = Math.random, log = () => {}, ...options }) {
-    Object.assign(this, { store, dev, most, keeps, pauses, profiles, luck, log, options }); this.list = []; this.last = [];
+    Object.assign(this, { store, dev, most, keeps, pauses, profiles, luck, log, options }); this.list = []; this.last = []; this.ends = new Map();
     this.main = this.open(MAIN, prepare(store.read(map)), true);
     if (keeps && this.main.game.battle) { this.main.game.keeps = true; this.main.game.next = () => this.next(); const q = this.lot(); this.main.game.battle.start(1, q.mode); }
   }
   open(name, current, main = false) {
-    const game = new Game(current, { ...this.options, log: main ? this.log : (text, ...more) => this.log(`${name}: ${text}`, ...more) }); if (this.profiles) game.profiles = this.profiles;
+    const game = new Game(current, { ...this.options, ends: this.ends, log: main ? this.log : (text, ...more) => this.log(`${name}: ${text}`, ...more) }); if (this.profiles) game.profiles = this.profiles;
     const m = { id: main ? 'main' : randomBytes(4).toString('hex'), name, main, game, empty: 0, testing: this.dev ? new Testing(game) : null }; this.list.push(m); return m;
   }
   // the same map for a match of its own: what is packed is shared, what breaks is not

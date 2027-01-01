@@ -2,6 +2,9 @@
 // (index.js checks). The page asks for one by name; what it is, where it lands and whether there is room is settled here.
 // Models are only to look at: the server keeps where they lie, the page draws them (public/js/render/props.js).
 // A car is a car like any other: anyone can drive it, bots too, and it burns and comes back where it was put down.
+import { Skies } from './skies.js';
+import { AUTO_TIME } from '../shared/commander.js';
+import { moorings } from '../shared/works.js';
 import { berth, shipBy } from '../shared/ships.js';
 import { TARGETS, DISTANCES } from '../shared/range.js';
 import { BLASTS, BOOM } from '../shared/blast.js';
@@ -30,7 +33,7 @@ import { CONCRETE, GONE, K, WHOLE, M, MOST_HOUSES, STONE, WOOD, army, setHouses,
 import { OFTEN, place, village } from '../shared/build.js';
 import { HANGS, WALL, begin, beside, hookAt, openings } from '../shared/grapple.js';
 import { SAY } from '../shared/squad.js';
-import { flagName, letter, other } from '../shared/battle.js';
+import { parksOf, flagName, letter, other } from '../shared/battle.js';
 import { fortsOf, fromFort, inside, yard } from '../shared/fort.js';
 import { FLIERS, WHEELS, depotsOf, sideOf } from '../shared/fuel.js';
 import { AIR, ARMOUR, KINDS, NOBODY } from '../shared/emplacement.js';
@@ -108,6 +111,7 @@ const THINGS = {
   y_sink: { group: 'Amphibious transport', name: 'Blow it up: burnt out on land, it goes down in the water', does: (t, p, l) => t.afloat(p, l, (c) => { t.game.garage.hurt(c, 200, p); return YES('Blown up'); }, WADER) },
   b_sink: { group: 'Boats', name: 'Blow it up: it burns and goes down', does: (t, p, l) => t.afloat(p, l, (c) => { t.game.garage.hurt(c, 200, p); return YES('It goes down in some seconds'); }) },
   sh_deck: { group: 'Hangar ship', name: 'I stand on its deck', does: (t, p) => t.aboard(p, 'spawn_deck_1') },
+  b_jetty: { group: 'Vehicles', name: 'I stand on the jetty of this map', does: (t, p) => t.pier(p) },
   sh_boats: { group: 'Hangar ship', name: 'I stand in its boat hangar', does: (t, p) => t.aboard(p, 'spawn_boats_1') },
   sh_bridge: { group: 'Hangar ship', name: 'I stand on its bridge, high in the tower', does: (t, p) => t.aboard(p, 'place_commander') },
   sh_hook: { group: 'Hangar ship', name: 'I swim beside it: look up at the edge, Use shoots the hook', does: (t, p) => t.overboard(p) },
@@ -339,6 +343,7 @@ const THINGS = {
   } },
   repairs: { group: 'Village', name: 'Repair every house', does: (t) => { if (!t.map.houses) return NO('No houses here'); t.game.ruins.mendAll(); return YES('All as they were built'); } },
   away: { group: 'Match', name: 'All bots away', air: true, does: (t) => t.rest('away', 'No bots, and the match stands still') },
+  newSky: { group: 'Weather', name: 'Another hour and weather, as a new battle begins with', air: true, does: (t) => { const who = t.game.commander; if (who.weather || who.minute !== AUTO_TIME) return NO('The commander has set the weather or the hour: put both back to automatic first'); who.begins(t.skies ??= new Skies()); const { first, cold, hour } = who.sky; return YES(`${first[0].toUpperCase()}${first.slice(1)}${cold ? ', a cold day' : ''}, ${String(Math.floor((hour + 24) % 24)).padStart(2, '0')}:00`); } },
   finishRound: { group: 'Match', name: 'End solo test round and show results', air: true, does: (t,p) => {
     const b = t.game.battle;
     if (!b || b.winner || !p.team || b.people() !== 1) return NO('Only during a solo test battle');
@@ -350,6 +355,7 @@ const THINGS = {
   bt_attack: { group: 'Breakthrough', name: 'Start it · I attack, from the plane', air: true, down: true, does: (t, p) => t.breakthrough(p, true) },
   bt_defend: { group: 'Breakthrough', name: 'Start it · I defend', air: true, down: true, does: (t, p) => t.breakthrough(p, false) },
   bt_sector: { group: 'Breakthrough', name: 'The attackers take this sector now', air: true, down: true, does: (t) => t.pushed((P) => { P.opens = 0; P.fall(); return P.turn ? 'All taken: the round is over' : `On to sector ${P.sector}`; }) },
+  bt_cars: { group: 'Breakthrough', name: 'I attack, half way: cars and the tank come there now', air: true, down: true, does: (t, p) => t.parked(p) },
   bt_few: { group: 'Breakthrough', name: 'The attackers have 5 tickets left', air: true, down: true, does: (t) => t.pushed((P) => { P.battle.tickets[P.side] = 5; return '5 tickets left'; }) },
   bt_over: { group: 'Breakthrough', name: 'End this round now', air: true, down: true, does: (t) => t.pushed((P) => { P.over(); return P.round === 1 ? `The sides swap in ${P.turn} s` : 'The match is over'; }) },
   bt_break: { group: 'Breakthrough', name: 'The break between the rounds, for a minute', air: true, down: true, does: (t) => t.pushed((P) => { if (P.round > 1) t.breakthrough([...t.game.players.values()].find((p) => !p.bot && p.team), true); P.battle.push.over(); P.battle.push.turn = 60; return 'Round 2 starts in 60 s'; }) },
@@ -364,7 +370,7 @@ const THINGS = {
 };
 // What a line does with the test before it. Most begin a new one, and what the last one put there goes first. FOLLOWS act on what
 // is there, or change only him or the picture. ADDS put down single things to build with: they add up, but end a test that runs
-const FOLLOWS = new Set(('b_hurt b_hit b_sink y_hurt y_hit y_sink streetnade streetrocket grenadeWarning flat bare whole repair wreck h_hurt h_down h_side h_tail t_mine t_rocket t_shell idea gather follow helmet down foedies side_foe side_mate side_now side_gone medic blast heavy gun fall mend material camera inside rain fire clothes sights full t_hurt t_empty t_blown t_hole ' +
+const FOLLOWS = new Set(('newSky b_hurt b_hit b_sink y_hurt y_hit y_sink streetnade streetrocket grenadeWarning flat bare whole repair wreck h_hurt h_down h_side h_tail t_mine t_rocket t_shell idea gather follow helmet down foedies side_foe side_mate side_now side_gone medic blast heavy gun fall mend material camera inside rain fire clothes sights full t_hurt t_empty t_blown t_hole ' +
   'halfFar halfNear g_fill g_near g_foes t_foes hold_breach hold_bomb r_guns flares sounds radio mini_size mini_ahead mini_behind mini_all b_hole e_mend e_smoke f_low f_mend dusk repairs levelVillage square onwards away freeze back finishRound bt_attack bt_defend bt_sector bt_few bt_over bt_none undo clear localPair localPads split').split(' '));
 const ADDS = new Set('car h_put l_put t_put t_half house tall barn village cottage walls random targets far lineup aiming backs moves hold_show hold_low launch g_show g_low g_body range'.split(' '));
 export const kindOf = (id) => (FOLLOWS.has(id) || id.startsWith('class_') ? 'follows' : ADDS.has(id) || THINGS[id].model ? 'adds' : 'new');
@@ -380,6 +386,11 @@ export class Testing {
   breakthrough(p, attack) {
     const b = this.game.battle; if (!b || !p.team) return NO('Only in a battle'); if (b.places.length < 3) return NO('This map has too few flags');
     b.mode = 1; if ((b.bases[p.team - 1] === b.home) !== attack) b.bases = [b.bases[1], b.bases[0]]; b.begin(); this.game.guns?.open(); return this.rest('', `${attack ? 'You attack: jump at the green light, and take' : 'You defend: hold'} the ${b.flags.at(-1).deck ? 'ship' : 'base'} (HQ)`);
+  }
+  // the attack has come as far as the sector where its cars and tank stand from then on, and p is by them
+  parked(p) {
+    const a = this.breakthrough(p, true), b = this.game.battle, P = b?.push; if (!a.ok || !P) return a; P.opens = 0; while (P.sector <= (parksOf(b) || 2) && !P.turn) P.fall(); const lot = this.game.garage.bases?.[p.team - 1]; if (P.turn || !lot) return NO('This map has too few sectors');
+    p.s.air = 0; this.game.spawn(p, { x: lot.x, z: lot.z }); return YES(`Sector ${P.sector}. Your cars and tank come here; helicopters only at the base`);
   }
   // something about the round that runs; f: what it does, and gives what to say
   pushed(f) { const b = this.game.battle, P = b?.push; if (!P) return NO('Start Breakthrough first'); if (b.winner || P.turn) return NO('Wait for the next round'); if (b.rest) this.rest('', ''); return YES(f(P)); }
@@ -748,6 +759,11 @@ export class Testing {
     const { map, game } = this, { s } = p, hulls = map.houses?.hulls || [], h = hulls.find((q) => shipBy(map, game.battle?.bases?.[p.team - 1]) === q) || hulls[0]; if (!h) return NO('No hangar ship on this map: put one down in the map editor'); if (this.leaving) return NO('One moment'); if (s.hp <= 0) return NO('On your feet, please'); if (kind && map.cars.length >= MOST_CARS) return NO(`${MOST_CARS} vehicles is the most`);
     const q = berth(h, name); if (kind && map.cars.some((c) => Math.hypot(c.x - q.x, c.z - q.z) < 7 && Math.abs(c.y - q.y) < 5)) return NO('Something stands there already'); game.garage.out(p); Object.assign(s, { next: 0, act: 0, actT: 0, crouch: false, prone: false, air: 0, swim: 0, swimT: 0, lung: 0, grap: 0 }); this.stand(p, q, q.y, q.yaw);
     if (!kind) return { ...YES('Aboard'), yaw: q.yaw, pitch: 0 }; const c = kind === 4 ? newBoat(map, q.x, q.z, q.yaw) : newHeli(map, q.x, q.z, q.yaw, kind); c.idle = c.alone = 0; c.put = true; map.cars.push(c); this.own++; this.order.push('car'); sit(map, s, { car: map.cars.length, seat: 0 }); return { ...YES('You have it'), yaw: heading(c), pitch: 0 };
+  }
+  // on the deck of the jetty nearest to him, looking at where its boat lies
+  pier(p) {
+    const { map, game } = this, { s } = p; if (s.hp <= 0) return NO('On your feet, please'); const l = moorings(map).sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z)); if (!l.length) return NO('No jetty on this map: put one down in the map editor');
+    const q = l[0], yaw = Math.atan2(q.x - q.h.x, q.z - q.h.z); game.garage.out(p); Object.assign(s, { next: 0, act: 0, actT: 0, crouch: false, prone: false, air: 0, swim: 0, swimT: 0, lung: 0, grap: 0 }); this.stand(p, q.h, q.h.y, yaw); return { ...YES(map.cars.some((c) => c.kind === BOAT && !c.gone && Math.hypot(c.x - q.x, c.z - q.z) < 8) ? 'A boat lies at it' : 'On the jetty. Its boat is out'), yaw, pitch: -0.15 };
   }
   // a boat on the nearest wide water. seat: with him in it; crew: bots of his side with him; other: a second one ahead, empty or with an enemy crew; swim: he is in the water beside it
   boat(p, { seat = -1, crew = 0, other, swim = false }) {

@@ -91,7 +91,7 @@ export function* crushes(map, c, yaw, v, more = 0.25) {
   }
 }
 function mired(map, c, yaw, v) {
-  let slow = 99; for (const h of housesAt(map, c.x, c.z)) { if (army(h.m)) continue; const [u, w] = toHouse(h, c.x, c.z); if (Math.abs(u) < h.w * M.cell / 2 + 1 && Math.abs(w) < h.d * M.cell / 2 + 1 && c.y - TANK.cog < h.y + 2.5) slow = TANK.rubble; }
+  let slow = 99; for (const h of housesAt(map, c.x, c.z)) { if (army(h.m) || h.works) continue; const [u, w] = toHouse(h, c.x, c.z); if (Math.abs(u) < h.w * M.cell / 2 + 1 && Math.abs(w) < h.d * M.cell / 2 + 1 && c.y - TANK.cog < h.y + 2.5) slow = TANK.rubble; }
   for (const o of crushes(map, c, yaw, v)) return o && TANK.mire; return slow;
 }
 

@@ -18,7 +18,7 @@ test('every kind of land gets two bases, its flags, roads and houses, all on dry
     for (const p of [...battle.bases, ...battle.flags]) assert.ok(!wet(m, p), `${name}: ${p.x}, ${p.z} is under water`);
     for (const f of fortsOf(m)) { const y = heightAt(m, f.x, f.z); for (let a = 0; a < 16; a++) assert.ok(Math.abs(heightAt(m, f.x + Math.sin(a) * 38, f.z + Math.cos(a) * 38) - y) < 0.1, `${name}: a base on a slope`); for (const q of battle.flags) assert.ok(beyond(f, q.x, q.z) > 14); }
     const houses = m.houses.list.filter((h) => !army(h.m)); assert.ok(houses.length > 8 && m.houses.list.length <= 120, `${name}: ${houses.length} houses`); for (const h of houses) { assert.ok(!wet(m, h)); assert.ok(offRoad(roads, h.x, h.z) > 2, `${name}: a road through a house`); }
-    assert.ok(roads.length > 2 && roads.every((r) => r.length <= 81)); if (params.kind === 'inland') assert.ok(!ships); for (const s of ships || []) assert.ok(shipFits(m, s));
+    assert.ok(roads.length > (params.kind === 'islands' ? 0 : 2) && roads.every((r) => r.length <= 81)); if (params.kind === 'inland') assert.ok(!ships); for (const s of ships || []) assert.ok(shipFits(m, s));
   }
 });
 test('the file brings back the very same map, and one can drive or walk along its roads', () => {

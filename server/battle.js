@@ -6,7 +6,7 @@ import { count, down, points, report, prepareCareer } from './statistics.js';
 // The battle of the match (shared/battle.js): who is on which side, who holds the flags, the tickets, the score, and the
 // bots that fill the places people leave empty.
 import { Push } from './breakthrough.js';
-import { BREAKTHROUGH, MODES, OVER, POINTS, SIDES, TICKETS, WHY, drops, facing, friends, homeless, idle, inOrder, inZone, nearest, other, toFace } from '../shared/battle.js';
+import { parksOf, BREAKTHROUGH, MODES, OVER, POINTS, SIDES, TICKETS, WHY, drops, facing, friends, homeless, idle, inOrder, inZone, nearest, other, toFace } from '../shared/battle.js';
 import { TICK_RATE, groundAt, landing } from '../shared/sim.js';
 import { pushOut, toHouse, toWorld } from '../shared/houses.js';
 import { wrapAngle } from '../fieldkit/core/math.js';
@@ -33,12 +33,19 @@ export class Battle {
   // rest, for testing: 'away', no bots but those who were called for; 'still', they stand where they are and do nothing. The
   // match stands still meanwhile: no tickets, no flags, no winner
   open() {
-    const { map } = this.game.current; this.nav = new Nav(map); const at = lay(map, this.nav); if (!at) throw new Error(`no room for a battle on ${map.meta.name}`); this.bases = at.bases; this.home = at.bases[0]; const own = this.own = inOrder(at.flags, ...at.bases); const fort = fortAt(map, this.home), y = fort && yard(fort).yard, ship = shipBy(map, this.home); this.all = ship ? [...own, hqOn(ship)] : y ? [...own, { x: Math.round(y.x), z: Math.round(y.z), hq: true }] : own; this.places = this.own; this.ways = this.all.map((f) => this.toFlag(f)); this.nav.rescue(this.ways[0]); this.bots.open(); this.park(); this.fresh();
+    const { map } = this.game.current; this.nav = new Nav(map); const at = lay(map, this.nav); if (!at) throw new Error(`no room for a battle on ${map.meta.name}`); this.bases = at.bases; this.ground = { bases: at.bases, flags: at.flags }; this.known = new Map(); this.turnRound(); this.nav.rescue(this.ways[0]); this.bots.open(); this.park(); this.fresh();
+  }
+  // From which end this battle is fought: every new one on a map begins at the other end than the last, so that in Breakthrough the other base is
+  // attacked first, and A is always the flag nearest to it (the owner's wish). Both rounds of one battle are from the same end
+  turnRound() {
+    const { map } = this.game.current, { bases, flags } = this.ground, ends = this.game.ends, end = ends.get(map.meta.name) ? 0 : 1; ends.set(map.meta.name, end); const home = this.home = bases[end ? 0 : 1], own = this.own = inOrder(flags, home, bases[end ? 1 : 0]), fort = fortAt(map, home), y = fort && yard(fort).yard, ship = shipBy(map, home);
+    this.all = ship ? [...own, hqOn(ship)] : y ? [...own, { x: Math.round(y.x), z: Math.round(y.z), hq: true }] : own; this.places = this.own; this.ways = this.all.map((f) => this.toFlag(f));
   }
   // houses were put up or taken away: the squares under them, and every way worked out anew
-  rebuilt() { if (!this.nav) return; this.nav.around(); this.ways = this.all.map((f) => this.toFlag(f)); this.nav.rescue(this.ways[0]); this.bots.motor.open(); }
+  rebuilt() { if (!this.nav) return; this.known.clear(); this.nav.around(); this.ways = this.all.map((f) => this.toFlag(f)); this.nav.rescue(this.ways[0]); this.bots.motor.open(); }
   // the way to a flag; to one on a ship into the water by its side, from where the grappling hook goes up (bots.js, reboards)
-  toFlag(f) { const h = f.deck && shipAt(this.game.current.map, f.x, f.z); if (h) for (const side of [30, -30]) { const [x, z] = toWorld(h, side, 0); if (this.nav.passes(x, z)) return this.nav.field(x, z); } return this.nav.field(f.x, f.z); }
+  toFlag(f) { const key = `${f.x} ${f.z}`; if (!this.known.has(key)) this.known.set(key, this.fieldTo(f)); return this.known.get(key); }   // (kept: the flags are the same when the letters change)
+  fieldTo(f) { const h = f.deck && shipAt(this.game.current.map, f.x, f.z); if (h) for (const side of [30, -30]) { const [x, z] = toWorld(h, side, 0); if (this.nav.passes(x, z)) return this.nav.field(x, z); } return this.nav.field(f.x, f.z); }
   // flags and tickets as at the start of a battle, or of a round of Breakthrough (server/breakthrough.js)
   lay() { this.awake = new WeakSet(); this.flags = this.places.map((f) => ({ ...f, owner: 0, hold: 0 })); this.tickets = [0, TICKETS, TICKETS]; this.winner = 0; this.left = 0; this.bled = 0; this.game.current.map.wave = this.game.current.map.shut = null; this.push?.lay(); this.bots.fresh(); this.squads.fresh(); }
   // (own: the map's flags; all: with the HQ flag in the attackers' base as the last, which only Breakthrough has. The ways to all of them are kept)
@@ -47,7 +54,7 @@ export class Battle {
   count(team, bots) { let n = 0; for (const p of this.game.players.values()) if (p.team === team && (bots === undefined || !!p.bot === bots)) n++; return n; }
   people() { let n = 0; for (const p of this.game.players.values()) if (!p.bot) n++; return n; }
   // The first person here starts a match: a new battle, against bots as good as he asked for. It stays so until all have left
-  start(level, mode = 0) { this.mode = MODES[mode] ? mode : 0; this.met = false; this.level = LEVELS[level] ? level : 1; this.rest = ''; this.game.log(`[game] a new match, ${MODES[this.mode]}, ${LEVELS[this.level].toLowerCase()}`); this.begin(); }
+  start(level, mode = 0) { this.mode = MODES[mode] ? mode : 0; this.met = false; this.level = LEVELS[level] ? level : 1; this.rest = ''; this.game.log(`[game] a new match, ${MODES[this.mode]}, ${LEVELS[this.level].toLowerCase()}`); this.game.commander.begins(); this.begin(); }
   // how good the bots of a side are, as an index of LEVELS: the choice is for the enemy's; with people on both sides all bots are alike
   levelOf(team) { return this.count(other(team), false) ? this.level : 1; }
   // someone new: which squad, and so which side. Whoever was in this battle before (p.key, game.js) has his side and his score back
@@ -116,13 +123,21 @@ export class Battle {
   }
   // where cars stand at either base: a few places off the road but close to it, turned the way they drive out (garage.js keeps one there)
   park() {
-    const { map } = this.game.current, { motor } = this.bots, { nav } = motor; if (!nav || !map.cars?.length || !this.game.garage.on) return; const { roads } = map.meta, level = (x, z) => [[2, 0], [-2, 0], [0, 2], [0, -2]].every(([p, q]) => Math.abs(heightAt(map, x + p, z + q) - heightAt(map, x, z)) < 0.7);
-    this.game.garage.settle(this.bases.map((q) => {
-      const fort = fortAt(map, q); if (fort) return yard(fort).cars.map((p) => ({ ...p, near: 4 }));
-      const all = [], spots = []; for (let b = -44; b <= 44; b += 4) for (let a = -44; a <= 44; a += 4) { const x = q.x + a, z = q.z + b, k = nav.at(x, z), d = Math.hypot(a, b); if (d < 10 || !nav.open(x, z) || !level(x, z) || Math.min(...motor.ways.map((w) => w?.[k] ?? Infinity)) > 1e5) continue; const off = roads ? offRoad(roads, x, z) : 0; if (roads && off < 1.5) continue; all.push({ x, z, v: Math.abs(d - 24) + Math.min(40, Math.max(0, off - 3) * 1.5) }); }
-      for (const o of all.sort((m, n) => m.v - n.v)) { if (spots.length === PARKED) break; if (spots.some((p) => Math.hypot(p.x - o.x, p.z - o.z) < 7.5)) continue; const way = motor.ways.reduce((m, w) => (w && (!m || w[nav.at(o.x, o.z)] < m[nav.at(o.x, o.z)]) ? w : m), null), to = nav.next(way, o.x, o.z, 3) || [0, 0]; spots.push({ x: o.x, z: o.z, yaw: Math.atan2(to[0] - o.x, to[1] - o.z) }); }
-      return spots;
-    }), this.bases);
+    const { map } = this.game.current; if (!this.bots.motor.nav || !map.cars?.length || !this.game.garage.on) return;
+    this.game.garage.settle(this.bases.map((q) => { const fort = fortAt(map, q); return fort ? yard(fort).cars.map((p) => ({ ...p, near: 4 })) : this.lot(q); }), this.bases);
+  }
+  // the places for cars round q (a base, or a flag where the attackers of Breakthrough have theirs), the best first
+  lot(q) {
+    const { map } = this.game.current, { motor } = this.bots, { nav } = motor, { roads } = map.meta, level = (x, z) => [[2, 0], [-2, 0], [0, 2], [0, -2]].every(([p, q]) => Math.abs(heightAt(map, x + p, z + q) - heightAt(map, x, z)) < 0.7);
+    const all = [], spots = []; for (let b = -44; b <= 44; b += 4) for (let a = -44; a <= 44; a += 4) { const x = q.x + a, z = q.z + b, k = nav.at(x, z), d = Math.hypot(a, b); if (d < 10 || !nav.open(x, z) || !level(x, z) || Math.min(...motor.ways.map((w) => w?.[k] ?? Infinity)) > 1e5) continue; const off = roads ? offRoad(roads, x, z) : 0; if (roads && off < 1.5) continue; all.push({ x, z, v: Math.abs(d - 24) + Math.min(40, Math.max(0, off - 3) * 1.5) }); }
+    for (const o of all.sort((m, n) => m.v - n.v)) { if (spots.length === PARKED) break; if (spots.some((p) => Math.hypot(p.x - o.x, p.z - o.z) < 7.5)) continue; const way = motor.ways.reduce((m, w) => (w && (!m || w[nav.at(o.x, o.z)] < m[nav.at(o.x, o.z)]) ? w : m), null), to = nav.next(way, o.x, o.z, 3) || [0, 0]; spots.push({ x: o.x, z: o.z, yaw: Math.atan2(to[0] - o.x, to[1] - o.z) }); }
+    return spots;
+  }
+  // Breakthrough: the sector half way (parksOf) is the attackers', and from now on their cars and tank come there, by whichever of its flags has most room for
+  // them (the one further from the enemy, if it is all the same). Helicopters and boats stay at the base, and so does all that the defenders have
+  forward(team) {
+    const { garage } = this.game; if (!garage.on || !garage.bases || !this.bots.motor.nav) return; const foe = this.bases[other(team) - 1], half = parksOf(this); let best = null, most = 0;
+    for (const f of this.flags) { if (f.sector !== half) continue; const spots = this.lot(f), v = spots.length + Math.hypot(f.x - foe.x, f.z - foe.z) / 1e4; if (spots.length && v > most) { most = v; best = { f, spots }; } } if (best) garage.forward(team, best.f, best.spots);
   }
   // the sides change ends: one base is always a little better than the other
   again() {
@@ -134,7 +149,7 @@ export class Battle {
     }
     const next = this.game.next?.(); if (next) this.mode = next.mode;
     if (next?.current) return this.game.setMap(next.current);
-    this.swap(false); }
+    this.game.commander.begins(); this.turnRound(); this.bots.motor.relist(); this.bots.craft.lookouts.map = null; this.swap(false); }
   // to the other end of the map. going: the same match goes on (the second round), with everyone's score
   swap(going = true) {
     this.bases = [this.bases[1], this.bases[0]]; if (going && this.push) this.push.round = 2; this.begin(going); for (const h of this.game.current.map.houses?.list || []) h.dark = false; }

@@ -163,7 +163,7 @@ export function against(map, c, B = CAR_BODY) {
   if (c.kind >= BOAT && map.houses) for (const h of map.houses.hulls || []) { const [u, v] = toHouse(h, c.x, c.z); if (Math.abs(u) > 16 || v > BAY.to + 6 || v < BAY.from - 6) continue;   // (between the quays of a ship)
     let most = 0, rx = 0, rz = 0, way = 0; for (const [e, d] of RIM) { const X = k * e + s * d, Z = -s * e + k * d, [a, b] = toHouse(h, c.x + X, c.z + Z), o = Math.abs(a) - BAY.side; if (b < BAY.to && b > BAY.from && o > most) { most = o; rx = X; rz = Z; way = -Math.sign(a); } } if (most) hit(c, rx, rz, way * h.c, -way * h.s, most, 0.1, null, B); }
   if (map.houses) for (const [h, p] of partsBy(map, c.x, c.z, tank ? 4.6 : c.kind ? 7.2 : 3.4)) {   // walls: their corners against the car, and the car's rim against them. A tank only at what is of stone (yields)
-    if ((tank && yields(h, p)) || h.y + Math.min(p.b0, p.b1) > foot + (tank ? 2.6 : c.kind >= BOAT ? 2.8 : 1.9)) continue; const strike = tank ? rams(h) : hit; const over = (a, b, d) => h.y + partTop(p, a, b) > foot + 0.5 + tips * d;
+    if ((tank && yields(h, p)) || (!c.kind && p.block.k === KINDS_OF.fence && c.vx * c.vx + c.vz * c.vz > SNAPS * SNAPS) || h.y + Math.min(p.b0, p.b1) > foot + (tank ? 2.6 : c.kind >= BOAT ? 2.8 : 1.9)) continue; const strike = tank ? rams(h) : hit; const over = (a, b, d) => h.y + partTop(p, a, b) > foot + 0.5 + tips * d;
     for (const [a, b] of [[p.x0, p.z0], [p.x1, p.z0], [p.x0, p.z1], [p.x1, p.z1]]) { const [x, z] = inWorld(h, a, b), q = inside(x, z, 0.02); if (q && over(a, b, q[1])) strike(c, k * q[0] + s * q[1], -s * q[0] + k * q[1], k * q[2] + s * q[3], -s * q[2] + k * q[3], q[4], 0.1, null, B); }
     for (const [u, d] of RIM) { const rx = k * u + s * d, rz = -s * u + k * d, [a, b] = toHouse(h, c.x + rx, c.z + rz); if (a <= p.x0 || a >= p.x1 || b <= p.z0 || b >= p.z1 || !over(a, b, d)) continue; const o = [[a - p.x0, -1, 0], [p.x1 - a, 1, 0], [b - p.z0, 0, -1], [p.z1 - b, 0, 1]].sort((e, f) => e[0] - f[0])[0]; strike(c, rx, rz, o[1] * h.c + o[2] * h.s, -o[1] * h.s + o[2] * h.c, o[0], 0.1, null, B); }
   }
@@ -171,6 +171,13 @@ export function against(map, c, B = CAR_BODY) {
     const O = bodyOf(o); if (o === c || flies(o) || o.sunk > WATER.sinks || Math.hypot(o.x - c.x, o.z - c.z) > BOX.front + O.box.front + 1.2 || Math.abs(o.y - c.y) > 2) continue; const h = heading(o), S = Math.sin(h), Q = Math.cos(h);
     for (const e of O.round) { const p = inside(o.x + S * e, o.z + Q * e, O.wide); if (p) hit(c, k * p[0] + s * p[1], -s * p[0] + k * p[1], k * p[2] + s * p[3], -s * p[2] + k * p[3], p[4], 0.2, o, B, O); }
   }
+}
+// The fences a car is going through: [[house, [block, …]], …]. From SNAPS m/s on they don't stop it, and the server breaks them (garage.js)
+const SNAPS = 4;
+export function fences(map, c) {
+  if (c.kind || !map.houses || c.vx * c.vx + c.vz * c.vz <= SNAPS * SNAPS) return []; const out = new Map(), h = heading(c), s = Math.sin(h), k = Math.cos(h);
+  for (const [H, p] of partsBy(map, c.x, c.z, 3.4)) { if (p.block.k !== KINDS_OF.fence || H.y + Math.min(p.b0, p.b1) > c.y + 1 || H.y + Math.max(p.t0, p.t1) < c.y - 1) continue; for (let t = 0; t <= 6; t++) { const [x, z] = inWorld(H, p.x0 + (p.x1 - p.x0) * t / 6, p.z0 + (p.z1 - p.z0) * t / 6), dx = x - c.x, dz = z - c.z; if (Math.abs(dx * k - dz * s) < BOX.side + 0.1 && Math.abs(dx * s + dz * k) < BOX.front + 0.5) { if (!out.has(H)) out.set(H, new Set()); out.get(H).add(p.block); break; } } }
+  return [...out].map(([H, l]) => [H, [...l]]);
 }
 // What a tank goes straight through: wood, and the rubble on a floor. Walls of stone or plaster stop it
 export const yields = (h, p) => h.m === WOOD || p.block.k === KINDS_OF.floor;

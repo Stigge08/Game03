@@ -65,9 +65,14 @@ export function readBattle(r) {
 // while that is the HQ, where nobody drops in again, the sector behind it. The attackers: the sector they took last, and nowhere until their base is taken (homeless)
 // first: a defender who begins (squad.js): only the base that is attacked
 const hqFought = (b) => b.flags.some((f) => f.hq && f.sector === b.push.sector);
+// Breakthrough: once the attackers have taken the sector half way their cars and tank come there and no more at the base, so it stays a place to drop
+// in at, however far the fight has moved on (the owner's wish). Of the sectors with flags: the second of three or four, the third of five or six;
+// the base, if it is fought for, comes before them. 0: too few for that
+export const parksOf = (b) => { const base = b.flags.some((f) => f.hq) ? 1 : 0, n = sectorsIn(b) - base; return n > 1 ? base + Math.ceil(n / 2) : 0; };
+export const parksAt = (b, team, f) => { const half = b.push?.side === team ? parksOf(b) : 0; return half > 0 && b.push.sector > half && f.sector === half; };
 export function drops(b, team, first = false) {
   const P = b.push; if (first && P) return b.flags.filter((f) => f.hq); const here = P && (P.side === team ? P.sector - 1 : P.sector + (hqFought(b) ? 1 : 0)), alone = P && P.side !== team && b.flags.filter((f) => f.sector === here).length === 1;
-  return [...(homeless(b, team) ? [] : [{ ...b.bases[team - 1], base: true }]), ...b.flags.filter((f) => !f.hq && f.owner === team && Math.abs(f.hold) > (alone ? 99 : 60) && (!P || f.sector === here))];
+  return [...(homeless(b, team) ? [] : [{ ...b.bases[team - 1], base: true }]), ...b.flags.filter((f) => !f.hq && f.owner === team && Math.abs(f.hold) > (alone ? 99 : 60) && (!P || f.sector === here || parksAt(b, team, f)))];
 }
 // For the map to drop in on: why the defenders of Breakthrough can't drop in at flag f of theirs now, in a few words, or ''
 export function shutWhy(b, team, f, first = false) {

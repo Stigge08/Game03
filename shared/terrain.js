@@ -2,6 +2,7 @@
 // point. Maps are finished data: the generator runs once, in the editor or a script, and
 // everyone then loads the same numbers. (JavaScript engines round Math.sin and friends differently, so the same seed
 // can give different land in two browsers: never regenerate a map to share it.)
+import { LOOKS } from './weather.js';
 import { clamp, mulberry32 } from '../fieldkit/core/math.js';
 import { packHouses, setHouses, unpackHouses } from './houses.js';
 import { plant } from './trees.js';
@@ -9,15 +10,15 @@ import { KINDS, flood, raiseSea, shores } from './sea.js';
 
 export const CELL = 2, Q = 50, DRY = -32768;   // metres between points; heights are stored in 1/50 m; no water here
 export const SIZES = [512, 1024];              // the wire's positions reach 512 m from the middle
-export const DEFAULTS = { size: 1024, seedLand: 1, seedMountains: 1, seedWater: 1, hills: 0.45, mountains: 0.6, peak: 170, lakes: 3, rivers: 2, kind: 'inland', seedSea: 1, sea: 0.6, islands: 5, long: 0, beach: 0.5, seedPlace: 1, base1: 0, base2: 0, flags: 5, villages: 2, seedWoods: 1, woods: 0.5 };   // (kind: sea.js; what follows it, to beach, counts only with a sea; from seedPlace on: lay.js)
-const RANGE = { hills: [0, 1], mountains: [0, 1], peak: [40, 300], lakes: [0, 6], rivers: [0, 3], sea: [0.2, 0.9], islands: [2, 9], long: [0, 1], beach: [0, 1], base1: [0, 2], base2: [0, 2], flags: [3, 7], villages: [0, 4], woods: [0, 1] };
+export const DEFAULTS = { size: 1024, seedLand: 1, seedMountains: 1, seedWater: 1, hills: 0.45, mountains: 0.6, peak: 170, lakes: 3, rivers: 2, kind: 'inland', seedSea: 1, sea: 0.6, islands: 5, long: 0, beach: 0.5, seedPlace: 1, base1: 0, base2: 0, flags: 5, villages: 2, seedWoods: 1, woods: 0.5, layout: 0 };   // (kind: sea.js; what follows it, to beach, counts only with a sea; from seedPlace on: lay.js)
+const RANGE = { hills: [0, 1], mountains: [0, 1], peak: [40, 300], lakes: [0, 6], rivers: [0, 3], sea: [0.2, 0.9], islands: [2, 9], long: [0, 1], beach: [0, 1], base1: [0, 2], base2: [0, 2], flags: [3, 7], villages: [0, 4], woods: [0, 1], layout: [0, 1] };   // (layout 1: the flags lie close together in the middle, as on valley)
 
 export function cleanParams(p = {}) {
   const o = { ...DEFAULTS };
   if (SIZES.includes(p.size)) o.size = p.size;
   for (const k of ['seedLand', 'seedMountains', 'seedWater', 'seedSea', 'seedPlace', 'seedWoods']) if (Number.isInteger(p[k])) o[k] = p[k] >>> 0;
   for (const [k, [lo, hi]] of Object.entries(RANGE)) if (Number.isFinite(p[k])) o[k] = clamp(p[k], lo, hi);
-  if (KINDS.includes(p.kind)) o.kind = p.kind; o.islands = Math.round(o.islands); o.lakes = Math.round(o.lakes); o.rivers = Math.round(o.rivers); o.flags = Math.round(o.flags); o.base1 = Math.round(o.base1); o.base2 = Math.round(o.base2); o.villages = Math.round(o.villages);
+  if (KINDS.includes(p.kind)) o.kind = p.kind; o.islands = Math.round(o.islands); o.lakes = Math.round(o.lakes); o.rivers = Math.round(o.rivers); o.flags = Math.round(o.flags); o.base1 = Math.round(o.base1); o.base2 = Math.round(o.base2); o.villages = Math.round(o.villages); o.layout = Math.round(o.layout);
   return o;
 }
 
@@ -130,7 +131,7 @@ function placeSpawn(m) {   // the flattest dry ground near the middle
   for (let z = -H; z <= H; z += 16) for (let x = -H; x <= H; x += 16) { const [mean, dev, , low] = survey(m, x, z, 14), score = dev * 6 + Math.hypot(x, z) * 0.02 + mean * 0.1; if ((!sea || low > 1.2) && score < best.score && waterAt(m, x, z) === null) best = { score, x: Math.round(x), z: Math.round(z) }; }
   m.meta.spawn = { x: best.x, z: best.z };
 }
-function eachIn(m, x, z, r, fn) {
+export function eachIn(m, x, z, r, fn) {
   const { n, half } = m, i0 = Math.max(0, Math.floor((x - r + half) / CELL)), i1 = Math.min(n - 1, Math.ceil((x + r + half) / CELL)), j0 = Math.max(0, Math.floor((z - r + half) / CELL)), j1 = Math.min(n - 1, Math.ceil((z + r + half) / CELL));
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(j * n + i, i * CELL - half, j * CELL - half);
 }
@@ -203,42 +204,49 @@ function makeRivers(m, P, lakes) {
     let pts = path.map(place); if (to) { const [x, z] = pts[pts.length - 1], d = Math.hypot(to.x - x, to.z - z), c = Math.ceil(d / G); for (let i = 1; i <= c; i++) pts.push([mix(x, to.x, i / c), mix(z, to.z, i / c)]); }
     for (let t = 0; t < 3; t++) { const o = [pts[0]]; for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [pts[i], pts[i + 1]]; o.push([mix(a[0], b[0], 0.25), mix(a[1], b[1], 0.25)], [mix(a[0], b[0], 0.75), mix(a[1], b[1], 0.75)]); } o.push(pts[pts.length - 1]); pts = t < 2 ? o : o.filter((_, i) => i % 2 === 0 || i === o.length - 1); }
     pts = pts.map((p, i) => { const r = Math.min(9, i, pts.length - 1 - i); let x = 0, z = 0; for (let a = -r; a <= r; a++) { x += pts[i + a][0]; z += pts[i + a][1]; } return [x / (2 * r + 1), z / (2 * r + 1)]; });   // rounded bends
-    const N = pts.length, far = [0]; for (let i = 1; i < N; i++) far.push(far[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    let out = 0, end = N - 1; while (out < N - 1 && inLake(from, ...pts[out])) out++; if (low !== null) { end = out; while (end < N - 1 && !(to ? inLake(to, ...pts[end]) : heightAt(m, ...pts[end]) < low - 0.1)) end++; }
-    // how high it can lie at most: under the lower of its banks, never rising, level where it leaves one water and gets to the next
-    const cap = new Float64Array(N), wide = (i) => 2.6 + Math.min(3.6, far[i] / 170) + (from.high ? 0 : 1.2); let l = from.level;
-    for (let i = 0; i < N; i++) {
-      const [x, z] = pts[i], [ax, az] = pts[Math.max(0, i - 2)], [bx, bz] = pts[Math.min(N - 1, i + 2)], d = Math.hypot(bx - ax, bz - az) || 1, w = wide(i) + 3, u = (bz - az) / d * w, v = -(bx - ax) / d * w;
-      if (i > out && far[i] - far[out] > 7) l = Math.min(l, heightAt(m, x, z) - 0.7, heightAt(m, x + u, z + v) - 0.45, heightAt(m, x - u, z - v) - 0.45); if (low !== null) l = i >= end || far[end] - far[i] < (to ? 11 : 20) ? low : Math.max(l, low); cap[i] = l;
-    }
-    let cut = 0; for (let i = out; i < end; i++) cut = Math.max(cut, heightAt(m, ...pts[i]) - cap[i]); if (cut > 26) return null;   // (no canyon through a mountain)
-    // steps: a pool as long as the land falls by one drop, lying as low as its lower end; then the fall, two metres long
-    const level = cap.slice(), steep = new Float32Array(N), fall = new Uint8Array(N);
-    for (let i = out; i < end;) {
-      let j = i; while (j < end && far[j] - far[i] < 26) j++; if (j <= i || (cap[i] - cap[j]) / (far[j] - far[i]) < CALM) { i++; continue; }
-      const drop = 2.5 + rnd() * 5.5; let e = i; while (e < end && (cap[i] - cap[e] < drop || far[e] - far[i] < 5)) e++; const y = cap[e], flat = far[e] - far[i];
-      for (let q = i; q <= e; q++) { level[q] = Math.min(level[q], y + 0.02 * (far[e] - far[q])); steep[q] = 1; } if (flat > 0) fall[i] = 1; i = e + (e === i ? 1 : 0);
-    }
-    for (let i = 1; i < N; i++) level[i] = Math.min(level[i], level[i - 1]);
-    for (let i = N - 1; i > out + 1; i--) level[i - 1] = Math.min(level[i - 1], level[i] + Math.max(0.05, (far[i] - far[i - 1]) * 2.4));   // (no fall so steep that its water would go through the rock)
-    const drops = level.map((_, i) => level[Math.max(0, i - 2)] - level[Math.min(N - 1, i + 2)]), soft = steep.map((_, i) => { let a = 0, b = 0; for (let q = Math.max(0, i - 5); q <= Math.min(N - 1, i + 5); q++) { a += steep[q]; b++; } return a / b; });
-    // carve: every point of the grid takes the nearest point of the river
-    const D = new Map(); pts.forEach(([x, z], i) => eachIn(m, x, z, REACH, (q, gx, gz) => { const d = Math.hypot(gx - x, gz - z), e = D.get(q); if (!e || d < e[0]) D.set(q, [d, i]); }));
-    for (const [q, [d, i]] of D) {
-      const x = (q % n) * CELL - m.half, z = Math.floor(q / n) * CELL - m.half; if (lakes.some((o) => inLake(o, x, z)) || (sea && m.h[q] < sea.level - 0.6)) continue;   // (out in the sea it has no banks)
-      const mouth = low !== null ? smooth(26, 0, far[end] - far[i]) : 0, hw = wide(i) + 0.7 * soft[i] + mouth * 3, L = level[i]; let pool = 0; for (let b = 0; b < 4 && i - b >= 0; b++) if (fall[i - b]) pool = 1;   // (deep under a fall)
-      if (beds[q] && d >= hw) continue;   // (two that run into the same lake: the banks of one never fill in the other)
-      if (d < hw) m.h[q] = L - 0.3 - (1 + hw * 0.16 + pool * 0.9 + Math.min(2.4, drops[i] * 0.3)) * (1 - (d / hw) ** 2);
-      else { const bank = L + 0.3 + (d - hw) * mix(0.1, 0.5, soft[i]); m.h[q] = mix(bank, m.h[q], smooth(2, mix(24, 9, soft[i]), d - hw)); if (m.h[q] < bank && d < hw + 6) m.h[q] = L + 0.3 + (d - hw) * 0.05; }
-      if (d < hw + CELL * 2) m.w[q] = L; else if (m.w[q] > m.h[q]) m.h[q] = m.w[q] + 0.2;
-    }
-    for (const [q, [d, i]] of D) if (d < wide(i) + 6) beds[q] = 1;
+    const N = pts.length; let out = 0, end = N - 1; while (out < N - 1 && inLake(from, ...pts[out])) out++; if (low !== null) { end = out; while (end < N - 1 && !(to ? inLake(to, ...pts[end]) : heightAt(m, ...pts[end]) < low - 0.1)) end++; }
+    if (!carve(m, pts, { out, end, low, lake: !!to, level: from.level, high: from.high, beds, rnd, most: 26, skip: (q, x, z) => lakes.some((o) => inLake(o, x, z)) || (sea && m.h[q] < sea.level - 0.6) })) return null;   // (no canyon through a mountain; out in the sea it has no banks)
     for (const [x, z] of pts) { const i = Math.round((x + m.half) / G), j = Math.round((z + m.half) / G); if (lakes.some((o) => Math.hypot(x - o.x, z - o.z) < o.r * 1.4 + 10)) continue; for (let b = -5; b <= 5; b++) for (let a = -5; a <= 5; a++) if (i + a >= 0 && j + b >= 0 && i + a < gn && j + b < gn) taken[(j + b) * gn + i + a] = 1; }
     from.out = true; return to;
   }
 }
+// The bed of a river along pts [[x, z], …], from index `out` to `end`, and its water. level: as high as it begins, low: the level of the water it
+// ends in (null: none; lake: that is a lake). width: half of it, or it grows on its way. deep: of its middle in m, or by its width. most: m it may cut through the land; beds: the
+// points that are some river's already; skip(k, x, z): what stays as it is. Gives false, with nothing changed, where the land is too high
+export function carve(m, pts, { out, end, low, lake, level: top, high, width: W = 0, deep = 0, beds, rnd, most, skip }) {
+  const { n } = m, N = pts.length, far = [0]; for (let i = 1; i < N; i++) far.push(far[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  // how high it can lie at most: under the lower of its banks, never rising, level where it leaves one water and gets to the next
+  const cap = new Float64Array(N), wide = (i) => W || 2.6 + Math.min(3.6, far[i] / 170) + (high ? 0 : 1.2); let l = top;
+  for (let i = 0; i < N; i++) {
+    const [x, z] = pts[i], [ax, az] = pts[Math.max(0, i - 2)], [bx, bz] = pts[Math.min(N - 1, i + 2)], d = Math.hypot(bx - ax, bz - az) || 1, w = wide(i) + 3, u = (bz - az) / d * w, v = -(bx - ax) / d * w;
+    if (i > out && far[i] - far[out] > 7) l = Math.min(l, heightAt(m, x, z) - 0.7, heightAt(m, x + u, z + v) - 0.45, heightAt(m, x - u, z - v) - 0.45); if (low !== null) l = i >= end || far[end] - far[i] < (lake ? 11 : 20) ? low : Math.max(l, low); cap[i] = l;
+  }
+  let cut = 0; for (let i = out; i < end; i++) cut = Math.max(cut, heightAt(m, ...pts[i]) - cap[i]); if (cut > most) return false;
+  // steps: a pool as long as the land falls by one drop, lying as low as its lower end; then the fall, two metres long
+  const level = cap.slice(), steep = new Float32Array(N), fall = new Uint8Array(N);
+  for (let i = out; i < end;) {
+    let j = i; while (j < end && far[j] - far[i] < 26) j++; if (j <= i || (cap[i] - cap[j]) / (far[j] - far[i]) < CALM) { i++; continue; }
+    const drop = 2.5 + rnd() * 5.5; let e = i; while (e < end && (cap[i] - cap[e] < drop || far[e] - far[i] < 5)) e++; const y = cap[e], flat = far[e] - far[i];
+    for (let q = i; q <= e; q++) { level[q] = Math.min(level[q], y + 0.02 * (far[e] - far[q])); steep[q] = 1; } if (flat > 0) fall[i] = 1; i = e + (e === i ? 1 : 0);
+  }
+  for (let i = 1; i < N; i++) level[i] = Math.min(level[i], level[i - 1]);
+  for (let i = N - 1; i > out + 1; i--) level[i - 1] = Math.min(level[i - 1], level[i] + Math.max(0.05, (far[i] - far[i - 1]) * 2.4));   // (no fall so steep that its water would go through the rock)
+  const drops = level.map((_, i) => level[Math.max(0, i - 2)] - level[Math.min(N - 1, i + 2)]), soft = steep.map((_, i) => { let a = 0, b = 0; for (let q = Math.max(0, i - 5); q <= Math.min(N - 1, i + 5); q++) { a += steep[q]; b++; } return a / b; });
+  // carve: every point of the grid takes the nearest point of the river
+  const D = new Map(); pts.forEach(([x, z], i) => eachIn(m, x, z, Math.max(REACH, W + 26), (q, gx, gz) => { const d = Math.hypot(gx - x, gz - z), e = D.get(q); if (!e || d < e[0]) D.set(q, [d, i]); }));
+  for (const [q, [d, i]] of D) {
+    const x = (q % n) * CELL - m.half, z = Math.floor(q / n) * CELL - m.half; if (skip(q, x, z)) continue;
+    const mouth = low !== null ? smooth(26, 0, far[end] - far[i]) : 0, hw = wide(i) + 0.7 * soft[i] + mouth * 3, L = level[i]; let pool = 0; for (let b = 0; b < 4 && i - b >= 0; b++) if (fall[i - b]) pool = 1;   // (deep under a fall)
+    if (beds[q] && d >= hw) continue;   // (two that run into the same lake: the banks of one never fill in the other)
+    if (d < hw) m.h[q] = L - 0.3 - ((deep || 1 + hw * 0.16) + pool * 0.9 + Math.min(2.4, drops[i] * 0.3)) * (1 - (d / hw) ** 2);
+    else { const bank = L + 0.3 + (d - hw) * mix(0.1, 0.5, soft[i]); m.h[q] = mix(bank, m.h[q], smooth(2, mix(24, 9, soft[i]), d - hw)); if (m.h[q] < bank && d < hw + 6) m.h[q] = L + 0.3 + (d - hw) * 0.05; }
+    if (d < hw + CELL * 2) m.w[q] = L; else if (m.w[q] > m.h[q]) m.h[q] = m.w[q] + 0.2;
+  }
+  for (const [q, [d, i]] of D) if (d < wide(i) + 6) beds[q] = 1;
+  return true;
+}
 // The water's level is known a little way in under its banks. Beside a fall it is the lower one there, or thin points of water stand up out of the edge
-function hem(m) {
+export function hem(m) {
   const { n, h, w } = m, level = w.slice(), known = Uint8Array.from(w, (v, k) => (v > h[k] ? 1 : 0));
   for (let ring = 1; ring < 4; ring++) for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
     const k = j * n + i; if (known[k] || w[k] <= DRY) continue; let low = Infinity; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const q = k + b * n + a; if (known[q] && known[q] <= ring) low = Math.min(low, level[q]); }
@@ -297,12 +305,15 @@ export function decodeMap(buf) {   // throws on anything that isn't a sound map 
   m.meta = { name: String(head.name || 'untitled').slice(0, 40), params: head.params ? cleanParams(head.params) : null, spawn: point(head.spawn), course: null };
   // what a finished map may say of itself: where the flags and bases are (battle), roads [half width, x, z, x, z, …], and
   // where the woods are kept clear [x, z, radius] or thinned [x, z, radius, the share that stays] (trees.js)
-  const rows = (l, ok) => { if (!Array.isArray(l) || l.length > 200 || !l.every((o) => Array.isArray(o) && o.length <= 81 && o.every(Number.isFinite) && ok(o))) throw new Error('bad list in map'); return l; };
+  const rows = (l, ok, most = 200) => { if (!Array.isArray(l) || l.length > most || !l.every((o) => Array.isArray(o) && o.length <= 81 && o.every(Number.isFinite) && ok(o))) throw new Error('bad list in map'); return l; };
   if (head.battle) { const { bases, flags } = head.battle; if (bases?.length !== 2 || !(flags?.length >= 1 && flags.length <= 8)) throw new Error('bad battle in map'); m.meta.battle = { bases: bases.map((p) => point(p)), flags: flags.map((p) => point(p)) }; }
-  if (head.roads) m.meta.roads = rows(head.roads, (o) => o.length >= 5 && o.length & 1 && o[0] > 0); if (head.clear) m.meta.clear = rows(head.clear, (o) => o.length === 3); if (head.thin) m.meta.thin = rows(head.thin, (o) => o.length === 4 && o[2] > 0);
+  if (head.roads) m.meta.roads = rows(head.roads, (o) => o.length >= 5 && o.length & 1 && o[0] > 0); if (head.clear) m.meta.clear = rows(head.clear, (o) => o.length === 3, 900); if (head.thin) m.meta.thin = rows(head.thin, (o) => o.length === 4 && o[2] > 0);
+  if (head.paths) m.meta.paths = rows(head.paths, (o) => o.length >= 5 && o.length & 1 && o[0] > 0);   // roads drawn by hand; they are the last ones in `roads` too (lay.js)
   if (head.forts) { m.meta.forts = rows(head.forts, (o) => o.length === 3 && Number.isInteger(o[2]) && o[2] >= 0 && o[2] < 16); for (const [x, z] of m.meta.forts) point({ x, z }); }   // military bases (fort.js)
   if (head.woods) { const [seed, share] = head.woods; if (!Number.isInteger(seed) || seed < 0 || seed > 100000 || !(share >= 0 && share <= 1)) throw new Error('bad woods in map'); m.meta.woods = [seed, share]; } if (head.laid) m.meta.laid = true;   // (laid: its roads were found by lay.js, and are found anew when something moves)
-  if (head.look === 'tropical') m.meta.look = head.look;   // pale sand, turquoise water, lush grass, and never any snow
+  if (head.grown) m.meta.grown = rows(head.grown, (o) => o.length === 4 && o[2] > 0 && o[3] >= 0 && o[3] <= 1, 400);   // trees planted or cleared by hand (trees.js)
+  if (head.ready === true) m.meta.ready = true;   // whoever made it calls it ready; without it, it is work in progress (the editor's list)
+  if (Object.hasOwn(LOOKS, head.look ?? '')) m.meta.look = head.look;   // northern, autumn, winter, tropical (weather.js)
   if (head.lamps) { m.meta.lamps = rows(head.lamps, (o) => o.length === 3 && Number.isInteger(o[2]) && o[2] >= 0 && o[2] < 16); if (m.meta.lamps.length > 60) throw new Error('too many streetlights in map'); }   // streetlights put there by hand (street.js)
   if (head.sea) { const { level, open } = head.sea; if (!Number.isFinite(level) || Math.abs(level) > 600 || !Number.isInteger(open) || open < 1 || open > 15) throw new Error('bad sea in map'); m.meta.sea = { level, open }; }
   // hangar ships that are a side's base: [x, z, turn, side]. (Without a side they are from the editor's first days, when they belonged to nobody: left out)

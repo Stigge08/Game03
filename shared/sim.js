@@ -600,9 +600,9 @@ export function step(map, s, input, shot) {
   const k = s.grounded ? 0.17 : 0.03, go = wants || s.grounded ? 1 : 0;
   s.vx += (dx * speed - s.vx) * k * go; s.vz += (dz * speed - s.vz) * k * go;
   if (Math.abs(s.vx) < 0.01) s.vx = 0; if (Math.abs(s.vz) < 0.01) s.vz = 0;
-  if (s.grounded && (s.vx || s.vz)) {   // too steep: only along the slope or down it
+  if (s.grounded && (s.vx || s.vz)) {   // too steep: only along the slope or down it (on a floor or a bridge the land under it doesn't matter)
     const e = 0.8, gx = (heightAt(map, s.x + e, s.z) - heightAt(map, s.x - e, s.z)) / (2 * e), gz = (heightAt(map, s.x, s.z + e) - heightAt(map, s.x, s.z - e)) / (2 * e), g = Math.hypot(gx, gz);
-    if (g > MOVE.slope) { const up = (s.vx * gx + s.vz * gz) / g; if (up > 0) { s.vx -= up * gx / g; s.vz -= up * gz / g; } }
+    if (g > MOVE.slope && !(map.houses && groundAt(map, s.x, s.z, s.y) > heightAt(map, s.x, s.z) + 0.02)) { const up = (s.vx * gx + s.vz * gz) / g; if (up > 0) { s.vx -= up * gx / g; s.vz -= up * gz / g; } }
   }
   const tall = s.crouch ? MOVE.low : MOVE.tall, H = map.half - MOVE.margin;
   let [x, z] = collide(map, s, s.x + s.vx * DT, s.z + s.vz * DT, tall);

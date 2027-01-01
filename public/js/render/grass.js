@@ -17,8 +17,8 @@ import { Q } from './quality.js';
 // what the land is like at a place. Shared by the land's material, the grass's and the water's mirror: they must agree.
 export const NATURE = `
 uniform sampler2D ash; uniform vec2 ashSpan; vec2 ashAt(vec2 p){ return textureLod(ash, (p + ashSpan.x) * ashSpan.y, 0.).rg; }
-vec3 meadow(float big, float mid){ vec3 c = mix(mix(vec3(.075, .118, .032), vec3(.052, .132, .024), tropic), mix(vec3(.165, .185, .062), vec3(.15, .225, .045), tropic), big * .7 + mid * .45 - .1); return mix(c, vec3(.25, .215, .105), smoothstep(.55, .8, big + mid * .25 - .08) * .6 * (1. - .6 * tropic)); }   // (tropic 1: lusher, and hardly any of it dry)
-float grows(float y, float slope, float wet, float big, float mid){ float alt = y + (big - .5) * 46. + (mid - .5) * 14.; return (1. - smoothstep(56., 84., alt)) * (1. - smoothstep(.12, .2, slope + (mid - .5) * .12)) * smoothstep(.55, 1.2, wet + (mid - .5) * .9); }`;
+vec3 meadow(float big, float mid){ vec3 c = mix(mix(vec3(.075, .118, .032), vec3(.052, .132, .024), tropic), mix(vec3(.165, .185, .062), vec3(.15, .225, .045), tropic), big * .7 + mid * .45 - .1); c = mix(c, mix(vec3(.15, .122, .045), vec3(.235, .175, .075), big * .7 + mid * .45 - .1), season.x * .88); c = mix(c, mix(mix(vec3(.092, .102, .036), vec3(.18, .158, .066), big * .7 + mid * .45 - .1), vec3(.15, .088, .085), smoothstep(.56, .74, mid) * .55), season.y); return mix(c, vec3(.25, .215, .105), smoothstep(.55, .8, big + mid * .25 - .08) * .6 * (1. - .6 * tropic)); }   // (tropic 1: lusher, and hardly any of it dry)
+float grows(float y, float slope, float wet, float big, float mid){ float alt = y + (big - .5) * 46. + (mid - .5) * 14.; return (1. - smoothstep(56., 84., alt + 20. * season.y)) * (1. - smoothstep(.12, .2, slope + (mid - .5) * .12)) * smoothstep(.55, 1.2, wet + (mid - .5) * .9); }`;
 
 // blades: how many of a patch's list are drawn, out to `to` metres; seg: pieces along a blade
 const LEVELS = [{ to: 7, blades: 1400, seg: 3 }, { to: 15, blades: 560, seg: 2 }, { to: 32, blades: 170, seg: 1 }, { to: 70, blades: 40, seg: 1 }], END = LEVELS[LEVELS.length - 1].to, BENT = 8;

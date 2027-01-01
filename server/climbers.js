@@ -18,7 +18,7 @@ export class Climbers {
   update() { const { map } = this.game.current; if (this.map !== map) { this.map = map; this.of = new Map(); this.run = null; } if (!map.houses) return; this.run ??= this.search(map); for (let k = 0; k < 3 && this.run; k++) if (this.run.next().done) this.run = null; }
   *search(map) {
     const { flags } = this.battle; for (const h of [...map.houses.list]) {
-      yield; const known = this.of.get(h); if (known?.again === h.again || army(h.m) || !flags.some((f) => Math.hypot(f.x - h.x, f.z - h.z) < NEAR)) continue; const { again } = h, list = [];
+      yield; const known = this.of.get(h); if (known?.again === h.again || army(h.m) || h.works || !flags.some((f) => Math.hypot(f.x - h.x, f.z - h.z) < NEAR)) continue; const { again } = h, list = [];
       for (const o of openings(h)) { yield; if (h.again !== again) break; const s = this.spot(map, h, o); if (!s) continue; if (o.roof) { yield; if (!this.crest(map, h, s)) continue; for (let f = 0; f < flags.length; f++) { const F = flags[f], d = Math.hypot(F.x - s.post.x, F.z - s.post.z); if (d > NEAR || d < 14 || (F.x - o.x) * o.ox + (F.z - o.z) * o.oz > -2) continue; yield; const v = this.craft.lookouts.view(map, s.post.x, s.post.y + EYE, s.post.z, F); if (v >= 0.4) (s.sees ??= {})[f] = v; } } list.push(s); }
       if (h.again === again) this.of.set(h, { again, list });
     }
@@ -38,7 +38,7 @@ export class Climbers {
   }
   up(p) { const c = p.bot.climb; return !!c && c.phase !== 'to'; }
   // on a roof, however he came there
-  roof(map, s) { return s.grounded && s.y > heightAt(map, s.x, s.z) + 1.5 ? housesAt(map, s.x, s.z).find((h) => !army(h.m) && s.y > h.y + h.n * 3 - 0.35 && !indoors(map, s.x, s.y, s.z)) || null : null; }
+  roof(map, s) { return s.grounded && s.y > heightAt(map, s.x, s.z) + 1.5 ? housesAt(map, s.x, s.z).find((h) => !army(h.m) && !h.works && s.y > h.y + h.n * 3 - 0.35 && !indoors(map, s.x, s.y, s.z)) || null : null; }
   free(p) { const b = p.bot; return !(b.house || b.watch || b.run || b.aid || b.cover || b.trip || b.mend || b.post || b.hunt || b.creep || b.raid || b.lay || b.lie || b.throwing || b.shell || b.calling || b.leaves || b.foe) && p.s.weapon === 1 && p.s.grounded && !p.s.act; }
   // ---- b.climb: { at: the spot, why: 'watch', 'window' or 'lead', phase: 'to', 'aim', 'rope', 'on', 'down', till } ----  a few times a second (fieldcraft.js, look)
   look(p, f, flag, now) {

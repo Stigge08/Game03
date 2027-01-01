@@ -12,7 +12,7 @@ import { CONCRETE, K, M, DAMAGED, GONE, PLASTER, PROPS, STONE, WHOLE, WOOD, loos
 import { plant } from '../shared/trees.js';
 import { place } from '../shared/build.js';
 import { modesOf } from '../shared/modes.js';
-import { MapStore } from '../server/maps.js';
+import { MapStore, sharedMaps } from '../server/maps.js';
 
 const LAND = { kind: 'island', size: 1024, seedLand: 17, seedMountains: 119, seedWater: 221, seedSea: 527, sea: 0.86, long: 0.8, mountains: 0.6, hills: 0.5, peak: 110, beach: 0.6, lakes: 0, rivers: 0, seedPlace: 17, base1: 2, base2: 2, flags: 5, villages: 1, seedWoods: 17, woods: 0.4 };
 const SHIPS = [[40, -400, 4], [-60, 415, 12]];
@@ -116,6 +116,6 @@ export function ocean(log = () => {}) {
   footing(map); map.trees = plant(map); return { map, missing };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [out = 'ocean'] = process.argv.slice(2), store = new MapStore(join(dirname(fileURLToPath(import.meta.url)), '..', 'maps')), { map, missing } = ocean((t) => /heaps/.test(t) && console.log(t)); map.meta.name = out; store.save(out, encodeMap(map));
+  const [out = 'ocean'] = process.argv.slice(2), store = new MapStore(join(dirname(fileURLToPath(import.meta.url)), '..', 'maps'), undefined, sharedMaps(join(dirname(fileURLToPath(import.meta.url)), '..'))), { map, missing } = ocean((t) => /heaps/.test(t) && console.log(t)); map.meta.name = out; store.save(out, encodeMap(map));
   console.log(`maps/custom/${out}.g3map: ${map.houses.list.length} houses, ${map.trees.n} trees, ships ${JSON.stringify(map.meta.ships)}, landing ${JSON.stringify(map.meta.battle.bases)}`); for (const q of modesOf(map)) console.log(q.name, q.ready ? 'ready' : q.lacks.map((l) => l.text).join('; ')); if (missing.length) console.log('no room for', missing.join(', '));
 }

@@ -48,5 +48,5 @@ export class Rooms {
   // the place of the plan he stands nearest to, or -1
   nearest(plan, s, most = 1.2) { let best = -1, least = most; plan.at.forEach((o, k) => { if (Math.abs(o.y - s.y) > 0.7) return; const d = Math.hypot(o.x - s.x, o.z - s.z); if (d < least) { least = d; best = k; } }); return best; }
   // the house he is in, or null
-  house(map, s) { for (const h of map.houses?.list || []) { const [a, b] = toHouse(h, s.x, s.z); if (Math.abs(a) < h.w * M.cell / 2 && Math.abs(b) < h.d * M.cell / 2 && s.y > h.y - 1.5) return h; } return null; }
+  house(map, s) { for (const h of map.houses?.list || []) { if (h.works) continue; const [a, b] = toHouse(h, s.x, s.z); if (Math.abs(a) < h.w * M.cell / 2 && Math.abs(b) < h.d * M.cell / 2 && s.y > h.y - 1.5) return h; } return null; }
 }

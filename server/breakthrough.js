@@ -1,7 +1,7 @@
 // Breakthrough: one side attacks, the other holds. The flags lie in three sectors, after the attackers' own base if it is a military one (its HQ flag), taken one after another; what is taken stays
 // taken. Only the attackers have tickets. After one round the sides change ends and jobs, on the same ground, and whoever got
 // furthest has won. battle.js counts and lays out, this says when a sector falls and a round is over (PUSH in shared/battle.js).
-import { PUSH, REACH, SIDES, decides, other, sectorsIn, sectorsOf, waveOf } from '../shared/battle.js';
+import { PUSH, REACH, SIDES, decides, other, sectorsIn, sectorsOf, waveOf, parksOf } from '../shared/battle.js';
 import { TICK_RATE } from '../shared/sim.js';
 import { shutOf } from '../shared/fort.js';
 import { planeAt } from '../shared/plane.js';
@@ -61,7 +61,7 @@ export class Push {
     const { battle, side } = this; for (const f of this.fought) this.give(f, side);
     battle.game.log(`[game] ${SIDES[side]} took sector ${this.sector}, ${battle.tickets[side]} tickets left, ${Math.round(this.took / TICK_RATE)} s`);
     this.reach = Math.round(this.sector * this.part); this.late = 0; if (this.sector === this.last) return this.over();
-    this.sector++; const { map } = battle.game.current; if (map.shut) { map.shut = null; battle.game.guns?.sides(); battle.game.packs.sides(); } this.opens = PUSH.opens; battle.tickets[side] += !this.hq ? PUSH.gain : this.sector === 2 && this.battle.places.at(-1).deck ? PUSH.beach : PUSH.after;
+    this.sector++; if (this.sector === parksOf(battle) + 1) battle.forward(side); const { map } = battle.game.current; if (map.shut) { map.shut = null; battle.game.guns?.sides(); battle.game.packs.sides(); } this.opens = PUSH.opens; battle.tickets[side] += !this.hq ? PUSH.gain : this.sector === 2 && this.battle.places.at(-1).deck ? PUSH.beach : PUSH.after;
   }
   // both rounds for the careers, by side: how far (of REACH), the tickets left, the seconds
   told() { return this.results.slice(1).map((r) => r && { reach: r.reach, tickets: r.tickets, secs: Math.round(r.took / TICK_RATE) }); }

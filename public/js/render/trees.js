@@ -33,7 +33,7 @@ const MELT = `{ float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(
 const EDGE = 'diffuseColor.a = clamp((diffuseColor.a - .5) / clamp(fwidth(diffuseColor.a), .001, .15) + .5, 0., 1.); if (diffuseColor.a < .05) discard;';
 // On a single-sample canvas, use the midpoint of the same coverage ramp.
 const edgeOf = (m) => m.alphaToCoverage ? EDGE : 'if (diffuseColor.a < .5) discard;';
-const TINT = 'diffuseColor.rgb *= mix(vec3(.8, .92, .88), vec3(1.2, 1.08, .8), max(vTree.x, 0.)) * (.86 + .28 * vTree.y);';
+const TINT = 'diffuseColor.rgb *= mix(vec3(.8, .92, .88), vec3(1.2, 1.08, .8), max(vTree.x, 0.)) * (.86 + .28 * vTree.y); diffuseColor.rgb *= mix(vec3(1.), vec3(.86, .88, .95), season.y); diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(.3, .6, .1)) * mix(vec3(3.6, 2., .34), vec3(3.3, 1.15, .22), fract(vTree.y * 7.3)), season.x * smoothstep(.36, .44, vTree.y) * (1. - max(-vTree.x, 0.)));';   // (autumn: more than half of them turn gold or rust, as larches do)
 // burnt (look.z under 0: how much): black, and most needles gone
 const BURNT = 'if (vTree.x < 0.) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.011, .01, .0095), -vTree.x);';
 const BARE = (uv, n, out) => `if (vTree.x < 0.) { vec2 q = floor(${uv} * ${n}); if (fract(sin(dot(q, vec2(12.99, 78.23)) + vTree.y * 9.) * 4375.5) < -vTree.x * ${out}) discard; }`;

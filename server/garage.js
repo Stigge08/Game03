@@ -7,13 +7,14 @@ import { count, damage, assists } from './statistics.js';
 import { GRACE, LOSES, friends, idle, trespass } from '../shared/battle.js';
 import { BOOM } from '../shared/blast.js';
 import { clamp } from '../fieldkit/core/math.js';
-import { BOX, CAR, bodyOf, shove, asTold, drive, flies, heading, leave, newCar, parked, ride, shut, stand, toWorld, upright } from '../shared/car.js';
+import { BOX, CAR, bodyOf, fences, shove, asTold, drive, flies, heading, leave, newCar, parked, ride, shut, stand, toWorld, upright } from '../shared/car.js';
 import { KIND as LIFT, ropeOf } from '../shared/transport.js';
 import { aloft, clear, newHeli, slump } from '../shared/heli.js';
 import { BODY, KIND as TANK_KIND, crushes, newTank } from '../shared/tank.js';
 import { KIND as BOAT_KIND, newBoat } from '../shared/boat.js';
 import { KIND as AMPHIB_KIND, newAmphib } from '../shared/amphib.js';
 import { harbour, waters } from './boats.js';
+import { jetties } from '../shared/harbour.js';
 import { shipways } from './shipways.js';
 import { beach } from './ferries.js';
 import { fortAt, yard } from '../shared/fort.js';
@@ -53,8 +54,15 @@ export class Garage {
     const lifts = this.bases.map((b, i) => yards[i]?.pads[1] || this.pad(b, [pads[i]], 26, 15)); if (lifts.every(Boolean)) for (const p of lifts) this.add(newHeli(map, p.x, p.z, p.yaw, LIFT));
     const stands = this.bases.map((b, i) => yards[i]?.tank || this.pad(b, [pads[i], lifts[i]])); if (stands.every(Boolean)) for (const [i, p] of stands.entries()) if (this.bases[i] === beach) this.tankAt = p; else this.add(newTank(map, p.x, p.z, p.yaw));
   }
-  // an attack boat and an amphibious transport for either side, on a map with a sea: on the water nearest to its base (both or neither)
-  launch() { const { map } = this.game.current; if (!this.on || !map.meta.sea) return; if (map.houses?.hulls.length) { waters(map); shipways(map); } const at = []; for (const b of this.bases) { const h = shipBy(map, b); at.push(h ? berth(h, 'place_boat_1') : harbour(map, b, at)); } for (const p of at) if (p) this.add(newBoat(map, p.x, p.z, p.yaw)); const land = [], aboard = []; for (const b of this.bases) { const h = shipBy(map, b); if (!h) { land.push(beach(map, b, [...land, ...map.cars])); continue; } aboard.push(berth(h, 'place_transport_2')); if (h.side === 1 && this.game.battle?.push) /* (the attack comes from there, and all of it has to get over) */ aboard.push(berth(h, 'place_transport_1')); }
+  // Breakthrough: from now on the cars and the tank of `team` come to `at`, where there is room in `spots`. What stands unused at the base is moved
+  // there as soon as nobody sees it: its home is no longer where it stands
+  forward(team, at, spots) {
+    const b = this.bases[team - 1], { map } = this.game.current, old = { x: b.x, z: b.z }; Object.assign(b, { x: at.x, z: at.z, spots, since: this.game.tick - EMPTY }); const by = (q) => q && Math.hypot(q.x - old.x, q.z - old.z) < 200, p = this.pad(b, [], 18, 9); if (!p) return;
+    if (this.tankAt) this.tankAt = p; else { const c = map.cars.find((q) => q.kind === TANK_KIND && !q.put && by(q.home) && this.bases.every((o) => o === b || Math.hypot(q.home.x - o.x, q.home.z - o.z) > Math.hypot(q.home.x - old.x, q.home.z - old.z))); if (c) { c.home = { ...c.home, ...p }; if (!c.seats.some(Boolean)) c.alone = Math.max(c.alone, CREWLESS - 5 * TICK_RATE); } }
+  }
+  // An attack boat and an amphibious transport for either side, on a map with a sea: on the water nearest to its base. Where a side has
+  // jetties (works.js), its attack boats lie at them, one at each and two at most, also on a lake or a river
+  launch() { const { map } = this.game.current; if (!this.on) return; const docks = jetties(map, this.bases); if (!map.meta.sea && !docks.some((l) => l.length)) return; if (map.houses?.hulls.length) { waters(map); shipways(map); } const at = []; for (const [i, b] of this.bases.entries()) { const h = shipBy(map, b), l = docks[i].slice(0, h ? 1 : 2); if (h) at.push(berth(h, 'place_boat_1')); if (l.length) at.push(...l); else if (!h && map.meta.sea) at.push(harbour(map, b, at)); } for (const p of at) if (p) this.add(newBoat(map, p.x, p.z, p.yaw)); const land = [], aboard = []; for (const b of this.bases) { const h = shipBy(map, b); if (!h) { if (map.meta.sea) land.push(beach(map, b, [...land, ...map.cars])); continue; } aboard.push(berth(h, 'place_transport_2')); if (h.side === 1 && this.game.battle?.push) /* (the attack comes from there, and all of it has to get over) */ aboard.push(berth(h, 'place_transport_1')); }
     for (const p of land) if (p) this.add(newAmphib(map, p.x, p.z, p.yaw)); for (const p of aboard) this.add(newAmphib(map, p.x, p.z, p.yaw, p.y)); }   // (waters takes 0.1 s: now, not when the first bot takes a boat; harbour asks it for bases on land. A side whose base lies inland has none; whoever finds one may take it)
   add(c) { c.idle = c.alone = 0; this.game.current.map.cars.push(c); return c; }
   // a place for a helicopter or a tank: level, open all round and clear of the cars, as near the base as there is one; its nose to the middle of the map
@@ -108,6 +116,7 @@ export class Garage {
       if (c.kind) { if (c.kind === TANK_KIND) this.tank(c, map); else if (c.kind === BOAT_KIND || c.kind === AMPHIB_KIND) this.boat(c, map); else this.aloft(c, map); this.barred(c); continue; }
       if (c.hp > 0 && c.hp < BURNS && game.tick % 24 === 0) this.hurt(c, 1); if (c.hp <= 0 && game.tick - c.wreckedAt > WRECK && (!this.bases || game.tick - c.wreckedAt > WRECK + EMPTY * 2) && game.tick % 12 === 0) this.home(c);   // (with bases, they come first: supply)
       const full = c.seats.some(Boolean); if (!c.seats[0]) c.horn = false; if (!c.seats[0] || ++c.idle > SILENT) drive(map, c, null);
+      for (const [h, l] of fences(map, c)) game.ruins.snap(h, l, c, game.players.get(c.seats[0]) || null);
       knockPosts(map,c);
       c.alone = full ? 0 : c.alone + 1; const w = waterAt(map, c.x, c.z), lost = !upright(c) || (w !== null && w > c.y + 0.3); c.lost = lost && !full ? (c.lost || 0) + 1 : 0;
       if ((c.lost > STUCK && c.hp > 0) || (c.alone > ALONE && Math.hypot(c.x - c.home.x, c.z - c.home.z) > 60 && !this.watched(c))) { if (this.home(c)) c.lost = c.alone = 0; }

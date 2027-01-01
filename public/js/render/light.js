@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { wraps } from './edge.js';
 import { M } from '../../../shared/houses.js';
 import { CELL } from '../../../shared/terrain.js';
-import { moonAt, sunAt, warmed, weatherAt } from '../../../shared/weather.js';
+import { moonAt, sunAt, inLook, weatherAt } from '../../../shared/weather.js';
 import { matchWeatherAt } from '../../../shared/commander.js';
 import { NOISE, RANDOM } from './noise.js';
 
@@ -30,14 +30,14 @@ export const SHADE = {
   lampMap: F(bare), lampSpan: { value: new THREE.Vector4(0, 0, 0, 0) }, lampOn: F(0),
   ash: F(bare), ashSpan: V2(0, 1), woods: F(bare), woodsSpan: V2(0, 1), shadowed: V3(0, 0, 42),
   shade: F(null), shadeSpan: V2(0, 1), clock: F(0), lamp: V3(0.64, 0.5, 0.44), lampCol: V3(1.3, 1.08, 0.8), skyCol: V3(0.24, 0.33, 0.46), airCol: V3(0.47, 0.6, 0.76), glowCol: V3(1.25, 1.02, 0.74), topCol: V3(0.085, 0.235, 0.56),
-  bright: V3(1, 1, 1), lampAt: V2(0.3, 0), cloud: V3(0.5, 0, 0), blown: V2(0, 0), gale: F(0.35), rain: F(0), wet: F(0), flakes: F(0), lying: F(0), murk: F(0), night: F(0), tropic: F(0), flash: V3(0, 0, 0), torchAt: { value: new THREE.Vector4(0,0,0,0) }, torchDir: V3(0,0,1),
+  bright: V3(1, 1, 1), lampAt: V2(0.3, 0), cloud: V3(0.5, 0, 0), blown: V2(0, 0), gale: F(0.35), rain: F(0), wet: F(0), flakes: F(0), lying: F(0), murk: F(0), night: F(0), tropic: F(0), season: V3(0, 0, 0), flash: V3(0, 0, 0), torchAt: { value: new THREE.Vector4(0,0,0,0) }, torchDir: V3(0,0,1),
   beamOn: F(0), beamMap: F(null), beamCentre: V3(0,0,0),
   otherAt: { value: new THREE.Vector4(0,0,0,0) }, otherDir: V3(0,0,1), beamAt: { value: new THREE.Vector4(0, 0, 0, 0) }, glowAt: { value: new THREE.Vector4(0, 0, 0, 0) }, emberCol: V3(1, 0.5, 0.17), beamDir: V3(0, 0, 1), sunDir: V3(0, 1, 0), moonDir: V3(0, -1, 0), ...RANDOM,
 };
 export const AIR = `
 #ifndef AIR_HERE
 #define AIR_HERE
-uniform vec3 lamp, lampCol, skyCol, airCol, glowCol, topCol, bright, cloud, flash, sunDir, moonDir; uniform vec4 beamAt, glowAt, torchAt, otherAt; uniform vec3 torchDir, otherDir; uniform vec3 beamDir, shadowed, emberCol; uniform vec2 lampAt, blown; uniform float clock, gale, rain, wet, flakes, lying, murk, night, tropic;
+uniform vec3 lamp, lampCol, skyCol, airCol, glowCol, topCol, bright, cloud, flash, sunDir, moonDir; uniform vec4 beamAt, glowAt, torchAt, otherAt; uniform vec3 torchDir, otherDir; uniform vec3 beamDir, shadowed, emberCol; uniform vec2 lampAt, blown; uniform float clock, gale, rain, wet, flakes, lying, murk, night, tropic; uniform vec3 season;
 uniform sampler2D lampMap; uniform vec4 lampSpan; uniform float lampOn;
 // what lamps.js worked out for a place: (from houses, from floodlights, where that comes from), and how high the lamps hang there
 bool lampSample(vec3 p, out vec4 s, out float up, out float street){ street = 0.; vec2 q = (p.xz - lampSpan.xy) * 2., m = lampSpan.zw; s = vec4(0.); up = 0.; if (q.x < 1. || q.y < 1. || q.x > m.x - 1. || q.y > m.y - 1.) return false; s = textureLod(lampMap, q / vec2(m.x * 2., m.y), 0.); bool stacked = s.b + s.a < .25; if (!stacked && s.r + s.g < .03) return false;
@@ -182,15 +182,23 @@ const LOOK = {   // lamp: sunlight as three.js takes it
   night: { lamp: [0.42, 0.56, 0.86], sky: [0.018, 0.028, 0.05], air: [0.017, 0.028, 0.052], glow: [0.055, 0.075, 0.11], top: [0.0035, 0.007, 0.02], bright: [0.06, 0.08, 0.12], amb: [0.21, 0.3, 0.5], land: [0.07, 0.085, 0.11] },
 };
 const blend = (a, b, k) => { const o = {}; for (const q in a) o[q] = mix(a[q], b[q], k); return o; };
+// how each look of a map (meta.look) colours the light: the sun, the sky's light, the haze and the top of the sky
+const TONES = {
+  tropical: { lamp: [1.08, 1.05, 0.98], sky: [0.96, 1.06, 1.08], air: [0.86, 1.05, 1.1], top: [0.75, 1.12, 1.12] },   // (a stronger sun in a clearer, bluer sky)
+  autumn: { lamp: [1.06, 0.97, 0.82], sky: [1, 0.98, 0.95], air: [1.08, 1, 0.9], top: [1, 0.98, 0.95] },
+  northern: { lamp: [0.95, 0.96, 0.98], sky: [0.95, 1, 1.05], air: [0.95, 1, 1.04], top: [0.9, 0.98, 1.02] },
+  winter: { lamp: [0.9, 0.9, 0.92], sky: [0.86, 0.92, 1], air: [0.97, 1, 1.04], top: [0.92, 1, 1.05] },
+};
 export class Air {
   constructor() { this.fix = {}; this.w = weatherAt(0); this.last = null; this.shift = new THREE.Vector2(); this.haze = 1; }
   // fix: { hour, kind } keeps the hour or the weather as it is, for the editor, tests and the test panel; null lets it go on
   set(fix) { this.fix = { ...this.fix, ...fix }; this.jump = true; }
   update(clock, time) {
-    let w = matchWeatherAt(clock, this.match, this.fix); const hot = SHADE.tropic.value; if (hot) w = warmed(w); this.w = w; const dt = this.last === null ? 0 : Math.min(0.2, Math.max(0, time - this.last)); this.last = time;
+    const sky = this.match?.sky, began = sky ? `${sky.seed} ${sky.since}` : ''; if (began !== this.began) { this.began = began; this.jump = true; }   // (a new battle: the whole sky is painted anew, or old clouds stand beside new ones)
+    let w = matchWeatherAt(clock, this.match, this.fix); const hot = this.look === 'tropical', tone = TONES[this.look]; w = inLook(w, this.look); this.w = w; const dt = this.last === null ? 0 : Math.min(0.2, Math.max(0, time - this.last)); this.last = time;
     const sun = sunAt(w.hour), moon = moonAt(w.hour), y = sun[1], S = SHADE, day = y > 0;
     let L = y > 0.13 ? blend(LOOK.low, LOOK.day, smooth(0.13, 0.42, y)) : y > 0 ? blend(LOOK.dusk, LOOK.low, smooth(0, 0.13, y)) : blend(LOOK.night, LOOK.dusk, smooth(-0.2, 0, y));
-    if (hot) L = { ...L, lamp: L.lamp.map((v, i) => v * [1.08, 1.05, 0.98][i]), sky: L.sky.map((v, i) => v * [0.96, 1.06, 1.08][i]), air: L.air.map((v, i) => v * [0.86, 1.05, 1.1][i]), top: L.top.map((v, i) => v * [0.75, 1.12, 1.12][i]) };   // (the tropics: a stronger sun in a clearer, bluer sky)
+    if (tone) { L = { ...L }; for (const k in tone) L[k] = L[k].map((v, i) => v * tone[k][i]); }
     // under thick clouds: grey, and darker in a storm
     const over = smooth(0.55, 0.95, w.cloud), grey = (c, g) => { const l = c[0] * 0.3 + c[1] * 0.5 + c[2] * 0.2; const e = l < 0.12 ? 0.3 : 0.07; return mix(c, [l * (1 - e), l, l * (1 + e * 1.4)], g); }, dim = 1 - 0.3 * over * (1 - w.snow * 0.6) - 0.36 * w.storm, thin = 1 - 0.42 * over * (1 - w.snow * 0.6) - 0.33 * w.storm;
     L = { lamp: L.lamp.map((v) => v * (1 - 0.72 * over)), sky: grey(L.sky, over * 0.8).map((v) => v * dim), air: grey(L.air, over * 0.85).map((v) => v * thin), glow: mix(L.glow, grey(L.air, 0.8), over * 0.9).map((v) => v * thin), top: mix(L.top, grey(L.air, 0.8), over * 0.8).map((v) => v * thin), bright: grey(L.bright, over * 0.7).map((v) => v * (1 - 0.35 * over)), amb: grey(L.amb, over * 0.7).map((v) => v * (dim + 0.5 * over)), land: L.land.map((v) => v * (dim + 0.3 * over)) };

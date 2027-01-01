@@ -24,7 +24,7 @@ export function streetLayout(map, only = null) {
   const plaza = roads.find(r => r[1] === r[3] && r[2] === r[4]);
   const cx = plaza?.[1] ?? (meta.laid ? meta.spawn.x : roads[0]?.[1]) ?? 0, cz = plaza?.[2] ?? (meta.laid ? meta.spawn.z : roads[0]?.[2]) ?? 0;
   // on a map laid out by lay.js lamps stand close wherever there are houses, and far apart in the country
-  const homes = meta.laid ? houses.filter(h => !army(h.m)) : null, lived = (x,z) => homes.some(h => (h.x-x)**2+(h.z-z)**2 < 34**2);
+  const homes = meta.laid ? houses.filter(h => !army(h.m) && !h.works) : null, lived = (x,z) => homes.some(h => (h.x-x)**2+(h.z-z)**2 < 34**2);
   function place(px,pz,dx,dz,spacing) {
     if (Math.max(Math.abs(px),Math.abs(pz)) > map.half-3 || offRoad(roads,px,pz) < .55) return false;
     if (lamps.some(f => (f.px-px)**2+(f.pz-pz)**2 < spacing**2)) return false;

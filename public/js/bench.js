@@ -128,7 +128,7 @@ function pose() { world.second = layout === 'single' ? null : second; if (layout
 
     posts.update(map.guns, 1 / 60, eye, { team: 1, fight, hidden: () => false });
   }
-  if (ablaze) world.burn(map.fire, tick / 60, 1 / 60, camera.position);
+  if (ablaze) world.burn(map.fire, tick / 60, 1 / 60, camera.position, camera);
   world.timber(map.trees.down, 1 / 60, camera.position); world.park(cars, map.cars, -1, null, 1 / 60, camera.position); for (const p of team) if (p.s.ride) p.v.sit(p.s, cars[p.s.ride - 1], camera.position, 1 / 60); guards?.update(sentries, 1 / 60, camera.position, { ours: (q) => q.team === 1, fight, sound: MUTE, hidden: () => false }); laid?.update(charges, map.cars, 1 / 60, camera.position, { own: 0, ours: (q) => q.team === 1, sound: MUTE, hidden: () => false }); fight.update(1 / 60, map, team.map((p, i) => Object.assign(p.s, { id: i })), camera.position); }
 function look() {   // from behind the middle of it, turning slowly: the crowd comes and goes
   const c = map.meta.spawn, a = facing + Math.sin(tick / LOOP * Math.PI * 2) * 0.9, x = c.x - Math.sin(a) * 6, z = c.z - Math.cos(a) * 6, y = heightAt(map, x, z) + 2.1; camera.position.set(x, y, z); camera.lookAt(x + Math.sin(a) * 10, y - 0.6, z + Math.cos(a) * 10);

@@ -37,7 +37,11 @@ const edgeOf = (m) => m.alphaToCoverage ? EDGE : 'if (diffuseColor.a < .5) disca
 const TINT = 'diffuseColor.rgb *= mix(vec3(.8, .92, .88), vec3(1.2, 1.08, .8), max(vTree.x, 0.)) * (.86 + .28 * vTree.y); diffuseColor.rgb *= mix(vec3(1.), vec3(.86, .88, .95), season.y); diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(.3, .6, .1)) * mix(vec3(3.6, 2., .34), vec3(3.3, 1.15, .22), fract(vTree.y * 7.3)), season.x * smoothstep(.36, .44, vTree.y) * (1. - max(-vTree.x, 0.)));';   // (autumn: more than half of them turn gold or rust, as larches do)
 // burnt (look.z under 0: how much): black, and most needles gone
 const BURNT = 'if (vTree.x < 0.) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.011, .01, .0095), -vTree.x);';
-const BARE = (uv, n, out) => `if (vTree.x < 0.) { vec2 q = floor(${uv} * ${n}); if (fract(sin(dot(q, vec2(12.99, 78.23)) + vTree.y * 9.) * 4375.5) < -vTree.x * ${out}) discard; }`;
+// (eaten away in patches with ragged edges, which glow while it burns: between 0 and 1)
+const BARE = (uv, n, out) => `if (vTree.x < 0.) { float gone = -vTree.x * ${out}, left = patchy(${uv} * ${n} + vTree.y * 9.) * .65 + patchy(${uv} * ${n} * 2.7) * .35; if (left < gone) discard;
+  totalEmissiveRadiance += vec3(.8, .11, .006) * (1. - smoothstep(0., .07, left - gone)) * smoothstep(0., .1, -vTree.x) * (1. - smoothstep(.9, 1., -vTree.x)); }`;
+const PATCHY = `float dice(vec2 p){ return fract(sin(dot(p, vec2(12.99, 78.23))) * 4375.5); }
+float patchy(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(dice(i), dice(i + vec2(1., 0.)), f.x), mix(dice(i + vec2(0., 1.)), dice(i + 1.), f.x), f.y); }`;
 const SNOW = 'float white = smoothstep(-.1, .75, dot(normal, viewMatrix[1].xyz)) * smoothstep(.05, .6, lying) * (.6 + .4 * fract(vTree.y * 5.)) * smoothstep(.004, .05, diffuseColor.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .41, .56), white * .8);\n#include <lights_lambert_fragment>';
 const THROUGH = 'float through = pow(clamp(dot(geometryViewDir, -directionalLights[0].direction) * .5 + .5, 0., 1.), 5.); reflectedLight.directDiffuse += directionalLights[0].color * lightHere.x * diffuseColor.rgb * vec3(.9, 1.05, .6) * through * .1;';
 
@@ -46,8 +50,8 @@ export function dress(m, uniforms, span, leaves, gives = true) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, RANDOM, uniforms, { span: { value: span } });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 _wind;${NOISE}\n${COMMON}`).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = tipped(turned(normal), smoothstep(.1, .7, position.y));').replace('#include <begin_vertex>', `${PLACE} melt();${SWAY}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMelt; varying vec3 vTree; uniform vec3 eye;')
-      .replace('#include <alphatest_fragment>', leaves ? `${MELT}\n${edgeOf(m)} ${gives ? 'if (vViewPosition.z < 4.2) { float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (dots > smoothstep(3.3, 4.2, vViewPosition.z)) discard; }' : ''} ${BARE('vMapUv', 'vec2(110., 34.)', '.72')}` : MELT);   // (needles right before the camera give way)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vMelt; varying vec3 vTree; uniform vec3 eye;${PATCHY}`)
+      .replace('#include <alphatest_fragment>', leaves ? `${MELT}\n${edgeOf(m)} ${gives ? 'if (vViewPosition.z < 4.2) { float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (dots > smoothstep(3.3, 4.2, vViewPosition.z)) discard; }' : ''} ${BARE('vMapUv', 'vec2(44., 14.)', '.72')}` : MELT);   // (needles right before the camera give way)
     s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${leaves ? TINT : ''} ${BURNT}`);
     if (leaves) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'gl_FragColor = vec4(outgoingLight, diffuseColor.a);\n#ifdef USE_FOG\n gl_FragColor.rgb = haze(gl_FragColor.rgb, vRay, fogDensity);\n#endif')
       .replace('#include <normal_fragment_begin>', m.normalMap ? 'float faceDirection = 1.; vec3 normal = normalize(vNormal); mat3 tbn = getTangentFrame(-vViewPosition, normal, vNormalMapUv); vec3 nonPerturbedNormal = normal;' : 'float faceDirection = 1.; vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;')   // (the crown's normals point outwards on both sides of a card)
@@ -63,8 +67,8 @@ export function dressCard(m, uniforms, span) {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${COMMON}`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>\nmelt(); vec2 to = normalize(cameraPosition.xz - tree.xz + 1e-4); vec2 own = vec2(to.x * look.y - to.y * look.x, to.x * look.x + to.y * look.y); float face = mod(floor(atan(own.x, own.y) / .78539816 + .5), 8.) / 8.; vMapUv.x += face; vNormalMapUv.x += face; vAoMapUv.x += face;`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(to.x, 0., to.y);').replace('#include <begin_vertex>', `vec3 transformed = vec3(position.x * to.y, position.y, -position.x * to.x) * tree.w * step(.001, 1. - vMelt.x) + tree.xyz; { float k = position.y / 18.; transformed.xz += vec2(.83, .55) * k * k * gale * (.35 + .2 * sin(clock * 1.2 + look.w * 40.)); }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMelt; varying vec3 vTree;')
-      .replace('#include <alphatest_fragment>', `${MELT}\n${edgeOf(m)}\nfloat crown = texture2D(aoMap, vAoMapUv).r; diffuseColor.rgb *= crown; ${BARE('vec2(vMapUv.x * 8., vMapUv.y)', 'vec2(80., 150.)', 'mix(.45, 1.02, abs(fract(vMapUv.x * 8.) - .5) * 2.4)')}`).replace('#include <color_fragment>', `#include <color_fragment>\n${TINT} ${BURNT}`).replace('#include <lights_lambert_fragment>', SNOW)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vMelt; varying vec3 vTree;${PATCHY}`)
+      .replace('#include <alphatest_fragment>', `${MELT}\n${edgeOf(m)}\nfloat crown = texture2D(aoMap, vAoMapUv).r; diffuseColor.rgb *= crown; ${BARE('vec2(vMapUv.x * 8., vMapUv.y)', 'vec2(80., 170.)', 'mix(.45, 1.02, abs(fract(vMapUv.x * 8.) - .5) * 2.4)')}`).replace('#include <color_fragment>', `#include <color_fragment>\n${TINT} ${BURNT}`).replace('#include <lights_lambert_fragment>', SNOW)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.directDiffuse *= mix(.25, .85, crown); reflectedLight.indirectDiffuse *= vec3(3.2, 3.05, 2.05);\n${THROUGH}`)
       .replace('#include <opaque_fragment>', 'gl_FragColor = vec4(outgoingLight, diffuseColor.a);\n#ifdef USE_FOG\n gl_FragColor.rgb = haze(gl_FragColor.rgb, vRay, fogDensity);\n#endif');
   };

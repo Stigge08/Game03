@@ -6,7 +6,7 @@ import { BTN, CMD, newSoldier, step } from '../shared/sim.js';
 import { blankMap, heightAt } from '../shared/terrain.js';
 import { aloft, clear, headingOf, HELI, newHeli, placeOn, slump } from '../shared/heli.js';
 import { boxOf, carHit, change, drive, seatFor, seatsOf, shellHit, sit } from '../shared/car.js';
-import { CHUTE, CREW, HOLD, KIND, LIFTER, PIVOT, PLACES, SAFE, SEATS, SIDE, END, HOOK, OUT, SWUNG, swing, below, dangles, hooks, ROPES, onRope, ropeOf, takeRope, under, atHand, floorAt, isOpen, muzzle, ROPE, slidOpen } from '../shared/transport.js';
+import { CHUTE, CREW, HOLD, KIND, LIFTER, PIVOT, PLACES, SAFE, SEATS, SIDE, END, HOOK, OUT, SWUNG, swing, below, dangles, hooks, ROPES, onRope, ropeOf, takeRope, under, atHand, floorAt, isOpen, muzzle, ROPE, SHUTS, slidOpen } from '../shared/transport.js';
 import { strike } from '../shared/bullets.js';
 import { AIR } from '../shared/sky.js';
 import { Reader, Writer } from '../fieldkit/wire/codec.js';
@@ -75,8 +75,8 @@ test('the ramp opens by itself on landing, shuts at take-off, opens at 95 m and 
   till(down, () => clear(map, c) < CHUTE + 3); assert.equal(c.open, 1, 'and stays until 80'); till(down, () => clear(map, c) < CHUTE - 1); assert.equal(c.open, 0); run(map, s, 1, { cmd: CMD.GADGET }); assert.equal(c.open, 1, 'the pilot has his way'); run(map, s, 200); assert.ok(isOpen(c), 'and it stays so'); run(map, s, 1, { cmd: CMD.GADGET }); assert.equal(c.open, 0);
   till(down, () => c.down); run(map, s, 110); assert.ok(c.open && c.ramp === 1, 'down again'); assert.ok(c.sides && slidOpen(c), 'the side doors too');
 });
-test('only the pilot opens the side doors; shut they keep everybody in, open they let out low down and by the green light', () => {
-  const walkOut = (up, by = {}, k = 1) => { const map = field(), c = put(map, up); c.hold = up > 0; const p = man(map, 0, 9), s = man(map, CREW); Object.assign(s, { ox: 0, oz: SIDE.mid }); c.sides = c.slid = 0; run(map, s, 1, { cmd: CMD.DOORS }); assert.equal(c.sides, 0); run(map, s, 60, { mz: 1, yaw: k * Math.PI / 2 }); assert.ok(s.hold && Math.abs(s.ox) <= HOLD.wide + 1e-3, 'shut'); if (up) Object.assign(c, { hold: true, open: 0, ramp: 0 }); run(map, p, 1, { cmd: CMD.DOORS }); assert.equal(c.sides, 1); run(map, p, 100); assert.ok(slidOpen(c)); run(map, s, 90, { mz: 1, yaw: k * Math.PI / 2, ...by }); return { map, c, s }; };
+test('everybody but the pilot opens the side doors; shut they keep everybody in, open they let out low down and by the green light', () => {
+  const walkOut = (up, by = {}, k = 1) => { const map = field(), c = put(map, up); c.hold = up > 0; const p = man(map, 0, 9), s = man(map, CREW); Object.assign(s, { ox: 0, oz: SIDE.mid }); c.sides = c.slid = 0; run(map, p, 1, { cmd: CMD.DOORS }); assert.equal(c.sides, 0); run(map, s, 60, { mz: 1, yaw: k * Math.PI / 2 }); assert.ok(s.hold && Math.abs(s.ox) <= HOLD.wide + 1e-3, 'shut'); if (up) Object.assign(c, { hold: true, open: 0, ramp: 0 }); run(map, s, 1, { cmd: CMD.DOORS }); assert.equal(c.sides, 1); run(map, p, 100); assert.ok(slidOpen(c)); run(map, s, 90, { mz: 1, yaw: k * Math.PI / 2, ...by }); return { map, c, s }; };
   for (const k of [1, -1]) { const { c, s } = walkOut(0, {}, k); assert.ok(!s.ride && s.grounded && !s.air, 'out on the ground'); assert.ok(!c.seats.includes(1)); const side = (s.x - c.x) * Math.cos(headingOf(c)) - (s.z - c.z) * Math.sin(headingOf(c)); assert.ok(side * k > 1.8, `${side}`); }
   const red = walkOut(50); assert.ok(!red.s.ride && red.s.air && red.s.ey === 1, 'by the red light nothing holds him, and he has no parachute'); for (let n = 0; n < 600 && red.s.air; n++) step(red.map, red.s, { ...idle }); assert.ok(red.s.fell > 25, `${red.s.fell}`); const green = walkOut(SAFE + 10); assert.ok(!green.s.ride && green.s.air && !green.s.ey, 'with a parachute');
 });
@@ -94,10 +94,12 @@ test('a wreck tips onto the slope it came down on, and rests on it', () => {
     for (const [x, y, z] of (kind ? LIFTER : HELI).gear.map(([a, d]) => placeOn(c, [a, 0, d]))) assert.ok(Math.abs(y - heightAt(map, x, z)) < 0.06, `${kind}: ${y - heightAt(map, x, z)} over the ground`);
   }
 });
-test('the side doors open on landing and shut above the height of the ropes, and the pilot can still open them', () => {
+test('the side doors open on landing and shut above the height of the ropes; opened up there they shut again, and coming down they open', () => {
   const map = field(), c = put(map), s = man(map, 0), up = { buttons: BTN.JUMP }, till = (f) => { for (let n = 0; n < 3600 && !f(); n++) run(map, s, 1, up); assert.ok(f()); }; assert.ok(c.sides && slidOpen(c), 'parked');
   till(() => clear(map, c) > 8); run(map, s, 60, {}); assert.ok(c.sides && !c.open && clear(map, c) < ROPE, 'low they stay open'); till(() => clear(map, c) > ROPE + 2); assert.equal(c.sides, 0); run(map, s, 100); assert.equal(c.slid, 0);
-  run(map, s, 1, { cmd: CMD.DOORS }); run(map, s, 200); assert.ok(slidOpen(c), 'the pilot has his way');
+  const g = man(map, 1, 2), hands = (cmd) => step(map, g, { ...idle, cmd }); run(map, s, 1, { cmd: CMD.DOORS }); assert.equal(c.sides, 0, 'not the pilot'); hands(CMD.DOORS); run(map, s, 110); assert.ok(slidOpen(c), 'a gunner opens them by the red light'); run(map, s, 60 * SHUTS); assert.equal(c.sides, 0, 'and they shut again'); hands(CMD.DOORS); run(map, s, 30); hands(CMD.DOORS); assert.equal(c.sides, 0, 'or he does it');
+  hands(CMD.GADGET); assert.equal(c.open, 1, 'the ramp is theirs too'); hands(CMD.GADGET); const down = { buttons: BTN.CROUCH }; for (let n = 0; n < 1200 && clear(map, c) > ROPE - 3; n++) run(map, s, 1, down); run(map, s, 110); assert.ok(clear(map, c) > 2 && slidOpen(c), 'down where the ropes reach they open'); run(map, s, 60 * SHUTS); assert.ok(c.sides, 'and stay so'); hands(CMD.DOORS); run(map, s, 300); assert.equal(c.sides, 0, 'unless somebody shuts them');
+  till(() => clear(map, c) > SAFE + 2); hands(CMD.DOORS); run(map, s, 60 * SHUTS + 60); assert.ok(c.sides, 'high up, by the green light, they stay too');
 });
 test('walking or jumping towards an open side door brings him in, and no other way does', () => {
   const go = (k, by = {}, { open = 1, turn = 0, hang = 0, hill = 0 } = {}) => { const map = field(); for (let z = 0; z < map.n; z++) for (let x = 0; x < map.n; x++) map.h[z * map.n + x] += x * 2 * hill; const c = put(map, 0, 0.6), s = newSoldier(); s.id = 5; if (hang) { aloft(map, c, 0, c.y + hang, 0, 0.6); c.hold = true; } c.sides = c.slid = open; c.box = boxOf(c); const [x, , z] = placeOn(c, [k * 3.4, 0, 1.25]); Object.assign(s, { x, z, y: heightAt(map, x, z), grounded: true }); let low = 9, high = 0, was = s.y;

@@ -16,7 +16,7 @@ import { Lookouts } from './lookouts.js';
 import { Rooms } from './rooms.js';
 
 const LIES = 28, CLOSE = 13, LOW_EYE = 0.55, HIGH = 0.38;            // m: nearer than LIES he doesn't lie down for somebody, nearer than CLOSE he gets up; where his eyes are; whom he can't aim at lying down, m up for each m away
-const HOUSE = 26, IN_HOUSE = 1, BY_FLAG = 2;            // m from the flag; bots of a side in one house, and in houses by one flag, at a time
+const HOUSE = 26, IN_HOUSE = 1, BY_FLAG = 3, WINDOW = 0.5;            // m from the flag; bots of a side in one house, and in houses by one flag, at a time; how often he would rather go in by a window though the door is as near
 const STAYS = [16, 22], AGAIN = 35;                     // s at a window, and up to so many more; s until the next
 const WHEELS = [8, 75], REST = 14;                      // m: from where to where he shoots at tyres; s before anybody shoots at those of the same car again
 export class Fieldcraft {
@@ -57,14 +57,14 @@ export class Fieldcraft {
       if (H.phase !== 'out' && (off || now > H.till || H.h.again !== H.again || (s.hp < 40 && !b.foe))) this.leave(p, H, now); b.aid = b.trip = b.cover = b.with = b.spot = b.way = null; b.throwing = 0; return;   // (first out, then the rest. He stays when his squad goes on: somebody has to hold it)
     }
     const at = this.rooms.house(map, s); if (at && !army(at.m) && s.y > at.y + 1.5) { const plan = this.rooms.of(map, at, now), n = plan ? this.rooms.nearest(plan, s, 2) : -1; if (n >= 0) { const path = this.rooms.way(plan, n); b.house = { h: at, again: at.again, f, plan, path, k: path.length - 1, phase: 'out', till: now, moved: now, best: Infinity }; } return; }   // (upstairs for some other reason: down again)
-    const seeks = classOf(s).bot.watches, off = Math.hypot(flag.x - s.x, flag.z - s.z); if (at || !(b.spot || (seeks && off < 150 && b.wants?.window)) || b.watch || b.run || b.aid || b.cover || b.trip || b.mend || b.post || b.hunt || b.creep || b.raid || b.with || b.lay || b.lie || b.throwing || b.shell || s.weapon !== 1 || (b.foe && b.far < 24) || now < (b.indoors || 0) || this.battle.squads.party(p) || this.luck() > (seeks ? 0.5 : classOf(s).bot.low > 0.5 ? 0.25 : 0.14)) return;
+    const seeks = classOf(s).bot.watches, off = Math.hypot(flag.x - s.x, flag.z - s.z); if (at || !(b.spot || (seeks && off < 150 && b.wants?.window)) || b.watch || b.run || b.aid || b.cover || b.trip || b.mend || b.post || b.hunt || b.creep || b.raid || b.with || b.lay || b.lie || b.throwing || b.shell || s.weapon !== 1 || (b.foe && b.far < 24) || now < (b.indoors || 0) || now < b.under || this.battle.squads.party(p) || this.luck() > (seeks ? 0.6 : classOf(s).bot.low > 0.5 ? 0.4 : 0.3)) return;
     let n = 0; const busy = new Map(); for (const q of this.bots.all()) if (q !== p && q.alive && q.bot.house && q.team === p.team) { busy.set(q.bot.house.h, (busy.get(q.bot.house.h) || 0) + 1); if (q.bot.house.f === f) n++; } if (n >= BY_FLAG) return;
     const to = (seeks && b.wants?.to) || b.seen || this.towards(p, flag), wide = seeks ? 60 : 0; let looks = 3, best = null, most = -Infinity;
     for (const h of map.houses.list) {
       if (army(h.m) || h.works || Math.hypot(h.x - flag.x, h.z - flag.z) > HOUSE + wide || (busy.get(h) || 0) >= IN_HOUSE || now < (this.later.get(h) || 0) || this.game.ruins.falls.has(h)) continue; const plan = this.rooms.of(map, h, now); if (!plan || plan.again !== h.again) continue;
       for (const q of plan.posts) { const d = Math.hypot(q.x - flag.x, q.z - flag.z), v = (q.floor ? 5 : 0) + 12 * Math.cos(wrapAngle(Math.atan2((d > 18 && !b.wants?.to ? flag : to).x - q.x, (d > 18 && !b.wants?.to ? flag : to).z - q.z) - q.yaw)) - Math.max(0, d - 13 - wide) * 0.8 + this.luck() * 5; if (v > most && v > 0) { if (d > HOUSE) { const S = (q.sees ??= new Map()); if (!S.has(flag)) { if (!looks) continue; looks--; S.set(flag, this.lookouts.view(map, q.x, q.y + 1.58, q.z, flag)); } if (S.get(flag) < 0.4) continue; } most = v; best = { h, plan, post: q }; } }
     }
-    if (!best) return; const path = this.rooms.by(best.plan, best.post.n, s, b.climbs ? -40 : 2); b.house = { ...best, again: best.h.again, f, path, k: 0, phase: 'to', seeks, till: now + (seeks ? 30 + Math.hypot(best.post.x - s.x, best.post.z - s.z) / 2 : 14) * TICK_RATE, moved: now, best: Infinity, field: null };
+    if (!best) return; const path = this.rooms.by(best.plan, best.post.n, s, b.climbs ? -40 : this.luck() < WINDOW ? -14 : 1); b.house = { ...best, again: best.h.again, f, path, k: 0, phase: 'to', seeks, till: now + (seeks ? 30 + Math.hypot(best.post.x - s.x, best.post.z - s.z) / 2 : 14) * TICK_RATE, moved: now, best: Infinity, field: null };
   }
   leave(p, H, now) { H.phase = 'out'; H.moved = now; H.best = Infinity; H.k = this.close(p.s, H); }
   close(s, H) { let k = 0, least = Infinity; H.path.forEach((o, n) => { const d = Math.hypot(o.x - s.x, o.z - s.z) + Math.abs(o.y - s.y) * 3; if (d < least) { least = d; k = n; } }); return k; }

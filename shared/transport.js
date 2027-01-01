@@ -35,10 +35,13 @@ export const isOpen = (c) => c.ramp > LEVEL - 0.05, slidOpen = (c) => c.slid > 0
 // The ramp sees to itself: it opens when the helicopter lands, shuts when it takes off, opens again once it is high enough to
 // jump and shuts when it comes below that. What the pilot does with it in between holds until the next of these. h: metres
 // under it; c.band: 0 on the ground, 1 low enough for the ropes, 2 above that, 3 high; -1: not known yet, and nothing happens by
-// itself. The side doors open on landing too, and shut once it is too high for the ropes; otherwise they are his
+// itself. The side doors go by height alone and by whoever is aboard, never by the pilot: open on the ground and as far up as the ropes reach,
+// shut above that. Opened by the red light they shut again after SHUTS s (c.late counts them: on the server, browsers are told)
+export const SHUTS = 4;
 export function moveDoors(c, h) {
   const was = c.band; let band = c.down ? 0 : h >= SAFE || (was === 3 && h >= CHUTE) ? 3 : h <= ROPE || (was === 1 && h < ROPE + 1.5) ? 1 : 2; if (was === 1 && band > 1 && c.hung) band = 1;   // (nothing shuts while somebody hangs on a rope)
-  if (was >= 0 && band !== was) { if (!band || band === 3) c.open = 1; else if (!was || was === 3) c.open = 0; if (!band) c.sides = 1; else if (band > 1 && was < 2) c.sides = 0; } c.band = band;
+  if (was >= 0 && band !== was) { if (!band || band === 3) c.open = 1; else if (!was || was === 3) c.open = 0; if (!band || (band === 1 && was > 1)) c.sides = 1; else if (band > 1 && was < 2) c.sides = 0; } c.band = band;
+  c.late = c.sides && band > 1 && h < SAFE - 1 && !c.hung ? (c.late || 0) + 1 : 0; if (c.late > SHUTS / DT) c.sides = c.late = 0;
   const to = c.open ? (c.down ? 1 : LEVEL) : 0, by = DT / 1.7; c.ramp = clamp(to, c.ramp - by, c.ramp + by); c.slid = clamp(c.slid + (c.sides ? DT : -DT) / 1.5, 0, 1);
 }
 export const floorAt = (c, z) => HOLD.floor + (z < HOLD.hinge ? (HOLD.hinge - z) * rampSlope(c) : 0);
@@ -99,11 +102,11 @@ export function walk(map, c, s, input, yaw) {
   const stop = open ? HOLD.edge + 0.3 : HOLD.hinge + 0.35; if (to < stop && !free) to = s.oz < stop ? Math.min(stop, s.oz + 4 * DT) : stop; s.oz = to;
   if (Math.hypot(s.ey, s.ez) > 0.3) s.ex = wrapAngle(s.ex + clamp(wrapAngle(Math.atan2(s.ey, s.ez) - s.ex), -0.16, 0.16)); return open && s.oz < HOLD.edge;
 }
-// what E does for someone in the hold: the seat it takes him to, 'rope', 'ramp', or null. h: how high it is
+// what E does for someone in the hold: the seat it takes him to, 'rope', 'doors', 'ramp', or null. h: how high it is
 export function atHand(c, s, h = 0) {
-  if (Math.abs(s.ox) > 0.6 && s.oz > SIDE.from && s.oz < SIDE.to && roped(c, h)) return 'rope';
+  if (Math.abs(s.ox) > 0.6 && s.oz > SIDE.from && s.oz < SIDE.to && roped(c, h)) return 'rope'; if (Math.abs(s.ox) > 0.6 && s.oz > SIDE.from && s.oz < SIDE.to) return 'doors';
   if (s.oz > HOLD.front - 0.6 && Math.abs(s.ox) < 0.95 && !c.seats[0]) return 0; if (Math.abs(s.oz - HOLD.gun) < 1 && Math.abs(s.ox) > 0.25) { const k = s.ox > 0 ? 1 : 2; if (!c.seats[k]) return k; }
-  return s.oz < HOLD.hinge + 1.6 && (!c.seats[0] || c.down) ? 'ramp' : null;   // (in the air it is the pilot's, if there is one)
+  return s.oz < HOLD.hinge + 1.6 ? 'ramp' : null;
 }
 export const freePlace = (c) => { for (let k = CREW; k < SEATS.length; k++) if (!c.seats[k]) return k; return -1; };
 // someone on foot who walks up the ramp, or walks or jumps in by an open side door: where in the hold he comes in, or null

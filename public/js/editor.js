@@ -14,7 +14,7 @@ import { offRoad, plant } from '/shared/trees.js';
 import { packHouses } from '/shared/houses.js';
 import { clearBy, setDown, thingsOf } from '/shared/lay.js';
 import { CELL, DRY, decodeMap, encodeMap, quantize, dab, heightAt, DEFAULTS } from '/shared/terrain.js';
-import { KINDS, flood } from '/shared/sea.js';
+import { KINDS, LAND_NAMES as NAMES, SINGLE_ISLAND, flood } from '/shared/sea.js';
 import { FLAGS, badFlag, modesOf } from '/shared/modes.js';
 import { clamp } from '/fieldkit/core/math.js';
 import { Lake, fill, levelAt, river, settle, shift } from '/shared/water.js';
@@ -30,7 +30,7 @@ const SLIDERS = [['hills', 'Hills', 0, 1, 0.05], ['mountains', 'Mountains', 0, 1
 const PLACES = [['flags', 'Flags', 6, 8, 2], ['villages', 'Villages', 0, 4, 1], ['woods', 'Woods', 0, 1, 0.05]];
 const ALL = [...SLIDERS, ...PLACES], GROUPS = { bases: '#lockBases', flags: '#lockFlags', villages: '#lockVillages', woods: '#lockWoods' };
 const SEEDS = [['seedLand', '#lockLand'], ['seedMountains', '#lockMountains'], ['seedWater', '#lockWater'], ['seedSea', '#lockSea']];
-const ONLY = { long: ['island'], sea: ['coast', 'island', 'islands'], beach: ['coast', 'island', 'islands'], islands: ['islands'] };
+const ONLY = { long: [SINGLE_ISLAND], sea: ['coast', SINGLE_ISLAND, 'islands'], beach: ['coast', SINGLE_ISLAND, 'islands'], islands: ['islands'] };
 const H = { 'x-game03-editor': '1' }, params = { ...DEFAULTS }; let map = null, bare = null, camp = null, lamps = null, world = null, tool = '', job = 0, undo = [], dirty = false, edits = 0, stored = 0;   // (edits: how many changes so far, stored: as many as the draft on the disk holds)
 const touch = () => { dirty = true; edits++; };
 const status = (t, bad) => { $('#status').textContent = t; $('#status').classList.toggle('bad', !!bad); };
@@ -154,10 +154,17 @@ $('#look').onchange = () => { if (!map) return; remember(); setLook(map, $('#loo
 $('#size').onchange = () => { params.size = Number($('#size').value); first = true; make(); };
 for (const [k] of SEEDS) $(`#${k}`).onchange = (e) => { params[k] = Math.max(0, Math.floor(Number(e.target.value) || 0)); make(); };
 // what one of the six is made of: what is ticked stays, all else is drawn anew. Land that stays is used as it is
-const AIRS = ['', ...Object.keys(LOOKS)], lot = (l) => l[Math.floor(Math.random() * l.length)], any = (n = 1e6) => Math.floor(Math.random() * n), NAMES = { inland: 'Inland', coast: 'Coast', island: 'One island', islands: 'Archipelago' };
+const AIRS = ['', ...Object.keys(LOOKS)], lot = (l) => l[Math.floor(Math.random() * l.length)], any = (n = 1e6) => Math.floor(Math.random() * n);
 function roll(i) {
   const P = { ...params, seedPlace: any(), layout: Number($('#layout').value) }, off = (id) => !$(id).checked; let land = false;
-  if (off('#lockKind')) { P.kind = i === undefined ? lot(KINDS) : KINDS[i % KINDS.length]; P.islands = 3 + any(4); P.sea = lot(P.kind === 'coast' ? [0.3, 0.4, 0.5] : [0.55, 0.6, 0.65, 0.7]); P.beach = 0.3 + Math.random() * 0.6; P.long = P.kind === 'island' ? lot([0, 0.4, 0.8]) : 0; land = true; }
+  if (off('#lockKind')) {
+    P.kind = i === undefined ? lot(KINDS) : KINDS[i % KINDS.length];
+    P.islands = 3 + any(4);
+    P.sea = lot(P.kind === 'coast' ? [0.3, 0.4, 0.5] : [0.55, 0.6, 0.65, 0.7]);
+    P.beach = 0.3 + Math.random() * 0.6;
+    P.long = P.kind === SINGLE_ISLAND ? lot([0, 0.4, 0.8]) : 0;
+    land = true;
+  }
   for (const [k, lock] of SEEDS) if (off(lock)) { P[k] = any(); land = true; } if (off('#lockLand')) P.hills = lot([0.25, 0.35, 0.45, 0.6]); if (off('#lockMountains')) { P.mountains = lot([0.3, 0.45, 0.6, 0.7]); P.peak = lot([90, 130, 170, 220]); } if (off('#lockWater')) { P.lakes = lot([1, 2, 3, 4, 5]); P.rivers = lot([0, 1, 2, 3]); } if (off(GROUPS.woods)) { P.seedWoods = any(1e5); P.woods = lot([0.3, 0.45, 0.6]); } if (off(GROUPS.villages)) P.villages = lot([1, 2, 3]);
   const look = off('#lockLook') ? i === undefined ? lot(AIRS) : AIRS[(i + AIRS.length - 1) % AIRS.length] : map.meta.look || '', redo = land ? null : new Set(Object.keys(GROUPS).filter((g) => off(GROUPS[g]))); return { params: P, keep: kept(redo), fixed: !land, ...(land ? {} : { land: encodeMap(map), bare: bare.slice() }), look, text: look ? `${NAMES[P.kind]}, ${LOOKS[look].toLowerCase()}` : NAMES[P.kind], nothing: !land && !redo.size && !off('#lockLook') };
 }

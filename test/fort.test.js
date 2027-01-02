@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Game } from '../server/game.js';
 import { decodeMap, encodeMap, heightAt, waterAt } from '../shared/terrain.js';
-import { CONCRETE, GONE, K, MOST_HOUSES, spot, toWorld } from '../shared/houses.js';
+import { CONCRETE, GONE, K, MOST_HOUSES, houseHit, spot, toWorld } from '../shared/houses.js';
 import { FORT, build, fortsOf, fromFort, inside, things, yard } from '../shared/fort.js';
 import { fuel, plotOf } from '../shared/fire.js';
 import { BLASTS, BOOM } from '../shared/blast.js';
@@ -35,6 +35,24 @@ test('a tank drives in through both gates, and the wall stops it unhurt', () => 
   }
 });
 test('a truck drives into the hangar', () => { const map = load(); for (const f of fortsOf(map)) { const p = yard(f).tank, [x, z] = out(p, 22), c = newCar(map, x, z, p.yaw + Math.PI); map.cars = [c]; for (let n = 0; n < 240; n++) drive(map, c, { mx: 0, mz: n < 90 ? 0.6 : 0 }); assert.ok(Math.hypot(c.x - p.x, c.z - p.z) < 20 && c.hp === 100); } });
+test('a launcher hit clears the struck rampart piece from either side even on the strongest concrete', () => {
+  const game = new Game({ hash: 'x', map: load() }, { battle: 0 });
+  game.update();
+  game.ruins.luck = () => 0.999;
+  const { map } = game.current;
+  for (const [i, f] of fortsOf(map).entries()) {
+    const h = wall(map, f), p = h.solids[Math.floor(h.solids.length / 2)];
+    const u = (p.x0 + p.x1) / 2 + 0.2, v = (p.z0 + p.z1) / 2, side = i ? -1 : 1;
+    const [x, z] = toWorld(h, u, v - side);
+    const [endX, endZ] = toWorld(h, u, v + side);
+    const y = h.y + 1.5, trace = () => houseHit(map, x, y, z, endX - x, 0, endZ - z);
+    assert.equal(trace()?.house === h, true);
+    game.combat.bullets.push({ x, y, z, vx: (endX - x) * 80, vy: 0, vz: (endZ - z) * 80,
+      gun: 3, t: 0, gone: 0, back: 0, by: { id: 100 } });
+    game.combat.update();
+    assert.ok(!trace(), 'the shot leaves an opening at the point of impact');
+  }
+});
 test('explosives open a wall wide enough for a tank, and the rest of it stands', () => {
   const g = new Game({ hash: 'x', map: load() }, { battle: 0 }), { map } = g.current, f = fortsOf(map)[0], gate = yard(f).gates[0], [x, z] = out(gate, 0.4, -11), y = heightAt(map, x, z); g.update();
   const h = map.houses.list.filter((q) => q.b.some((b) => b.k === K.rampart)).reduce((a, q) => (Math.hypot(q.x - x, q.z - z) < Math.hypot(a.x - x, a.z - z) ? q : a)), before = h.b.length; assert.ok(wall(map, f));

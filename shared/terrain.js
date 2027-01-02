@@ -10,8 +10,12 @@ import { KINDS, flood, raiseSea, shores } from './sea.js';
 
 export const CELL = 2, Q = 50, DRY = -32768;   // metres between points; heights are stored in 1/50 m; no water here
 export const SIZES = [512, 1024];              // the wire's positions reach 512 m from the middle
-export const DEFAULTS = { size: 1024, seedLand: 1, seedMountains: 1, seedWater: 1, hills: 0.45, mountains: 0.6, peak: 170, lakes: 3, rivers: 2, kind: 'inland', seedSea: 1, sea: 0.6, islands: 5, long: 0, beach: 0.5, seedPlace: 1, base1: 0, base2: 0, flags: 5, villages: 2, seedWoods: 1, woods: 0.5, layout: 0 };   // (kind: sea.js; what follows it, to beach, counts only with a sea; from seedPlace on: lay.js)
-const RANGE = { hills: [0, 1], mountains: [0, 1], peak: [40, 300], lakes: [0, 6], rivers: [0, 3], sea: [0.2, 0.9], islands: [2, 9], long: [0, 1], beach: [0, 1], base1: [0, 2], base2: [0, 2], flags: [3, 7], villages: [0, 4], woods: [0, 1], layout: [0, 1] };   // (layout 1: the flags lie close together in the middle, as on valley)
+export const DEFAULTS = { size: 1024, seedLand: 1, seedMountains: 1, seedWater: 1, hills: 0.45, mountains: 0.6, peak: 170,
+  lakes: 3, rivers: 2, kind: 'inland', seedSea: 1, sea: 0.6, islands: 5, long: 0, beach: 0.5,
+  seedPlace: 1, base1: 0, base2: 0, flags: 6, villages: 2, seedWoods: 1, woods: 0.5, layout: 0 };   // (kind: sea.js; what follows it, to beach, counts only with a sea; from seedPlace on: lay.js)
+const RANGE = { hills: [0, 1], mountains: [0, 1], peak: [40, 300], lakes: [0, 6], rivers: [0, 3],
+  sea: [0.2, 0.9], islands: [2, 9], long: [0, 1], beach: [0, 1], base1: [0, 2],
+  base2: [0, 2], flags: [3, 8], villages: [0, 4], woods: [0, 1], layout: [0, 1] };   // (layout 1: the flags lie close together in the middle, as on valley)
 
 export function cleanParams(p = {}) {
   const o = { ...DEFAULTS };
@@ -307,7 +311,16 @@ export function decodeMap(buf) {   // throws on anything that isn't a sound map 
   // what a finished map may say of itself: where the flags and bases are (battle), roads [half width, x, z, x, z, …], and
   // where the woods are kept clear [x, z, radius] or thinned [x, z, radius, the share that stays] (trees.js)
   const rows = (l, ok, most = 200) => { if (!Array.isArray(l) || l.length > most || !l.every((o) => Array.isArray(o) && o.length <= 81 && o.every(Number.isFinite) && ok(o))) throw new Error('bad list in map'); return l; };
-  if (head.battle) { const { bases, flags } = head.battle; if (bases?.length !== 2 || !(flags?.length >= 1 && flags.length <= 8)) throw new Error('bad battle in map'); m.meta.battle = { bases: bases.map((p) => point(p)), flags: flags.map((p) => point(p)) }; }
+  if (head.battle) {
+    const { bases, flags } = head.battle;
+    if (bases?.length !== 2 || !(flags?.length >= 1 && flags.length <= 8)) throw new Error('bad battle in map');
+    const flag = p => {
+      if (p.group === undefined) return point(p);
+      if (!Number.isInteger(p.group) || p.group < 1 || p.group > 8) throw new Error('bad flag group');
+      return { ...point(p), group: p.group };
+    };
+    m.meta.battle = { bases: bases.map(point), flags: flags.map(flag) };
+  }
   if (head.roads) m.meta.roads = rows(head.roads, (o) => o.length >= 5 && o.length & 1 && o[0] > 0); if (head.clear) m.meta.clear = rows(head.clear, (o) => o.length === 3, 900); if (head.thin) m.meta.thin = rows(head.thin, (o) => o.length === 4 && o[2] > 0);
   if (head.paths) m.meta.paths = rows(head.paths, (o) => o.length >= 5 && o.length & 1 && o[0] > 0);   // roads drawn by hand; they are the last ones in `roads` too (lay.js)
   if (head.forts) { m.meta.forts = rows(head.forts, (o) => o.length === 3 && Number.isInteger(o[2]) && o[2] >= 0 && o[2] < 16); for (const [x, z] of m.meta.forts) point({ x, z }); }   // military bases (fort.js)

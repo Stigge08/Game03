@@ -1,4 +1,5 @@
 // The map editor (npm run dev only): random land by seeds and sliders, sculpting, saving, and sending it to the match.
+import { flagGroups, letter } from '/shared/battle.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeRenderer, World } from './render/world.js';
@@ -24,7 +25,12 @@ import { Choices } from './editor-random.js';
 import { Check } from './editor-check.js';
 
 const $ = (s) => document.querySelector(s), canvas = $('#view'), renderer = makeRenderer(canvas), camera = new THREE.PerspectiveCamera(50, 1, 1, 8000), orbit = new OrbitControls(camera, canvas);
-const SLIDERS = [['hills', 'Hills', 0, 1, 0.05], ['mountains', 'Mountains', 0, 1, 0.05], ['peak', 'Peak height', 40, 300, 10], ['lakes', 'Lakes', 0, 6, 1], ['rivers', 'Rivers', 0, 3, 1], ['sea', 'Sea', 0.2, 0.9, 0.05], ['islands', 'Islands', 2, 9, 1], ['long', 'Long island', 0, 1, 0.1], ['beach', 'Beaches', 0, 1, 0.05]], PLACES = [['flags', 'Flags', 3, 7, 1], ['villages', 'Villages', 0, 4, 1], ['woods', 'Woods', 0, 1, 0.05]], ALL = [...SLIDERS, ...PLACES], GROUPS = { bases: '#lockBases', flags: '#lockFlags', villages: '#lockVillages', woods: '#lockWoods' }, SEEDS = [['seedLand', '#lockLand'], ['seedMountains', '#lockMountains'], ['seedWater', '#lockWater'], ['seedSea', '#lockSea']], ONLY = { long: ['island'], sea: ['coast', 'island', 'islands'], beach: ['coast', 'island', 'islands'], islands: ['islands'] };
+const SLIDERS = [['hills', 'Hills', 0, 1, 0.05], ['mountains', 'Mountains', 0, 1, 0.05], ['peak', 'Peak height', 40, 300, 10], ['lakes', 'Lakes', 0, 6, 1], ['rivers', 'Rivers', 0, 3, 1],
+  ['sea', 'Sea', 0.2, 0.9, 0.05], ['islands', 'Islands', 2, 9, 1], ['long', 'Long island', 0, 1, 0.1], ['beach', 'Beaches', 0, 1, 0.05]];
+const PLACES = [['flags', 'Flags', 6, 8, 2], ['villages', 'Villages', 0, 4, 1], ['woods', 'Woods', 0, 1, 0.05]];
+const ALL = [...SLIDERS, ...PLACES], GROUPS = { bases: '#lockBases', flags: '#lockFlags', villages: '#lockVillages', woods: '#lockWoods' };
+const SEEDS = [['seedLand', '#lockLand'], ['seedMountains', '#lockMountains'], ['seedWater', '#lockWater'], ['seedSea', '#lockSea']];
+const ONLY = { long: ['island'], sea: ['coast', 'island', 'islands'], beach: ['coast', 'island', 'islands'], islands: ['islands'] };
 const H = { 'x-game03-editor': '1' }, params = { ...DEFAULTS }; let map = null, bare = null, camp = null, lamps = null, world = null, tool = '', job = 0, undo = [], dirty = false, edits = 0, stored = 0;   // (edits: how many changes so far, stored: as many as the draft on the disk holds)
 const touch = () => { dirty = true; edits++; };
 const status = (t, bad) => { $('#status').textContent = t; $('#status').classList.toggle('bad', !!bad); };
@@ -66,7 +72,40 @@ function mend() {
   const keep = kept(new Set([...fix].filter((f) => f.startsWith('base')))), good = T.flags.filter((_, i) => !badFlag(map, T.flags, i)); if (fix.has('line') || !good.length) { delete keep.flags; delete keep.roads; } else if (fix.has('flags')) { keep.flags = good; keep.more = params.flags; delete keep.roads; } make(new Set(), keep);
 }
 $('#mend').onclick = mend;
-function picked() { const n = things.picked?.kind; $('#picked').hidden = !n; $('#galleryHint').hidden = !!n; if (n) { $('#pickedName').textContent = things.name(); $('#pickLeft').hidden = $('#pickRight').hidden = !things.turns(); $('#remove').hidden = n === 'base' || n === 'ship'; $('#together').parentElement.hidden = n !== 'house'; } }
+function flagPicker() {
+  const box = $('#groupFlags'), select = $('#groupWith'), pick = things.picked;
+  box.hidden = pick?.kind !== 'flag';
+  if (box.hidden) return;
+  const { flags, bases } = things.T, current = flags[pick.i];
+  const groups = flagGroups(flags, ...bases), order = groups.flat();
+  select.replaceChildren(new Option('Own sector', 'solo'));
+  groups.forEach((g, index) => {
+    const others = g.filter(f => f !== current);
+    if (!others.length) return;
+    const label = others.map(f => letter(order.indexOf(f))).join(' + ');
+    select.add(new Option(label + ' · Sector ' + (index + 2), String(index)));
+    if (g.includes(current)) select.value = String(index);
+  });
+  select.onchange = () => {
+    const target = select.value === 'solo' ? groups.length : Number(select.value);
+    const ids = flags.map(f => f === current ? target : groups.findIndex(g => g.includes(f)));
+    const used = [...new Set(ids)];
+    const next = flags.map((f, i) => ({ ...f, group: used.indexOf(ids[i]) + 1 }));
+    things.commit({ flags: next }, 'Flag groups and objective letters updated.');
+    picked();
+  };
+}
+function picked() {
+  flagPicker();
+  const n = things.picked?.kind;
+  $('#picked').hidden = !n;
+  $('#galleryHint').hidden = !!n;
+  if (!n) return;
+  $('#pickedName').textContent = things.name();
+  $('#pickLeft').hidden = $('#pickRight').hidden = !things.turns();
+  $('#remove').hidden = n === 'base' || n === 'ship';
+  $('#together').parentElement.hidden = n !== 'house';
+}
 const remember = () => { undo.push([encodeMap(map), bare.slice(), things.stale]); if (undo.length > 12) undo.shift(); $('#undo').disabled = false; };
 // Draws what is others on the map and nothing else: making all the land and water anew takes half a second and more. was: { h, w, forts } as they
 // were before, null where the land is as it was

@@ -158,7 +158,11 @@ export class MapView {
   battle(b, team, first = false) {   // first: a defender begins, and there is only one place (drops)
     this.activity(); this.first = first; this.b = b; this.team = team; this.pins ??= []; const list = b ? [...b.flags.map((f, i) => ({ f, text: flagName(b, i), cls: !f.owner ? '' : f.owner === team ? 'us' : 'them' })).filter((q) => !q.f.hq || homeless(b, team) || b.push.side !== team), ...(team && !homeless(b, team) ? [{ f: b.bases[team - 1], text: '▲', cls: 'us base' }] : [])] : []; this.shown = list.map((q) => q.f); this.spawn.hidden = !!b; const free = b && team ? drops(b, team, first) : [];
     while (this.pins.length < list.length) this.pins.push(this.dot('place')); this.pins.forEach((d, i) => { const q = list[i]; this.put(d, q ? homeAt(this.map, q.f) : null); if (!q) return; const blocked = q.cls.includes('base') ? first : !free.includes(q.f);
-      const c = `place ${q.cls}${blocked?' blocked':''}${q.f.hold && Math.abs(q.f.hold)<100?' contested':''}`; const why = !blocked ? '' : q.f.sector ? shutWhy(b, team, q.f, first) : first ? 'Next life' : ''; if (d.className !== c + (why ? ' later' : '')) d.className = c + (why ? ' later' : ''); if ((d.dataset.why || '') !== why) d.dataset.why = why; if (d.textContent !== q.text) d.textContent = q.text; });
+      const active = b.push && q.f.sector === b.push.sector;
+      const c = `place ${q.cls}${active ? ' active-sector' : ''}${blocked?' blocked':''}${q.f.hold && Math.abs(q.f.hold)<100?' contested':''}`;
+      const why = !blocked ? '' : q.f.sector ? shutWhy(b, team, q.f, first) : first ? 'Next life' : '';
+      if (d.className !== c + (why ? ' later' : '')) d.className = c + (why ? ' later' : '');
+      if ((d.dataset.why || '') !== why) d.dataset.why = why; if (d.textContent !== q.text) d.textContent = q.text; });
   }
   // What can be chosen just now, and where it is seen: { q, key, x, z }, mates first. Only these take a click or a step, so nobody one can't join
   // is ever in the way; and mates beside a place are drawn a little aside of it (spread)

@@ -1,6 +1,6 @@
 # Game03
 
-A browser multiplayer combined-arms game. So far: battles over five flags with bots in every empty place, weapons, explosions, fire, skydiving, artillery to call in, a car, a battle tank, an attack boat, an amphibious transport, an attack helicopter, a transport helicopter, weather, and a map editor.
+A browser multiplayer combined-arms game. So far: battles over six flags with bots in every empty place, weapons, explosions, fire, skydiving, artillery to call in, a car, a battle tank, an attack boat, an amphibious transport, an attack helicopter, a transport helicopter, weather, and a map editor.
 
 ## Run it
 
@@ -164,7 +164,7 @@ Then you choose where to drop in: click a base, a flag or a squad mate and confi
 
 ## The battle
 
-Two sides of 16, the Iron Division and the Rebels, fight over five flags, A to E. People who join fill one squad of four after another, in turn on either side, and bots make room for them. Your side is always blue on the screen, the enemy red.
+Two sides of 16, the Iron Division and the Rebels, fight over six flags, A to F, on the official maps. In Breakthrough, capture HQ first, then three pairs of objectives. The editor’s **Group with** selector changes which flags share a sector and updates their letters. People who join fill one squad of four after another, in turn on either side, and bots make room for them. Your side is always blue on the screen, the enemy red.
 
 Open **Game Commander** from the pause or deployment screen. The commander can set match weather, time of day with a 24-hour slider, and bot difficulty. Weather and time changes fade in over eight seconds. **Automatic** follows the match clock. **Players** sets the match capacity to 4, 8, 16, or 32. Turn **Bots** on to fill every empty slot or off to play with humans only. The capacity cannot be lowered below the number of humans holding a place. The next longest-connected human takes over when the commander leaves. Other players can request command for the commander to pass to them. With three or more humans, another player can nominate a replacement. A vote lasts 30 seconds and passes with a majority of connected humans. A new vote can start 60 seconds after the last vote started.
 

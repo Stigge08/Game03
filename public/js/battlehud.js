@@ -58,8 +58,10 @@ export class BattleHud {
   push(b, team) {
     const P = b.push; this.pause.update(b, team); this.once('stageOn', !!P, (on) => { this.stage.hidden = !on; }); if (!P) { this.pushed = ''; return; }
     const attack = P.side === team, list = letters(b), first = P.results[other(P.side)], key = [P.round, P.sector, team].join(), was = this.pushed;
-    const goal = P.turn ? 'Round over' : P.late ? 'No tickets left: last chance' : P.opens ? `${list} can be taken in ${P.opens} s` : `${attack ? 'Take' : 'Hold'} ${list}`;
-    this.once('stage', `${attack ? 'Attack' : 'Defend'} · Sector ${P.sector} of ${sectorsIn(b)} · Round ${P.round} of 2 · ${goal}${P.round === 2 && first ? ` · To beat: ${far(first, b)}` : ''}`, (t) => { this.stage.textContent = t; });
+    this.once('attackRole', attack, on => this.stage.classList.toggle('attacking', on));
+    const goal = P.turn ? 'Round over' : P.late ? `Last chance · ${list}` : P.opens ? `${list} can be taken in ${P.opens} s` : `${attack ? 'Take' : 'Hold'} ${list}`;
+    const stage = `${attack ? 'ATTACKING' : 'DEFENDING'} · Sector ${P.sector} of ${sectorsIn(b)} · Round ${P.round} of 2 · ${goal}${P.round === 2 && first ? ` · To beat: ${far(first, b)}` : ''}`;
+    this.once('stage', stage, t => { this.stage.textContent = t; });
     if (b.winner) return;
     if (key !== was) {
       this.pushed = key; const [round, sector] = (was || '0,0').split(',').map(Number), on = round === P.round && was.endsWith(`,${team}`) && P.sector > sector, taken = b.flags.find((f) => f.hq && f.sector === sector), what = taken ? (taken.deck ? 'The ship' : 'The base') : `Sector ${sector}`;
@@ -93,6 +95,8 @@ export class BattleHud {
     });
     if (battle) {
       const match = root.querySelector('h1');
+      root.classList.toggle('match-over', !!battle.winner && !!battle.push);
+      root.classList.toggle('won', battle.winner === team);
       match.textContent = battle.winner ? (battle.winner === team ? 'Victory' : 'Defeat') : 'Score';
       for (const t of [team, other(team)]) match.append(el(whose(team, t), SIDES[t] + '  ' + (!battle.push ? battle.tickets[t] : battle.push.results[t] ? far(battle.push.results[t], battle) : battle.push.side === t ? battle.tickets[t] + ' tickets' : 'defends')));
 

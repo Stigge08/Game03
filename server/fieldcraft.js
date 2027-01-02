@@ -74,7 +74,13 @@ export class Fieldcraft {
     if (goesIn(s.act) || s.act === BREAK) { H.moved = now; H.best = Infinity; H.leapt = true; return null; }   // (on his way through a window)
     if (H.leapt && s.grounded) { H.leapt = false; if (H.phase !== 'to') H.k = this.close(s, H); }
     if (H.phase === 'to') {
-      const o = path[0], d = far(o); if (d < 0.5) { H.phase = 'in'; H.k = 1; H.moved = now; H.best = Infinity; H.till = now + (STAYS[0] + this.luck() * STAYS[1]) * (classOf(s).bot.watches ? 2.4 : 1) * TICK_RATE; }
+      const o = path[0], d = far(o);
+      // A distant window can keep a scout circling when repeated sightings interrupt normal stuck recovery.
+      if (H.seeks && d >= 0.5) {
+        if (d < H.best - 4) { H.best = d; H.moved = now; }
+        else if (now - H.moved > 18 * TICK_RATE) return stop(60);
+      }
+      if (d < 0.5) { H.phase = 'in'; H.k = 1; H.moved = now; H.best = Infinity; H.till = now + (STAYS[0] + this.luck() * STAYS[1]) * (classOf(s).bot.watches ? 2.4 : 1) * TICK_RATE; }
       else { if (H.straight === undefined || now % 15 === 0) H.straight = this.bots.engineers.straight(s, o.x, o.z); if (H.straight || d < 2.2) return to(o); const { nav } = this.battle; if (!H.field) { let at = null, least = 9; for (let v = -8; v <= 8; v += 4) for (let u = -8; u <= 8; u += 4) { const l = Math.hypot(u, v); if (l < least && nav.open(o.x + u, o.z + v)) { least = l; at = [o.x + u, o.z + v]; } } if (!at) return stop(60); H.field = (H.plan.fields ??= new Map()).get(o); if (!H.field) { H.flood ??= nav.flood(...at, H.seeks ? 210 : 60, 300); if (!(H.field = H.flood.next().value)) return to(o); H.plan.fields.set(o, H.field); } } const w = nav.next(H.field, s.x, s.z, 3); return w ? [w[0] - s.x, w[1] - s.z] : to(o); }
     }
     if (H.phase === 'at') { const o = path[path.length - 1], d = far(o); if (d > 1.5 || Math.abs(o.y - s.y) > 1) { H.phase = 'in'; H.k = this.close(s, H); H.moved = now; H.best = Infinity; } else { if ((now - p.hurtAt < 80 && s.hp < 75) || s.act) i.buttons |= BTN.CROUCH; return d > 0.25 ? to(o) : null; } }

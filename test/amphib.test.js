@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { blankMap } from '../shared/terrain.js';
-import { newSoldier } from '../shared/sim.js';
+import { newSoldier, TICK_RATE } from '../shared/sim.js';
 import { AMPHIB, EXACT, KIND, SEATS, WELL, WHEELS, newAmphib, wade } from '../shared/amphib.js';
 import { carHit, change, drive, leave, seatFor, shove, sit } from '../shared/car.js';
 import { angles } from '../shared/tank.js';
@@ -67,7 +67,7 @@ test('lost, it goes down', () => { const map = shore(), c = put(map, 120); c.hp 
 // ---- in a battle ----  a sea between two shores, a base on either and flags on the far one
 import { Game } from '../server/game.js';
 import { Testing } from '../server/testing.js';
-import { beach } from '../server/ferries.js';
+import { beach, Ferries } from '../server/ferries.js';
 const dice = (n = 11) => () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return n / 0x7fffffff; };
 function straits(n) {
   const map = blankMap(1024); map.meta.course = null; map.cars = []; for (let j = 0; j < map.n; j++) for (let i = 0; i < map.n; i++) { const z = Math.abs(j * 2 - 512), k = j * map.n + i; map.h[k] = Math.min(2, Math.max(-6, (z - 90) * 0.12)); map.w[k] = 0; } map.meta.sea = { level: 0, open: 0 };
@@ -89,4 +89,20 @@ test('every line of the testing list for it does what it says', () => {
   const { g, map, run } = straits(), t = new Testing(g), p = g.add('Ada', null); run(1); p.team = p.s.team = 1; g.spawn(p, null); Object.assign(p.s, { x: 0, z: -150, y: 2, air: 0, grounded: true }); g.battle.rest = 'away'; for (const q of [...g.battle.bots.all()]) g.battle.bots.leave(q);
   const ask = (o, seat) => { g.garage.out(p); Object.assign(p.s, { ride: 0, air: 0, swim: 0, hp: 100, dead: false }); for (const q of [...g.battle.bots.all()]) g.battle.bots.leave(q); map.cars.length = 2; const a = t.wader(p, o); assert.ok(a.ok, a.said); const c = map.cars.at(-1); assert.equal(c.kind, KIND); if (seat !== undefined) assert.equal(c.seats[seat], p.id); return c; };
   ask({ seat: 0 }, 0); assert.ok(ask({ seat: 0, crew: 7 }, 0).seats.filter(Boolean).length > 5); const c = ask({ seat: 1, crew: 4, driver: true }, 1); assert.ok(c.seats[0]); ask({ seat: WELL, crew: 5, driver: true }, WELL); assert.equal(ask({ ramp: true }).ramp, 1); assert.ok(ask({ swim: true }).sea); assert.ok(p.s.swim); assert.ok(seatFor(map, p.s), 'he can get in');
+});
+
+test('a returning amphibious transport reverses when rocking in place and the driver leaves if still wedged', () => {
+  const map = shore(), c = put(map), I = { phase: 'back' };
+  const ferry = new Ferries({ game: { current: { map } }, motor: { ahead: () => [0, 0] }, out: () => ({ left: true }) });
+  ferry.way = () => ({});
+  ferry.left = () => 60;
+  const driveAt = t => ferry.helm({}, {}, c, I, t * TICK_RATE);
+  driveAt(0);
+  c.z += 1;
+  driveAt(9);
+  assert.equal(driveAt(10).mz, -1);
+  c.z += 6;
+  assert.ok(!driveAt(14).left);
+  assert.ok(!driveAt(36).left);
+  assert.ok(driveAt(50).left);
 });

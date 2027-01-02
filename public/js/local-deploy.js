@@ -1,5 +1,6 @@
 import { joinable } from './teamwork.js';
 import { CLASSES } from '/shared/classes.js';
+import { assignment } from './rounds.js';
 import { drops, flagName, homeless, SIDES } from '/shared/battle.js';
 import { peopleOn, refusal } from './sides.js';
 import { kitIcon } from './kits.js';
@@ -70,9 +71,11 @@ export class LocalDeploy {
     const caption = keyboard ? input.cap('jump') : gamepad ? input.cap('jump') : '';
     const location = place?.mate != null ? 'Squad · ' + (c.last.players.get(place.mate)?.name || 'Soldier') :
       this.flag === -1 ? (place?.plane ? 'The plane' : 'Home base') : b.flags[this.flag]?.hq ? 'The attacked base' : 'Objective ' + flagName(b, this.flag);
-    const signature = [location, c.team, c.kit, this.flag, ids.join(','), caption, !!this.retry, c.net.name, why, other].join('|');
+    const role = assignment(b, c.team);
+    const signature = [role, location, c.team, c.kit, this.flag, ids.join(','), caption, !!this.retry, c.net.name, why, other].join('|');
     if (this.signature !== signature) {
       this.signature = signature;
+      panel.querySelector('h2').textContent = role || 'Deploy';
       panel.querySelector('header').textContent = 'P' + this.number + '   /   ' + c.net.name + '   ·   ' + (SIDES[c.team] || 'Training');
       this.cards.forEach((card, k) => card.classList.toggle('selected', k === c.kit));
       panel.querySelector('p').textContent = kit.gunName + '  ·  ' + kit.text;

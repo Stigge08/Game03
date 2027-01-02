@@ -2,6 +2,14 @@
 // No Three.js: the launch page reads it too.
 import { REACH, SIDES, decides, flagName, other, sectorsIn } from '../../shared/battle.js';
 
+export function assignment(b, team) {
+  const p = b?.push;
+  if (!p || !team || b.winner) return '';
+  if (p.turn) return 'Round complete · Switching sides';
+  const names = b.flags.flatMap((f, i) => f.sector === p.sector ? [flagName(b, i)] : []);
+  return `${team === p.side ? 'Attacking' : 'Defending'} · Sector ${p.sector} · ${names.join(' + ')}`;
+}
+
 const el = (cls, text = '') => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };
 export const clock = (secs) => `${Math.floor(secs / 60)}:${String(Math.round(secs) % 60).padStart(2, '0')}`;
 // how far an attack got, in words. n: how many sectors there are
@@ -40,7 +48,14 @@ export class Break {
     if (key !== this.key) {
       const attack = P.side !== team, hq = b.flags.find((f) => f.hq), base = hq?.deck ? 'ship' : 'base'; this.key = key; this.left = el('left');
       const how = attack ? (hq ? `You come by plane. Take the ${base} first` : 'You start at your base') : hq ? `You start ${hq.deck ? 'on' : 'in'} the ${base}. Hold it as long as you can` : 'You start at the first sector';
-      this.root.replaceChildren(el('head', 'Round 1 over'), roundRow(r, b, team, true), el('job', attack ? 'Now you attack' : 'Now you defend'), el('goal', toBeat(r, sectorsIn(b), attack)), el('how', how), this.left);
+      this.root.replaceChildren(
+        el('head', 'Round 1 complete'),
+        el('outcome', r.reach === REACH ? 'All sectors captured' : 'Defence held'),
+        roundRow(r, b, team, true),
+        el('job', attack ? 'Now you attack' : 'Now you defend'),
+        el('goal', toBeat(r, sectorsIn(b), attack)),
+        el('how', how), this.left
+      );
     }
     const text = `Round 2 starts in ${P.turn} s`; if (this.left.textContent !== text) this.left.textContent = text; return true;
   }

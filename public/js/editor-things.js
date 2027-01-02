@@ -13,7 +13,7 @@ import { modelOf } from './render/houses.js';
 import { SHIP, earth, laneBy, furnish, landAt, setDown, shipFits, thingsOf } from '/shared/lay.js';
 import { wiring } from '/shared/lights.js';
 import { offRoad } from '/shared/trees.js';
-import { inOrder } from '/shared/battle.js';
+import { inOrder, flagGroups } from '/shared/battle.js';
 
 // whether the walls of two houses meet, seen from above
 const HOUSES = new Set(['house', 'cottage', 'tall', 'barn']);
@@ -68,7 +68,15 @@ export class Things {
   list(kind) { return { base: this.T.bases, flag: this.T.flags, house: this.T.houses, lamp: this.T.lamps, ship: this.T.bases?.map((b) => b.ship && { x: b.ship[0], z: b.ship[1], t: b.ship[2] }) }[kind]; }
   // flags are lettered from the first base to the other, as in the match
   letter(f) { const { bases, flags } = this.T; return LETTERS[(bases ? inOrder(flags, ...bases) : flags).indexOf(f)] || ''; }
-  name(p = this.picked) { return !p ? '' : p.kind === 'flag' ? `Flag ${this.letter(this.T.flags[p.i])}` : p.kind === 'house' ? { jetty: 'Jetty', bridge: 'Bridge', fence: 'Fence' }[workOf(this.T.houses[p.i])] || 'House' : p.kind === 'lamp' ? 'Streetlight' : p.kind === 'ship' ? `Side ${p.i + 1}: hangar ship` : `Side ${p.i + 1}: ${this.T.bases[p.i].walls ? 'base on land' : this.T.bases[p.i].ship ? 'landing place' : 'place to drop in'}`; }
+  name(p = this.picked) {
+    if (!p) return '';
+    if (p.kind === 'flag') {
+      const { flags, bases } = this.T, flag = flags[p.i];
+      const index = flagGroups(flags, ...bases).findIndex(g => g.includes(flag));
+      return `Flag ${this.letter(flag)} · Sector ${index + 2}`;
+    }
+    return p.kind === 'house' ? { jetty: 'Jetty', bridge: 'Bridge', fence: 'Fence' }[workOf(this.T.houses[p.i])] || 'House' : p.kind === 'lamp' ? 'Streetlight'
+      : p.kind === 'ship' ? `Side ${p.i + 1}: hangar ship` : `Side ${p.i + 1}: ${this.T.bases[p.i].walls ? 'base on land' : this.T.bases[p.i].ship ? 'landing place' : 'place to drop in'}`; }
   turns(p = this.picked) { return !!p && (p.kind === 'house' || p.kind === 'lamp' || p.kind === 'ship' || (p.kind === 'base' && this.T.bases[p.i].walls)); }
   // ---- taking hold ----
   find(e, hit) {   // the sign under the pointer, or else what stands where it meets the ground
@@ -167,7 +175,11 @@ export class Things {
   // what the lists would be with it dropped there: { set, why (not), houses, side }
   would({ what, at, to, t, seed }) {
     const T = this.T, map = this.ctx.map(), done = (set, more) => ({ set, why: this.bad({ ...T, ...set }) || '', ...more }); if (!T.bases) return { why: 'Press Randomize or choose how many flags first, then the map has bases.' };
-    if (what === 'flag') return T.flags.length >= 7 ? { why: 'Seven flags are the most.' } : done({ flags: [...T.flags, T.houses.reduce((p, h) => beside(h, p, T.houses), at)] }); if (what === 'lamp') return T.lamps.length >= 60 ? { why: 'Sixty streetlights of your own are the most.' } : done({ lamps: [...T.lamps, { ...at, t }] });
+    if (what === 'flag') {
+      if (T.flags.length >= 8) return { why: 'Eight flags are the most.' };
+      return done({ flags: [...T.flags, T.houses.reduce((p, h) => beside(h, p, T.houses), at)] });
+    }
+    if (what === 'lamp') return T.lamps.length >= 60 ? { why: 'Sixty streetlights of your own are the most.' } : done({ lamps: [...T.lamps, { ...at, t }] });
     if (what === 'base' || what === 'ship') { const side = this.nearer(at), b = what === 'base' ? { ...at, t: (t + 8) % 16, walls: true } : { ...T.bases[side], t: 0, walls: false, ship: [Math.round(at.x), Math.round(at.z), t] }; return done({ bases: T.bases.map((o, i) => (i === side ? b : o)) }, { side }); }
     if (what === 'bridge' && to) { const all = bridgeFrom(map, at, to); if (typeof all === 'string') return { why: all }; const long = `${all.reduce((n, h) => n + h.d, 0) * 3} m${all.boats ? ', high enough for boats to pass under it' : ''}`; if (all.some((h) => T.houses.some((o) => overlap(o, h)))) return { why: 'Something stands there already.', houses: all }; return { ...done({ houses: [...T.houses, ...all] }), houses: all, tells: `A bridge of ${long}. Let go to build it` }; }
     if (PLANKS.has(what)) { const h = work(map, what, at.x, at.z, t); if (typeof h === 'string') return { why: h }; if (T.houses.some((o) => overlap(o, h))) return { why: 'Something stands there already.', houses: [h] }; return { ...done({ houses: [...T.houses, h] }), houses: [h] }; }

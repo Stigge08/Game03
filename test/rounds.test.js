@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { because, clock, farOf, roundsOf, toBeat } from '../public/js/rounds.js';
+import { assignment, because, clock, farOf, roundsOf, toBeat } from '../public/js/rounds.js';
 
 const b = (over = {}, more = {}) => ({ winner: 0, tickets: [0, 0, 0], flags: [], push: { side: 2, round: 1, turn: 9, results: [null, null, { reach: 144, tickets: 0, secs: 500 }], ...over }, ...more });
 test('the rounds in the order they were played, whoever attacked first', () => {
@@ -14,4 +14,13 @@ test('how far, how long, and what is to be beaten', () => {
 test('what decided it; nothing for a match that goes on or an old report', () => {
   const end = (x, y, winner) => because(b({ round: 2, results: [null, x, y] }, { winner })); assert.equal(because(b()), ''); assert.equal(end({ reach: 1 }, { reach: 2 }, 2), '');
   assert.match(end({ reach: 90, tickets: 0, secs: 4 }, { reach: 144, tickets: 0, secs: 5 }, 2), /Rebels got further/); assert.match(end({ reach: 240, tickets: 9, secs: 4 }, { reach: 240, tickets: 3, secs: 5 }, 1), /more tickets/); assert.match(end({ reach: 60, tickets: 0, secs: 4 }, { reach: 60, tickets: 0, secs: 5 }, 1), /faster/);
+});
+
+test('both teams see the same active objectives with opposite roles', () => {
+  const match = b({ turn: 0, sector: 2 }, { flags: [{ sector: 2 }, { sector: 2 }, { sector: 3 }, { hq: true, sector: 1 }] });
+  assert.equal(assignment(match, 1), 'Defending · Sector 2 · A + B');
+  assert.equal(assignment(match, 2), 'Attacking · Sector 2 · A + B');
+  match.push.sector = 1;
+  assert.equal(assignment(match, 2), 'Attacking · Sector 1 · HQ');
+  assert.equal(assignment({}, 1), '');
 });

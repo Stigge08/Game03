@@ -66,6 +66,7 @@ import { BattleHud, whose } from './battlehud.js';
 import { SquadHud, SquadList } from './squadhud.js';
 import { SidePicker } from './sides.js';
 import { FIELD_MESSAGES, SAYS, firstChoice, whyNot } from '/shared/squad.js';
+import { assignment } from './rounds.js';
 import { SIDES, WHY, facing, drops, flagName, homeless, toFace } from '/shared/battle.js';
 import { Fight } from './render/fight.js';
 import { BLASTS, BOOM } from '/shared/blast.js';
@@ -867,8 +868,21 @@ function turn(now) {
     if (mapSide !== client.team) { mapSide = client.team; const base = client.battle?.bases[client.team - 1]; selection = null; suggested = true; held = false; if (client.waits && base) again.show(world.map, homeAt(world.map, base)); }   // (the other side: another base, and nothing chosen there yet)
     updateSpawn(); sidePicker.update(client, !client.landed); kitPicker.update(client.kit, client.waits || s.dead ? -1 : s.kit, CLASSES.map((c, k) => client.squad?.mates.filter((m) => kitOf(m.id) === k).length || 0));
     once('dropSide', client.battle && client.team ? `You fight for the ${SIDES[client.team]}. ` : '', (t) => { $('#dropSide').textContent = t; });
-    once('dropText', client.squad?.first ? 'You defend: everyone starts in the base that is attacked. ' : client.battle ? 'Select a base, held flag or squadmate, then confirm your spawn. ' : 'Choose where you want to land. ', (t) => { $('#dropText').textContent = t; });
-    once('dropping', wish ? 'Dropping in…' : client.waits || s.dead ? 'Choose where to drop in' : s.hp === 0 ? 'You are down' : 'Drop in somewhere else', (t) => { $('#dropTitle').textContent = t; }); once('home', client.waits, (w) => { spawnButton.hidden = false; $('#drop .close').hidden = w; $('#drop .nokeys').hidden = w; }); }
+    const mission = client.battle?.push;
+    const hint = !client.battle ? 'Choose where you want to land.' : client.squad?.first ? 'Start at HQ and hold the base.'
+      : !mission ? 'Select a base, held flag or squadmate, then confirm your spawn.'
+      : mission.side === client.team ? 'Capture all highlighted objectives together to advance.'
+      : 'Hold at least one highlighted objective to stop the advance.';
+    once('dropText', hint, t => { $('#dropText').textContent = t + ' '; });
+    once('deploymentRole', assignment(client.battle, client.team), text => {
+      const role = $('#deploymentRole');
+      role.hidden = !text;
+      role.textContent = text;
+      role.classList.toggle('attacking', client.battle?.push?.side === client.team);
+    });
+    const headingText = wish ? 'Dropping in…' : client.waits || s.dead ? 'Choose where to drop in' : s.hp === 0 ? 'You are down' : 'Drop in somewhere else';
+    once('dropping', headingText, t => { $('#dropHeading').textContent = t; });
+    once('home', client.waits, (w) => { spawnButton.hidden = false; $('#drop .close').hidden = w; $('#drop .nokeys').hidden = w; }); }
   const finished = !!client.battle?.winner || !!finalReport;
   if (pair) {
     awards.tick(now, null, sound, true);

@@ -28,3 +28,14 @@ test('flags that stand badly count for nothing, and Breakthrough wants them one 
 test('only what is ready is drawn', () => {
   const modes = (m) => ({ a: [0], b: [], c: [0, 1] })[m], seen = new Set(); for (let k = 0; k < 40; k++) { const q = draw(['a', 'b', 'c'], [], () => k / 40, modes); seen.add(q.map + q.mode); } assert.deepEqual([...seen].sort(), ['a0', 'c0', 'c1']); assert.equal(draw(['b'], [], () => 0, modes), undefined);
 });
+
+test('editor groups survive saving, and two flag sectors cannot start Breakthrough', () => {
+  const { m } = make('inland', 8);
+  const flags = m.meta.battle.flags;
+  assert.deepEqual(flags.map(f => f.group), [1, 1, 2, 2, 3, 3]);
+  const saved = decodeMap(encodeMap(m));
+  assert.deepEqual(saved.meta.battle.flags, flags);
+  for (const f of saved.meta.battle.flags) if (f.group === 3) f.group = 2;
+  assert.deepEqual(lacks(saved, 1), ['line']);
+  assert.deepEqual(lacks(saved, 0), []);
+});

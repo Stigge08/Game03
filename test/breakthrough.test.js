@@ -62,7 +62,10 @@ test('where one drops in, and where he looks then', () => {
   run(PUSH.lands + 1); take(1); run(0.1); assert.deepEqual(at(P.side), [0]); assert.deepEqual(at(foe), [1, 2]); assert.ok(inPlay(b, toFace(b, P.side, b.flags[0], null)), 'onwards, not at the flag he stands by'); assert.equal(toFace(b, foe, b.flags[1], null), b.flags[1]);
 });
 test('bots go where the fight is, and an order for another sector is none', () => {
-  const { g, b, P, add, take, run } = match(); b.size = 8; for (const t of [1, 2]) for (let i = 0; i < 4; i++) b.bots.add(t); const all = [...b.bots.all()]; assert.equal(all.length, 8); for (const p of all) assert.ok(P.serves(b.flags[b.bots.goal(p)], p)); assert.ok(P.serves(b.flags[1], { team: other(P.side), squad: 3 }) && !P.serves(b.flags[1], { team: other(P.side), squad: 2 }) && !P.serves(b.flags[1], { team: P.side, squad: 3 }));
+  const { g, b, P, add, take, run } = match(); b.size = 8; for (const t of [1, 2]) for (let i = 0; i < 4; i++) b.bots.add(t); const all = [...b.bots.all()]; assert.equal(all.length, 8); for (const p of all) assert.ok(P.serves(b.flags[b.bots.goal(p)], p));
+  for (const team of [1, 2]) for (const squad of [0, 1, 2, 3]) {
+    assert.ok(!P.serves(b.flags[1], { team, squad }));
+  }
   const p = add(P.side); p.squad = 2; b.squads.say(p, SAY.POINT, 3); assert.equal(b.squads.ordered(p), -1); b.squads.say(p, SAY.POINT, 0); assert.equal(b.squads.ordered(p), 0);
   run(PUSH.lands + 1); take(1); run(1); assert.equal(b.squads.ordered(p), -1); for (const q of all) assert.ok(inPlay(b, b.flags[b.bots.goal(q)])); assert.ok(g.players.size);
 });
@@ -123,4 +126,23 @@ test('the next battle on a map is fought from the other end, with A by the base 
   const g = new Game({ hash: 'x', map: valley() }, { battle: 32, luck: dice() }), b = g.battle; b.fill = () => {}; b.start(1, 1); const first = b.home, A = b.flags.slice(0, 5).map((f) => f.x), hq = b.flags.at(-1), far = (p, q) => Math.hypot(p.x - q.x, p.z - q.z), ways = [...b.ways]; b.swap(); assert.equal(b.home, first, 'the second round'); assert.deepEqual(b.flags.slice(0, 5).map((f) => f.x), A);
   b.again(); assert.notEqual(b.home, first); assert.equal(b.push.round, 1); assert.equal(b.bases[b.push.side - 1], b.home); assert.deepEqual(b.flags.slice(0, 5).map((f) => f.x), [...A].reverse()); assert.ok(far(b.flags.at(-1), b.home) < 80 && far(b.flags.at(-1), hq) > 200); assert.ok(inside(g.current.map.shut, b.flags.at(-1).x, b.flags.at(-1).z)); assert.equal(b.ways[0], ways[4]); assert.equal(b.ways[0][b.nav.at(b.flags[0].x, b.flags[0].z)], 0); assert.ok(b.bots.motor.left(0, b.flags[0].x, b.flags[0].z) < 40); assert.deepEqual(b.flags.map((f) => f.sector), [2, 3, 3, 4, 4, 1]);
   for (let i = 0; i < 300; i++) g.update(); b.again(); assert.equal(b.home, first); const h = new Game({ hash: 'x', map: valley() }, { battle: 32, luck: dice(), ends: g.ends }); assert.notEqual(h.battle.home.x, first.x, 'also in a match of its own, and after another map');
+});
+
+test('custom sectors stay together and reverse as units with the attack direction', () => {
+  const bases = [{ x: 0, z: 0 }, { x: 0, z: 500 }];
+  const flags = [1, 2, 1, 3, 2, 3, 1, 3].map((group, i) => ({ x: i * 5, z: group * 100, group }));
+  for (const ends of [bases, [...bases].reverse()]) {
+    const ordered = inOrder(flags, ...ends);
+    assert.deepEqual(sectorsOf([...ordered, { hq: true }], ...ends), [2, 2, 2, 3, 3, 4, 4, 4, 1]);
+    assert.deepEqual(ordered.slice(0, 3).map(f => f.group), Array(3).fill(ends[0] === bases[0] ? 1 : 3));
+  }
+});
+
+test('all eight individual flag sectors plus HQ fit in the battle snapshot', () => {
+  const { b } = match(true);
+  b.flags = Array.from({ length: 8 }, (_, i) => ({ ...b.flags[0], sector: i + 2, hq: false }));
+  b.flags.push({ ...b.flags[0], sector: 1, hq: true });
+  const told = readBattle(new Reader(writeBattle(new Writer(256), b).bytes()));
+  assert.deepEqual(told.flags.map(f => f.sector), [2, 3, 4, 5, 6, 7, 8, 9, 1]);
+  assert.deepEqual(told.flags.filter(f => f.hq).map(f => f.sector), [1]);
 });

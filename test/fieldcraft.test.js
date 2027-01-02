@@ -51,3 +51,17 @@ test('shot at in the open from far off, with nothing to hide behind, he lies dow
     assert.ok(run(8, (i) => { if (i % 30 === 0) bots.shotAt(p, by, from, 1.1, g.tick); return p.s.prone; }), `down, led ${led}`); assert.ok(run(14, () => !p.s.prone && !p.bot.lie), `up again, led ${led}`); bots.leave(p);
   }
 });
+
+test('a scout gives up a distant window when repeated sightings interrupt stuck recovery', () => {
+  const { bots } = valley(), h = {};
+  const house = { h, path: [{ x: 100, z: 0 }], phase: 'to', seeks: true, straight: true, best: Infinity, moved: 0 };
+  const p = { s: { x: 0, z: 0 }, bot: { house, foe: {} } };
+  const craft = bots.craft;
+  assert.deepEqual(craft.steps(p, {}, 1), [100, 0]);
+  p.s.x = 6;
+  assert.deepEqual(craft.steps(p, {}, 1001), [94, 0]);
+  p.s.x = 7;
+  assert.equal(craft.steps(p, {}, 2101), null);
+  assert.equal(p.bot.house, null);
+  assert.ok(craft.later.get(h) > 2101);
+});

@@ -24,3 +24,5 @@ Rules for everything bots decide and do, on foot and in vehicles. The main ones 
 - **Flag approaches:** `Motor.flank` gives half of car and tank drivers a chance to flank within 95 m.
   Try either side off the road on clear ground, keep the same target until close, then resume the shared flag route.
   Skip deck crossings and trips home. A failed manoeuvre returns to the normal route.
+- **Breakthrough:** all squads target the current sector, including the ship HQ. No squad is assigned to wait at a future flag.
+- Scouts give up a window approach after 18 seconds without getting four metres closer. Seeing an enemy does not reset that timer.

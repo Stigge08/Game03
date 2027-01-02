@@ -2,7 +2,7 @@
 // hills or branches, and not at once), aims with a hand that shakes, and decides a few times a second; what it does in
 // between is cheap. Squads of four are sent to a flag together. Shot at, it looks for cover first and shoots back from
 // there; far off it leaves people alone until they shoot. Cars are motor.js.
-import { groundAt, BTN, CMD, REACH, TICK_RATE, armed, fights, hookFor, sits, step, toFallen } from '../shared/sim.js';
+import { groundAt, BTN, CMD, REACH, TICK_RATE, armed, fights, hookFor, sits, step, toFallen, vaultAhead } from '../shared/sim.js';
 
 import { GRAVITY, meet, shoulder } from '../shared/bullets.js';
 import { aboardOf, AIR, above } from '../shared/sky.js';
@@ -447,6 +447,17 @@ export class Bots {
       const [X, Z] = L.to || [L.x, L.z]; a = Math.atan2(X - s.x, Z - s.z);
     }
     if (now < b.dodgeTill) a += b.dodge; else if (fast && now < b.under && !b.trip) a += Math.sin(now * 0.085 + b.off) * 0.42; if ((now + b.think) % 5 === 0 || b.bend === undefined) {
+      if (s.grounded && !s.act && !s.crouch && !s.prone && !b.aid && !b.cover) {
+        const v = vaultAhead(map, s, a);
+        if (v && v.dist <= v.entry + 0.35) {
+          i.mx = Math.sin(i.yaw - a);
+          i.mz = Math.cos(i.yaw - a);
+          i.buttons = (i.buttons | BTN.JUMP) & ~BTN.CROUCH;
+          b.bend = 0;
+          b.moving = true;
+          return;
+        }
+      }
       b.bend = 0; const sec = Math.floor(now / TICK_RATE) & 65535, free = (r) => { const u = Math.sin(a + r), v = Math.cos(a + r); for (const l of [0.9, 1.9]) { const X = s.x + u * l, Z = s.z + v * l; if (nearbyLights(map,X,Z)?.some(f => f.down == null && (X-f.px)**2+(Z-f.pz)**2 < .7**2) || treeAt(map, X, Z, 0.42) || (map.houses && pushOut(map, X, Z, s.y + 0.4, s.y + 1.8, 0.3)[0] !== X)) return false; for (const c of map.cars || []) if (c !== b.creep?.c && c !== b.mend?.c && Math.hypot(c.x - X, c.z - Z) < (c.kind === 2 ? 3.9 : 2.2) && Math.abs(c.y - CAR.cog - s.y) < 2) return false; } return b.run || !map.fire?.size || !burning(map, s.x + u * 3.2, heightAt(map, s.x + u * 3.2, s.z + v * 3.2), s.z + v * 3.2, sec); }; for (const r of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) if (free(r)) { b.bend = r; break; }
       b.ax = b.az = 0; for (const q of this.game.players.values()) { if (q === p || !q.alive || q.s.dead || q === b.aid) continue; const u = s.x - q.s.x, v = s.z - q.s.z, d2 = u * u + v * v; if (d2 < 4 && d2 > 1e-4) { b.ax += u / d2; b.az += v / d2; } } }
     a += b.bend; const u = Math.sin(a) + (b.ax || 0) * 0.5, v = Math.cos(a) + (b.az || 0) * 0.5, l = Math.hypot(u, v) || 1, S = Math.sin(i.yaw), C = Math.cos(i.yaw); i.mz = (u * S + v * C) / l; i.mx = (-u * C + v * S) / l; b.moving = true; if (fast && i.mz > 0.5) i.buttons = (i.buttons | BTN.SPRINT) & ~BTN.CROUCH & ~BTN.AIM;

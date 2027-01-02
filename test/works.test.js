@@ -108,3 +108,50 @@ test('vehicle contact leaves the bridge and its rails intact', () => {
   ruins.ram(h, h.x, h.y, h.z, 15, null);
   assert.deepEqual(h.b, before);
 });
+
+test('both soldiers and bots vault intact fence rails and posts from either side on rotated maps', async () => {
+  const { BTN, vaultAhead } = await import('../shared/sim.js');
+  const { Bots } = await import('../server/bots.js');
+  const { toWorld } = await import('../shared/houses.js');
+  for (const t of [0, 3]) {
+    const m = blankMap(512);
+    m.meta.course = null;
+    const h = put(m, 'fence', 0, 0, t);
+    for (const u of [0, .5, 1.4]) for (const sign of [-1, 1]) {
+      const yaw = t * Math.PI / 8 + (sign < 0 ? Math.PI : 0), [x, z] = toWorld(h, u, 1.4 - sign * 1.1);
+      const s = { ...newSoldier(), x, z, yaw }, i = { ...idle, yaw }, v = vaultAhead(m, s, yaw);
+      assert.ok(v, [t, u, sign].join('/'));
+      Bots.prototype.walk.call({}, { s, bot: { think: 0 } }, i, [Math.sin(yaw), Math.cos(yaw)], true, 5, m);
+      assert.ok(i.buttons & BTN.JUMP);
+      step(m, s, i);
+      assert.equal(s.act, v.id);
+      for (let k = 0; k < 125; k++) step(m, s, { ...idle, yaw });
+      assert.ok((s.x - x) * Math.sin(yaw) + (s.z - z) * Math.cos(yaw) > 2);
+    }
+  }
+});
+
+test('wheel and track contact recovers a rising deck above step height, without filling a destroyed span', async () => {
+  const { groundAt } = await import('../shared/sim.js');
+  const { change, GONE, toWorld } = await import('../shared/houses.js');
+  const map = river(), h = put(map, 'bridge', 0, 2, 0);
+  const x = 1, z = 0, deck = onDeck(map, x, z);
+  assert.ok(deck > 4);
+  assert.ok(groundAt(map, x, z, deck - .65) < deck);
+  assert.equal(groundAt(map, x, z, deck - .65, true), deck);
+  assert.ok(groundAt(map, x, z, deck - 2, true) < deck);
+  const [rx, rz] = toWorld(h, 2.95, 0);
+  assert.equal(groundAt(map, rx, rz, deck + .8, true), deck);
+  change(map, h, h.b.flatMap((b, n) => b.k === K.deck ? [[n, GONE, 0]] : []));
+  assert.ok(groundAt(map, x, z, deck, true) < deck);
+});
+
+test('a second fence across the landing blocks a vault', async () => {
+  const { vaultAhead } = await import('../shared/sim.js');
+  const m = blankMap(512), s = { ...newSoldier(), x: .5, z: .3 };
+  m.meta.course = null;
+  put(m, 'fence', 0, 0, 0);
+  assert.ok(vaultAhead(m, s, 0));
+  put(m, 'fence', 0, 2, 0);
+  assert.equal(vaultAhead(m, s, 0), null);
+});

@@ -233,8 +233,20 @@ export const partTop = (p, x, z) => p.t0 + (p.t1 - p.t0) * along(p, x, z);
 const topOf = partTop, underOf = (p, x, z) => p.b0 + (p.b1 - p.b0) * along(p, x, z);
 
 // the highest top under (x, z) that is no higher than `most`, or `g` if none is higher than that
-export function topAt(map, x, z, most, g) {
-  for (const h of housesAt(map, x, z)) { const [a, b] = toHouse(h, x, z); for (const p of column(h, a, b)) if (a >= p.x0 && a <= p.x1 && b >= p.z0 && b <= p.z1) { const t = h.y + topOf(p, a, b); if (t > g && t <= most) g = t; } } return g;
+export function topAt(map, x, z, most, g, wheel = false) {
+  for (const h of housesAt(map, x, z)) {
+    const [a, b] = toHouse(h, x, z);
+    for (const p of column(h, a, b)) {
+      if (a < p.x0 || a > p.x1 || b < p.z0 || b > p.z1) continue;
+      const t = h.y + topOf(p, a, b);
+      if (t <= g) continue;
+      // A rising deck can be above the step limit at the leading end of a track. Only intact slabs support wheels.
+      if (wheel && h.works) {
+        if (p.flat && t <= most + 0.55) g = t;
+      } else if (t <= most) g = t;
+    }
+  }
+  return g;
 }
 // the lowest underside over (x, z) that is higher than `from`
 export function ceiling(map, x, z, from) {

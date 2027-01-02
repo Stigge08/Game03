@@ -124,7 +124,7 @@ export class LocalCombat {
     root.classList.toggle('local-optics', sighted || binocular);
     if (!watching) {
       for (const o of people) o.down = isDown(o);
-      this.markers.update(c.battle, c.team, s, people, camera, this.ground, dt, c.squad, sighted || binocular);
+      this.markers.update(c.battle, c.team, s, people, camera, this.ground, dt, c.squad, sighted || binocular, c.map.cars);
     } else this.markers.world.hidden = true;
     this.breath.update(c.map, c.alive ? s : {}, dt, true, (k, n) => input.cap(k, n));
     const use = input.cap('use');

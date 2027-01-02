@@ -27,3 +27,5 @@ Rules for everything bots decide and do, on foot and in vehicles. The main ones 
 - **Breakthrough:** all squads target the current sector, including the ship HQ. No squad is assigned to wait at a future flag.
 - Scouts give up a window approach after 18 seconds without getting four metres closer. Seeing an enemy does not reset that timer.
 - Amphibious drivers check displacement as well as speed. After eight seconds within four metres they try reversing. After 35 seconds without progress they leave.
+- Before steering around a low obstacle, check the same vault path a player uses and send Jump in the chosen direction.
+- The referee counts vertical progress on stairs for soldiers. Vehicle movement is still measured horizontally.

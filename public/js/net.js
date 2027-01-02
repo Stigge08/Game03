@@ -1,3 +1,4 @@
+import { KIND as TANK } from '../../shared/tank.js';
 import { kindOf } from '../../shared/vehicles.js';
 import { readDepotHealth } from '../../shared/fuel.js';
 import { readStats } from '../../shared/statistics.js';
@@ -115,8 +116,24 @@ export class Client {
   cars() {
     const pair = this.net.sample(this.seen()); if (!pair || !this.map?.cars) return []; const [a, b, k] = pair, own = this.alive && this.s.ride && !this.s.seat ? this.s.ride - 1 : -1;
     return b.cars.map((q, i) => {
-      if (i === own && this.map.cars[i]) { const c = this.map.cars[i]; c.travel = travels(c); return c; } const p = a.cars[i]; if (!p || p.kind !== q.kind || Math.hypot(p.x - q.x, p.z - q.z) > 6) return q; const s = p.qx * q.qx + p.qy * q.qy + p.qz * q.qz + p.qw * q.qw < 0 ? -k : k, j = 1 - k, o = { ...q };
-      for (const f of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'steer', ...kindOf(q).blend]) o[f] = lerp(p[f], q[f], k); for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] = p[f] * j + q[f] * s; const l = Math.hypot(o.qx, o.qy, o.qz, o.qw) || 1; for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] /= l; if (q.kind === 2) o.gy = lerpAngle(p.gy, q.gy, k); if (!q.kind) o.travel = q.travel.map((t, w) => lerp(p.travel[w], t, k)); return o;
+      const p = a.cars[i], continuous = p && p.kind === q.kind && Math.hypot(p.x - q.x, p.z - q.z) <= 6;
+      if (i === own && this.map.cars[i]) {
+        const c = this.map.cars[i];
+        // The hull is predicted locally. A different gunner's aim arrives only at snapshot rate.
+        if (continuous && c.kind === TANK && c.seats[1] && p.seats[1] === c.seats[1] && q.seats[1] === c.seats[1]) {
+          return { ...c, gy: lerpAngle(p.gy, q.gy, k), gp: lerp(p.gp, q.gp, k) };
+        }
+        c.travel = travels(c);
+        return c;
+      }
+      if (!continuous) return q;
+      const s = p.qx * q.qx + p.qy * q.qy + p.qz * q.qz + p.qw * q.qw < 0 ? -k : k, j = 1 - k, o = { ...q };
+      for (const f of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'steer', ...kindOf(q).blend]) o[f] = lerp(p[f], q[f], k);
+      for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] = p[f] * j + q[f] * s;
+      const l = Math.hypot(o.qx, o.qy, o.qz, o.qw) || 1;
+      for (const f of ['qx', 'qy', 'qz', 'qw']) o[f] /= l;
+      if (q.kind === TANK) o.gy = lerpAngle(p.gy, q.gy, k);
+      if (!q.kind) o.travel = q.travel.map((t, w) => lerp(p.travel[w], t, k)); return o;
     });
   }
   // the trees that lie, as they are drawn: those we run down fall at once, the others' with their cars

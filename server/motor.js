@@ -2,6 +2,8 @@
 // input. A bot joins a friend who waits at the wheel (the horn calls them from further off), or takes a car nobody
 // wants for a long way, waits a moment for the others, and stops short of the flag.
 import { kindOf } from '../shared/vehicles.js';
+import { nearest } from '../shared/roads.js';
+import { onDeck } from '../shared/works.js';
 import { dry } from '../shared/fuel.js';
 import { BTN, CMD, TICK_RATE } from '../shared/sim.js';
 import { clear } from '../shared/heli.js';
@@ -37,6 +39,81 @@ export class Motor {
   // a place to steer for: as far along the way as there is open ground straight towards it, so corners aren't cut
   ahead(way, x, z, steps) {
     let best = null; for (let n = 1; n <= steps; n++) { const w = this.nav.next(way, x, z, n); if (!w) break; const l = Math.hypot(w[0] - x, w[1] - z); let free = true; if (n > 1) for (let d = 3; d < l && free; d += 2) free = this.nav.open(x + (w[0] - x) * d / l, z + (w[1] - z) * d / l); if (!free) break; best = w; } return best;
+  }
+  // One choice per objective. A flank is a clear stretch to a cheaper cell in the existing flag field.
+  flank(c, I, w) {
+    const flag = this.battle.flags?.[I.flag];
+    if (!flag || I.home) return w;
+    const dx = flag.x - c.x, dz = flag.z - c.z, distance = Math.hypot(dx, dz);
+    if (distance > 95 || distance < STOP) return w;
+    if (I.approach?.flag !== flag) {
+      const roll = this.luck();
+      I.approach = { flag, side: roll < 0.5 ? 0 : roll < 0.75 ? -1 : 1, next: 95 };
+    }
+    const a = I.approach, nav = this.nav;
+    if (!a.side) return w;
+    if (a.target) {
+      const [x, z] = a.target;
+      if (a.nav === nav && !I.tries && Math.hypot(x - c.x, z - c.z) > 8 && nav.free(c.x, c.z, x, z)) return a.target;
+      a.side = 0;
+      return w;
+    }
+    if (I.tries || distance > a.next || distance < 45) return w;
+    a.next = distance - 12;
+    const roads = this.map.meta.roads || [], way = this.ways[I.flag], here = way[nav.at(c.x, c.z)];
+    if (!Number.isFinite(here)) return w;
+    for (const side of [a.side, -a.side]) {
+      const x = flag.x + (side * 30 * dz - 14 * dx) / distance;
+      const z = flag.z - (side * 30 * dx + 14 * dz) / distance;
+      const left = way[nav.at(x, z)];
+      if (!(left < here - 8 && left < 55) || !nav.free(c.x, c.z, x, z)) continue;
+      if (nav.decks && (nav.decks[nav.at(c.x, c.z)] || nav.mixed(c.x, c.z, x, z))) continue;
+      const road = nearest(roads, x, z);
+      if (road && road.d < roads[road.r][0] + 3) continue;
+      a.nav = nav;
+      a.target = [x, z];
+      return a.target;
+    }
+    return w;
+  }
+  // Use the common route, but look for a clear shoulder around a slower vehicle.
+  traffic(c, I, w, v) {
+    const h = heading(c), s = Math.sin(h), k = Math.cos(h), map = this.map;
+    let lead, gap = 15 + Math.max(0, v) * 2.4;
+    for (const q of map.cars) {
+      if (q === c || Math.abs(q.y - c.y) > 3) continue;
+      const x = q.x - c.x, z = q.z - c.z, d = x * s + z * k;
+      if (d <= 0 || d >= gap || Math.abs(x * k - z * s) > (q.kind || c.kind ? 4 : 3)) continue;
+      lead = q;
+      gap = d;
+    }
+    const plan = { w, limit: Infinity };
+    if (I.pass) {
+      const { x, z, dx, dz, obstacle } = I.pass;
+      const left = (x - c.x) * dx + (z - c.z) * dz;
+      if (left > 1 && (!lead || lead === obstacle) && this.nav.free(c.x, c.z, x, z)) {
+        const ahead = Math.min(7, Math.max(0, left - 3));
+        return { w: [x - dx * ahead, z - dz * ahead], limit: 8 };
+      }
+      I.pass = null;
+    }
+    if (!lead) return plan;
+    const speed = lead.vx * s + lead.vz * k, room = gap - (lead.kind || c.kind ? 9 : 7);
+    plan.limit = Math.max(0, speed) + Math.max(0, room * 0.42);
+    if (gap < 9 || speed > 7 || onDeck(map, c.x, c.z) !== null || onDeck(map, lead.x, lead.z) !== null) return plan;
+    const side = (lead.x - c.x) * k - (lead.z - c.z) * s >= 0 ? -1 : 1;
+    for (const sign of [side, -side]) {
+      const offset = sign * (lead.kind || c.kind ? 6 : 5);
+      const x = lead.x + k * offset, z = lead.z - s * offset;
+      if (!this.nav.free(c.x, c.z, x, z) || !this.nav.free(x, z, x + s * 7, z + k * 7)) continue;
+      if (map.cars.some(q => q !== c && q !== lead && Math.abs(q.y - c.y) < 3 &&
+        Math.abs((q.x - x) * k - (q.z - z) * s) < 4 && Math.abs((q.x - x) * s + (q.z - z) * k) < gap + 6)) continue;
+      I.pass = { x: x + s * 7, z: z + k * 7, dx: s, dz: k, obstacle: lead };
+      plan.w = [x, z];
+      plan.limit = Math.min(9, Math.max(3, plan.limit));
+      break;
+    }
+    return plan;
   }
   driver(c) { return this.game.players.get(c.seats[0]) || null; }
   // how many bots are on their way to it
@@ -118,9 +195,17 @@ export class Motor {
     if (now - I.since < 2.5 * TICK_RATE || (this.coming(s.ride - 1) && now - I.since < 7 * TICK_RATE)) { i.buttons |= BTN.JUMP; return i; }   // (waits for those on their way)
     if (Math.abs(v) < 2 && (c.hp < 90 || c.tyres) && this.battle.bots.engineers.at(c, now)) { i.buttons |= BTN.JUMP; I.since++; return i; }   // (stands still for whoever mends it)
     const w = this.ahead(this.ways[I.flag], c.x, c.z, Math.abs(v) > 8 ? 5 : 3); if (!w) { I.done = true; return out(); }
-    const off = wrapAngle(Math.atan2(w[0] - c.x, w[1] - c.z) - i.yaw);
+    const { w: target, limit } = this.traffic(c, I, this.flank(c, I, w), v);
+    if (limit < 1 || v > limit + 1) {
+      I.slow = 0;
+      i.buttons |= BTN.JUMP;
+      return i;
+    }
+    const off = wrapAngle(Math.atan2(target[0] - c.x, target[1] - c.z) - i.yaw);
     if (now < I.back) { i.mz = -1; i.mx = clamp(off * 3, -1, 1); return i; }   // (backwards, with the wheel the other way)
     I.slow = Math.abs(v) < 0.8 && now - I.since > 3.5 * TICK_RATE ? (I.slow || 0) + 1 : 0; if (I.slow > 80 || (Math.abs(off) > 1.9 && Math.abs(v) < 4 && now > (I.turned || 0))) { if (I.slow > 80) I.tries++; I.slow = 0; I.back = now + (1.3 + this.luck() * 0.7) * TICK_RATE; I.turned = I.back + 2 * TICK_RATE; }
-    const pace = Math.max(4.5, PACE * (1 - Math.min(1, Math.abs(off) * 1.1)) * (left < 55 ? 0.6 : 1)); i.mx = clamp(-off * 2.2, -1, 1); i.mz = clamp((pace - v) * 0.5, -1, 1); return i;
+    const pace = Math.max(4.5, PACE * (1 - Math.min(1, Math.abs(off) * 1.1)) * (left < 55 ? 0.6 : 1));
+    i.mx = clamp(-off * 2.2, -1, 1);
+    i.mz = clamp((Math.min(limit, pace) - v) * 0.5, -1, 1); return i;
   }
 }

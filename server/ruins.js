@@ -1,6 +1,7 @@
 // Houses breaking (shared/houses.js): which pieces of a wall, floor or roof a blast or a bullet takes out, what falls when
 // nothing holds it any more, and the house that comes down as a whole. Decided here, told to everyone block by block
 // (S.BREAK); whoever comes later gets the houses as they are now (S.HOUSES).
+import { workOf } from '../shared/works.js';
 import { BLASTS } from '../shared/blast.js';
 import { heading } from '../shared/car.js';
 import { BODY, TANK } from '../shared/tank.js';
@@ -64,15 +65,23 @@ export class Ruins {
   }
   // A tank drives through: what of these blocks its hull reaches is pushed out, and what that carried falls by itself (settle)
   crush(h, blocks, c, by) {
+    if (workOf(h) === 'bridge') return false;
     const yaw = heading(c), s = Math.sin(yaw), k = Math.cos(yaw), foot = c.y - TANK.cog, list = [], X = c.x + s * BODY.box.front, Z = c.z + k * BODY.box.front, [a, b] = toHouse(h, X, Z), v = c.y - h.y;
     const take = (x, y, z) => { const [wx, wz] = inWorld(h, x, z), dx = wx - c.x, dz = wz - c.z, A = dx * k - dz * s, D = dx * s + dz * k, up = h.y + y - foot; return Math.abs(A) < BODY.box.side + 0.45 && D < BODY.box.front + 0.95 && D > BODY.box.back - 0.95 && up > 0.2 && up < 3.3 ? 999 : 0; };
     h.b.forEach((q, n) => { if (!blocks.has(q)) return; const g = gridOf(q, h.m), o = this.hit(h, n, a, v, b, g ? take : () => 999); if (o) list.push(o); }); if (!list.length) return false; h.by = by; this.rammed.add(h); this.tell(h, list, 1, [X, foot + 1, Z]); return true;
   }
   // a car at speed goes through a fence (car.js, `fences`)
-  snap(h, blocks, c, by) { const list = blocks.filter((b) => b.st !== GONE).map((b) => [h.b.indexOf(b), GONE, 0]); if (!list.length) return; h.by = by; this.tell(h, list, 1, [c.x, c.y, c.z]); }
+  snap(h, blocks, c, by) {
+    if (workOf(h) === 'bridge') return false;
+    const list = blocks.filter((b) => b.st !== GONE).map((b) => [h.b.indexOf(b), GONE, 0]);
+    if (!list.length) return;
+    h.by = by;
+    this.tell(h, list, 1, [c.x, c.y, c.z]);
+  }
   // A tank ran into its stone at v m/s: it holds, but what is struck cracks or falls out, the faster the more, once each time. The
   // hole is narrower than the tank, and the posts take little: from one blow it never gets in
   ram(h, x, y, z, v, by) {
+    if (workOf(h) === 'bridge') return false;
     if (army(h.m)) return false;   // (a base's walls: driving into them does nothing)
     const [a, b] = toHouse(h, x, z), n = Math.min(75, v * 7), up = y + 0.2 - h.y, list = []; h.b.forEach((q, i) => { const post = kindOf(q) === 'corner' ? 0.35 : 1, o = this.hit(h, i, a, up, b, (X, Y, Z, _, e) => post * n * Math.max(0, 1 - e / 1.5)); if (o) list.push(o); }); if (!list.length) return false; h.by = by; this.tell(h, list, 1, [x, y, z]); return true;
   }

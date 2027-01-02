@@ -1,3 +1,4 @@
+import { Motor } from '../server/motor.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -169,4 +170,77 @@ test('a human driver stays in control when a full car yields a passenger seat', 
   assert.equal(c.seats[0],driver.id);
   assert.equal(c.seats[rider.s.seat],rider.id);
   assert.equal(bots.filter(p=>!p.s.ride).length,1);
+});
+
+test('drivers pass a parked car on clear ground, hold their line and brake when boxed in', () => {
+  const map = blankMap(512);
+  for (const make of [newCar, newTank]) {
+    const c = make(map, 0, 0, 0), front = newCar(map, 0, 15, 0);
+    map.cars = [c, front];
+    const motor = new Motor({ current: { map } }, {}, () => 0.5);
+    motor.map = map;
+    motor.nav = { free: () => true };
+    const state = {}, route = [0, 20];
+    const pass = motor.traffic(c, state, route, 6);
+    assert.ok(Math.abs(pass.w[0]) >= 5);
+    c.x = pass.w[0];
+    c.z = 14;
+    assert.equal(motor.traffic(c, state, route, 6).w[0], c.x);
+    c.z = 23;
+    assert.equal(motor.traffic(c, state, route, 6).w, route);
+    c.x = 0;
+    c.z = 8;
+    map.cars.push(newCar(map, -5, 15, 0), newCar(map, 5, 15, 0));
+    assert.equal(motor.traffic(c, state, route, 6).limit, 0);
+  }
+});
+
+test('a bot at road speed clears a parked car or stops short without shoving it', () => {
+  for (const free of [true, false]) {
+    const map = blankMap(512), c = newCar(map, 0, 0, 0), front = newCar(map, 0, 45, 0);
+    map.cars = [c, front];
+    const game = { current: { map }, players: new Map() };
+    const battle = { squads: { guide: () => null }, bots: { engineers: { leaves: () => false } } };
+    const motor = new Motor(game, battle, () => 0.5);
+    motor.map = map;
+    motor.ways = [1];
+    motor.left = () => 100;
+    motor.ahead = () => [0, c.z + 15];
+    motor.nav = { free: () => free };
+    const p = { s: { ride: 1, seat: 0 }, bot: { in: { since: 0, flag: 0, tries: 0, back: 0 } } };
+    for (let t = 500; t < 1400 && c.z < 70; t++) {
+      const i = motor.aboard(p, t);
+      drive(map, c, { ...i, hand: !!(i.buttons & BTN.JUMP) });
+      assert.equal(Math.hypot(front.vx, front.vz), 0);
+    }
+    if (free) assert.ok(c.z >= 70);
+    else assert.ok(c.z > 30 && c.z < 39 && Math.abs(speedOf(c)) < 0.1);
+  }
+});
+
+test('cars and tanks choose a stable flank off the road or keep the direct route', () => {
+  const map = blankMap(512), flag = { x: 0, z: 80 }, direct = [0, 15];
+  map.meta.roads = [[3, 0, 0, 0, 90]];
+  map.cars = [newCar(map, 0, 0, 0), newTank(map, 0, 0, 0)];
+  let roll = 0;
+  const motor = new Motor({ current: { map } }, { flags: [flag], all: [flag] }, () => roll);
+  motor.open();
+  for (const c of map.cars) {
+    roll = 0.2;
+    assert.equal(motor.flank(c, { flag: 0 }, direct), direct);
+    const state = { flag: 0 };
+    roll = 0.6;
+    const left = motor.flank(c, state, direct);
+    assert.ok(left[0] < -20);
+    roll = 0.9;
+    assert.equal(motor.flank(c, state, direct), left);
+    assert.ok(motor.flank(c, { flag: 0 }, direct)[0] > 20);
+    assert.equal(motor.flank(c, { flag: 0, home: true }, direct), direct);
+    state.tries = 1;
+    assert.equal(motor.flank(c, state, direct), direct);
+  }
+  map.meta.roads.push([3, 30, 0, 30, 90]);
+  assert.ok(motor.flank(map.cars[0], { flag: 0 }, direct)[0] < -20);
+  motor.nav.free = () => false;
+  assert.equal(motor.flank(map.cars[0], { flag: 0 }, direct), direct);
 });

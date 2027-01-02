@@ -12,18 +12,20 @@ const areas = {
   'Match & tools': ['Match', 'Breakthrough', 'Small map', 'Remove'],
 };
 const sections = {
+  lastResort: 'Breakthrough',
   targets: 'Firing range', far: 'Firing range', sights: 'Firing range', gun: 'Firing range',
   full: 'Ammunition', rain: 'Weather', dusk: 'Weather', inside: 'Houses',
   fall: 'Destruction', mend: 'Destruction', material: 'Destruction',
   blast: 'Blasts & fire', heavy: 'Blasts & fire', fire: 'Blasts & fire',
 };
 const aliases = {
+  lastResort: 'nuke missile rocket mushroom cloud launch explosion center centre',
   range: 'proximity mine rockets breach packs moving patrol mixed group soldiers explosives grenade launcher tank car helicopter house enemies reset targets blast',
   finishRound: 'end game scoreboard scorecard results achievements',
   full: 'ammo refill reload', ch_come: 'proximity mine',
   f_boom: 'depot explosion', f_boom2: 'depot explosion',
 };
-const quick = ['range', 'localPair', 'localPads', 'split', 'full', 'targets', 'undo', 'clear', 'finishRound'];
+const quick = ['range', 'lastResort', 'localPair', 'localPads', 'split', 'full', 'targets', 'undo', 'clear', 'finishRound'];
 const normalize = s => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 export function directory(things) {

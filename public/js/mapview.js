@@ -1,4 +1,5 @@
 // A map seen from above, to pick a place on. Up is where a new soldier faces (+z).
+import { FLIGHT, RESORT, headquarters } from '/shared/last-resort.js';
 import { DRY } from '/shared/terrain.js';
 import { landing } from '/shared/sim.js';
 import { M, toWorld } from '/shared/houses.js';
@@ -122,10 +123,23 @@ export class MapView {
   }
   activity() {
     const now = performance.now();
-    if (!this.events.length && !this.activityVisible) return;
-    this.activityVisible = this.events.length > 0;
+    const push = this.b?.push, warning = push?.resort?.phase === FLIGHT;
+    if (!warning && !this.events.length && !this.activityVisible) return;
+    this.activityVisible = warning || this.events.length > 0;
     const ctx = this.overlay.getContext('2d');
     ctx.clearRect(0,0,768,768);
+    if (warning) {
+      const q = headquarters(this.map, this.b.bases[push.side - 1]), scale = 768 / this.span;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(384 + (this.cx - q.x) * scale, 384 + (this.cz - q.z) * scale, RESORT.radius * scale, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,66,21,.28)';
+      ctx.fill();
+      ctx.strokeStyle = '#ff6729';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
     while (this.events.length && now-this.events[0].time>4000) this.events.shift();
     for (const e of this.events) {
       const age = (now-e.time)/1000;

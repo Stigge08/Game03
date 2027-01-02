@@ -37,3 +37,5 @@ The editor aims at the water surface for houses and military bases. A house prev
 On drop, apply the rotated terrace to the map and its underlying terrain in the same undo step. Moved groups share a terrace.
 Military bases use `level` to raise a dry platform with sloped banks. Keep the water levels unchanged.
 Keep collision, map boundary and objective spacing checks. Ships and shoreline works retain their own placement rules.
+
+- Preview strike in the editor is visual only, from side 2 toward side 1. No missile or damage is serialized into the map.

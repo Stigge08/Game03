@@ -303,3 +303,16 @@ test('a new test ends the one before it: its vehicles and soldiers go, he stands
 test('the lines for bots against vehicles put him in the vehicle and them ahead of it, and they do shoot', async () => {
   const { g, map, p, ask, bots, run } = field(); ask('away'); run(1); for (const [id, kind, n] of [['bv_tank', 2, 3], ['bv_car', 0, 3], ['bv_heli', 1, 3], ['bv_pack', 2, 1]]) { Object.assign(p.s, { hp: 100 }); const a = await ask(id); assert.ok(a.ok, `${id}: ${a.said}`); const c = map.cars[p.s.ride - 1]; assert.equal(c?.kind || 0, kind, id); assert.equal(bots().length, n, id); let did = false; for (let k = 0; k < 60 && !did; k++) { run(0.5); did = bots().some((q) => q.bot.hunt || q.bot.creep); } assert.ok(did, `${id}: nobody does anything`); }
 });
+
+test('Last Resort preview places the tester at center without firing a live strike', async () => {
+  const { p, b, ask, map } = field();
+  const cars = map.cars.map(c => c.hp), push = b.push;
+  const result = await ask('lastResort');
+  assert.equal(result.previewStrike, true);
+  assert.equal(p.s.x, 0);
+  assert.equal(p.s.z, 0);
+  assert.ok(Number.isFinite(result.yaw) && Number.isFinite(result.pitch));
+  assert.equal(b.push, push);
+  assert.ok(!b.push?.resort);
+  assert.deepEqual(map.cars.map(c => c.hp), cars);
+});

@@ -1,6 +1,7 @@
 // Watches a battle of bots from outside and says what a player would call broken: a helicopter that hangs over a flag for ever, a car that stands against a
 // wall, a soldier who walks on the spot or falls through the ground. It only reads, never changes anything, and knows no map. Asked by `npm run battles`
 // (tools/battles.js), by tests and by the editor's trial. A new vehicle or a new thing bots do gets its line here in the same job
+import { OFFER } from '../shared/last-resort.js';
 import { kindOf } from '../shared/vehicles.js';
 import { heightAt } from '../shared/terrain.js';
 import { TICK_RATE } from '../shared/sim.js';
@@ -21,6 +22,8 @@ export class Referee {
   // once after every update of the game
   look() {
     this.at++; if (this.at % EVERY) return; const { map } = this.game.current, { players } = this.game;
+    const r = this.b?.push?.resort;
+    if (r?.phase === OFFER && r.player?.bot) this.say('a bot was asked to authorize Last Resort', r.player.s);
     for (const c of map.cars) this.car(map, c, players); for (const c of this.cars.keys()) if (!map.cars.includes(c)) this.cars.delete(c);
     for (const p of players.values()) this.person(map, p); this.flags();
     if (this.at === EVERY * 8) for (const c of map.cars) if (!c.seats.some(Boolean) && clear(map, c) > 3) this.say('a vehicle stands in the air', c, `${nameOf(c)}, ${clear(map, c).toFixed(1)} m up`);

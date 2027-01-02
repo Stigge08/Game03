@@ -8,7 +8,7 @@ import { FILMS, Films } from './films.js';
 
 // Clouds, ready made: the noise of smoke and fire is worked out once into a small picture that repeats, because puffs lie
 // over one another by the dozen and each would work it out again for every dot. r: coarse to fine together, g: another
-const CLOUDS = (() => {
+export const CLOUDS = (() => {
   const N = 256, d = new Uint8Array(N * N * 4), layer = (seed) => { const out = new Float32Array(N * N); let sum = 0; for (const [cells, w] of [[4, 0.5], [9, 0.3], [21, 0.14], [45, 0.06]]) { const v = Float32Array.from({ length: cells * cells }, (_, i) => { const s = Math.sin(i * 127.1 + seed * 311.7 + cells * 74.7) * 43758.5453; return s - Math.floor(s); }); sum += w;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const X = x / N * cells, Y = y / N * cells, i = Math.floor(X), j = Math.floor(Y), a = X - i, b = Y - j, u = a * a * (3 - 2 * a), t = b * b * (3 - 2 * b), at = (p, q) => v[(q % cells) * cells + p % cells]; out[y * N + x] += w * ((at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - t) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * t); } } return out.map((q) => q / sum); };
   const a = layer(1), b = layer(2); for (let i = 0; i < N * N; i++) { d[i * 4] = a[i] * 255; d[i * 4 + 1] = b[i] * 255; d[i * 4 + 3] = 255; } const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;

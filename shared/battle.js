@@ -1,4 +1,5 @@
 // The battle: two sides, flags to take, tickets to lose. The server decides (server/battle.js); this is what both ends know.
+export const OFFER = 1, FLIGHT = 2, IMPACT = 3, CLOSED = 4;   // Last Resort phases on the wire
 export const SIDES = ['', 'Iron Division', 'Rebels'], ZONE = 14, TICKETS = 250, OVER = 30;   // SIDES: their names (on the screen ours is blue and theirs red, whichever we are); ZONE: how near a flag counts (m); OVER: seconds between two battles
 // The ways to play a match, chosen by whoever starts it (a number on the wire)
 export const MODES = ['Conquest', 'Breakthrough'], BREAKTHROUGH = 1;
@@ -71,7 +72,19 @@ export function writeBattle(w, b) {
   w.u8(b.winner).u8(Math.max(0, b.left)).u16(b.tickets[1]).u16(b.tickets[2]).u8(b.flags.length);
   for (const f of b.flags) w.pos(f.x).pos(f.z).u8(f.owner | (f.sector || 0) << 2 | (f.hq ? 64 : 0)).i8(Math.round(f.hold));
   for (const q of b.bases) w.pos(q.x).pos(q.z);
-  const P = b.push; if (P) w.u8(P.side).u8(P.round).u8(P.sector).u8(P.opens).u8(P.turn).u8(P.late ? 1 : 0).u32(P.began).u8(P.reach); if (P) for (const t of [1, 2]) { const q = P.results[t]; w.u8(q?.reach ?? 255); if (q) w.u8(q.tickets).u16(Math.round(q.took / 60)); } return w;
+  const P = b.push;
+  if (P) {
+    w.u8(P.side).u8(P.round).u8(P.sector).u8(P.opens).u8(P.turn).u8(P.late ? 1 : 0).u32(P.began).u8(P.reach);
+    for (const t of [1, 2]) {
+      const q = P.results[t];
+      w.u8(q?.reach ?? 255);
+      if (q) w.u8(q.tickets).u16(Math.round(q.took / 60));
+    }
+    const a = P.resort;
+    w.u8(a?.phase || 0);
+    if (a) w.u32(a.at).u8(a.player?.id ?? a.recipient ?? 255);
+  }
+  return w;
 }
 export function readBattle(r) {
   const mode = r.u8();
@@ -84,7 +97,13 @@ export function readBattle(r) {
     b.flags.push(f);
   }
   b.bases = [{ x: r.pos(), z: r.pos() }, { x: r.pos(), z: r.pos() }];
-  if (mode === 2) { const far = (n) => (n === 255 ? null : { reach: n, tickets: r.u8(), secs: r.u16() }); b.push = { side: r.u8(), round: r.u8(), sector: r.u8(), opens: r.u8(), turn: r.u8(), late: r.u8(), began: r.u32(), reach: r.u8(), results: [null, far(r.u8()), far(r.u8())] }; }
+  if (mode === 2) {
+    const far = n => n === 255 ? null : { reach: n, tickets: r.u8(), secs: r.u16() };
+    b.push = { side: r.u8(), round: r.u8(), sector: r.u8(), opens: r.u8(), turn: r.u8(), late: r.u8(), began: r.u32(),
+      reach: r.u8(), results: [null, far(r.u8()), far(r.u8())] };
+    const phase = r.u8();
+    if (phase) b.push.resort = { phase, at: r.u32(), recipient: r.u8() };
+  }
   return b;
 }
 // where a side may drop in: its base, and flags that are all its own with nobody taking them
@@ -99,7 +118,10 @@ export const parksOf = (b) => { const base = b.flags.some((f) => f.hq) ? 1 : 0, 
 export const parksAt = (b, team, f) => { const half = b.push?.side === team ? parksOf(b) : 0; return half > 0 && b.push.sector > half && f.sector === half; };
 export function drops(b, team, first = false) {
   const P = b.push; if (first && P) return b.flags.filter((f) => f.hq); const here = P && (P.side === team ? P.sector - 1 : P.sector + (hqFought(b) ? 1 : 0)), alone = P && P.side !== team && b.flags.filter((f) => f.sector === here).length === 1;
-  return [...(homeless(b, team) ? [] : [{ ...b.bases[team - 1], base: true }]), ...b.flags.filter((f) => !f.hq && f.owner === team && Math.abs(f.hold) > (alone ? 99 : 60) && (!P || f.sector === here || parksAt(b, team, f)))];
+  const forward = b.flags.filter(f => !f.hq && f.owner === team && Math.abs(f.hold) > (alone ? 99 : 60)
+    && (!P || f.sector === here || parksAt(b, team, f)));
+  if (homeless(b, team) || (P?.resort?.phase === IMPACT && P.side === team && forward.length)) return forward;
+  return [{ ...b.bases[team - 1], base: true }, ...forward];
 }
 // For the map to drop in on: why the defenders of Breakthrough can't drop in at flag f of theirs now, in a few words, or ''
 export function shutWhy(b, team, f, first = false) {

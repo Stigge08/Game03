@@ -28,3 +28,5 @@ Rules for shaders, light, weather, ragdolls, levels of detail, settings, what it
   soft ground swells by up to 5 cm and would come up through anything painted lower, and grass would grow through it.
 
 - Keep standalone paving meshes offset two depth units toward the camera in both house detail levels. At aerial distances the terrain and slabs otherwise share depth values. Keep collision heights unchanged.
+
+- Last Resort shares the particle cloud texture. Draw transparent billows after the ocean and derive flight and impact age from the server clock.

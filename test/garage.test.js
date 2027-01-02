@@ -33,3 +33,22 @@ test('none appears on top of anyone, and bots leave the last one to the people o
   const { map, G, person, run } = field(), b = G.bases[0], own = map.cars.filter((c) => G.at(b, c)); for (const p of b.spots) person(1, p.x + 1, p.z); for (const c of own) away(map, c, map.cars.indexOf(c) * 50, 400); run(30); assert.equal(G.waiting(b), 0, 'somebody stands in every place');
   const t = field(), B = t.G.bases[0], [x, y] = t.map.cars.filter((c) => t.G.at(B, c)); assert.equal(t.G.saved(x, 1), false); t.person(1, 0, 400); assert.equal(t.G.saved(x, 1), false, 'there are two'); away(t.map, y, 0, 0); assert.equal(t.G.saved(x, 1), true); assert.equal(t.G.saved(x, 2), false);
 });
+
+test('a destroyed HQ cannot supply forward vehicles, surviving aircraft remain usable and defender supply continues', async () => {
+  const { IMPACT } = await import('../shared/last-resort.js');
+  const { map, g, G } = field();
+  const first = G.bases[0], second = G.bases[1];
+  g.battle.push = { side: 1, resort: { phase: IMPACT } };
+  const c = map.cars.find(v => v.kind && v.supplyTeam === 1);
+  assert.ok(c);
+  const hp = c.hp;
+  assert.equal(G.home(c), false);
+  assert.equal(c.hp, hp);
+  G.forward(1, { x: -110, z: 0 }, [{ x: -110, z: 0, yaw: 0 }]);
+  for (const q of cars(map)) q.hp = 0;
+  g.tick = 100000;
+  first.since = second.since = 1;
+  G.supply();
+  assert.equal(G.waiting(first), 0);
+  assert.ok(G.waiting(second) > 0);
+});

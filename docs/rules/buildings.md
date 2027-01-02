@@ -15,3 +15,5 @@ Rules for houses as data, breaking, glass, lamps. The main ones are in [AGENTS.m
 
 - Hand placement and moves in the editor prepare the terrain with `housePad` before calling `place` or `reseat`.
   Keep ordinary site checks for procedural villages and runtime placement.
+
+- Last Resort breaks nearby structures in batches of three per tick via Ruins.tell, reason 7. Round repairs use the saved built state.

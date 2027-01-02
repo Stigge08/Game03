@@ -11,6 +11,7 @@ import { Commander } from './commander.js';
 import { Battle } from './battle.js';
 import { Wildfire } from './wildfire.js';
 import { CALM, Combat, WAIT, ticksBack } from './combat.js';
+import { decide } from './last-resort.js';
 import { Strikes } from './strikes.js';
 import { Ruins } from './ruins.js';
 import { board } from '../shared/sky.js';
@@ -114,6 +115,7 @@ export class Game {
     else if (type === C.PING) p.conn.send(new Writer(17).u8(S.PONG).f64(r.f64()).f64(this.tick).bytes());
     else if (type === C.REVIEW && this.battle?.winner) p.review = true;
     else if (type === C.READY && r.str() === this.current.hash && !p.alive) { p.kit = kitFrom(r.u8()); this.spawn(p, readPlace(r)); this.battle?.arrived(p); }
+    else if (type === C.RESORT) decide(this.battle?.push, p, r.u32(), r.u8() === 1);
     else if (type === C.ORDER) this.battle?.squads.say(p, r.u8(), r.u8());
     else if (type === C.COMMAND) this.commander.message(p, r);
     else if (type === C.SQUAD) this.battle?.squads.change(p, r.u8());

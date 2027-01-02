@@ -37,3 +37,6 @@ Rules for cars, tanks, helicopters, boats, seats, doors, ropes, parachutes out o
 
 - Keep the driver's predicted hull. Interpolate a separate gunner's turret over matching snapshots, including yaw wrap. Local gunner input takes precedence.
 - Wheels and tracks follow surviving deck slabs on inclines. Bridge rail contact pushes sideways and never counts as a crushable wall.
+
+- Last Resort only destroys vehicles inside the impact sphere. No secondary blasts across its edge.
+  Keep the supplying team for fixed vehicle slots even when the tank moves forward. Cars draw from a shared pool and use the destination team's lock.

@@ -93,6 +93,7 @@ export class Client {
     if (settings) w.u8(settings.level).u8(settings.bots).u8(settings.capacity).u16(settings.minute).u8(settings.day);
     this.net.send(w.bytes());
   }
+  authorize(began, yes) { this.net.send(new Writer(6).u8(C.RESORT).u32(began).u8(+yes).bytes()); }
   joinSquad(k) { this.net.send(new Writer(2).u8(C.SQUAD).u8(k).bytes()); }   // (would rather be in that one, 0 to 7: the server decides)
   chooseSide(team) { this.asked = team; this.refused = null; this.net.send(new Writer(2).u8(C.SIDE).u8(team).bytes()); }   // (1 or 2, or 0: by chance)
   // the server's answer: taken out of the field, he chooses anew where to drop in

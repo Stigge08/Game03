@@ -692,3 +692,18 @@ body.archive { background:radial-gradient(ellipse at top,#344348,#081317); color
   background: #092644ed; border: 1px solid #78cbff; border-radius: 3px;
 }
 .tag.aircraft .v { left: -7px; top: -11px; border-width: 9px 7px 0; border-top-color: #73ceff; }
+
+#lastResort {
+  position: fixed; top: 12%; left: 50%; transform: translateX(-50%); z-index: 999;
+  width: min(440px, 94vw); padding: 16px 21px; color: #fff; background: linear-gradient(110deg, #261813f7, #10171df0);
+  border-top: 3px solid #ff9044; box-shadow: 0 10px 32px #0006; text-align: center;
+}
+#lastResort small { color: #ffb064; font-weight: 800; letter-spacing: .16em; font-variant-numeric: tabular-nums }
+#lastResort strong { display: block; font-size: clamp(18px, 3vw, 26px); margin: 4px 0 }
+#lastResort span { color: #dddcd9 }
+#lastResort div { margin-top: 12px }
+#lastResort button { margin: 3px; padding: 10px 15px; color: white; font-weight: 700; border: 1px solid #ffffff63; background: #222931 }
+#lastResort button:first-child { background: linear-gradient(90deg, #cd5622 var(--hold), #632a1b var(--hold)) }
+#lastResort.preview { top: auto; bottom: 5%; width: auto; min-width: 250px; padding: 8px 18px; pointer-events: none }
+#lastResort.preview strong { font-size: 15px; margin: 0 }
+#lastResort.preview span { font-size: 12px }

@@ -1,6 +1,7 @@
 // Breakthrough: one side attacks, the other holds. The flags lie in sectors, after the attackers' own base if it is a military one (its HQ flag), taken one after another; what is taken stays
 // taken. Only the attackers have tickets. After one round the sides change ends and jobs, on the same ground, and whoever got
 // furthest has won. battle.js counts and lays out, this says when a sector falls and a round is over (PUSH in shared/battle.js).
+import { advance } from './last-resort.js';
 import { PUSH, REACH, SIDES, decides, other, sectorsIn, sectorsOf, waveOf, parksOf } from '../shared/battle.js';
 import { TICK_RATE } from '../shared/sim.js';
 import { shutOf } from '../shared/fort.js';
@@ -15,6 +16,7 @@ export class Push {
   // a round begins: all flags are the defenders', the first sector is fought for
   lay() {
     const { battle } = this;
+    this.resort = null;
     this.began = battle.game.tick; this.side = battle.bases[0] === this.home ? 1 : 2; this.sector = 1; this.opens = PUSH.lands; this.turn = 0; this.late = 0; this.reach = 0; this.took = 0;
     battle.flags.forEach((f, i) => { f.sector = this.of[i]; this.give(f, other(this.side)); });
     battle.tickets = [0, 0, 0]; battle.tickets[this.side] = PUSH.tickets;
@@ -48,6 +50,7 @@ export class Push {
     const list = this.fought, way = side === 1 ? -1 : 1, share = list.reduce((n, f) => n + (f.hold * way + 100) / 200, 0) / list.length;
     this.reach = Math.max(this.reach, Math.round((this.sector - 1 + share * 0.99) * this.part));
     if (list.every((f) => f.owner === side)) return this.fall();
+    advance(this, share, now);
     if (battle.tickets[side]) { this.late = 0; return; }
     // out of tickets: over, unless they are at a flag that isn't theirs yet, and even then not for ever
     if (list.some((f) => f.owner !== side && f.here?.[side]) && this.late < PUSH.late * TICK_RATE) { this.late++; return; }

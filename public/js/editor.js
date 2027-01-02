@@ -12,8 +12,8 @@ import { Things } from './editor-things.js';
 import { Lamps } from './render/lamps.js';
 import { offRoad, plant } from '/shared/trees.js';
 import { packHouses } from '/shared/houses.js';
-import { clearBy, setDown, thingsOf } from '/shared/lay.js';
-import { CELL, DRY, decodeMap, encodeMap, quantize, dab, heightAt, DEFAULTS } from '/shared/terrain.js';
+import { clearBy, gradeRoads, setDown, thingsOf } from '/shared/lay.js';
+import { CELL, DRY, decodeMap, encodeMap, quantize, dab, heightAt, waterAt, DEFAULTS } from '/shared/terrain.js';
 import { KINDS, LAND_NAMES as NAMES, SINGLE_ISLAND, flood } from '/shared/sea.js';
 import { FLAGS, badFlag, modesOf } from '/shared/modes.js';
 import { clamp } from '/fieldkit/core/math.js';
@@ -117,12 +117,31 @@ function redraw(was = null) {
   world.trees?.setMap(map); world.built(true); lamps.set(map); things.draw(); picked(); ready(); roads(); check.changed();
 }
 // the roads are found anew when he asks for it, not each time something moves
-function roads() { const T = things.T; $('#roads').hidden = !T?.bases; $('#roads').classList.toggle('main', things.stale); $('#roads').title = things.stale ? 'A base or flag has moved: the roads still lead to where it was' : 'Finds new ways between the bases and flags'; hint(); }
+function roads() {
+  $('#smoothRoads').hidden = !map?.meta.roads?.length;
+  const T = things.T; $('#roads').hidden = !T?.bases; $('#roads').classList.toggle('main', things.stale);
+  $('#roads').title = things.stale ? 'A base or flag has moved: the roads still lead to where it was' : 'Finds new ways between the bases and flags';
+  hint();
+}
 function remap() {
   const T = things.T; if (!T?.bases || generating) return; if (T.roads && !confirm('The roads of this map were made by hand. Replace them with new ones?')) return; status('Finding roads…');
   setTimeout(() => { remember(); const was = { h: map.h.slice(), forts: map.meta.forts || [] }, cleared = clearBy(map, bare), lost = setDown(map, bare, { ...T, roads: null }); things.stale = false; redraw(was); touch(); status(`The roads are mapped anew${cleared ? ', and what old roads had filled up beside a bridge is cleared away' : ''}.${lost ? ` ${lost} house${lost > 1 ? 's' : ''} had no room any more.` : ''} Not saved yet.`); }, 30);
 }
 $('#roads').onclick = remap;
+function smoothRoads() {
+  gradeRoads(map);
+  quantize(map);
+  woods();
+}
+$('#smoothRoads').onclick = () => {
+  if (generating || !map?.meta.roads?.length) return;
+  remember();
+  const was = { h: map.h.slice(), forts: map.meta.forts || [] };
+  smoothRoads();
+  redraw(was);
+  touch();
+  status('Roads smoothed. Routes unchanged. Not saved yet.');
+};
 const worker = new Worker('/js/generate-worker.js', { type: 'module' }); let timer = 0, first = true;
 let generating = false;
 function generation(active) {
@@ -184,8 +203,28 @@ for (const i of [0, 1]) $(`#base${i + 1}`).onchange = (e) => { const v = (params
 // ---- sculpting ----
 const ray = new THREE.Raycaster(), hit = new THREE.Vector3(); let drag = null, over = false, click = null, aim = null;
 function ground(e) {   // where the pointer meets the land: march the ray, then halve in
-  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera); const { origin: o, direction: d } = ray.ray, f = (t) => o.y + d.y * t - heightAt(map, o.x + d.x * t, o.z + d.z * t); let a = 0;
-  for (let t = 4; t < 5000; t += 4) { const x = o.x + d.x * t, z = o.z + d.z * t; if (Math.abs(x) < map.half && Math.abs(z) < map.half && f(t) < 0) { let b = t; for (let i = 0; i < 10; i++) { const c = (a + b) / 2; if (f(c) < 0) b = c; else a = c; } hit.set(o.x + d.x * b, 0, o.z + d.z * b); hit.y = heightAt(map, hit.x, hit.z); return true; } a = t; } return false;
+  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
+  const { origin: o, direction: d } = ray.ray;
+  const surface = things.building();
+  const floor = (x, z) => Math.max(heightAt(map, x, z), surface ? waterAt(map, x, z) ?? -Infinity : -Infinity);
+  const f = t => o.y + d.y * t - floor(o.x + d.x * t, o.z + d.z * t);
+  let a = 0;
+  for (let t = 4; t < 5000; t += 4) {
+    const x = o.x + d.x * t, z = o.z + d.z * t;
+    if (Math.abs(x) < map.half && Math.abs(z) < map.half && f(t) < 0) {
+      let b = t;
+      for (let i = 0; i < 10; i++) {
+        const c = (a + b) / 2;
+        if (f(c) < 0) b = c;
+        else a = c;
+      }
+      hit.set(o.x + d.x * b, 0, o.z + d.z * b);
+      hit.y = floor(hit.x, hit.z);
+      return true;
+    }
+    a = t;
+  }
+  return false;
 }
 function circle() { const r = Number($('#brush').value), p = ring.geometry.attributes.position; for (let i = 0; i < 64; i++) { const a = i / 32 * Math.PI, x = hit.x + Math.cos(a) * r, z = hit.z + Math.sin(a) * r; p.setXYZ(i, x, heightAt(map, x, z) + 0.6, z); } p.needsUpdate = true; }
 canvas.addEventListener('pointerdown', (e) => {
@@ -202,7 +241,8 @@ const handRoads = () => { const T = thingsOf(map), all = map.meta.roads || [], p
 // the roads as they are to be from now on; what stands in the way of a new one goes
 function lay(R, found, paths, fresh, text) {
   const { T } = R, off = T.houses.filter((h) => h.works || offRoad(fresh, h.x, h.z) > Math.min(h.w, h.d) * 2 + 1.5), lost = T.houses.length - off.length, was = { h: map.h.slice(), forts: map.meta.forts || [] };
-  if (map.meta.battle) setDown(map, bare, { ...T, houses: off, paths, ...(map.meta.laid ? { found, stay: true } : { roads: found }) }); else { map.meta.roads = [...found, ...paths]; map.meta.paths = paths; woods(); } redraw(was); touch(); status(`${text}${lost ? ` ${lost} house${lost > 1 ? 's' : ''} had to go.` : ''} Not saved yet.`);
+  if (map.meta.battle) setDown(map, bare, { ...T, houses: off, paths, ...(map.meta.laid ? { found, stay: true } : { roads: found }) }); else { map.meta.roads = [...found, ...paths]; map.meta.paths = paths; map.h.set(bare); smoothRoads(); }
+  redraw(was); touch(); status(`${text}${lost ? ` ${lost} house${lost > 1 ? 's' : ''} had to go.` : ''} Not saved yet.`);
 }
 function paved(d) {
   const no = (why) => { undo.pop(); $('#undo').disabled = !undo.length; status(why, true); }, R = handRoads();
@@ -222,7 +262,8 @@ function stroke({ was, w, line, at, by, lake }) {
   else if (at) { const q = shift(map, { h: was, w }, at.x, at.z, by || 0); if (q.why) status(q.why, true); if (q.why || !by) { undo.pop(); $('#undo').disabled = !undo.length; return; } said = `The water lies at ${q.level.toFixed(1)} m now${q.banked ? ', and its shore was raised with it' : ''}. `; }
   else if (SHAPES.has(tool)) { const n = settle(map, was); if (n > 12) said = 'The water ran in. '; }
   flood(quantize(map)); for (let k = 0; k < bare.length; k++) bare[k] += map.h[k] - was[k]; const old = { h: was, forts: map.meta.forts || [], ...(map.w.some((v, k) => v !== w[k]) ? { w } : {}) };
-  if (map.meta.battle) setDown(map, bare, { ...thingsOf(map), stay: true, was }); else woods(); redraw(old); touch(); status(`${said}Not saved yet.`);
+  if (map.meta.battle) setDown(map, bare, { ...thingsOf(map), stay: true, was }); else { map.h.set(bare); smoothRoads(); }
+  redraw(old); touch(); status(`${said}Not saved yet.`);
 }
 const SHAPES = new Set(['raise', 'lower', 'smooth', 'flatten']), path = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x7fd4ff, depthTest: false })); path.frustumCulled = false; path.renderOrder = 9;
 // both banks of a river as it is drawn, as far apart as it will be wide

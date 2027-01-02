@@ -24,3 +24,16 @@ Rules for land, water, woods, roads, bridges, bases, hangar ships, looks, the ed
 - **Before a map is made official** the editor checks it by itself (`verdict` in `public/js/editor-check.js`, shown in the dialog by `judged` in `editor.js`): which modes it is ready for, the ways, how heavy it is, and a battle of bots watched by the referee. It says what is wrong and lets the owner decide; it stops nobody. After that `test/official.test.js`, `npm run battles` and the benchmark take the map by themselves: no test, tool or rule may need changing for a new map. Tests in a browser must never press "Make official": it writes into the repo itself. "Save report" gives all of it with the numbers as a file (`editor-report.js`): what a check learns anew goes in there too. A fault in the code is said to be one, never blamed on the map.
 - **Flag groups:** generate six or eight flags in pairs across the attack axis. The editor's Group with control allows custom sizes.
   Save each flag's group with its position. Group numbers identify membership, while the direction of attack determines sector order.
+
+### Road surfaces
+Grade generated, retained and hand-drawn roads together with `gradeRoads` in shared/lay.js after shaping the land and before quantizing it.
+Keep the route and ease the climb along it, level across it and blend the shoulders into the hillside.
+Respect wet beds, bridge decks, forts and building footprints. A steep route between fixed heights can still be steep.
+The editor regrades from the underlying terrain on road and land edits. Use **Smooth roads** to update an older map in place.
+Opening and saving alone must never wear down the terrain.
+
+### Placing buildings by hand
+The editor aims at the water surface for houses and military bases. A house preview uses a copy of the proposed ground.
+On drop, apply the rotated terrace to the map and its underlying terrain in the same undo step. Moved groups share a terrace.
+Military bases use `level` to raise a dry platform with sloped banks. Keep the water levels unchanged.
+Keep collision, map boundary and objective spacing checks. Ships and shoreline works retain their own placement rules.

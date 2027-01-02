@@ -1,9 +1,10 @@
 // Bases, flags, villages, roads and ships' places put on new land (shared/lay.js), and moved afterwards
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeMap, encodeMap, generate, heightAt, waterAt } from '../shared/terrain.js';
-import { arrange, setDown, shipFits, thingsOf } from '../shared/lay.js';
+import { blankMap, CELL, quantize, decodeMap, encodeMap, generate, heightAt, waterAt } from '../shared/terrain.js';
+import { arrange, gradeRoads, housePad, level, setDown, shipFits, thingsOf } from '../shared/lay.js';
 import { beyond, fortsOf } from '../shared/fort.js';
+import { design, place, reseat } from '../shared/build.js';
 import { army } from '../shared/houses.js';
 import { streetLayout } from '../shared/street.js';
 import { offRoad } from '../shared/trees.js';
@@ -61,4 +62,63 @@ test('a base that moves with the roads kept: roads, flags and the houses on unto
   setDown(m, bare, { ...T, bases: T.bases.map((b, i) => (i ? b : { ...b, x: b.x + 6 })), stay: true, was: was.h });
   const now = thingsOf(m); assert.equal(JSON.stringify(m.meta.roads), roads); assert.equal(now.flags.length, T.flags.length);
   assert.ok(now.houses.filter((h) => old.has(h)).length > T.houses.length / 2, 'most houses were made anew');
+});
+
+test('grading keeps a climb, levels the lanes and blends a crossing from either road order', () => {
+  const m = blankMap(512);
+  for (let k = 0; k < m.h.length; k++) {
+    const x = k % m.n * CELL - m.half, z = Math.floor(k / m.n) * CELL - m.half;
+    m.h[k] = 50 + x * 0.18 + z * 0.25 + (k % 2 ? 1 : -1);
+  }
+  const raw = m.h.slice();
+  m.meta.roads = [[3, -95, 0, 95, 0], [3, 0, -95, 0, 95]];
+  gradeRoads(m);
+  quantize(m);
+  const y = x => heightAt(m, x, 0);
+  assert.ok(y(70) - y(-70) > 20);
+  for (let x = -70; x <= 70; x++) {
+    assert.ok(Math.abs(y(x + 1) + y(x - 1) - 2 * y(x)) < 0.1);
+    if (Math.abs(x) > 25) assert.ok(Math.abs(heightAt(m, x, 2) - heightAt(m, x, -2)) < 0.2);
+  }
+  assert.equal(m.h[0], raw[0]);
+  const first = m.h.slice();
+  m.h.set(raw);
+  m.meta.roads.reverse();
+  gradeRoads(m);
+  quantize(m);
+  assert.deepEqual(m.h, first);
+});
+
+test('rotated house on a mountainside can move to deep water without moving the water or changing terrain during preview', () => {
+  const m = blankMap(512);
+  for (let i = 0; i < m.h.length; i++) m.h[i] = (i % m.n * CELL - m.half) * 0.8;
+  m.w.fill(3);
+  const site = { type: 'barn', seed: 8, x: 90, z: 15, t: 3 };
+  assert.equal(place(m, site), null);
+  const before = m.h.slice(), pad = housePad(m, [{ ...site, ...design(site.type, site.seed) }]);
+  assert.deepEqual(m.h, before);
+  for (const [k, y] of pad) m.h[k] = y;
+  const h = place(m, site);
+  assert.ok(h);
+  const next = { ...h, x: -84, t: 7 };
+  for (const [k, y] of housePad(m, [next])) m.h[k] = y;
+  const moved = reseat(m, next);
+  assert.ok(moved);
+  assert.equal(waterAt(m, next.x, next.z), 3);
+  assert.ok(heightAt(m, next.x, next.z) > 3.5);
+  assert.equal(heightAt(m, next.x - 4, next.z + 4), heightAt(m, next.x + 4, next.z - 4));
+  assert.equal(heightAt(m, -120, 0), -96);
+});
+
+test('offshore fort has dry level ground and an underwater slope around its perimeter', () => {
+  const m = blankMap(512), f = { x: 0, z: 0, t: 2 };
+  m.h.fill(-20);
+  m.w.fill(4);
+  const { y } = level(m, f);
+  assert.ok(y > 4.3);
+  for (let x = -100; x <= 100; x += CELL) for (let z = -100; z <= 100; z += CELL) {
+    if (beyond(f, x, z) <= 0) assert.equal(heightAt(m, x, z), y);
+  }
+  assert.ok(m.h.some(v => v < 4 && v > -20));
+  assert.equal(heightAt(m, 130, 0), -20);
 });

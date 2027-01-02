@@ -5,12 +5,12 @@ import * as THREE from 'three';
 import { DRY, heightAt, waterAt } from '/shared/terrain.js';
 import { FORT, beyond } from '/shared/fort.js';
 import { TURNS, setHouses, toHouse } from '/shared/houses.js';
-import { beside, covers, place, reseat as settle, village } from '/shared/build.js';
+import { apart, beside, covers, design, place, reseat as settle, village } from '/shared/build.js';
 import { bridgeFrom, endsOf, partsOfBridge, rework, sampleOf, work, workOf } from '/shared/works.js';
 import { ARM, POLE, streetLayout } from '/shared/street.js';
 import { build } from '/shared/fort.js';
 import { modelOf } from './render/houses.js';
-import { SHIP, earth, laneBy, furnish, landAt, setDown, shipFits, thingsOf } from '/shared/lay.js';
+import { SHIP, housePad, laneBy, furnish, landAt, setDown, shipFits, thingsOf } from '/shared/lay.js';
 import { wiring } from '/shared/lights.js';
 import { offRoad } from '/shared/trees.js';
 import { inOrder, flagGroups } from '/shared/battle.js';
@@ -63,7 +63,42 @@ export class Things {
     const t = ((Math.round((Math.atan2(at.x - R.position.x, at.z - R.position.z) - R.front) / STEP) % 16) + 16) % 16; if (t === g.t) return; g.t = t; R.hand.rotation.y = R.front + t * STEP; const by = (t - g.was) * STEP, m = this.marks.find((m) => m.kind === this.picked.kind && m.i === this.picked.i); if (m?.more) m.more.rotation.y = m.was + by; if (this.box) this.box.rotation.y = by; this.colour();
   }
   // red as long as it can't be left there
-  colour() { const g = this.grab, p = this.picked, set = g && this.change(g), T = set && { ...this.T, ...set }; let no = !!T && (!!set.no || !!this.bad(T)); if (T && !no && p.kind === 'house' && set.moved) { const land = { ...this.ctx.map(), trees: null }, others = T.houses.filter((_, i) => !set.moved.has(i)); return [...set.moved].forEach((i, k) => { const h = reseat(land, T.houses[i]); this.paint(this.box.children[k], !h || !this.room(h, i, others, T)); }); } this.paint(this.box, no); this.paint(this.marks.find((m) => m.kind === p?.kind && m.i === p.i)?.more, no); }
+  // The preview and drop both use the same proposed terrain. Only commit writes it to the editor.
+  building() {
+    if (this.held) return HOUSES.has(this.held.what) || this.held.what === 'base';
+    if (!this.grab) return false;
+    const { kind, i } = this.picked;
+    return kind === 'base' || (kind === 'house' && !this.T.houses[i].works);
+  }
+  prepared(sites, others) {
+    const map = this.ctx.map(), pad = housePad(map, sites, others);
+    if (this.trial?.length !== map.h.length) this.trial = new Float32Array(map.h.length);
+    this.trial.set(map.h);
+    for (const [k, y] of pad) this.trial[k] = y;
+    const meta = { ...map.meta, spawn: { x: 1e6, z: 1e6 } };
+    return { pad, land: { ...map, h: this.trial, trees: null, meta } };
+  }
+  moving(T, moved) {
+    const others = T.houses.filter((_, i) => !moved.has(i));
+    const sites = [...moved].map(i => T.houses[i]).filter(h => !h.works);
+    const { pad, land } = sites.length ? this.prepared(sites, others) : { land: this.ctx.map() };
+    const houses = new Map();
+    for (const i of moved) {
+      const h = reseat(land, T.houses[i]);
+      if (h && this.room(h, i, others, T)) houses.set(i, h);
+    }
+    return { pad, houses };
+  }
+  colour() {
+    const g = this.grab, p = this.picked, set = g && this.change(g), T = set && { ...this.T, ...set };
+    const no = !!T && (!!set.no || !!this.bad(T));
+    if (T && !no && p.kind === 'house' && set.moved) {
+      const { houses } = this.moving(T, set.moved);
+      return [...set.moved].forEach((i, k) => this.paint(this.box.children[k], !houses.has(i)));
+    }
+    this.paint(this.box, no);
+    this.paint(this.marks.find(m => m.kind === p?.kind && m.i === p.i)?.more, no);
+  }
   paint(o, no) { o?.traverse((q) => { if (!q.material) return; q.userData.own ??= q.material.color.getHex(); q.material.color.set(no ? 0xff4030 : q.userData.own); }); }
   list(kind) { return { base: this.T.bases, flag: this.T.flags, house: this.T.houses, lamp: this.T.lamps, ship: this.T.bases?.map((b) => b.ship && { x: b.ship[0], z: b.ship[1], t: b.ship[2] }) }[kind]; }
   // flags are lettered from the first base to the other, as in the match
@@ -118,12 +153,42 @@ export class Things {
   // why it can't stand there, or null
   bad(T) {
     const map = this.ctx.map(), land = { ...map, h: this.ctx.bare(), houses: null }, wet = (p) => { const w = waterAt(land, p.x, p.z); return w !== null && w > heightAt(land, p.x, p.z); };
-    if (T.bases.some((b) => b.walls && earth(land, b) > 18)) return 'A base needs dry land, not too steep, about 90 m from the edge.'; if (T.bases.some(wet) || T.flags.some(wet)) return 'That is in the water.'; if (far(T.bases[0], T.bases[1]) < (T.bases.every((b) => b.walls) ? 190 : 60)) return 'The two bases would be too close to each other.';
+    if (T.bases.some(b => b.walls && Math.max(Math.abs(b.x), Math.abs(b.z)) > map.half - 90)) return 'Keep the full base inside the map.';
+    if (T.bases.some(b => !b.walls && wet(b)) || T.flags.some(wet)) return 'That is in the water.';
+    if (far(T.bases[0], T.bases[1]) < (T.bases.every(b => b.walls) ? 190 : 60)) return 'The two bases would be too close to each other.';
     if (T.lamps?.some((l) => !this.T.lamps.includes(l) && !streetLayout(map, [l.x, l.z, l.t]).length)) return 'A streetlight needs dry, level ground beside the road, not on it or in a house.'; if (T.flags.some((f) => T.bases.some((b) => b.walls && beyond(b, f.x, f.z) < 20))) return 'A flag has to stand outside the bases.'; if (T.flags.some((f, i) => T.flags.some((q, k) => k < i && far(f, q) < 32))) return 'Two flags would be too close to each other.'; const ships = T.bases.flatMap((b) => (b.ship ? [b.ship] : [])); if (ships.length > 1 && Math.hypot(ships[0][0] - ships[1][0], ships[0][1] - ships[1][1]) < 200) return 'The two hangar ships would be too close to each other.'; if (ships.some((s) => !shipFits(map, s))) return `A hangar ship needs ${SHIP.long} m of water, at least ${SHIP.deep} m deep.`; return null;
   }
   commit(set, text) {
-    let short = 0; if (!set) return false; const { moved, no: not, first, ...rest } = set, T = { ...this.T, ...rest }, map = this.ctx.map(), why = not || this.bad(T); if (!why && moved) { const land = { ...map, trees: null }, others = T.houses.filter((_, i) => !moved.has(i)); let no = 0; for (const i of moved) { const h = reseat(land, T.houses[i]); if (!h || !this.room(h, i, others, T)) no++; } if (no && (moved.size === 1 || no > moved.size / 2)) { this.draw(); return this.ctx.say(this.T.houses[[...moved][0]].works ? this.whyNot(T.houses[[...moved][0]]) : 'No room for it there: it needs dry, fairly level ground, off the roads and clear of other houses.', true); } short = no; T.houses = T.houses.map((h, i) => { if (!moved.has(i)) return h; const q = reseat(land, h); return q && this.room(q, i, others, T) ? q : null; }).filter(Boolean); }
-    if (why) { this.draw(); return this.ctx.say(why, true); } this.ctx.remember(); if (first !== undefined) this.picked = { kind: 'house', i: first }; const light = Object.keys(rest).every((k) => k !== 'bases'), was = light ? null : { h: map.h.slice(), forts: map.meta.forts || [] }, lost = short + (light ? furnish(map, rest.houses || rest.flags ? T : { ...T, houses: undefined }) : setDown(map, this.ctx.bare(), { ...T, stay: true })); if ((rest.bases || rest.flags) && map.meta.laid) this.stale = true; this.ctx.changed(text + (lost ? ` ${lost} house${lost > 1 ? 's' : ''} had no room any more.` : ''), was); return true;
+    if (!set) return false;
+    const { moved, no: not, first, pad: proposed, ...rest } = set;
+    const T = { ...this.T, ...rest }, map = this.ctx.map(), why = not || this.bad(T);
+    if (why) { this.draw(); return this.ctx.say(why, true); }
+    let pad = proposed;
+    if (moved) {
+      const change = this.moving(T, moved);
+      if (change.houses.size !== moved.size) {
+        this.draw();
+        const h = T.houses[[...moved][0]];
+        return this.ctx.say(h.works ? this.whyNot(h) : 'Keep the building inside the map and clear of roads and other structures.', true);
+      }
+      pad = change.pad;
+      T.houses = T.houses.map((h, i) => change.houses.get(i) || h);
+    }
+    this.ctx.remember();
+    if (first !== undefined) this.picked = { kind: 'house', i: first };
+    const was = rest.bases || pad ? { h: map.h.slice(), forts: map.meta.forts || [] } : null;
+    if (pad) {
+      const bare = this.ctx.bare();
+      for (const [k, y] of pad) {
+        bare[k] += y - map.h[k];
+        map.h[k] = y;
+      }
+    }
+    const lost = rest.bases ? setDown(map, this.ctx.bare(), { ...T, stay: true })
+      : furnish(map, rest.houses || rest.flags ? T : { ...T, houses: undefined });
+    if ((rest.bases || rest.flags) && map.meta.laid) this.stale = true;
+    this.ctx.changed(text + (lost ? ` ${lost} house${lost > 1 ? 's' : ''} had no room any more.` : ''), was);
+    return true;
   }
   clear(h, T) { return offRoad(this.ctx.map().meta.roads || [], h.x, h.z) > Math.min(h.w, h.d) * 2 && !T.flags.some((f) => covers(h, f)) && !T.bases.some((b) => b.walls && beyond(b, h.x, h.z) < 6 + h.r); }   // of roads, flags and bases
   // room for house `i` as it would be: one that only turns where it stands asks for no more than that no wall meets another, however close they were built
@@ -184,7 +249,28 @@ export class Things {
     if (what === 'bridge' && to) { const all = bridgeFrom(map, at, to); if (typeof all === 'string') return { why: all }; const long = `${all.reduce((n, h) => n + h.d, 0) * 3} m${all.boats ? ', high enough for boats to pass under it' : ''}`; if (all.some((h) => T.houses.some((o) => overlap(o, h)))) return { why: 'Something stands there already.', houses: all }; return { ...done({ houses: [...T.houses, ...all] }), houses: all, tells: `A bridge of ${long}. Let go to build it` }; }
     if (PLANKS.has(what)) { const h = work(map, what, at.x, at.z, t); if (typeof h === 'string') return { why: h }; if (T.houses.some((o) => overlap(o, h))) return { why: 'Something stands there already.', houses: [h] }; return { ...done({ houses: [...T.houses, h] }), houses: [h] }; }
     const land = { ...map, trees: null, meta: { ...map.meta, spawn: { x: 1e6, z: 1e6 } } }, roads = map.meta.roads || [], ok = (h) => offRoad(roads, h.x, h.z) > h.d * 2 + 1 && !(what === 'village' && T.flags.some((f) => covers(h, f, 2.5))) && !T.bases.some((b) => b.walls && beyond(b, h.x, h.z) < FORT.flat + h.r); setHouses(land, T.houses);
-    const more = what === 'village' ? village(land, at.x, at.z, laneBy(roads, at), seed, 8, ok) : [this.nearby((p) => { const h = place(land, { type: what, seed, x: at.x + p.x, z: at.z + p.z, t, face: 0 }, 1.5); return h && ok(h) && h; })].filter(Boolean); return more.length ? { ...done({ houses: [...T.houses, ...more], ...this.shift(T.flags, more, [...T.houses, ...more]) }), houses: more } : { why: 'No room: houses need dry, fairly level ground, off the road and clear of other houses.' };
+    let pad, more;
+    if (what === 'village') more = village(land, at.x, at.z, laneBy(roads, at), seed, 8, ok);
+    else {
+      const { w, d } = design(what, seed);
+      const h = this.nearby(p => {
+        const site = { type: what, seed, x: at.x + p.x, z: at.z + p.z, t, face: 0 };
+        if (offRoad(roads, site.x, site.z) <= d * 2 + 1) return null;
+        const footprint = { ...site, w, d };
+        if (T.houses.some(o => !apart(o, footprint, 1.5))) return null;
+        const trial = this.prepared([footprint], T.houses);
+        trial.land.houses = land.houses;
+        const house = place(trial.land, site, 1.5);
+        if (!house || !ok(house)) return null;
+        pad = trial.pad;
+        return house;
+      });
+      more = h ? [h] : [];
+    }
+    if (!more.length) return { why: 'No room here. Keep buildings inside the map and clear of roads and other structures.' };
+    const houses = [...T.houses, ...more];
+    return { ...done({ houses, pad, ...this.shift(T.flags, more, houses) }), houses: more };
+
   }
   // let go: it is put down, and the next one is in the hand
   land() {

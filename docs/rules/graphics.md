@@ -26,3 +26,5 @@ Rules for shaders, light, weather, ragdolls, levels of detail, settings, what it
 - **Nothing burns on roads and floors** (`bare` in `shared/fire.js`): no flames are drawn there and nobody is hurt, one rule for both.
 - **Asphalt in the bases** (`ASPHALT` in `shared/fort.js`) lies just under the slabs and is marked as bare as a floor in the land's texture (`paved` in `world.js`): near by, the
   soft ground swells by up to 5 cm and would come up through anything painted lower, and grass would grow through it.
+
+- Keep standalone paving meshes offset two depth units toward the camera in both house detail levels. At aerial distances the terrain and slabs otherwise share depth values. Keep collision heights unchanged.

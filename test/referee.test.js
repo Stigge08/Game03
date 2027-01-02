@@ -25,3 +25,12 @@ test('a soldier who walks on the spot, one under the ground and one without a pl
 test('a helicopter does not fly through a boat', () => {
   const map = blankMap(1024); map.meta.course = null; const b = newBoat(map, 0, 12, 0), c = newHeli(map, 0, 0, 0); map.cars = [b, c]; aloft(map, c, 0, 1.5, 0, 0); c.y = b.y + 1; let least = Infinity; for (let i = 0; i < 240; i++) { c.vz = 6; c.y = b.y + 1; fly(map, c, { buttons: 0, mx: 0, mz: 0, yaw: 0, pitch: 0 }); least = Math.min(least, Math.hypot(c.x - b.x, c.z - b.z)); } assert.ok(least > 4, `${least}`);
 });
+
+test('descending two floors counts as progress, then walking in place downstairs still triggers the referee', () => {
+  const { c, p, run } = scene(map => newCar(map, 50, 50, 0), '');
+  c.seats[0] = 0;
+  Object.assign(p.s, { ride: 0, y: 6 });
+  const descend = t => { p.s.y = Math.max(0, Math.min(6, (40 * 60 - t) / 60)); };
+  assert.deepEqual(run(LIMITS.walks + 1, descend), []);
+  assert.deepEqual(run(LIMITS.walks), ['a soldier walks on the spot']);
+});

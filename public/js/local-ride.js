@@ -12,7 +12,12 @@ export function guestRide(cars, guest, acc) {
   const c = map?.cars?.[i];
   if (!c || !cars[i] || cars[i].kind !== c.kind || c.seats[s.seat] !== guest.id) return -1;
   if (!s.seat) {
+    const turret = cars[i];
     cars[i] = kindOf(c).flies ? flyAhead(c, acc) : c.kind ? rollAhead(c, acc) : { ...c, travel: travels(c) };
+    if (c.kind === TANK && c.seats[1] && c.seats[1] === turret.seats[1]) {
+      cars[i].gy = turret.gy;
+      cars[i].gp = turret.gp;
+    }
   }
   if ((s.weapon === CANNON || s.weapon === TWIN) && mans(c, s) && s.oz) {
     const [gy, gp] = aimsAt(cars[i], s.aimYaw, s.aimPitch);

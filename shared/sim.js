@@ -10,7 +10,7 @@ import { CLASSES, carries, classOf, gadgetOf } from './classes.js';
 import { grenadeOf } from './blast.js';
 import { bulletOf, kneels, meet } from './bullets.js';
 import { around, treeAt } from './trees.js';
-import { ceiling, flightsBy, houseHit, overhead, pushOut, topAt as floorAt } from './houses.js';
+import { ceiling, flightsBy, houseHit, overhead, partTop, partsBy, pushOut, toHouse, topAt as floorAt } from './houses.js';
 import { nearbyLights, switchAt } from './lights.js';
 import { AIR, sky } from './sky.js';
 import { BREAK, FALLS, IN, crossing, goesIn, lets, windowAhead } from './windows.js';
@@ -52,7 +52,7 @@ export const ticksOf = (id) => Math.round(CLIPS[id - 1].dur / (CLIPS[id - 1].rat
 const EYE = { stand: 1.58, crouch: 1.12, down: 0.7, armed: 0.84, hip: 0.42, aim: 0.66, swims: 1.95, under: 1.5 }, RAISE = 4, READY = 45, COOLING = 2, WARMS = 17;
 export function newSoldier(kit = 0) {   // kit: his class (classes.js)
   const C = CLASSES[kit]; return { kit, lightOff: false, lightBroken: false, helmet: C.helmet, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aimYaw: 0, aimPitch: 0, grounded: true, crouch: false, prone: false, aim: false, buttons: 0,
-    weapon: 0, next: 0, launched: false, knockback: 0, act: 0, actT: 0, hit: 0, hitN: 0, ex: 0, ey: 0, ez: 0, ox: 0, oz: 0, hang: 0,
+    weapon: 0, next: 0, launched: false, knockback: 0, vaultLift: 0, act: 0, actT: 0, hit: 0, hitN: 0, ex: 0, ey: 0, ez: 0, ox: 0, oz: 0, hang: 0,
     eye: EYE.stand, side: EYE.hip, hp: 100, dead: false, mag: C.gun.mag, spare: C.gun.spare, mag2: GUNS[2].mag, spare2: GUNS[2].spare, mag3: GUNS[C.launcher]?.mag || 0, spare3: C.rockets, nades: C.nades, smokes: C.smokes, packs: isPack(C.tool) ? HAS : 0, lob: 0, pull: 0, cool: 0, heat: 0, up: 0, ready: 0, shots: 0, aid: 0, grab: 0, ride: 0, seat: 0, man: 0,   // man: which gun of a base he is at, counted from 1 (emplacement.js); ride: which car he sits in, counted from 1
     air: 0, leg: 0, call: 1, flare: 0, wait: 0, laid: 0, grap: 0, grapT: 0, grapH: 0, grapB: 0, grapI: 0, grapC: 0, turn: 0, swim: 0, swimT: 0, lung: 0 };   // air: in the plane, falling, under a parachute (sky.js). call: what a flare asks for, flare: ticks since he began to fire one, wait: ticks until the next (strike.js), or until he has another pack (packs.js), of which he carries `packs`; lob: the grenade he throws is a smoke grenade (smokes: how many he has); laid: how many breach packs or proximity bombs he has used (charges.js)
 }
@@ -76,8 +76,8 @@ export function landing(map, x, z) {
 
 // ---- the world underfoot ----
 // The surface under (x, z) that feet at height y can stand on: the land, or a floor, stairs or course fixture no more than a step up.
-export function groundAt(map, x, z, y) {
-  let g = heightAt(map, x, z); if (map.houses) g = floorAt(map, x, z, y + MOVE.step, g); const c = map.meta.course; if (!c) return g;
+export function groundAt(map, x, z, y, wheel = false) {
+  let g = heightAt(map, x, z); if (map.houses) g = floorAt(map, x, z, y + MOVE.step, g, wheel); const c = map.meta.course; if (!c) return g;
   const lx = x - c.x, lz = z - c.z;
   if (lx > -12 && lx < 12 && lz > -2 && lz < 20) for (const f of SOLID) if (lx >= f.x0 && lx <= f.x1 && lz >= f.z0 && lz <= f.z1) { const t = c.y + topAt(f, lz); if (t > g && t <= y + MOVE.step) g = t; }
   return g;
@@ -119,17 +119,50 @@ function headroom(map, s) {   // is there room to stand up?
   const c = map.meta.course; if (!c) return true; const lx = s.x - c.x, lz = s.z - c.z, R = MOVE.radius;
   return !SOLID.some((f) => lx > f.x0 - R && lx < f.x1 + R && lz > f.z0 - R && lz < f.z1 + R && c.y + f.y0 < s.y + MOVE.tall && c.y + f.y0 > s.y + 0.5);
 }
-// a wall ahead with a vault made for it: { clip, x, z (where the clip starts), yaw, dist, entry }
-function vaultAhead(map, s, dir) {
-  const c = map.meta.course; if (!c) return null; const lx = s.x - c.x, lz = s.z - c.z, sg = Math.cos(dir) >= 0 ? 1 : -1;
-  if (Math.abs(Math.cos(dir)) < 0.8 || Math.abs(s.y - c.y) > 0.1) return null;
-  for (const f of SOLID) {
-    if (!f.vault || lx < f.x0 + 0.15 || lx > f.x1 - 0.15) continue;
-    const face = sg > 0 ? f.z0 : f.z1, dist = (face - lz) * sg; if (dist < 0.2 || dist > 3) continue;
-    const id = f.vault === 'medium' ? ID.vault_medium : Math.hypot(s.vx, s.vz) > 2.2 ? ID.vault_low_run : ID.vault_low, entry = CLIPS[id - 1].entry;
-    return { id, x: s.x, z: face + c.z - sg * entry, yaw: sg > 0 ? 0 : Math.PI, dist, entry };
+// Find the first face along the movement direction, including thin rails and surviving wall fragments.
+// The animation chooses its own run-up and landing distance. Check the entire route before committing.
+export function vaultAhead(map, s, dir) {
+  const fx = Math.sin(dir), fz = Math.cos(dir), course = map.meta.course;
+  let dist = 3, high = 0;
+  const face = (p, x, z, dx, dz, y, fixture) => {
+    let a = 0, b = dist;
+    for (const [lo, hi, pos, v] of [[p.x0, p.x1, x, dx], [p.z0, p.z1, z, dz]]) {
+      if (Math.abs(v) < 1e-6) {
+        if (pos < lo || pos > hi) return;
+      } else {
+        const t = (lo - pos) / v, u = (hi - pos) / v;
+        a = Math.max(a, Math.min(t, u));
+        b = Math.min(b, Math.max(t, u));
+        if (a > b) return;
+      }
+    }
+    if (a < 0.15) return;
+    const top = y + (fixture ? topAt(p, z + dz * a) : partTop(p, x + dx * a, z + dz * a)) - s.y;
+    if (top <= MOVE.step || y + (fixture ? p.y0 : Math.min(p.b0, p.b1)) > s.y + 1.5) return;
+    high = a === dist ? Math.max(top, high) : top;
+    dist = a;
+  };
+  if (course) for (const p of SOLID) face(p, s.x - course.x, s.z - course.z, fx, fz, course.y, true);
+  if (map.houses) for (const [h, p] of partsBy(map, s.x, s.z, 3, true)) {
+    const [x, z] = toHouse(h, s.x, s.z);
+    face(p, x, z, fx * h.c - fz * h.s, fx * h.s + fz * h.c, h.y, false);
   }
-  return null;
+  if (!high || high > 1.5) return null;
+  const id = high > 0.7 ? ID.vault_medium : Math.hypot(s.vx, s.vz) > 2.2 ? ID.vault_low_run : ID.vault_low;
+  const { entry, travel } = CLIPS[id - 1], end = dist - entry + travel;
+  const x = s.x + fx * end, z = s.z + fz * end, y = groundAt(map, x, z, s.y);
+  if (Math.max(Math.abs(x), Math.abs(z)) > map.half - MOVE.margin || y < s.y - 0.9 || (waterAt(map, x, z) ?? -Infinity) > y + 1) return null;
+  const clear = (X, Z, Y, tall) => {
+    const [a, b] = collide(map, { y: Y }, X, Z, tall);
+    return Math.hypot(a - X, b - Z) < 0.01 && !(map.houses && overhead(map, X, Z, Y + MOVE.step, Y + tall, MOVE.radius));
+  };
+  if (!clear(x, z, y, MOVE.tall)) return null;
+  for (let d = 0.2; d < end; d += 0.25) {
+    const X = s.x + fx * d, Z = s.z + fz * d;
+    const rise = d < dist - MOVE.radius || d > dist + 1.1 ? 0 : 1.5;
+    if (heightAt(map, X, Z) > s.y + rise + MOVE.step || !clear(X, Z, s.y + Math.max(0, rise - MOVE.step) + 0.02, MOVE.tall)) return null;
+  }
+  return { id, x: x - fx * travel, z: z - fz * travel, yaw: dir, dist, entry, lift: Math.max(0, high - (id === ID.vault_medium ? 1 : 0.5)) };
 }
 
 // the window ahead (windows.js), for the way he goes
@@ -150,7 +183,7 @@ function smashing(map, s) {
 }
 
 // ---- actions ----
-function begin(s, id) { s.launched = false; s.knockback = 0; s.act = id; s.actT = 0; }
+function begin(s, id) { s.launched = false; s.knockback = 0; s.vaultLift = 0; s.act = id; s.actT = 0; }
 function beginTravel(map, s, id, x, z, yaw) { s.flare = 0;   // over the clip the soldier moves from the clip's start to its end; (ox, oz): how far off that start it stood
   const T = CLIPS[id - 1].travel, fx = Math.sin(yaw), fz = Math.cos(yaw);
   if (drawing(s)) s.next = THROW + drawing(s);   // (half out: comes out again afterwards)
@@ -551,7 +584,10 @@ export function step(map, s, input, shot) {
       if (goesIn(s.act)) {   // up to the floor's height by the time he is over the sill, then down to where he lands, or off into the air
         const at = crossing(s.act), low = s.vy < -FALLS; s.y = t < at ? s.y + (s.ey - s.y) / Math.max(1, (at - t) * end + 1) : low ? s.ey : s.ey + s.vy * (t - at) / (1 - at);
         if (low && t >= lets(s.act)) { begin(s, 0); s.vy = 0; s.grounded = false; return settle(s); }
-      } else s.y = s.ey + s.vy * t;
+      } else {
+        const arc = 4 * t * (1 - t);
+        s.y = s.ey + s.vy * t + s.vaultLift * arc * arc;
+      }
       if (t >= 1) finish(map, s, c);
       return settle(s);
     }
@@ -583,9 +619,11 @@ export function step(map, s, input, shot) {
   if (input.buttons & BTN.PRONE && s.crouch && s.eye < 1.25 && s.grounded && !locked && s.weapon >= 1 && s.weapon <= 3 && !s.next && !s.aid && (!s.act || c?.soft)) { const at = roomToLie(map, s); if (at) { s.prone = true; begin(s, ID.crouch_to_prone); s.ex = at.x; s.ez = at.z; s.ey = at.yaw; s.vx = s.vz = 0; s.aim = false; s.up = 0; return settle(s); } }
   // jumping, or vaulting: holding the key on the way to a wall vaults it when it's near enough
   if (s.grounded && !locked && !s.crouch && s.act !== ID.jump_start && (input.buttons & BTN.JUMP)) {
-    const v = vaultAhead(map, s, wants ? Math.atan2(dx, dz) : s.yaw);
-    const w = !v && map.houses ? nextWindow(map, s, wants ? Math.atan2(dx, dz) : s.yaw) : null; if (w) { through(map, s, w); return settle(s); }
-    if (v && v.dist <= v.entry + 0.35) { beginTravel(map, s, v.id, v.x, v.z, v.yaw); s.aim = false; return settle(s); }
+    const dir = wants ? Math.atan2(dx, dz) : s.yaw;
+    const w = map.houses && nextWindow(map, s, dir);
+    if (w) { through(map, s, w); return settle(s); }
+    const v = vaultAhead(map, s, dir);
+    if (v && v.dist <= v.entry + 0.35) { beginTravel(map, s, v.id, v.x, v.z, v.yaw); s.vaultLift = v.lift; s.aim = false; return settle(s); }
     if (!v && (pressed & BTN.JUMP)) jump(s);
   }
 
@@ -662,6 +700,6 @@ function stick(map, s, shot) {
 // the detonator: every breach pack of his that lies ready (server/charges.js)
 function detonate(s) { if (!s.pull || s.cool || !free(s) || s.next) return; s.pull = 0; begin(s, ID.press_detonator); }
 export { AIR };
-const F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'ex', 'ey', 'ez', 'ox', 'oz', 'hang', 'eye', 'side', 'turn'];
+const F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'ex', 'ey', 'ez', 'ox', 'oz', 'hang', 'eye', 'side', 'turn', 'vaultLift'];
 export function settle(s) { for (const k of F) s[k] = Math.fround(s[k]); }   // as the snapshot carries them
 export const EXACT = F;

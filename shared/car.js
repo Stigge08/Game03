@@ -5,6 +5,7 @@
 import { describe, kindOf } from './vehicles.js';
 import { BAY } from './hull.js';
 import { dry } from './fuel.js';
+import { workOf } from './works.js';
 import { inShut } from './fort.js';
 import { clamp, wrapAngle } from '../fieldkit/core/math.js';
 import { SOLID, topAt } from './course.js';
@@ -18,7 +19,7 @@ import { ROOF, SEAT as ROOF_SEAT, muzzle as roofMuzzle, atRing, onRoof, roofOf, 
 import { BOAT as WATER, KIND as BOAT, RADAR as BOAT_RADAR } from './boat.js';
 import { KIND as AMPHIB, WELL } from './amphib.js';
 import { LINE, begin as swims } from './swim.js';
-import { K as KINDS_OF, M, WOOD, partTop, partsBy, pushOut, toHouse, toWorld as inWorld } from './houses.js';
+import { K as KINDS_OF, M, RISES, WOOD, partTop, partsBy, pushOut, toHouse, toWorld as inWorld } from './houses.js';
 import { fell, lying, near, over, toBreak, treeAt } from './trees.js';
 
 // assets/vehicles/patrol_generic, its manifest (test/car.test.js compares). COG: the middle of the mass over the root.
@@ -79,7 +80,15 @@ export const upright = (c) => 1 - 2 * (c.qx * c.qx + c.qz * c.qz) > 0.35;
 
 let LOGS = [];   // felled trunks about the car being driven
 // How high a wheel's middle rests at (x, z): the tyre rolled over the ground, so a step lifts it early
-function contact(map, x, z, s, k, y, r = CAR.r) { let best = -1e9; for (let i = -3; i <= 3; i++) { const d = i / 3 * r * 0.92, h = groundAt(map, x + s * d, z + k * d, y) + (LOGS.length ? over(LOGS, x + s * d, z + k * d) : 0) + Math.sqrt(r * r - d * d); if (h > best) best = h; } return best; }
+function contact(map, x, z, s, k, y, r = CAR.r) {
+  let best = -1e9;
+  for (let i = -3; i <= 3; i++) {
+    const d = i / 3 * r * 0.92, X = x + s * d, Z = z + k * d;
+    const h = groundAt(map, X, Z, y, true) + (LOGS.length ? over(LOGS, X, Z) : 0) + Math.sqrt(r * r - d * d);
+    if (h > best) best = h;
+  }
+  return best;
+}
 
 // ---- one tick ----
 // i: { mx, mz } as walking (left and right steer, ahead and back drive), hand: the handbrake; null: nobody drives
@@ -127,7 +136,9 @@ function sub(map, c, throttle, brake, steer, hand) {
     if (!throttle && load > 0 && Math.abs(v) < 0.5) { F = -CREEP * vf; S = -CREEP * vs; }   // (parked: each tyre holds)
     const all = Math.hypot(F, S); if (all > cap && all > 0) { F *= cap / all; S *= cap / all; }
     // (a step pushes back only so hard, land as steep as it is: or a cliff would throw the car up)
-    const e = 0.25; let nx = clamp((groundAt(map, px + e, pz, h - r) - groundAt(map, px - e, pz, h - r)) / (2 * e), -0.5, 0.5), nz = clamp((groundAt(map, px, pz + e, h - r) - groundAt(map, px, pz - e, h - r)) / (2 * e), -0.5, 0.5);
+    const e = 0.25;
+    let nx = clamp((groundAt(map, px + e, pz, h - r, true) - groundAt(map, px - e, pz, h - r, true)) / (2 * e), -0.5, 0.5);
+    let nz = clamp((groundAt(map, px, pz + e, h - r, true) - groundAt(map, px, pz - e, h - r, true)) / (2 * e), -0.5, 0.5);
     if (Math.abs(nx) === 0.5 || Math.abs(nz) === 0.5) { nx = steep(nx, heightAt(map, px + e, pz) - heightAt(map, px - e, pz)); nz = steep(nz, heightAt(map, px, pz + e) - heightAt(map, px, pz - e)); }
     const X = wx * F + wz * S - load * past(nx, -ux / uy), Z = wz * F - wx * S - load * past(nz, -uz / uy), tip = (X * cy - Z * sy) * cyy * (1 - CAR.lean); push(ax, cyy, az, X, 0, Z); mx += sy * tip; mz += cy * tip;
     c[O1] += ((locked ? 0 : vf / r) - c[O1]) * Math.min(1, H * (load > 100 ? 60 : 0.6));
@@ -163,6 +174,20 @@ export function against(map, c, B = CAR_BODY) {
   if (kindOf(c).floats && map.houses) for (const h of map.houses.hulls || []) { const [u, v] = toHouse(h, c.x, c.z); if (Math.abs(u) > 16 || v > BAY.to + 6 || v < BAY.from - 6) continue;   // (between the quays of a ship)
     let most = 0, rx = 0, rz = 0, way = 0; for (const [e, d] of RIM) { const X = k * e + s * d, Z = -s * e + k * d, [a, b] = toHouse(h, c.x + X, c.z + Z), o = Math.abs(a) - BAY.side; if (b < BAY.to && b > BAY.from && o > most) { most = o; rx = X; rz = Z; way = -Math.sign(a); } } if (most) hit(c, rx, rz, way * h.c, -way * h.s, most, 0.1, null, B); }
   if (map.houses) for (const [h, p] of partsBy(map, c.x, c.z, kindOf(c).room)) {   // walls: their corners against the car, and the car's rim against them. A tank only at what is of stone (yields)
+    // On a bridge the rail is continuous. Slide along it instead of hitting every post end-on.
+    if ((tank || !c.kind) && h.works && (p.block.k === KINDS_OF.fence || RISES[p.block.k]) && workOf(h) === 'bridge') {
+      const [u, w] = toHouse(h, c.x, c.z), side = Math.sign(p.x0 + p.x1);
+      if (Math.abs(u) < h.w * M.cell / 2 && h.y + Math.min(p.b0, p.b1) < foot + 1.4) {
+        const along = k * h.c + s * h.s, across = s * h.c - k * h.s;
+        const a = Math.sign(side * along) * BOX.side, d = side * across > 0 ? BOX.front : BOX.back;
+        const z = w - across * a + along * d;
+        const depth = side * (u + a * along + d * across - (side > 0 ? p.x0 : p.x1));
+        if (depth > 0 && z >= p.z0 && z <= p.z1 && h.y + partTop(p, u, z) > foot + 0.3) {
+          hit(c, k * a + s * d, -s * a + k * d, -side * h.c, side * h.s, depth, 0, null, B);
+        }
+        continue;
+      }
+    }
     if ((tank && yields(h, p)) || (!c.kind && p.block.k === KINDS_OF.fence && c.vx * c.vx + c.vz * c.vz > SNAPS * SNAPS) || h.y + Math.min(p.b0, p.b1) > foot + kindOf(c).over) continue; const strike = tank ? rams(h) : hit; const over = (a, b, d) => h.y + partTop(p, a, b) > foot + 0.5 + tips * d;
     for (const [a, b] of [[p.x0, p.z0], [p.x1, p.z0], [p.x0, p.z1], [p.x1, p.z1]]) { const [x, z] = inWorld(h, a, b), q = inside(x, z, 0.02); if (q && over(a, b, q[1])) strike(c, k * q[0] + s * q[1], -s * q[0] + k * q[1], k * q[2] + s * q[3], -s * q[2] + k * q[3], q[4], 0.1, null, B); }
     for (const [u, d] of RIM) { const rx = k * u + s * d, rz = -s * u + k * d, [a, b] = toHouse(h, c.x + rx, c.z + rz); if (a <= p.x0 || a >= p.x1 || b <= p.z0 || b >= p.z1 || !over(a, b, d)) continue; const o = [[a - p.x0, -1, 0], [p.x1 - a, 1, 0], [b - p.z0, 0, -1], [p.z1 - b, 0, 1]].sort((e, f) => e[0] - f[0])[0]; strike(c, rx, rz, o[1] * h.c + o[2] * h.s, -o[1] * h.s + o[2] * h.c, o[0], 0.1, null, B); }

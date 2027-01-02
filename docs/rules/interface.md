@@ -26,3 +26,4 @@ Rules for keys, gamepad, menus, maps on the screen, radio, split screen. The mai
   the mouse is over Play or the details, the details have the focus, or a finger has pressed them.
 - **Breakthrough:** show the role and active letters on deployment and the HUD. A gold outline marks active objectives independently of spawn eligibility.
   Round one reports the attack outcome and the next role. Only the match result says Victory or Defeat. Respect reduced motion.
+- Friendly helicopters get one blue marker per occupied aircraft at all ranges. Hide the local aircraft and separate overlapping labels.

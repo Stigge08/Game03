@@ -38,3 +38,20 @@ test('local gunner lays the cannon without replacing driver position or modifyin
   assert.equal(list[0].load, 20);
   assert.deepEqual(tank, before);
 });
+
+test('driver prediction keeps the hull current while a remote cannon interpolates across the yaw wrap', async () => {
+  const { Client } = await import('../public/js/net.js');
+  const map = blankMap(), tank = newTank(map, 20, 0, 0);
+  map.cars = [tank];
+  tank.seats[1] = 9;
+  const shot = (gy, gp) => ({ cars: [{ ...tank, x: 17, gy, gp }] });
+  const a = shot(3.1, 0), b = shot(-3.1, 0.2);
+  const c = { alive: true, s: { ride: 1, seat: 0 }, map, seen: () => 0, net: { sample: () => [a, b, 0.5] } };
+  const [v] = Client.prototype.cars.call(c);
+  assert.equal(v.x, tank.x);
+  assert.ok(Math.abs(Math.abs(v.gy) - Math.PI) < 1e-5);
+  assert.equal(v.gp, 0.1);
+  assert.equal(tank.gp, 0);
+  tank.seats[1] = 0;
+  assert.equal(Client.prototype.cars.call(c)[0].gy, tank.gy);
+});

@@ -26,7 +26,18 @@ export class Referee {
     if (this.at === EVERY * 8) for (const c of map.cars) if (!c.seats.some(Boolean) && clear(map, c) > 3) this.say('a vehicle stands in the air', c, `${nameOf(c)}, ${clear(map, c).toFixed(1)} m up`);
   }
   // has it stayed within `room` m of where it was for `secs`? Says so once, then again only after it has moved
-  still(o, p, secs, counts) { if (!counts || !o.p || Math.hypot(p.x - o.p.x, p.z - o.p.z) > LIMITS.room) { o.p = { x: p.x, z: p.z }; o.t = this.at; o.told = false; return false; } if (o.told || this.at - o.t < secs * TICK_RATE) return false; return (o.told = true); }
+  still(o, p, secs, counts, floors = false) {
+    // A soldier can descend several floors without leaving the same horizontal area.
+    if (!counts || !o.p || Math.hypot(p.x - o.p.x, p.z - o.p.z) > LIMITS.room || (floors && Math.abs(p.y - o.p.y) > LIMITS.room)) {
+      o.p = { x: p.x, y: p.y, z: p.z };
+      o.t = this.at;
+      o.told = false;
+      return false;
+    }
+    if (o.told || this.at - o.t < secs * TICK_RATE) return false;
+    o.told = true;
+    return true;
+  }
   car(map, c, players) {
     const o = this.cars.get(c) || { hp: c.hp, phase: '' }; this.cars.set(c, o); const q = players.get(c.seats[0]), I = q?.bot?.in, phase = (c.hp > 0 && I?.phase) || ''; if (c.hp <= 0 && o.hp > 0) this.n.lost[nameOf(c)] = (this.n.lost[nameOf(c)] || 0) + 1; o.hp = c.hp;
     if (!Number.isFinite(c.x + c.y + c.z)) { if (!o.nan) this.say('a vehicle has no place', { x: 0, z: 0 }, nameOf(c)); o.nan = true; return; }
@@ -41,7 +52,10 @@ export class Referee {
     if (!up || !p.bot) { o.p = null; return; } if (!Number.isFinite(s.x + s.y + s.z)) { if (!o.nan) this.say('a soldier has no place', { x: 0, z: 0 }); o.nan = true; return; }
     if (!s.ride && !s.air && s.y < heightAt(map, s.x, s.z) - 3) { if (!o.under) this.say('a soldier is under the ground', s); o.under = true; } else o.under = false;
     const goes = !s.ride && !s.air && !s.man && !s.grap && !p.bot.foe && !idle(this.b) && Math.hypot(p.bot.sent?.mx || 0, p.bot.sent?.mz || 0) > 0.5; o.w = (o.w || 0) * 0.98 + (goes ? 0.02 : 0);   // (walking most of the time, and yet he gets nowhere; to and fro before an enemy is as it should be)
-    if (this.still(o, s, LIMITS.walks, !s.ride && !s.air && !s.man && !idle(this.b)) ) { if (o.w > 0.5) this.say('a soldier walks on the spot', s, doing(p)); else o.told = false, o.t += 5 * TICK_RATE; }
+    if (this.still(o, s, LIMITS.walks, !s.ride && !s.air && !s.man && !idle(this.b), true)) {
+      if (o.w > 0.5) this.say('a soldier walks on the spot', s, doing(p));
+      else { o.told = false; o.t += 5 * TICK_RATE; }
+    }
   }
   flags() {
     const now = (this.b.flags || []).map((f) => f.owner).join(), push = this.b.push, key = `${now}/${push ? `${push.round}.${push.sector}` : ''}`; if (this.owners !== null && key !== this.owners) this.n.flags++; if (key !== this.owners || idle(this.b)) this.quiet = this.at; this.owners = key;

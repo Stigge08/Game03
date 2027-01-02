@@ -117,3 +117,13 @@ test('crouched he moves almost as fast as walking, never faster than standing', 
   const s = newSoldier(), m = flat(); spawnSoldier(s, m); Object.assign(s, { x: 40, z: 40 }); run(m, s, 90, { mz: 1, buttons: down }); if (s.crouch) { const v = Math.hypot(s.vx, s.vz); assert.ok(v > 1.2 && v < MOVE.walk, `${v} m/s`); } else assert.fail('not crouched');
   for (const [mx, mz] of [[0, 1], [1, 0], [0, -1]]) assert.ok(pace({ mx, mz, buttons: down | BTN.AIM }) <= pace({ mx, mz, buttons: BTN.AIM }) + 1e-3, `aiming, ${mx} ${mz}`);
 });
+
+test('high and unmarked ledges accept a vault with a clear landing', () => {
+  for (const z of [8, 11]) {
+    const m = flat(), s = at(1.5, z - 1.2);
+    run(m, s, 1, { mz: 1, buttons: BTN.JUMP });
+    assert.equal(s.act, ID.vault_medium);
+    run(m, s, 70);
+    assert.ok(s.z > z + 1);
+  }
+});

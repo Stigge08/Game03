@@ -19,3 +19,8 @@ Rules for everything bots decide and do, on foot and in vehicles. The main ones 
 - **Play whole battles after a change to bots or vehicles:** `npm run battles` (about 80 s) plays every official map and two freshly made ones with bots alone, and the referee (`server/referee.js`) says what a player would call broken: a helicopter that hangs, a vehicle that is stuck, somebody who walks on the spot or is under the ground, flags nobody takes. `-- <map>` plays only that one, `--seed n` other dice. It knows no map, and only reads. What a new feature could do wrong gets a line there (`LIMITS`), and one in `test/referee.test.js`.
 - **Nobody walks on the spot for ever:** `loosen` in `server/bots.js` finds whoever has walked for 8 s within 4 m, and sends him one clear way out (`b.loose`). A bot's last input is `b.sent`.
 - **A test of bots must not hang on its dice:** what else goes on in a battle decides much. Let it try several (`test/amphib.test.js`) rather than one that happens to work today.
+- **Traffic:** cars and tanks share the flag route. `Motor.traffic` limits speed behind traffic and checks both shoulders before passing.
+  Drivers hold the chosen side until clear and queue on decks. Waiting for traffic does not count as getting stuck.
+- **Flag approaches:** `Motor.flank` gives half of car and tank drivers a chance to flank within 95 m.
+  Try either side off the road on clear ground, keep the same target until close, then resume the shared flag route.
+  Skip deck crossings and trips home. A failed manoeuvre returns to the normal route.

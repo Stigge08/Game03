@@ -95,3 +95,16 @@ test('what a road beside a bridge was banked up on, or filled the river with, is
   const m = channel(40); setHouses(m, bridgeFrom(m, { x: 0, z: -29 }, { x: 0, z: 29 })); const was = m.h.slice(); assert.equal(clearBy(m), 0, 'the land as it is'); for (let k = 0; k < m.h.length; k++) { const x = Math.abs((k % m.n) * CELL - m.half), z = Math.floor(k / m.n) * CELL - m.half; if (x > 4 && x < 9 && Math.abs(z) < 20) m.h[k] = Math.max(m.h[k], 3.1); }
   const ship = () => new Nav(m, false, true).field(70, 0)[new Nav(m, false, true).at(-70, 0)]; assert.ok(!Number.isFinite(ship())); assert.ok(clearBy(m) > 20); assert.ok(Number.isFinite(ship())); for (let k = 0; k < m.h.length; k++) assert.ok(Math.abs(m.h[k] - was[k]) < 1.3); assert.equal(clearBy(m), 0);
 });
+
+test('vehicle contact leaves the bridge and its rails intact', () => {
+  const map = river();
+  put(map, 'bridge', 0, 2, 0);
+  const { ruins } = new Game({ map, bots: 0 });
+  const [h] = map.houses.list, before = structuredClone(h.b);
+  const rails = h.b.filter(b => b.k === K.fence);
+  assert.ok(rails.length);
+  ruins.snap(h, rails, newCar(map, 2, 0, 0), null);
+  ruins.crush(h, new Set(h.b), newTank(map, 1, 0, 0), null);
+  ruins.ram(h, h.x, h.y, h.z, 15, null);
+  assert.deepEqual(h.b, before);
+});

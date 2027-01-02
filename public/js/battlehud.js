@@ -1,3 +1,4 @@
+import { flies } from '/shared/car.js';
 import { collection } from './awards.js';
 import { CLASSES } from '/shared/classes.js';
 import { classScore, duties, labels } from '/shared/statistics.js';
@@ -23,15 +24,54 @@ export class BattleHud {
   // at the point on the screen where (x, y, z) is; false when it is behind
   place(e, x, y, z, camera) { V.set(x, y, z).project(camera); const on = V.z < 1 && Math.abs(V.x) < 1.05 && Math.abs(V.y) < 1.05; if (e.hidden === on) e.hidden = !on; if (on) e.style.transform = `translate3d(${((V.x + 1) / 2 * innerWidth * (this.widthScale ?? 1)).toFixed(1)}px, ${((1 - V.y) / 2 * innerHeight).toFixed(1)}px, 0)`; return on; }
   // b: the battle; team: ours; s: us; others: everyone else as drawn; ground(x, z); squad: ours, as told (shared/squad.js)
-  teammates(team, s, others, camera, squad, zoomed) {
-    // their names, however far off (a mark is never hidden by hills)
-    let k = 0; const mates = new Set(squad?.mates.map((m) => m.id)), look = camera.getWorldDirection(new THREE.Vector3()), ours = others.filter((o) => o.team === team && !o.dead).map((o) => { const x = o.x - camera.position.x, y = o.y + 1.4 - camera.position.y, z = o.z - camera.position.z, d = Math.hypot(x, y, z); return { o, d, c: (x * look.x + y * look.y + z * look.z) / d, mate: mates.has(o.id) }; }).filter((q) => (q.mate ? !(s.ride && q.o.ride === s.ride) : zoomed || q.d < 150) && q.c > 0.4).sort((a, c) => (zoomed ? c.c - a.c : c.mate - a.mate) || a.d - c.d);
-    for (const { o, d, c, mate } of ours.slice(0, MARKS)) { const e = this.tags[k++], down = o.act && o.down, here = o.id === this.pointed && performance.now() < this.pointedTill, name = mate ? (d > 25 && !here ? `${o.name} ${Math.round(d)} m` : o.name) : d < 14 || (c > 0.9985 && d < 120) ? o.name : ''; if (!this.place(e, o.x, o.y + (down ? 0.9 : o.prone ? 0.9 : o.crouch ? 1.45 : 1.96) + Math.min(d, 400) * (zoomed ? 0.001 : 0.004), o.z, camera)) continue; const cls = `tag${mate ? ' mate' : ''}${down ? ' down' : ''}${here ? ' here' : ''}`; if (e.className !== cls) e.className = cls; if (e.lastChild.textContent !== name) e.lastChild.textContent = name; e.style.opacity = zoomed || name || down ? 1 : Math.max(0.35, 1 - d / 170).toFixed(2); }
+  teammates(team, s, others, camera, squad, zoomed, cars = []) {
+    let k = 0;
+    const mates = new Set(squad?.mates.map((m) => m.id)), look = camera.getWorldDirection(new THREE.Vector3());
+    const air = new Set(), ours = [];
+    for (const o of others) {
+      if (o.team !== team || o.dead) continue;
+      const vehicle = o.ride && cars[o.ride - 1];
+      if (vehicle && flies(vehicle) && vehicle.hp > 0) {
+        if (o.ride !== s.ride) air.add(vehicle);
+        continue;
+      }
+      const x = o.x - camera.position.x, y = o.y + 1.4 - camera.position.y, z = o.z - camera.position.z;
+      const d = Math.hypot(x, y, z), c = (x * look.x + y * look.y + z * look.z) / d, mate = mates.has(o.id);
+      if (c > 0.4 && (mate ? !(s.ride && o.ride === s.ride) : zoomed || d < 150)) ours.push({ o, d, c, mate });
+    }
+    const labels = [];
+    for (const h of air) {
+      if (k >= MARKS) break;
+      const e = this.tags[k], d = camera.position.distanceTo(h);
+      if (!this.place(e, h.x, h.y + 3.6 + Math.min(d, 650) * 0.012, h.z, camera)) continue;
+      const x = V.x * innerWidth * (this.widthScale ?? 1) / 2, y = (1 - V.y) * innerHeight / 2;
+      let top = y;
+      while (labels.some(p => Math.abs(x - p.x) < 132 && Math.abs(top - p.top) < 26)) top -= 28;
+      labels.push({ x, top });
+      e.lastChild.style.bottom = 13 + y - top + 'px';
+      k++;
+      const label = 'ALLY  ·  HELI  ' + Math.round(d) + ' m';
+      if (e.className !== 'tag aircraft') e.className = 'tag aircraft';
+      if (e.lastChild.textContent !== label) e.lastChild.textContent = label;
+      e.style.opacity = 1;
+    }
+    ours.sort((a, c) => (zoomed ? c.c - a.c : c.mate - a.mate) || a.d - c.d);
+    for (const { o, d, c, mate } of ours.slice(0, MARKS - k)) {
+      const e = this.tags[k++], down = o.act && o.down, here = o.id === this.pointed && performance.now() < this.pointedTill;
+      const name = mate ? (d > 25 && !here ? `${o.name} ${Math.round(d)} m` : o.name) : d < 14 || (c > 0.9985 && d < 120) ? o.name : '';
+      if (e.className === 'tag aircraft') e.lastChild.style.bottom = '';
+      const height = down || o.prone ? 0.9 : o.crouch ? 1.45 : 1.96;
+      if (!this.place(e, o.x, o.y + height + Math.min(d, 400) * (zoomed ? 0.001 : 0.004), o.z, camera)) continue;
+      const cls = `tag${mate ? ' mate' : ''}${down ? ' down' : ''}${here ? ' here' : ''}`;
+      if (e.className !== cls) e.className = cls;
+      if (e.lastChild.textContent !== name) e.lastChild.textContent = name;
+      e.style.opacity = zoomed || name || down ? 1 : Math.max(0.35, 1 - d / 170).toFixed(2);
+    }
     for (; k < MARKS; k++) if (!this.tags[k].hidden) this.tags[k].hidden = true;
   }
-  update(b, team, s, others, camera, ground, dt, squad, zoomed) {
+  update(b, team, s, others, camera, ground, dt, squad, zoomed, cars) {
     this.world.hidden = !team;
-    if (team) this.teammates(team, s, others, camera, squad, zoomed);
+    if (team) this.teammates(team, s, others, camera, squad, zoomed, cars);
     this.once('on', !!b && !!team, (on) => { this.top.hidden = !on; if (!on) for (const pin of this.pins) pin.hidden = true; this.zone.hidden = true; if (!on) { this.news.hidden = true; this.pause.update(null); } }); if (!b || !team) return; const n = b.flags.length;
     this.push(b, team); const count = (t) => (b.push && b.push.side !== t ? '■'.repeat(sectorsIn(b) + 1 - b.push.sector) + '□'.repeat(b.push.sector - 1) : b.tickets[t]);   // (the defenders have no tickets, but sectors)
     this.once('us', count(team), (v) => { this.us.firstChild.textContent = v; }); this.once('them', count(other(team)), (v) => { this.them.firstChild.textContent = v; }); this.once('names', team, (t) => { this.us.lastChild.textContent = SIDES[t]; this.them.lastChild.textContent = SIDES[other(t)]; });

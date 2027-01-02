@@ -31,8 +31,8 @@ ramp('slope_down_15deg', LANE.slopes, 7, 1.8, DOWN, TOP, 0);
 flight('stair_up', LANE.steps, 2, 1.6, 6, RISE, GOING, 0, 1, true);
 box('stair_landing', LANE.steps, 2 + 5.5 * GOING, 1.6, 1.5 + 0.5 * GOING, 6 * RISE); SOLID.at(-1).z1 -= GOING / 2;   // (walked on only to where the line down begins)
 flight('stair_down', LANE.steps, 2 + 6 * GOING + 1.5, 1.6, 6, RISE, GOING, 6 * RISE, -1, true);
-box('vault_low', LANE.vaults, 2, 2, 0.25, 0.5, 0, { vault: 'low' });
-box('vault_medium', LANE.vaults, 5, 2, 0.3, 1, 0, { vault: 'medium' });
+box('vault_low', LANE.vaults, 2, 2, 0.25, 0.5);
+box('vault_medium', LANE.vaults, 5, 2, 0.3, 1);
 box('vault_high', LANE.vaults, 8, 2, 0.3, 1.3);
 box('mantle_ledge', LANE.vaults, 11, 2, 0.6, 1.5);
 box('narrow_ledge', LANE.low, 8, 0.2, 4, 0.3);

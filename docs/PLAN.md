@@ -61,6 +61,7 @@ One line from the maintainer for each look at the repo, so that growth is seen.
 | 2027-01-02 | shared 0.7, server 0.7, public 9.3 MB | 226.6 MB | testing.js 166 KB, main.js 117, soldier.js 103 | 1,446,803 / 439 / 7.88 ms | Vehicle traffic, flag approaches and bridge protection. Full checks passed. |
 | 2027-01-02 | shared 0.7, server 0.7, public 9.3 MB | 226.6 MB | testing.js 166 KB, main.js 117, soldier.js 103 | 1,486,123 / 437 / 8.25 ms | Breakthrough sectors and updated Valley. Full checks passed. |
 | 2027-01-02 | shared 0.7, server 0.7, public 9.3 MB | 226.6 MB | testing.js 166 KB, main.js 118, soldier.js 103 | 32-player benchmark passed | Base paving, launcher impacts, amphibious recovery and official map updates. All 11 bot battles passed. |
+| 2027-01-02 | shared 0.7, server 0.7, public 9.3 MB | 226.6 MB | testing.js 166 KB, main.js 118, soldier.js 103 | 32-player benchmark passed | Vehicle crossings, turret, HUD, vaulting, roads, building sites and edited Island. 913 tests and bot battles passed. |
 
 ## Next, in this order
 

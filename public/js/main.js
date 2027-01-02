@@ -918,7 +918,7 @@ function turn(now) {
   }
   radio.update();
   if (pair) hudBattle.tickNews(dt);
-  else hudBattle.update(matchHud, client.team, s, bodies.filter((b) => b !== s), camera, (x, z) => heightAt(world.map, x, z), dt, client.squad, sighted || scoped);
+  else hudBattle.update(matchHud, client.team, s, bodies.filter((b) => b !== s), camera, (x, z) => heightAt(world.map, x, z), dt, client.squad, sighted || scoped, cars);
   hudSquad.answers(client.alive && client.squad ? input.talk.pick : -1); hudSquad.update((matchHud || client.squad?.mates.some(m => m.id !== client.id)) && client.team ? client.squad : null, client.id, nameOf, input.cap('talk', 'the flag button'), kitOf, client.team); sound.under = room.in; if (!Q.off.sound) sound.update(world, camera, deathcam.at && foe ? deathcam.at.yaw : input.yaw, time, dt); sound.motors(rides, s.ride - 1, dt); sound.blaze(world.wild.near, dt); sound.aloft(s.air === 1 ? plane : wings.slice(0, planesOf(client.map?.wave)).reduce((a, w) => (Math.hypot(w.P.x - camera.position.x, w.P.z - camera.position.z) < Math.hypot(a.P.x - camera.position.x, a.P.z - camera.position.z) ? w : a)), client.alive && s.air === 1 ? 1 + clamp(-s.oz / 6, 0, 1.4) : 0, client.alive && s.air > 1 ? clamp((s.air === 2 ? mine.down : mine.down * 1.6) / 72 || 0, 0, 1) : 0, client.alive && s.air === 3, dt);
   if (tabNow === 'graphics' && !$('#menu').hidden) { const h = world.air.w.hour; $('#time').textContent = clock(h); if ($('#hour').disabled || fixed.hour === null) $('#hour').value = h; }
   for (const [id, b] of buttons) b.classList.toggle('now', id === s.act);

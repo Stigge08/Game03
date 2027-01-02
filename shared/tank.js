@@ -9,6 +9,7 @@ import { heightAt, waterAt } from './terrain.js';
 import { groundAt } from './sim.js';
 import { GUNS } from './weapons.js';
 import { against, boxOf } from './car.js';
+import { workOf } from './works.js';
 import { yields } from './car.js';
 import { M, army, housesAt, partTop, partsBy, toHouse } from './houses.js';
 
@@ -43,8 +44,28 @@ export const newTank = (map, x, z, yaw) => park(map, { kind: KIND, seats: [0, 0,
 // The ground as the road wheels find it: the plane through twelve heights, and how much higher the highest is than that
 const lie = { y: 0, nose: 0, lean: 0, on: 0, over: 0 }, H = new Float64Array(12), ZZ = 2 * TANK.wheels.reduce((n, z) => n + z * z, 0), XX = 12 * TANK.track ** 2;
 function under(map, x, z, yaw, y) {
-  const s = Math.sin(yaw), k = Math.cos(yaw); let m = 0, a = 0, b = 0, i = 0; for (const d of TANK.wheels) for (const e of [TANK.track, -TANK.track]) { const h = groundAt(map, x + k * e + s * d, z - s * e + k * d, y); H[i++] = h; m += h / 12; a += h * e; b += h * d; }
-  a /= XX; b /= ZZ; let top = 0; i = 0; for (const d of TANK.wheels) for (const e of [TANK.track, -TANK.track]) top = Math.max(top, H[i++] - m - a * e - b * d); let belly = 0; for (const d of [1.6, 0, -1.6]) belly = Math.max(belly, groundAt(map, x + s * d, z + k * d, y) - m - b * d - 0.45); lie.nose = Math.atan(b); lie.lean = Math.atan(a); lie.on = b; lie.over = a; lie.y = m + Math.max(belly, Math.min(0.5, Math.max(0, top - 0.08) * 0.7)); return lie;   // (belly: over a sharp crest it slides on its bottom plate)
+  const s = Math.sin(yaw), k = Math.cos(yaw);
+  let m = 0, a = 0, b = 0, i = 0;
+  for (const d of TANK.wheels) for (const e of [TANK.track, -TANK.track]) {
+    const h = groundAt(map, x + k * e + s * d, z - s * e + k * d, y, true);
+    H[i++] = h;
+    m += h / 12;
+    a += h * e;
+    b += h * d;
+  }
+  a /= XX;
+  b /= ZZ;
+  let top = 0;
+  i = 0;
+  for (const d of TANK.wheels) for (const e of [TANK.track, -TANK.track]) top = Math.max(top, H[i++] - m - a * e - b * d);
+  let belly = 0;
+  for (const d of [1.6, 0, -1.6]) belly = Math.max(belly, groundAt(map, x + s * d, z + k * d, y, true) - m - b * d - 0.45);
+  lie.nose = Math.atan(b);
+  lie.lean = Math.atan(a);
+  lie.on = b;
+  lie.over = a;
+  lie.y = m + Math.max(belly, Math.min(0.5, Math.max(0, top - 0.08) * 0.7));
+  return lie;   // (belly: over a sharp crest it slides on its bottom plate)
 }
 export function park(map, c, x, z, yaw) {
   const g = under(map, x, z, yaw, heightAt(map, x, z) + 1); turned(c, yaw, g.nose, g.lean); Object.assign(c, { x, y: g.y + TANK.cog, z, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, gy: 0, gp: 0, load: 0, still: 0, down: 1, steer: 0, radar: TANK.radar }); settle(c); c.box = boxOf(c); return c;
@@ -85,7 +106,10 @@ const LOW = 0.5, TALL = 2.95;
 export function* crushes(map, c, yaw, v, more = 0.25) {
   const B = BODY.box, foot = c.y - TANK.cog, s = Math.sin(yaw), k = Math.cos(yaw), front = B.front + (v > 0.1 ? more : 0), back = B.back - (v < -0.1 ? more : 0), W = B.side + 0.04, mid = (front + back) / 2, L = (front - back) / 2, X = c.x + s * mid, Z = c.z + k * mid;
   for (const o of partsBy(map, c.x, c.z, 4.9)) {
-    const [h, p] = o; if (!yields(h, p)) continue; if (h.y + Math.min(p.b0, p.b1) > foot + TALL) continue; const pu = (p.x0 + p.x1) / 2, pv = (p.z0 + p.z1) / 2; if (h.y + partTop(p, pu, pv) < foot + LOW) continue;
+    const [h, p] = o;
+    if (!yields(h, p) || (h.works && workOf(h) === 'bridge')) continue;
+    if (h.y + Math.min(p.b0, p.b1) > foot + TALL) continue;
+    const pu = (p.x0 + p.x1) / 2, pv = (p.z0 + p.z1) / 2; if (h.y + partTop(p, pu, pv) < foot + LOW) continue;
     // two rectangles: they overlap if they do along each one's own axes
     const [u, w] = toHouse(h, X, Z), au = k * h.c + s * h.s, aw = k * h.s - s * h.c, du = u - pu, dw = w - pv, hu = (p.x1 - p.x0) / 2, hw = (p.z1 - p.z0) / 2, C = Math.abs(au), S = Math.abs(aw);
     if (Math.abs(du) > hu + W * C + L * S || Math.abs(dw) > hw + W * S + L * C || Math.abs(du * au + dw * aw) > W + hu * C + hw * S || Math.abs(-du * aw + dw * au) > L + hu * S + hw * C) continue; yield o;

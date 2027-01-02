@@ -2,12 +2,12 @@
 // land or a hangar ship out at sea; a ship's side has a landing place on the shore as well, where its roads begin. The editor and tools/make-map.js run this, never the game: what comes out is kept in the map (meta).
 // `bare` is the land as it was before any of it, so that a base can be moved and leaves no level field behind.
 import { mulberry32 } from '../fieldkit/core/math.js';
-import { CELL, cheapest, heightAt, quantize, waterAt } from './terrain.js';
+import { CELL, Q, cheapest, heightAt, quantize, waterAt } from './terrain.js';
 import { FORT, beyond, build, fortsOf, fromFort, yard } from './fort.js';
-import { MOST_HOUSES, TURNS, army, raise, setHouses, snap } from './houses.js';
+import { M, MOST_HOUSES, TURNS, army, raise, setHouses, snap, toHouse } from './houses.js';
 import { covers, place, reseat as settle, village } from './build.js';
 import { aisle, deckAt, endsOf, partsOfBridge, rework, workOf } from './works.js';
-import { aground } from './roads.js';
+import { aground, even, pointsOf } from './roads.js';
 import { offRoad, plant } from './trees.js';
 import { depth, isSea, shipFits } from './ships.js';
 export { SHIP, shipFits } from './ships.js';
@@ -17,12 +17,68 @@ const G = 8, WADE = 2.6, WIDE = 2.7;   // squares roads are looked for in; how d
 const smooth = (k) => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); }, far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), r1 = (v) => Math.round(v * 10) / 10 + 0;
 
 // ---- the land under a base and a road ----
+// Plan the earthwork without touching the map. Include the doorstep and the corners of terrain triangles.
+// A group dragged together shares a terrace. Blend into the surroundings but leave nearby foundations alone.
+export function housePad(map, sites, others = []) {
+  const { n, half, h } = map, cells = new Map(), blend = 12;
+  let top = -Infinity, lo = Infinity, hi = -Infinity;
+  for (const b of sites) {
+    const [c, s] = TURNS[b.t], w = b.w * M.cell / 2, d = b.d * M.cell / 2;
+    const radius = Math.hypot(w + 5, d + 5) + blend;
+    const start = v => Math.max(0, Math.floor((v + half - radius) / CELL));
+    const end = v => Math.min(n - 1, (v + half + radius) / CELL);
+    for (let j = start(b.z); j <= end(b.z); j++) for (let i = start(b.x); i <= end(b.x); i++) {
+      const x = i * CELL - half, z = j * CELL - half, a = x - b.x, e = z - b.z;
+      const gap = Math.hypot(Math.max(0, Math.abs(a * c - e * s) - w), Math.max(0, Math.abs(a * s + e * c) - d));
+      const k = j * n + i;
+      if (gap >= 5 + blend || cells.get(k) <= gap) continue;
+      cells.set(k, gap);
+      if (gap > 5) continue;
+      top = Math.max(top, waterAt(map, x, z) ?? -Infinity);
+      lo = Math.min(lo, h[k]);
+      hi = Math.max(hi, h[k]);
+    }
+  }
+  const y = Math.ceil(Math.max((lo + hi) / 2, top + 0.6) * Q) / Q;
+  const forts = fortsOf(map);
+  for (const [k, gap] of cells) {
+    const x = k % n * CELL - half, z = Math.floor(k / n) * CELL - half;
+    let mix = 1 - smooth((gap - 5) / blend);
+    for (const f of forts) mix = Math.min(mix, smooth((beyond(f, x, z) - FORT.flat) / 5));
+    for (const o of others) {
+      if (Math.abs(x - o.x) > o.r + 8 || Math.abs(z - o.z) > o.r + 8) continue;
+      const [u, v] = toHouse(o, x, z);
+      const dist = Math.max(Math.abs(u) - o.w * M.cell / 2, Math.abs(v) - o.d * M.cell / 2);
+      mix = Math.min(mix, smooth((dist - 2) / 5));
+    }
+    cells.set(k, Math.fround(Math.round((h[k] + (y - h[k]) * mix) * Q) / Q));
+  }
+  return cells;
+}
+
 // level under a base: the height in the middle between its highest and lowest place, but over the water beside it
 export function level(map, f) {
-  const off = (x, z) => beyond(f, x, z) - FORT.flat, R = 110, { n, half } = map, i0 = Math.max(0, Math.floor((f.x - R + half) / CELL)), i1 = Math.min(n - 1, Math.ceil((f.x + R + half) / CELL)), j0 = Math.max(0, Math.floor((f.z - R + half) / CELL)), j1 = Math.min(n - 1, Math.ceil((f.z + R + half) / CELL)); let wet = 0, top = -Infinity, lo = Infinity, hi = -Infinity;
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = i * CELL - half, z = j * CELL - half; if (off(x, z) > 0) continue; const h = map.h[j * n + i], w = waterAt(map, x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); if (w !== null && w > h - 0.2) top = Math.max(top, w); }
+  const off = (x, z) => beyond(f, x, z) - FORT.flat, R = 120, { n, half } = map;
+  const start = v => Math.max(0, Math.floor((v - R + half) / CELL));
+  const end = v => Math.min(n - 1, Math.ceil((v + R + half) / CELL));
+  const i0 = start(f.x), i1 = end(f.x), j0 = start(f.z), j1 = end(f.z);
+  let wet = 0, top = -Infinity, lo = Infinity, hi = -Infinity;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const x = i * CELL - half, z = j * CELL - half;
+    if (off(x, z) > 0) continue;
+    const h = map.h[j * n + i], w = waterAt(map, x, z);
+    lo = Math.min(lo, h);
+    hi = Math.max(hi, h);
+    if (w !== null) top = Math.max(top, w);
+  }
   const y = Math.max(Math.round((lo + hi) * 2) / 4, Math.ceil((top + 0.4) * 4) / 4);
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = i * CELL - half, z = j * CELL - half, d = off(x, z), k = j * n + i; if (d >= FORT.blend) continue; const w = waterAt(map, x, z); if (d > 0 && w !== null && w > map.h[k] - 0.2) { wet++; continue; } map.h[k] += (y - map.h[k]) * (1 - smooth(d / FORT.blend)); }
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const x = i * CELL - half, z = j * CELL - half, d = off(x, z), k = j * n + i;
+    if (d >= FORT.blend) continue;
+    const w = waterAt(map, x, z);
+    if (d > 0 && w !== null && w > map.h[k] - 0.2) wet++;
+    map.h[k] += (y - map.h[k]) * (1 - smooth(d / FORT.blend));
+  }
   return { y, dug: Math.round(Math.max(hi - y, y - lo) * 100) / 100, wet };
 }
 // The river before the southern base of valley has no crossing: where a road meets water it is made shallow, so wide (m, to either side) and so deep
@@ -35,13 +91,119 @@ export function ford(map, p, F = FORD, over = []) {   // over: the bridges, unde
   if (bed.length) for (const [k, off] of close) { const x = (k % n) * CELL - half, z = Math.floor(k / n) * CELL - half, w = waterAt(was, x, z); if (w !== null && w > src[k]) continue; let d = Infinity, y = 0; for (const [a, b, q] of bed) { const e = Math.hypot(x - a, z - b); if (e < d) { d = e; y = q; } } if (d > F.bank) continue; const most = y + 0.05 + d * 0.22, least = y + 0.05, f = 1 - smooth((off - F.wide) / F.soft), v = Math.min(most, Math.max(least, src[k])); map.h[k] = src[k] + (v - src[k]) * f; }
   return count;
 }
-// a road lies level across, and goes up and down more gently than the land
-// most: how steep it may be (0: as the land lies); a road drawn by hand is cut into a slope, or banked up, until one can drive it
-function grade(map, p, half, forts, most = 0, over = []) {
-  const S = []; for (let k = 0; k + 3 < p.length; k += 2) { const [a, b, c, d] = p.slice(k, k + 4), l = Math.hypot(c - a, d - b), m = Math.max(1, Math.round(l / 2)); for (let i = 0; i < m; i++) S.push([a + (c - a) * i / m, b + (d - b) * i / m]); } S.push(p.slice(-2));
-  const y = S.map(([x, z]) => (over.length ? deckAt(over, x, z, 1) : null) ?? heightAt(map, x, z)), even = y.map((_, i) => { let v = 0, w = 0; for (let q = Math.max(0, i - 7); q <= Math.min(y.length - 1, i + 7); q++) { const k = 8 - Math.abs(q - i); v += y[q] * k; w += k; } return v / w; }), R = half + (most ? 13 : 7), near = new Map(); if (most) for (let t = 0; t < 40; t++) { let calm = true; for (let i = 1; i < S.length; i++) { const d = Math.hypot(S[i][0] - S[i - 1][0], S[i][1] - S[i - 1][1]) * most, up = even[i] - even[i - 1], e = Math.abs(up) - d; if (e > 0.01) { calm = false; const q = Math.sign(up) * e / 2; if (i > 1) even[i - 1] += q; if (i < S.length - 1) even[i] -= q; } } if (calm) break; }
-  S.forEach(([x, z], s) => { for (let j = Math.ceil((z - R + map.half) / CELL); j <= (z + R + map.half) / CELL; j++) for (let i = Math.ceil((x - R + map.half) / CELL); i <= (x + R + map.half) / CELL; i++) { if (i < 0 || j < 0 || i >= map.n || j >= map.n) continue; const k = j * map.n + i, d = Math.hypot(i * CELL - map.half - x, j * CELL - map.half - z); if (d < R && !(near.get(k)?.[0] <= d)) near.set(k, [d, s]); } });
-  for (const [k, [d, s]] of near) { const x = (k % map.n) * CELL - map.half, z = Math.floor(k / map.n) * CELL - map.half, w = waterAt(map, x, z); if ((w !== null && even[s] < w + 0.3) || (w !== null && w > map.h[k]) || (over.length && deckAt(over, x, z, 0.5) !== null) || forts.some((f) => beyond(f, x, z) < FORT.flat)) continue; map.h[k] += (even[s] - map.h[k]) * (1 - smooth((d - half - 1) / (R - half - 1))); }
+// Treat all roads as one surface. Sample the untouched ground at metre intervals, then blend samples
+// continuously along each road and through junctions. No cell inherits a single station's height.
+export function gradeRoads(map, houses = map.houses?.list || [], forts = fortsOf(map)) {
+  const { n, half, h } = map, over = houses.filter(q => q.works && q.w === 2);
+  const roads = aground(map.meta.roads, over);
+  if (!roads.length) return;
+  const sum = new Float64Array(h.length), weight = new Float64Array(h.length), edge = new Float32Array(h.length).fill(Infinity);
+  const xx = new Float32Array(h.length), xz = new Float32Array(h.length);
+  const keys = [], shoulder = 16;
+  for (const road of roads) {
+    const radius = road[0] + shoulder;
+    const samples = even(pointsOf(road), 1);
+    for (let t = 0; t < samples.length; t++) {
+      const [x, z] = samples[t], a = samples[Math.max(0, t - 2)], b = samples[Math.min(t + 2, samples.length - 1)];
+      const dx = b[0] - a[0], dz = b[1] - a[1], length2 = dx * dx + dz * dz || 1;
+      const y = deckAt(over, x, z, 1) ?? heightAt(map, x, z);
+      const x0 = Math.max(0, Math.ceil((x + half - radius) / CELL)), x1 = Math.min(n - 1, (x + half + radius) / CELL);
+      const z0 = Math.max(0, Math.ceil((z + half - radius) / CELL)), z1 = Math.min(n - 1, (z + half + radius) / CELL);
+      for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) {
+        const d2 = (i * CELL - half - x) ** 2 + (j * CELL - half - z) ** 2;
+        if (d2 >= radius * radius) continue;
+        const k = j * n + i, w = (1 - d2 / (radius * radius)) ** 6;
+        if (!weight[k]) keys.push(k);
+        weight[k] += w;
+        sum[k] += y * w;
+        xx[k] += w * dx * dx / length2;
+        xz[k] += w * dx * dz / length2;
+        edge[k] = Math.min(edge[k], Math.sqrt(d2) - road[0]);
+      }
+    }
+  }
+  const active = [], blend = new Float32Array(h.length);
+  const buildings = houses.filter(q => !q.works && !ofFort(map, q)).map(q => q.solids ? q : raise(q));
+  for (const k of keys) {
+    const x = k % n * CELL - half, z = Math.floor(k / n) * CELL - half;
+    if (forts.some(f => beyond(f, x, z) < FORT.flat) || deckAt(over, x, z, 0.5) !== null) continue;
+    const w = waterAt(map, x, z);
+    if (w !== null && h[k] <= w) continue;
+    let mix = 1 - smooth((edge[k] - 2) / (shoulder - 2));
+    for (const b of buildings) {
+      if (Math.abs(x - b.x) > b.r + 6 || Math.abs(z - b.z) > b.r + 6) continue;
+      const [u, v] = toHouse(b, x, z);
+      let gap = Math.max(Math.abs(u) - b.w * 1.5, Math.abs(v) - b.d * 1.5);
+      if (army(b.m) && gap < 6) {
+        gap = Infinity;
+        for (const p of b.solids) gap = Math.min(gap, Math.max(p.x0 - u, u - p.x1, p.z0 - v, v - p.z1));
+      }
+      mix = Math.min(mix, smooth((gap - 1) / 5));
+    }
+    if (!mix) continue;
+    blend[k] = mix;
+    sum[k] /= weight[k];
+    xx[k] /= weight[k];
+    xz[k] /= weight[k];
+    if (edge[k] <= 4) active.push(k);
+  }
+  // Spread sharp rises into the approaches. Hold the level of water crossings and fixed structures.
+  const steps = [1, n, n - 1, n + 1], limit = 0.26 * CELL;
+  const left = [], right = [], rise = [];
+  active.sort((a, b) => a - b);
+  for (const k of active) for (const step of steps) for (const j of [k - step, k + step]) {
+    if (!(edge[j] <= 4) || (blend[j] && j < k) || Math.abs(k % n - j % n) > 1) continue;
+    if (!blend[j]) sum[j] = h[j];
+    left.push(k);
+    right.push(j);
+    // The projected road direction allows a climb along the road but much less slope across it.
+    const u = j % n - k % n, v = (j - k - u) / n;
+    const along = Math.sqrt(Math.max(0, xx[k] * u * u + 2 * xz[k] * u * v + (1 - xx[k]) * v * v));
+    rise.push(limit * (0.85 * along + 0.15 * Math.hypot(u, v)));
+  }
+  for (let pass = 0; pass < 100; pass++) {
+    let worst = 0;
+    for (let i = 0; i < left.length; i++) {
+      const k = left[i], j = right[i], delta = sum[j] - sum[k], excess = Math.abs(delta) - rise[i];
+      if (excess <= 0) continue;
+      const move = Math.sign(delta) * excess * 0.8;
+      sum[k] += move;
+      if (blend[j]) sum[j] -= move;
+      worst = Math.max(worst, excess);
+    }
+    if (worst < 0.005) break;
+  }
+  const temp = new Float32Array(h.length);
+  for (let pass = 0; pass < 8; pass++) {
+    for (const k of active) {
+      let v = 2 * sum[k], w = 2;
+      for (const j of [k - 1, k + 1, k - n, k + n]) {
+        if (!(edge[j] <= 4) || Math.abs(k % n - j % n) > 1) continue;
+        v += blend[j] ? sum[j] : h[j];
+        w++;
+      }
+      temp[k] = v / w;
+    }
+    for (const k of active) sum[k] = temp[k];
+  }
+  // Join cuttings and embankments to the original hillside without a lip where the grade limit ends.
+  for (const k of keys) if (blend[k]) sum[k] = h[k] + (sum[k] - h[k]) * blend[k];
+  for (let pass = 0; pass < 12; pass++) {
+    for (const k of keys) if (blend[k] && edge[k] > 1) {
+      let v = 0, w = 0;
+      for (const j of [k - 1, k + 1, k - n, k + n]) {
+        if (j < 0 || j >= h.length || Math.abs(k % n - j % n) > 1) continue;
+        v += blend[j] ? sum[j] : h[j];
+        w++;
+      }
+      temp[k] = sum[k] + (v / w - sum[k]) * 0.8 * blend[k] * smooth((edge[k] - 1) / 3);
+    }
+    for (const k of keys) if (blend[k] && edge[k] > 1) sum[k] = temp[k];
+  }
+  for (const k of keys) if (blend[k]) {
+    const x = k % n * CELL - half, z = Math.floor(k / n) * CELL - half, w = waterAt(map, x, z);
+    h[k] = w === null ? sum[k] : Math.max(sum[k], Math.min(h[k], w + 0.3));
+  }
 }
 
 // Earth that lies beside a bridge where the land and the river bed are lower on either side of it: what a road that once ran past it was banked up on, or
@@ -219,8 +381,19 @@ export function setDown(map, bare, T) {
   meta.battle = { bases: T.bases.map(({ x, z }) => ({ x, z })), flags: T.flags.map(({ x, z, group }) => group ? { x, z, group } : { x, z }) };
   if (forts.length) meta.forts = forts.map((f) => [f.x, f.z, f.t]); else delete meta.forts; if (T.lamps?.length) meta.lamps = T.lamps.map(({ x, z, t }) => [x, z, t]); else delete meta.lamps; if (ships.length) meta.ships = ships; else delete meta.ships;
   const over = Array.isArray(T.houses) ? T.houses.filter((h) => h.works && h.w === 2) : [], paths = T.paths || [], found = meta.roads?.slice(0, meta.roads.length - (meta.paths?.length || 0)); if (paths.length) meta.paths = paths; else delete meta.paths;
-  if (T.roads) { meta.roads = T.roads; delete meta.laid; } else { if (T.stay && meta.laid && found) meta.roads = T.found || found; else { meta.laid = true; meta.roads = findRoads(map, T.bases, T.flags, own, Array.isArray(T.houses) ? T.houses : []); } const low = aground(meta.roads, over); for (const r of low) ford(map, r.slice(1), { wide: 5, soft: 8, deep: 0.35, bank: 8 }, over); for (const r of low) grade(map, r.slice(1), WIDE, forts, 0, over); }
-  const low = aground(paths, over); for (const r of low) ford(map, r.slice(1), { wide: 5, soft: 8, deep: 0.35, bank: 8 }, over); for (const r of low) grade(map, r.slice(1), r[0], forts, 0.36, over); if (paths.length) meta.roads = [...meta.roads, ...paths];
+  if (T.roads) {
+    meta.roads = T.roads;
+    delete meta.laid;
+  } else if (T.stay && meta.laid && found) meta.roads = T.found || found;
+  else {
+    meta.laid = true;
+    meta.roads = findRoads(map, T.bases, T.flags, own, Array.isArray(T.houses) ? T.houses : []);
+  }
+  if (paths.length) meta.roads = [...meta.roads, ...paths];
+  const low = aground(T.roads ? paths : meta.roads, over);
+  for (const r of low) ford(map, r.slice(1), { wide: 5, soft: 8, deep: 0.35, bank: 8 }, over);
+  // Buildings are seated after grading here, just as on first generation. Only bridges are fixed.
+  gradeRoads(map, over, forts);
   quantize(map); map.trees = null; map.houses = null; const middle = T.flags.reduce((a, f) => (!a || far(f, { x: 0, z: 0 }) < far(a, { x: 0, z: 0 }) ? f : a), null) || T.bases[0]; meta.spawn = { x: middle.x, z: middle.z };
   const make = typeof T.houses === 'function' ? T.houses(map, meta.roads, forts) : T.houses.map((h) => (h.solids && !h.works && same(map, was, h) ? h : reseat(map, h))), yards = forts.flatMap((f, i) => build(f, base[i].y).map((h) => raise(snap(h)))), houses = make.filter((h) => h && !forts.some((f) => beyond(f, h.x, h.z) < (h.works ? 1 : 6 + h.r))).slice(0, MOST_HOUSES - yards.length);
   clearings(map, T, houses); map.trees = plant(map); setHouses(map, [...houses, ...yards]); return make.length - houses.length;

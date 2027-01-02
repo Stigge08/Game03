@@ -36,13 +36,22 @@ class View {   // one house
     const kit = theKit(); this.group = group; this.h = h; this.close = [false, false]; this.ball = new THREE.Sphere(new THREE.Vector3(h.x, h.y + h.top / 2, h.z), Math.sqrt((h.w * M.cell / 2 + 1) ** 2 + (h.d * M.cell / 2 + 1) ** 2 + (h.top / 2 + 1) ** 2)); this.is = h.b.map(() => 2); this.isNear = false; this.glazed = false; this.open = 0; this.knocked = new Set();
     const order = h.b.map((_, n) => n).sort((a, b) => INNER.test(KINDS[h.b[a].k]) - INNER.test(KINDS[h.b[b].k]) || a - b), parts = h.b.map((b) => nodesOf(h, b));   // (what is inside comes last, so it can be left out from far)
     this.order = order;
+    const surfaces = h.b.every(b => b.k === K.pave || b.k === K.helipad) ? kit.paving : kit;
     this.levels = ['_whole', '_far'].map((end, level) => {
       const pile = new Pile(), at = h.b.map(() => [0, 0, 0]), panes = h.b.map(() => [0, 0]), bases = new Map(); let shell = -1;
       for (const n of order) if (!(level && LEFT_OUT.test(KINDS[h.b[n].k]))) bases.set(n, parts[n].map(({ node, at: m }) => { const N = kit.nodes[node + end]; return [N, pile.add(N, m, h.m)]; }));
       if (level) for (const [n, put] of bases) { const from = pile.i.length; for (const [N, base] of put) pile.order(N.glass, base); panes[n] = [from, pile.i.length]; } const glass = pile.i.length;   // (the panes come first: they are left out near by, and light falls in through them)
       for (const n of order) { const name = KINDS[h.b[n].k]; if (shell < 0 && INNER.test(name)) shell = pile.i.length; const from = pile.i.length; if (level && LEFT_OUT.test(name)) { at[n] = [from, from, from]; continue; }
         const put = bases.get(n); for (const [N, base] of put) pile.order(N.i, base, 0, N.fit); const fit = pile.i.length; for (const [N, base] of put) pile.order(N.i, base, N.fit); at[n] = [from, fit, pile.i.length]; }
-      const g = pile.geometry(), mesh = new THREE.Mesh(g, level ? kit.far : kit.near); mesh.position.set(h.x, h.y, h.z); mesh.rotation.y = yawOf(h); mesh.updateMatrixWorld(); mesh.matrixAutoUpdate = mesh.frustumCulled = mesh.visible = false; mesh.receiveShadow = true; group.add(mesh); return { mesh, all: g.index.array.slice(), at, panes, glass, count: pile.i.length, outer: shell < 0 ? pile.i.length : shell, shell: shell < 0 ? pile.i.length : shell };
+      const g = pile.geometry(), mesh = new THREE.Mesh(g, level ? surfaces.far : surfaces.near);
+      mesh.position.set(h.x, h.y, h.z);
+      mesh.rotation.y = yawOf(h);
+      mesh.updateMatrixWorld();
+      mesh.matrixAutoUpdate = mesh.frustumCulled = mesh.visible = false;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+      return { mesh, all: g.index.array.slice(), at, panes, glass,
+        count: pile.i.length, outer: shell < 0 ? pile.i.length : shell, shell: shell < 0 ? pile.i.length : shell };
     });
     const [{ mesh: near }, { mesh, all, glass }] = this.levels, range = mesh.geometry.drawRange; let was = [0, 0]; mesh.onBeforeShadow = () => { was = [range.start, range.count]; range.start = glass; range.count = this.levels[1].count - glass; }; mesh.onAfterShadow = () => { [range.start, range.count] = was; };
     this.windows = h.b.flatMap((_, n) => parts[n].filter(({ node }) => kit.nodes[`${node}_whole`].glass.length).map(({ at }) => windowOf(n, at.clone().premultiply(near.matrixWorld))));

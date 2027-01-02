@@ -26,3 +26,4 @@ Rules for everything bots decide and do, on foot and in vehicles. The main ones 
   Skip deck crossings and trips home. A failed manoeuvre returns to the normal route.
 - **Breakthrough:** all squads target the current sector, including the ship HQ. No squad is assigned to wait at a future flag.
 - Scouts give up a window approach after 18 seconds without getting four metres closer. Seeing an enemy does not reset that timer.
+- Amphibious drivers check displacement as well as speed. After eight seconds within four metres they try reversing. After 35 seconds without progress they leave.

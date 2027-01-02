@@ -74,7 +74,27 @@ export class Ferries {
     if (!to) return stop(); const left = this.left(to, c); if (left < near) { if (I.phase === 'go') { return Math.abs(v) < 1.5 ? turn('drop') : stop(); } I.flag2 = undefined; return Math.abs(v) < 1.5 ? turn('load') : stop(); }
     const w = motor.ahead.call({ nav: this.nav }, to, c.x, c.z, wet ? 6 : Math.abs(v) > 7 ? 4 : 3); if (!w) { I.flag2 = undefined; return (I.lost = (I.lost || 0) + 1) > 4 * TICK_RATE ? crews.out(p, i, now) : stop(); } I.lost = 0; let a = Math.atan2(w[0] - c.x, w[1] - c.z); pace = wet ? 15 : Math.min(12, 4 + left * 0.12);
     for (const o of map.cars) { if (o === c) continue; const x = o.x - c.x, z = o.z - c.z, d = Math.hypot(x, z), off = wrapAngle(Math.atan2(x, z) - a); if (d < 17 && Math.abs(off) < 0.6 && Math.abs(o.y - c.y) < 4) { a = wrapAngle(a - (off < 0 ? -1 : 1) * 0.7); pace = Math.min(pace, 5); } }   // (round whatever else stands in the way)
-    const off = wrapAngle(a - h); if (now < (I.back || 0)) { i.mz = -1; i.mx = clamp(off * 2, -1, 1); return i; } I.slow = Math.abs(v) < 0.6 ? (I.slow || 0) + 1 : 0; if (I.slow > 140) { I.slow = 0; I.back = now + 2.5 * TICK_RATE; if ((I.tries = (I.tries || 0) + 1) > 6) return crews.out(p, i, now); }
+    // A hull can rock against an obstacle at speed without going anywhere. Count only driving time, never loading or unloading.
+    const off = wrapAngle(a - h);
+    if (I.phase !== I.tripPhase || Math.hypot(c.x - I.tripX, c.z - I.tripZ) > 4) {
+      I.tripPhase = I.phase;
+      I.tripX = c.x;
+      I.tripZ = c.z;
+      I.progressAt = I.retryAt = now;
+    }
+    if (s(I.progressAt) > 35) return crews.out(p, i, now);
+    if (now < (I.back || 0)) {
+      i.mz = -1;
+      i.mx = clamp(off * 2, -1, 1);
+      return i;
+    }
+    I.slow = Math.abs(v) < 0.6 ? (I.slow || 0) + 1 : 0;
+    if (I.slow > 140 || s(I.retryAt) > 8) {
+      I.slow = 0;
+      I.retryAt = now;
+      I.back = now + 2.5 * TICK_RATE;
+      if ((I.tries = (I.tries || 0) + 1) > 6) return crews.out(p, i, now);
+    }
     const go = pace * (wet ? Math.max(0, 1 - Math.abs(off) * 0.8) : Math.max(0.33, 1 - Math.abs(off) * 0.9)); i.mx = clamp(-off * 2, -1, 1); i.mz = v > go + 3 ? -0.6 : clamp((go - v) * 0.4 + go / AMPHIB.water.top, 0, 1); return i;
   }
 }

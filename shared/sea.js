@@ -3,7 +3,9 @@
 // open tells at which sides of the map the sea goes on for ever (OPEN). All other sides go on as land, mirrored (world.js).
 import { clamp, mulberry32 } from '../fieldkit/core/math.js';
 
-export const KINDS = ['inland', 'coast', 'island', 'islands'], OPEN = { east: 1, west: 2, south: 4, north: 8 };   // (+x, -x, +z, -z)
+export const LAND_NAMES = { inland: 'Inland', coast: 'Coast', island: 'One island', islands: 'Archipelago' };
+export const KINDS = Object.keys(LAND_NAMES), [, , SINGLE_ISLAND] = KINDS;
+export const OPEN = { east: 1, west: 2, south: 4, north: 8 };   // (+x, -x, +z, -z)
 export const SAND = 2.7;   // m over the sea: as high as a beach reaches (its sand in world.js, no trees on it in trees.js)
 const DRY = -32768, CELL = 2, DEEP = 16;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
@@ -12,9 +14,9 @@ export const isOpen = (sea, x, z) => !!sea && !!((x > 0 ? sea.open & 1 : sea.ope
 // Where the land is: metres in from the shore, below 0 out at sea (roughly; the shore is measured anew after the weathering)
 function outline(m, P, { noise2, fbm }) {
   const { n, half } = m, S = P.size / 1024, rnd = mulberry32(P.seedSea ^ 0x51ab3c77), a = noise2(P.seedSea ^ 0x2f6b1d), b = noise2(P.seedSea ^ 0x7c03e5), one = new Float32Array(n * n), two = new Float32Array(n * n).fill(-1e6);
-  let open = 15, spots = null, dir = null; const wide = P.kind === 'island' ? 1 + 0.45 * P.long : 1;   // (one island may be long, from -z to +z: the way a fight goes in Breakthrough)
+  let open = 15, spots = null, dir = null; const wide = P.kind === SINGLE_ISLAND ? 1 + 0.45 * P.long : 1;   // (one island may be long, from -z to +z: the way a fight goes in Breakthrough)
   if (P.kind === 'coast') { const k = Math.floor(rnd() * 4); open = 1 << k; dir = [[1, 0], [-1, 0], [0, 1], [0, -1]][k]; }
-  else if (P.kind === 'island') spots = [[(rnd() - 0.5) * 0.16 * half, (rnd() - 0.5) * 0.16 * half, 0.6 * half]];
+  else if (P.kind === SINGLE_ISLAND) spots = [[(rnd() - 0.5) * 0.16 * half, (rnd() - 0.5) * 0.16 * half, 0.6 * half]];
   else {   // the first two are the largest and lie across from each other: that is where bases go; the others where there is most room
     const t = rnd() * Math.PI * 2, far = 0.52 * half; spots = [0, 1].map((k) => { const q = t + k * Math.PI + (rnd() - 0.5) * 0.5; return [Math.cos(q) * far, Math.sin(q) * far, 0.3 * half]; });
     while (spots.length < P.islands) { let best = null; for (let k = 0; k < 40; k++) { const x = (rnd() * 2 - 1) * 0.7 * half, z = (rnd() * 2 - 1) * 0.7 * half, room = Math.min(...spots.map((s) => Math.hypot(s[0] - x, s[1] - z) - s[2])); if (!best || room > best[3]) best = [x, z, 0, room]; } best[2] = (0.09 + 0.13 * rnd()) * half; spots.push(best); }

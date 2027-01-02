@@ -2,7 +2,7 @@
 // nothing holds it any more, and the house that comes down as a whole. Decided here, told to everyone block by block
 // (S.BREAK); whoever comes later gets the houses as they are now (S.HOUSES).
 import { workOf } from '../shared/works.js';
-import { BLASTS } from '../shared/blast.js';
+import { BLASTS, BOOM } from '../shared/blast.js';
 import { heading } from '../shared/car.js';
 import { BODY, TANK } from '../shared/tank.js';
 import { DAMAGED, GONE, K, M, WHOLE, army, bit, bits, change, gridOf, kindOf, placed, quarter, toHouse, toWorld as inWorld, topAt } from '../shared/houses.js';
@@ -48,13 +48,25 @@ export class Ruins {
   left(h, n, m) { const g = gridOf(h.b[n], h.m); m = (m & ~g.none) >>> 0; return (m | g.none | (g.low !== g.all ? (1 << g.w) - 1 : 0)) >>> 0 === g.all ? [n, GONE, m] : [n, DAMAGED, m]; }
   // After a blast: its damage to what is within reach, less with the distance, and not the same to all sides: no two holes are alike.
   // What it only shook loose falls out over the next moments
-  blast(kind, x, y, z, by) {
+  blast(kind, x, y, z, by, impact) {
     const [power, reach] = BLASTS[kind].breaks || [], { luck } = this; if (!power || !this.map.houses) return; const P = power * (0.85 + luck() * 0.4), a1 = luck() * 6.3, a2 = luck() * 6.3, a3 = luck() * 6.3;
     for (const h of this.map.houses.list) {
       if ((h.x - x) ** 2 + (h.z - z) ** 2 > (h.r + reach) ** 2 || y > h.y + h.top + reach) continue; const [a, c] = toHouse(h, x, z), v = y - h.y, list = [], shaken = [], near = new Set();
       const take = (X, Y, Z, d) => { if (d >= reach) return 0; const u = Math.atan2(Y - v, X - a + Z - c), f = 1 + 0.2 * Math.cos(2 * u + a1) + 0.16 * Math.cos(3 * u + a2) + 0.1 * Math.cos(5 * u + a3); return P * f * (1 - Math.max(0, d - 0.3) / (reach - 0.3)) ** 2; };
       for (const p of h.solids) if (a > p.x0 - reach && a < p.x1 + reach && c > p.z0 - reach && c < p.z1 + reach && v > Math.min(p.b0, p.b1) - reach && v < Math.max(p.t0, p.t1) + reach) near.add(p.block);
-      h.b.forEach((b, n) => { const o = near.has(b) && this.hit(h, n, a, v, c, take, shaken); if (o) list.push(o); }); if (!list.length) continue; h.by = by; this.tell(h, list, 0, [x, y, z]);
+      h.b.forEach((b, n) => {
+        if (!near.has(b)) return;
+        // The blast sits short of the surface. Only the struck rampart block uses the exact contact point.
+        let o;
+        if (kind === BOOM.rocket && impact?.house === h && impact.block === b && b.k === K.rampart) {
+          const [u, w] = toHouse(h, impact.x, impact.z);
+          o = this.hit(h, n, u, impact.y - h.y, w, (X, Y, Z, d, edge) => edge < 1e-5 ? 999 : take(X, Y, Z, d), shaken);
+        } else o = this.hit(h, n, a, v, c, take, shaken);
+        if (o) list.push(o);
+      });
+      if (!list.length) continue;
+      h.by = by;
+      this.tell(h, list, 0, [x, y, z]);
       for (const o of this.clumps(h, shaken.filter(() => luck() < DROPS), () => 3 + Math.floor(luck() * 8))) this.parts.push({ h, at: this.game.tick + Math.round((0.4 + luck() ** 1.4 * 1.4) * S), cells: o });
     }
   }

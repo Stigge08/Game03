@@ -101,9 +101,9 @@ function stack(list, srgb) {
   const [{ image, format, type }] = list, a = new THREE.CompressedArrayTexture(mips, image.width, image.height, list.length, format, type); a.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; a.wrapS = a.wrapT = THREE.RepeatWrapping; a.anisotropy = 4; a.minFilter = THREE.LinearMipmapLinearFilter; a.magFilter = THREE.LinearFilter; a.needsUpdate = true; for (const t of list) t.dispose(); return a;
 }
 // far: one texture instead of three, for houses that are some way off
-function material(maps, far) {
+function material(maps, far, paving = false) {
   const u = { tAlbedo: { value: maps.albedo }, tNormal: { value: maps.normal }, tArh: { value: maps.arh }, tNoise: { value: maps.noise }, uTable: { value: LOOKS.flatMap((l) => rows(l).map((r) => new THREE.Vector4(...r))) }, uUnder: { value: LOOKS.map((l) => new THREE.Vector4(...(l.under ?? l.outer))) }, uPaint: { value: LOOKS.map((l) => new THREE.Vector3(...l.paint)) }, uNeed: { value: LOOKS.map((l) => (l.under ? 0.75 : 9)) } };
-  const m = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 1, shadowSide: THREE.FrontSide }); if (far) m.defines = { ...m.defines, HOUSE_FAR: '' };
+  const m = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 1, shadowSide: THREE.FrontSide, polygonOffset: paving, polygonOffsetUnits: -2 }); if (far) m.defines = { ...m.defines, HOUSE_FAR: '' };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     // vWorld: a place that stays with the surface, its height from the foot of the house: weather lies by it. mark: surface, look
@@ -134,7 +134,10 @@ export const theKit = () => kit;
 async function read(renderer, plain) {
   const L = models(renderer), pics = (map) => Promise.all(LAYERS.map((l) => L.ktx2Loader.loadAsync(`${DIR}textures/${l}_${map}.ktx2`))), [table, burst, glb, albedo, normal, arh] = await Promise.all([json(`${DIR}table.json`), json(`${DIR}window_break.json`), L.loadAsync(`${DIR}village_blocks.glb`), pics('albedo'), ...(plain ? [null, null] : [pics('normal'), pics('arh')])]);
   const nodes = {}; glb.scene.updateMatrixWorld(true); for (const o of glb.scene.children) nodes[o.name] = shape(o);
-  const maps = { albedo: stack(albedo, true), normal: plain ? null : stack(normal, false), arh: plain ? null : stack(arh, false), noise: noise() }, far = material(maps, true); return (kit = { table, nodes, burst, shape: alone, noise: maps.noise, far, near: plain ? far : material(maps, false) });   // (plain, for phones: the cheap one everywhere)
+  const maps = { albedo: stack(albedo, true), normal: plain ? null : stack(normal, false), arh: plain ? null : stack(arh, false), noise: noise() }, far = material(maps, true);
+  // From the air the depth buffer can no longer resolve the small gap between a slab and the land.
+  const pad = material(maps, true, true), paving = { far: pad, near: plain ? pad : material(maps, false, true) };
+  return (kit = { table, nodes, burst, shape: alone, noise: maps.noise, paving, far, near: plain ? far : material(maps, false) });   // (plain, for phones: the cheap one everywhere)
 }
 // one node as plain numbers: p places, n normals, t texture, c data, s surface, i which corners; what is fitted into a wall (frames,
 // shutters, panes) comes last, from `fit` on, as it can stay when the wall round it is hit.

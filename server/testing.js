@@ -2,6 +2,7 @@
 // (index.js checks). The page asks for one by name; what it is, where it lands and whether there is room is settled here.
 // Models are only to look at: the server keeps where they lie, the page draws them (public/js/render/props.js).
 // A car is a car like any other: anyone can drive it, bots too, and it burns and comes back where it was put down.
+import { headquarters } from '../shared/last-resort.js';
 import { Skies } from './skies.js';
 import { AUTO_TIME } from '../shared/commander.js';
 import { moorings } from '../shared/works.js';
@@ -348,6 +349,15 @@ const THINGS = {
   repairs: { group: 'Village', name: 'Repair every house', does: (t) => { if (!t.map.houses) return NO('No houses here'); t.game.ruins.mendAll(); return YES('All as they were built'); } },
   away: { group: 'Match', name: 'All bots away', air: true, does: (t) => t.rest('away', 'No bots, and the match stands still') },
   newSky: { group: 'Weather', name: 'Another hour and weather, as a new battle begins with', air: true, does: (t) => { const who = t.game.commander; if (who.weather || who.minute !== AUTO_TIME) return NO('The commander has set the weather or the hour: put both back to automatic first'); who.begins(t.skies ??= new Skies()); const { first, cold, hour } = who.sky; return YES(`${first[0].toUpperCase()}${first.slice(1)}${cold ? ', a cold day' : ''}, ${String(Math.floor((hour + 24) % 24)).padStart(2, '0')}:00`); } },
+  lastResort: { group: 'Match', name: 'Last Resort · Nuclear strike preview', air: true, does: (t, p) => {
+    const { map } = t, bases = map.meta.battle?.bases;
+    if (bases?.length !== 2) return NO('Choose a map with two bases.');
+    const at = landing(map, 0, 0), y = heightAt(map, at.x, at.z);
+    const from = headquarters(map, bases[1], true), x = from.x - at.x, z = from.z - at.z;
+    const yaw = Math.atan2(x, z), pitch = Math.atan2(from.y + 14 - y, Math.hypot(x, z));
+    t.stand(p, at, y, yaw);
+    return { ...YES('Last Resort · Look around to take control'), yaw, pitch, previewStrike: true };
+  } },
   finishRound: { group: 'Match', name: 'End solo test round and show results', air: true, does: (t,p) => {
     const b = t.game.battle;
     if (!b || b.winner || !p.team || b.people() !== 1) return NO('Only during a solo test battle');

@@ -2,6 +2,7 @@
 // hills or branches, and not at once), aims with a hand that shakes, and decides a few times a second; what it does in
 // between is cheap. Squads of four are sent to a flag together. Shot at, it looks for cover first and shoots back from
 // there; far off it leaves people alone until they shoot. Cars are motor.js.
+import { FLIGHT, RESORT, headquarters } from '../shared/last-resort.js';
 import { groundAt, BTN, CMD, REACH, TICK_RATE, armed, fights, hookFor, sits, step, toFallen, vaultAhead } from '../shared/sim.js';
 
 import { GRAVITY, meet, shoulder } from '../shared/bullets.js';
@@ -362,6 +363,14 @@ export class Bots {
   act(p, now) {
     const { map } = this.game.current, b = p.bot, s = p.s, i = { seq: 0, mx: 0, mz: 0, yaw: b.yaw, pitch: b.pitch, buttons: 0, cmd: 0 }; b.moving = false;
     if (s.hp === 0) { if (now - p.downAt > 14 * TICK_RATE && !p.helped && !(p.nurse && now - p.nurseAt < 2 * THINK)) i.buttons = BTN.USE; else this.pistol(p, i, now); return i; } if (idle(this.battle)) return i; if (b.ashore && !s.swim) { const x = b.ashore[0] - s.x, z = b.ashore[1] - s.z; if (x * x + z * z > 2) { this.turn(b, Math.atan2(x, z), 0, 0.075); i.yaw = b.yaw; this.walk(p, i, [x, z], false, now, map); } return i; } if (b.boards) { if (s.grap) { i.yaw = b.yaw = b.boards.o.yaw; i.mz = s.swim ? 0 : 1; return i; } if (!s.swim) b.boards = null; } if (s.swim) return this.swims(p, i, now, map);
+    const push = this.battle.push;
+    if (push?.resort?.phase === FLIGHT && !s.air && !s.ride) {
+      const q = headquarters(map, this.battle.bases[push.side - 1]), x = s.x - q.x, z = s.z - q.z;
+      if (Math.hypot(x, z) < RESORT.radius + 12) {
+        this.walk(p, i, [x || 0.1, z], true, now, map);
+        return i;
+      }
+    }
     const foe = b.foe && b.foe.alive && fights(b.foe.s) ? b.foe : null, own = classOf(s), slot = b.rocket && foe?.s.ride ? 3 : (b.close = !!foe && !foe.s.ride && s.mag2 + s.spare2 > 0 && b.far < (own.bot.close || 0) * (b.close ? 1.7 : 1)) ? 2 : 1, posted = this.craft.posted(p), cold = foe && b.far > (posted ? Math.max(own.bot.posted || 0, b.range) : now < b.under ? Math.max(ANSWER, b.range) : b.range); let go = null, fast = false, look = null;
     if (b.climb && (!b.run || b.climb.phase !== 'to') && this.craft.climbers.act(p, i, now)) return i;   // (the grappling hook)
     if (b.calling) {   // binoculars up, the spot in the middle, marked; then the rifle again

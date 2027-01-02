@@ -1,3 +1,4 @@
+import { IMPACT } from '../shared/last-resort.js';
 import { deployed } from './service.js';
 import { randomUUID } from 'node:crypto';
 import { recordBattle } from './profiles.js';
@@ -63,6 +64,9 @@ export class Battle {
   remember({ key, sided, team, squad, kills, falls, score, stats, st, awards, name, played, service }) { if (!key || !team) return; this.kept.set(key, { sided, team, squad, kills, falls, score, stats, st, awards, name, played, service }); if (this.kept.size > 256) this.kept.delete(this.kept.keys().next().value); }
   // where p lands: near the place of his side's that is nearest to the one he asked for
   where(p, place) {
+    if (this.push?.resort?.phase === IMPACT && p.team === this.push.side && (!place || place.ship)) {
+      place = drops(this, p.team).find(f => !f.base) || null;
+    }
     const { map } = this.game.current; if (place?.ship) return this.aboard(place.ship, p, place.deck);   // (a bot with a vehicle to go to: crews.js)
     if (this.push?.starts(p)) place = null;   // (a defender's first time: the base that is attacked, whatever he asked for)
     const mate = place?.mate && this.game.players.get(place.mate); if (place?.mate) { if (this.squads.mates(p, mate)) { const state = this.squads.wait(p) ? -1 : this.squads.state(mate), at = state === MATE.SEAT ? this.squads.beside(mate,p) : state === MATE.READY && this.squads.behind(mate); if (at) return at; place = { x: mate.s.x, z: mate.s.z }; } else place = null; }   // (not safe by him any more: the nearest place that is ours)

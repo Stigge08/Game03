@@ -102,7 +102,8 @@ export class Ruins {
   // why: 0 a blast (at), 1 it came loose and falls, 2 the whole house comes down (at: from its middle a metre towards where it leans),
   // 3 it is about to (nothing changes yet), 4 it was put right as a whole, 5 bullets, 6 a piece was put back
   tell(h, list, why, at = [h.x, h.y, h.z]) {
-    const { game, map } = this; change(map, h, list); game.broken(game.breakMessage(map.houses.list.indexOf(h), list, why, at)); if (why === 4 || why === 6) return;
+    const { game, map } = this; change(map, h, list); game.broken(game.breakMessage(map.houses.list.indexOf(h), list, why, at));
+    if (why === 4 || why === 6 || why === 7) return;
     this.due.set(h, Math.min(this.due.get(h) ?? Infinity, game.tick + 2)); for (const g of game.combat.nades) if ((g.x - h.x) ** 2 + (g.z - h.z) ** 2 < h.r * h.r) g.still = false;   // (what lay on a floor falls with it)
   }
   // whose doing the fall of a house is, for someone it hurts

@@ -95,3 +95,10 @@ tools/      check.js the repo's own checks (npm run check), its rules in check/r
             battles.js bot battles on every official map and on new ones (npm run battles), pad-tour.js the whole game by a made-up gamepad (npm run test:pad), make-village.js writes the map with the village, make-ship.js what is solid of the hangar ship, from its model, make-ocean.js the Ocean map with its canyon, trenches, villages and ruins, make-bases.js a copy of a map with a military base for either side, bench/ the 32-player benchmark, and map.js a tour of the map      test/  node:test
 fieldkit/ assets/   from other repos  vendor/  Three.js and Rapier, made by npm install, not in git
 ```
+
+### Last Resort
+- `docs/LAST-RESORT.md` tracks implementation, owner decisions and handoff.
+- `shared/last-resort.js` defines sites, timing and impact range.
+- `server/last-resort.js` selects a defender, validates the decision and applies the strike.
+- `public/js/last-resort.js` handles authorization, alerts and sound.
+- `public/js/render/last-resort.js` draws temporary installations and the missile, trail and impact.

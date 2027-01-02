@@ -53,10 +53,12 @@ export class Emplacements {
   }
   // a player at gun k fired it: the others see it by its count
   manned(p) { const g = this.list[p.s.man - 1]; if (g) { g.shots = (g.shots + 1) & 255; g.cool = GUNS[KINDS[g.kind].gun].every; } }
-  hurt(g, n, by) {
+  hurt(g, n, by, silent = false) {
     if (g.hp <= 0 || (by && friends(by, g))) return false; g.hp = Math.max(0, g.hp - n); if (g.hp > 0) { if (by && !by.bot) this.game.combat.mark(by); return true; }
     g.foe = null; g.who = 0; g.up = false; for (const p of this.game.players.values()) if (p.s.man === g.id + 1) p.s.man = 0;
-    if (by && this.game.battle && by.id !== NOBODY) this.game.battle.gain(by, POINTS.gun, WHY.GUN, g.kind); this.game.combat.blast(BOOM.sentry, g.x, g.y - 0.3, g.z, by); return true;
+    if (by && this.game.battle && by.id !== NOBODY) this.game.battle.gain(by, POINTS.gun, WHY.GUN, g.kind);
+    if (!silent) this.game.combat.blast(BOOM.sentry, g.x, g.y - 0.3, g.z, by);
+    return true;
   }
   // Only what goes off inside its tower, or against its dome, reaches it. A soldier's rocket or breach pack against either ends it at once
   blast(kind, x, y, z, by) {

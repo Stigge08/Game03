@@ -1,4 +1,7 @@
 // The map editor (npm run dev only): random land by seeds and sliders, sculpting, saving, and sending it to the match.
+import { RESORT, FLIGHT, IMPACT } from '/shared/last-resort.js';
+import { TICK_RATE } from '/shared/sim.js';
+import { LaunchSites } from './render/last-resort.js';
 import { flagGroups, letter } from '/shared/battle.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -31,6 +34,7 @@ const PLACES = [['flags', 'Flags', 6, 8, 2], ['villages', 'Villages', 0, 4, 1], 
 const ALL = [...SLIDERS, ...PLACES], GROUPS = { bases: '#lockBases', flags: '#lockFlags', villages: '#lockVillages', woods: '#lockWoods' };
 const SEEDS = [['seedLand', '#lockLand'], ['seedMountains', '#lockMountains'], ['seedWater', '#lockWater'], ['seedSea', '#lockSea']];
 const ONLY = { long: [SINGLE_ISLAND], sea: ['coast', SINGLE_ISLAND, 'islands'], beach: ['coast', SINGLE_ISLAND, 'islands'], islands: ['islands'] };
+let launchSites, preview;
 const H = { 'x-game03-editor': '1' }, params = { ...DEFAULTS }; let map = null, bare = null, camp = null, lamps = null, world = null, tool = '', job = 0, undo = [], dirty = false, edits = 0, stored = 0;   // (edits: how many changes so far, stored: as many as the draft on the disk holds)
 const touch = () => { dirty = true; edits++; };
 const status = (t, bad) => { $('#status').textContent = t; $('#status').classList.toggle('bad', !!bad); };
@@ -117,7 +121,24 @@ function redraw(was = null) {
   world.trees?.setMap(map); world.built(true); lamps.set(map); things.draw(); picked(); ready(); roads(); check.changed();
 }
 // the roads are found anew when he asks for it, not each time something moves
+function stopPreview() {
+  preview = null;
+  launchSites.place(map, map.meta.battle?.bases);
+  if (launchSites.mark) launchSites.mark.visible = false;
+  if (launchSites.fx) launchSites.fx.visible = false;
+  $('#previewStrike').textContent = 'Preview strike';
+}
+$('#previewStrike').onclick = () => {
+  if (preview) return stopPreview();
+  const began = performance.now() * TICK_RATE / 1000;
+  preview = { bases: map.meta.battle.bases, push: { side: 1, began, resort: { phase: FLIGHT, at: began + TICK_RATE * RESORT.flight } } };
+  $('#previewStrike').textContent = 'Stop preview';
+  status('Breakthrough preview. Side 2 launches toward Side 1. No map changes.');
+};
 function roads() {
+  launchSites ||= new LaunchSites(world.scene);
+  stopPreview();
+  $('#previewStrike').hidden = !map.meta.battle?.bases;
   $('#smoothRoads').hidden = !map?.meta.roads?.length;
   const T = things.T; $('#roads').hidden = !T?.bases; $('#roads').classList.toggle('main', things.stale);
   $('#roads').title = things.stale ? 'A base or flag has moved: the roads still lead to where it was' : 'Finds new ways between the bases and flags';
@@ -358,6 +379,12 @@ addEventListener('wheel', (e) => {
 function size() { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); } addEventListener('resize', size); size();
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!world || resting) return;
+  if (preview) {
+    const tick = now * TICK_RATE / 1000, r = preview.push.resort;
+    if (tick >= r.at) r.phase = IMPACT;
+    if (tick > r.at + 30 * TICK_RATE) stopPreview();
+    else launchSites.update(map, preview, tick);
+  }
   if (drag && over && (tool === 'lake' || tool === 'fill')) { const r = Number($('#brush').value), { x, z } = hit; if (!drag.last || Math.hypot(x - drag.last[0], z - drag.last[1]) > r * 0.15) { drag.last = [x, z]; if (tool === 'fill') fill(map, x, z, r); if (tool === 'lake' && drag.lake.dab(x, z)) { const all = [...drag.lake.at, ...[...drag.lake.joins].flatMap((n) => drag.lake.lakes[n - 1].filter((_, i) => i % 40 === 0).map((k) => [(k % map.n) * 2 - map.half, Math.floor(k / map.n) * 2 - map.half]))]; for (const [a, b] of all) world.land.changed(a, b, r + 46); } else world.land.changed(x, z, r + 46); drag.wet = true; } if (drag.wet && now > (drag.next || 0)) { const t = performance.now(); world.water.setMap(map); drag.wet = false; drag.next = now + Math.max(120, (performance.now() - t) * 4); } circle(); }
   else if (drag?.wipe && over) { wipe(); if (drag.did && tool !== 'unroad' && now > (drag.next || 0)) { const t = performance.now(); woods(); world.trees?.setMap(map); drag.next = now + (performance.now() - t) * 3 + 120; } circle(); }
   else if (drag && over && SHAPES.has(tool)) { const r = Number($('#brush').value), p = Number($('#power').value) / 100; dab(map, tool, hit.x, hit.z, r, tool === 'raise' || tool === 'lower' ? p * dt * 60 : Math.min(1, p * dt * 30), drag.target); world.land.changed(hit.x, hit.z, r); circle(); }

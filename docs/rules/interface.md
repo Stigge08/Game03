@@ -27,3 +27,6 @@ Rules for keys, gamepad, menus, maps on the screen, radio, split screen. The mai
 - **Breakthrough:** show the role and active letters on deployment and the HUD. A gold outline marks active objectives independently of spawn eligibility.
   Round one reports the attack outcome and the next role. Only the match result says Victory or Defeat. Respect reduced motion.
 - Friendly helicopters get one blue marker per occupied aircraft at all ranges. Hide the local aircraft and separate overlapping labels.
+
+- Last Resort offers one local seat a ten-second choice. Hold Y or the Yes button for 750 ms, or both gamepad bumpers.
+  N, No or D-pad down declines. During flight the deployment map highlights the target radius.

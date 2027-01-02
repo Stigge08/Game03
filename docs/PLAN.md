@@ -62,6 +62,7 @@ One line from the maintainer for each look at the repo, so that growth is seen.
 | 2027-01-02 | shared 0.7, server 0.7, public 9.3 MB | 226.6 MB | testing.js 166 KB, main.js 117, soldier.js 103 | 1,486,123 / 437 / 8.25 ms | Breakthrough sectors and updated Valley. Full checks passed. |
 | 2027-01-02 | shared 0.7, server 0.7, public 9.3 MB | 226.6 MB | testing.js 166 KB, main.js 118, soldier.js 103 | 32-player benchmark passed | Base paving, launcher impacts, amphibious recovery and official map updates. All 11 bot battles passed. |
 | 2027-01-02 | shared 0.7, server 0.7, public 9.3 MB | 226.6 MB | testing.js 166 KB, main.js 118, soldier.js 103 | 32-player benchmark passed | Vehicle crossings, turret, HUD, vaulting, roads, building sites and edited Island. 913 tests and bot battles passed. |
+| 2027-01-02 | shared 0.7, server 0.7, public 9.4 MB | 226.6 MB | testing.js 167 KB, main.js 118, soldier.js 103 | 32-player benchmark passed | Breakthrough Last Resort, editor and solo previews. 918 tests and bot battles passed. |
 
 ## Next, in this order
 
@@ -149,6 +150,8 @@ The ground now skips grass cells with four dry corners in the cleared texture. I
 The Testing tab opens on Quick access. The shooting range supports single or grouped infantry, a house, a tank, a patrol car, a helicopter or a mixed line at 10, 25, 50, 100 or 200 m. All in front of me keeps the original staggered explosives layout. Infantry can patrol without shooting. P resets the range, keeping the selected class. The 16 redundant shortcuts are retired. Start-screen Testing uses a separate local session with its own map state and no career writes. Enter open field skips the barracks and starts without Conquest or a full roster. The regular simulation pauses during solo testing if nobody is connected to it.
 
 ## Known gaps
+
+- Last Resort is a first pass. See docs/LAST-RESORT.md for temporary models, carrier damage, presentation and live testing still outstanding.
 
 - The map editor (2027-01-01): desert is not among the looks, since it needs plants and houses of its own; in winter lakes don't freeze and nobody's clothes change; in autumn a spruce turns gold as a whole, trunk and all, since there are no leaf trees; an inland tropical map still has spruces. Bridges are at most 210 m, straight, of wood, on legs of at most 23 m, and climb 1 m in 3 at most; bots on foot know only the way over one, never the way under it (boats do); a jetty has no lamps. The speed shown is an estimate until one presses Measure. The fun check knows only what bots do.
 - The Ocean map (2026-12-31): spruces stand in for palms and beach plants until the workbench has them, and the village's houses are northern ones. A bot or two linger on the attackers' ship. The low leaf plants throw no shadows. Now and then a bot gets stuck behind the wall of a barn at A. The sandbags are to be made better in the workbench.

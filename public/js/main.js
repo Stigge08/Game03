@@ -1,3 +1,4 @@
+import { LastResort } from './last-resort.js';
 import { MatchMusic, matchCue } from './score.js';
 import { sendSquad, fieldLabel } from './teamwork.js';
 import { controllers, localMode, guestName, splitButton } from './local-seats.js';
@@ -131,9 +132,26 @@ const music = new MatchMusic();
 const sound = new Sound(), heard = sound.rec.load(), radio = new Radio((id) => (sound.speaks ? sound.spoken.has(id) : 0), (id, k, said) => sound.speak(id, k, said)); const say = (t) => { $('#say').hidden = !t; if (t) $('#say').textContent = t; };
 
 const soloTesting = new URLSearchParams(location.search).has('testing');
-const launchTest = soloTesting && JSON.parse(sessionStorage.getItem('game03.launchTest') || 'null');
+const launchTest = soloTesting && (new URLSearchParams(location.search).get('preview') === 'last-resort'
+  ? { what: 'lastResort' } : JSON.parse(sessionStorage.getItem('game03.launchTest') || 'null'));
 if (soloTesting) sessionStorage.removeItem('game03.launchTest');
-let tests = null, version = ''; const forTests = fetch('/api/version').then((r) => r.json()).then((v) => { version = v.version; if (v.testing) { G.testing = true; watchLag(); import('./testing.js').then((m) => m.testing(client, input, G, radio, soloTesting, launchTest, () => openTab('testing'))).then((f) => { if (f) { tests = f; f.tab(pane('testing'), () => menu(false)); $('#menu .tabs').append(testTab); device(); if (tabNow === 'sound') openTab('sound'); } }); } return !!v.testing; }).catch(() => false);   // which game this is (server/version.js)
+let tests = null, version = '';
+const forTests = fetch('/api/version').then(r => r.json()).then(v => {
+  version = v.version;
+  if (v.testing) {
+    G.testing = true;
+    watchLag();
+    import('./testing.js').then(m => m.testing(client, input, G, radio, soloTesting, launchTest, () => openTab('testing'), resort)).then(f => {
+      if (!f) return;
+      tests = f;
+      f.tab(pane('testing'), () => menu(false));
+      $('#menu .tabs').append(testTab);
+      device();
+      if (tabNow === 'sound') openTab('sound');
+    });
+  }
+  return !!v.testing;
+}).catch(() => false);
 
 function mapError(error) {
   console.error(error);
@@ -208,6 +226,7 @@ Promise.all([soldierAssets, loadTrees(renderer), loadRock(renderer, !!mobile), l
     ended('The game could not be loaded. Go back to the menu and try again.');
   });
 // ---- where to drop in: chosen first of all, and with M while playing ----
+const resort = new LastResort();
 const hudBattle = new BattleHud($('#battle'), $('#board .halves')), hudSquad = new SquadHud($('#battle'), (text, secs) => hudBattle.say(text, 'mate', secs)), teamOf = (id) => names()?.get(id)?.team || 0; hudSquad.flagOf = (i) => flagName(client.battle, i);
 const inTank = (s) => { const c = s.ride && client.map?.cars?.[s.ride - 1]; return c?.kind === TANKS || c?.kind === BOATS ? c : null; }, mainGun = (s) => s.weapon === CANNON || s.weapon === TWIN;   // crewed: he aims a gun of the vehicle he sits in
 const hudHeli = new HeliHud($('#heli')), hudTank = new TankHud($('#tank')), hudLift = new LiftHud($('#lift')), hudHigh = new HeightMeter($('#high')), crewed = (s) => s.ride > 0 && (s.weapon === NOSE || s.weapon === HATCH || (mainGun(s) && !!inTank(s) && mans(inTank(s), s))), hudFight = new FightHud($('#fight')), names = () => client.last?.players, nameOf = (id) => names()?.get(id)?.name || 'Someone'; let hurtAt = -1e9, wish = null, wishAt = 0, diedAt = 0;
@@ -831,6 +850,7 @@ function turn(now) {
   const inside = !!inCar && client.alive; if (inside !== glide.in) { glide.in = inside; glide.from.copy(glide.last || camera.position); glide.t = glide.from.distanceTo(camera.position) < (inCar?.kind ? 24 : 12) ? 0 : 1; } if (glide.t < 1) { if (inside) { glide.from.x += s.vx * dt; glide.from.y += s.vy * dt; glide.from.z += s.vz * dt; } glide.t = Math.min(1, glide.t + dt / 0.7); const e = glide.t * glide.t * (3 - 2 * glide.t); camera.position.lerpVectors(glide.from, camera.position, e); } (glide.last ??= new THREE.Vector3()).copy(camera.position);
   descend(s,now);
   const foe = watchFoe(s, dt);
+  resort.update(world, client, pair, now, sound, camera);
   world.second = pair ? pair.camera : null;
   if (pair) {
     pair.position(camera, dt, watchFoe, rides, time, driving, wings[aboardOf(pair.guest.s) || 0], others.get(pair.guest.id));

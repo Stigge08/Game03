@@ -29,3 +29,5 @@ Rules for everything bots decide and do, on foot and in vehicles. The main ones 
 - Amphibious drivers check displacement as well as speed. After eight seconds within four metres they try reversing. After 35 seconds without progress they leave.
 - Before steering around a low obstacle, check the same vault path a player uses and send Jump in the chosen direction.
 - The referee counts vertical progress on stairs for soldiers. Vehicle movement is still measured horizontally.
+
+- Last Resort never chooses bots. During incoming flight infantry inside the threatened area try to run out using ordinary walk input.

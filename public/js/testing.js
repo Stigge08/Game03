@@ -1,7 +1,7 @@
 import { mountDirectory } from './test-directory.js';
 // Local development only. The test binding resets the current shooting range.
 const H = { 'x-game03-editor': '1' };
-export async function testing(client, input, G, radio, solo, launch, openTab) {
+export async function testing(client, input, G, radio, solo, launch, openTab, resort) {
   const URL = solo ? '/api/test/sandbox' : '/api/test/things';
   const r = await fetch(URL, { headers: H }); if (!r.ok) return null;
   let { rest, things, models, marks } = await r.json();
@@ -78,6 +78,8 @@ export async function testing(client, input, G, radio, solo, launch, openTab) {
     if (a.kit !== undefined) { client.kit = a.kit; refresh(); localStorage.setItem('game03.kit', String(a.kit)); for (const t of targets) { t.n = 0; t.fell = ''; t.e.textContent = `${t.m} m`; } }   // (and so it stays at the next drop)
     if (a.fire) { const { yaw, pitch } = input, till = performance.now() + a.fire * 1000, hold = setInterval(() => { const on = performance.now() < till && client.alive; input.mouse.l = on; input.yaw = yaw; input.pitch = pitch; if (!on) clearInterval(hold); }, 16); }   // (his own rifle, held on that spot)
     if (Number.isFinite(a.yaw)) { input.yaw = a.yaw; input.pitch = a.pitch ?? 0; }   // (put somewhere, looking that way)
+    if (a.ok && a.previewStrike) resort.preview(client, input);
+    else if (a.ok && what === 'range') resort.cancelPreview();
     if (a.minimap) { const q = G.small.next(); a.said = `Small map: ${q.name.toLowerCase()}. Also in the menu under Graphics, and in Settings on the launch page`; }
     if (a.take) setTimeout(() => input.orders.take(a.take), 400);   // (when the new class has come)
     if (a.clothes) a.said = G.swap() ? 'You wear the other side’s clothes (only you see it)' : 'Your own side’s clothes again';
